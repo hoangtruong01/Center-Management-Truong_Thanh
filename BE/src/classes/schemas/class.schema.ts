@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type ClassDocument = HydratedDocument<ClassEntity>;
 
@@ -17,10 +17,10 @@ export class ClassEntity {
   @Prop()
   description?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   teacherId?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch' })
   branchId?: Types.ObjectId;
 
   @Prop({ default: 30 })
@@ -43,7 +43,7 @@ export class ClassEntity {
     room?: string;
   }[];
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'User' }], default: [] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'User' }], default: [] })
   studentIds: Types.ObjectId[];
 
   @Prop()

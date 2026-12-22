@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type TeacherPayoutDocument = TeacherPayout & Document;
 
@@ -10,10 +10,10 @@ export enum PayoutStatus {
 
 @Schema({ timestamps: true })
 export class TeacherPayout {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   teacherId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'ClassEntity', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'ClassEntity', required: true })
   classId: Types.ObjectId;
 
   @Prop({ required: true })

@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type PaymentTransactionDocument = HydratedDocument<PaymentTransaction>;
 
@@ -13,7 +13,12 @@ export enum TransactionType {
 
 @Schema({ timestamps: true })
 export class PaymentTransaction {
-  @Prop({ type: Types.ObjectId, ref: 'Payment', required: true, index: true })
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: 'Payment',
+    required: true,
+    index: true,
+  })
   paymentId: Types.ObjectId;
 
   @Prop({ type: String, enum: TransactionType, required: true })
@@ -25,7 +30,7 @@ export class PaymentTransaction {
   @Prop()
   message?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   performedBy?: Types.ObjectId;
 }
 

@@ -1,12 +1,12 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { InvoiceStatus } from '../dto/create-invoice.dto';
 
 export type InvoiceDocument = HydratedDocument<Invoice>;
 
 @Schema({ timestamps: true })
 export class Invoice {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   studentId: Types.ObjectId;
 
   @Prop({ required: true })

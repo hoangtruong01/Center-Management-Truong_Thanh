@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type DocumentEntityDocument = HydratedDocument<DocumentEntity>;
 
@@ -22,10 +22,10 @@ export class DocumentEntity {
   @Prop()
   originalFileName?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   ownerTeacherId: Types.ObjectId;
 
-  @Prop({ type: [{ type: Types.ObjectId, ref: 'ClassEntity' }], default: [] })
+  @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'ClassEntity' }], default: [] })
   classIds: Types.ObjectId[];
 
   @Prop({
@@ -35,7 +35,7 @@ export class DocumentEntity {
   })
   visibility: DocumentVisibility;
 
-  @Prop({ type: Types.ObjectId, ref: 'Branch' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch' })
   branchId?: Types.ObjectId;
 
   @Prop({ default: 0 })

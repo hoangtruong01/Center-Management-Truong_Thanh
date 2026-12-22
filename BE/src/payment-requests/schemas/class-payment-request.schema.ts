@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type ClassPaymentRequestDocument = HydratedDocument<ClassPaymentRequest>;
 
@@ -14,7 +14,7 @@ export type FinancialRiskLevel = 'green' | 'yellow' | 'red';
 @Schema({ timestamps: true })
 export class ClassPaymentRequest {
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'ClassEntity',
     required: true,
     index: true,
@@ -36,7 +36,7 @@ export class ClassPaymentRequest {
   @Prop()
   dueDate?: Date;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   createdBy: Types.ObjectId;
 
   @Prop({
@@ -84,9 +84,9 @@ export class ClassPaymentRequest {
       isCapExceeded: Boolean,
       capExceedPolicy: String,
       capExceedReason: String,
-      exceptionApprovedBy: { type: Types.ObjectId, ref: 'User' },
+      exceptionApprovedBy: { type: MongooseSchema.Types.ObjectId, ref: 'User' },
       exceptionApprovedAt: Date,
-      exceptionRejectedBy: { type: Types.ObjectId, ref: 'User' },
+      exceptionRejectedBy: { type: MongooseSchema.Types.ObjectId, ref: 'User' },
       exceptionRejectedAt: Date,
       exceptionRejectedReason: String,
       snapshotAt: Date,

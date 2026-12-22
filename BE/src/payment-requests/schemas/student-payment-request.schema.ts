@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type StudentPaymentRequestDocument =
   HydratedDocument<StudentPaymentRequest>;
@@ -14,17 +14,17 @@ export enum StudentPaymentRequestStatus {
 @Schema({ timestamps: true })
 export class StudentPaymentRequest {
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'ClassPaymentRequest',
     required: true,
     index: true,
   })
   classPaymentRequestId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'ClassEntity', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'ClassEntity', required: true })
   classId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true, index: true })
   studentId: Types.ObjectId;
 
   // Snapshot student info
@@ -81,7 +81,7 @@ export class StudentPaymentRequest {
   @Prop()
   paidAt?: Date;
 
-  @Prop({ type: Types.ObjectId, ref: 'Payment' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Payment' })
   paymentId?: Types.ObjectId;
 }
 

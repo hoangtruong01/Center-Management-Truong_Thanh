@@ -1,18 +1,18 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { AssessmentType } from '../dto/create-assessment.dto';
 
 export type AssessmentDocument = HydratedDocument<Assessment>;
 
 @Schema({ timestamps: true })
 export class Assessment {
-  @Prop({ type: Types.ObjectId, ref: 'ClassEntity', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'ClassEntity', required: true })
   classId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   studentId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   teacherId?: Types.ObjectId;
 
   @Prop({ required: true })

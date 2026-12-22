@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type PaymentDocument = HydratedDocument<Payment>;
 
@@ -29,11 +29,11 @@ export class Payment {
   requestIds: Types.ObjectId[];
 
   // Người thanh toán (có thể là student hoặc parent)
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   paidBy: Types.ObjectId;
 
   // Student được thanh toán cho (nếu parent trả cho con)
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   studentId: Types.ObjectId;
 
   @Prop({ required: true })
@@ -62,7 +62,7 @@ export class Payment {
   vnpIpnData?: Record<string, any>;
 
   // ===== Cash Fields =====
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   confirmedBy?: Types.ObjectId;
 
   @Prop()
@@ -76,7 +76,7 @@ export class Payment {
   failReason?: string;
 
   // ===== Finance - Branch Snapshot =====
-  @Prop({ type: Types.ObjectId, ref: 'Branch' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Branch' })
   branchId?: Types.ObjectId; // Snapshot của student.branchId khi tạo payment
 
   @Prop()
@@ -101,7 +101,7 @@ export class Payment {
   @Prop()
   reconciliationNote?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   reconciliationResolvedBy?: Types.ObjectId;
 
   @Prop()

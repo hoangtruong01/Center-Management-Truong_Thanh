@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { branchIdVariants } from '../utils/branch-id';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
 import { Payment, PaymentDocument, PaymentStatus } from '../payments/schemas/payment.schema';
@@ -225,11 +226,15 @@ export class AdminStatsService {
         },
         { $unwind: { path: '$student', preserveNullAndEmptyArrays: true } },
         {
+          // Ưu tiên chi nhánh ghi trên khoản thu (snapshot lúc thu); chỉ khi không có
+          // mới lấy theo học sinh. Khớp cả dạng chuỗi (User.branchId) lẫn ObjectId.
           $match: {
-            $or: [
-              { branchId: new Types.ObjectId(branchId) },
-              { 'student.branchId': new Types.ObjectId(branchId) },
-            ],
+            $expr: {
+              $in: [
+                { $ifNull: ['$branchId', '$student.branchId'] },
+                branchIdVariants(branchId),
+              ],
+            },
           },
         },
       );
@@ -268,11 +273,15 @@ export class AdminStatsService {
         },
         { $unwind: { path: '$student', preserveNullAndEmptyArrays: true } },
         {
+          // Ưu tiên chi nhánh ghi trên khoản thu (snapshot lúc thu); chỉ khi không có
+          // mới lấy theo học sinh. Khớp cả dạng chuỗi (User.branchId) lẫn ObjectId.
           $match: {
-            $or: [
-              { branchId: new Types.ObjectId(branchId) },
-              { 'student.branchId': new Types.ObjectId(branchId) },
-            ],
+            $expr: {
+              $in: [
+                { $ifNull: ['$branchId', '$student.branchId'] },
+                branchIdVariants(branchId),
+              ],
+            },
           },
         },
       );
@@ -382,11 +391,15 @@ export class AdminStatsService {
         },
         { $unwind: { path: '$student', preserveNullAndEmptyArrays: true } },
         {
+          // Ưu tiên chi nhánh ghi trên khoản thu (snapshot lúc thu); chỉ khi không có
+          // mới lấy theo học sinh. Khớp cả dạng chuỗi (User.branchId) lẫn ObjectId.
           $match: {
-            $or: [
-              { branchId: new Types.ObjectId(branchId) },
-              { 'student.branchId': new Types.ObjectId(branchId) },
-            ],
+            $expr: {
+              $in: [
+                { $ifNull: ['$branchId', '$student.branchId'] },
+                branchIdVariants(branchId),
+              ],
+            },
           },
         },
       );

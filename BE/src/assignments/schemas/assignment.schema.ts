@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type AssignmentDocument = HydratedDocument<Assignment>;
 
@@ -16,10 +16,10 @@ export class Assignment {
   @Prop()
   description?: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'ClassEntity', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'ClassEntity', required: true })
   classId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Subject' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Subject' })
   subjectId?: Types.ObjectId;
 
   @Prop({ type: String, enum: AssignmentType, required: true })
@@ -34,7 +34,7 @@ export class Assignment {
   @Prop({ type: [String], default: [] })
   attachments: string[];
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   createdBy: Types.ObjectId;
 }
 

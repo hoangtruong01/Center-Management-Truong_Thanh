@@ -1,6 +1,7 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { branchIdVariants } from '../utils/branch-id';
 import {
   Payment,
   PaymentDocument,
@@ -195,7 +196,8 @@ export class FinanceService {
         {
           $match: {
             $expr: {
-              $eq: [
+              // payment.branchId là ObjectId, student.branchId là chuỗi: khớp cả 2 dạng.
+              $in: [
                 {
                   $cond: [
                     { $ifNull: ['$branchId', false] },
@@ -203,7 +205,7 @@ export class FinanceService {
                     '$student.branchId',
                   ],
                 },
-                new Types.ObjectId(branchId),
+                branchIdVariants(branchId),
               ],
             },
           },
@@ -301,7 +303,8 @@ export class FinanceService {
         {
           $match: {
             $expr: {
-              $eq: [
+              // payment.branchId là ObjectId, student.branchId là chuỗi: khớp cả 2 dạng.
+              $in: [
                 {
                   $cond: [
                     { $ifNull: ['$branchId', false] },
@@ -309,7 +312,7 @@ export class FinanceService {
                     '$studentInfo.branchId',
                   ],
                 },
-                new Types.ObjectId(branchId),
+                branchIdVariants(branchId),
               ],
             },
           },

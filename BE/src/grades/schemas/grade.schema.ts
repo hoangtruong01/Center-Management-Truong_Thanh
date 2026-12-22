@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type GradeDocument = HydratedDocument<Grade>;
 
@@ -18,19 +18,19 @@ export enum GradeCategory {
 
 @Schema({ timestamps: true })
 export class Grade {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   studentId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'ClassEntity', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'ClassEntity', required: true })
   classId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Subject' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Subject' })
   subjectId?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'Assignment' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Assignment' })
   assignmentId?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'GradingSheet' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'GradingSheet' })
   gradingSheetId?: Types.ObjectId;
 
   @Prop({ required: true })
@@ -45,7 +45,7 @@ export class Grade {
   @Prop({ type: String, enum: GradeCategory })
   category?: GradeCategory;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   gradedBy: Types.ObjectId;
 
   @Prop({ required: true })

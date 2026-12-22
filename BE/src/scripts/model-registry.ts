@@ -1,0 +1,69 @@
+/**
+ * Danh sách mọi model Mongoose mà app đăng ký (MongooseModule.forFeature).
+ * Dùng cho script chuẩn hoá dữ liệu và kiểm thử chặn tái phát (BE-15).
+ * Kiểm thử e2e model-registry.e2e-spec.ts báo lỗi nếu app đăng ký model mới mà quên thêm vào đây.
+ */
+import type { Schema } from 'mongoose';
+import { ApprovalRequestSchema } from '../approvals/schemas/approval-request.schema';
+import { AssessmentSchema } from '../assessments/schemas/assessment.schema';
+import { AssignmentSchema } from '../assignments/schemas/assignment.schema';
+import { AttendanceSchema } from '../attendance/schemas/attendance.schema';
+import { BranchSchema } from '../branches/schemas/branch.schema';
+import { ClassSchema } from '../classes/schemas/class.schema';
+import { ClassPaymentRequestSchema } from '../payment-requests/schemas/class-payment-request.schema';
+import { DocumentSchema } from '../documents/schemas/document.schema';
+import { EvaluationPeriodSchema } from '../feedback/schemas/evaluation-period.schema';
+import { ExpenseSchema } from '../expenses/schemas/expense.schema';
+import { FeedbackSchema } from '../feedback/schemas/feedback.schema';
+import { GoalSchema } from '../goals/schemas/goal.schema';
+import { GradeSchema } from '../grades/schemas/grade.schema';
+import { GradingSheetSchema } from '../grades/schemas/grading-sheet.schema';
+import { IncidentSchema } from '../incidents/schemas/incident.schema';
+import { InviteTokenSchema } from '../invites/schemas/invite-token.schema';
+import { InvoiceSchema } from '../tuition/schemas/invoice.schema';
+import { MessageSchema } from '../chat/schemas/message.schema';
+import { NotificationSchema } from '../notifications/schemas/notification.schema';
+import { OrderSchema } from '../orders/schemas/order.schema';
+import { PaymentSchema } from '../payments/schemas/payment.schema';
+import { PaymentTransactionSchema } from '../payments/schemas/payment-transaction.schema';
+import { SessionSchema } from '../sessions/schemas/session.schema';
+import { StudentPaymentRequestSchema } from '../payment-requests/schemas/student-payment-request.schema';
+import { SubmissionSchema } from '../submissions/schemas/submission.schema';
+import { TeacherPayoutSchema } from '../finance/schemas/teacher-payout.schema';
+import { UserSchema } from '../users/schemas/user.schema';
+
+export interface RegisteredModel {
+  /** Tên model đúng như MongooseModule.forFeature({ name }) */
+  name: string;
+  schema: Schema;
+}
+
+export const MODEL_REGISTRY: RegisteredModel[] = [
+  { name: 'ApprovalRequest', schema: ApprovalRequestSchema },
+  { name: 'Assessment', schema: AssessmentSchema },
+  { name: 'Assignment', schema: AssignmentSchema },
+  { name: 'Attendance', schema: AttendanceSchema },
+  { name: 'Branch', schema: BranchSchema },
+  { name: 'ClassEntity', schema: ClassSchema },
+  { name: 'ClassPaymentRequest', schema: ClassPaymentRequestSchema },
+  { name: 'DocumentEntity', schema: DocumentSchema },
+  { name: 'EvaluationPeriod', schema: EvaluationPeriodSchema },
+  { name: 'Expense', schema: ExpenseSchema },
+  { name: 'Feedback', schema: FeedbackSchema },
+  { name: 'Goal', schema: GoalSchema },
+  { name: 'Grade', schema: GradeSchema },
+  { name: 'GradingSheet', schema: GradingSheetSchema },
+  { name: 'Incident', schema: IncidentSchema },
+  { name: 'InviteToken', schema: InviteTokenSchema },
+  { name: 'Invoice', schema: InvoiceSchema },
+  { name: 'Message', schema: MessageSchema },
+  { name: 'Notification', schema: NotificationSchema },
+  { name: 'Order', schema: OrderSchema },
+  { name: 'Payment', schema: PaymentSchema },
+  { name: 'PaymentTransaction', schema: PaymentTransactionSchema },
+  { name: 'Session', schema: SessionSchema },
+  { name: 'StudentPaymentRequest', schema: StudentPaymentRequestSchema },
+  { name: 'Submission', schema: SubmissionSchema },
+  { name: 'TeacherPayout', schema: TeacherPayoutSchema },
+  { name: 'User', schema: UserSchema },
+];

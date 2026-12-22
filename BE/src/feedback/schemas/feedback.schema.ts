@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type FeedbackDocument = HydratedDocument<Feedback>;
 
@@ -23,16 +23,16 @@ export class EvaluationCriteria {
 
 @Schema({ timestamps: true })
 export class Feedback {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   teacherId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   studentId: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'ClassEntity' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'ClassEntity' })
   classId?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'EvaluationPeriod' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'EvaluationPeriod' })
   evaluationPeriodId?: Types.ObjectId;
 
   // Điểm tổng hợp (trung bình của các tiêu chí)

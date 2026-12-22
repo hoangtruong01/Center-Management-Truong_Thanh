@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Types } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type IncidentDocument = Incident & Document;
 
@@ -28,7 +28,7 @@ export enum IncidentPlatform {
 
 @Schema({ timestamps: true })
 export class Incident {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   reporterId: Types.ObjectId;
 
   @Prop({ required: true })
@@ -58,7 +58,7 @@ export class Incident {
   @Prop()
   adminNote: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'User' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   resolvedBy: Types.ObjectId;
 
   @Prop()

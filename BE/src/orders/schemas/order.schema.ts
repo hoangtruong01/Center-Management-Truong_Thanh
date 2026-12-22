@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type OrderDocument = HydratedDocument<Order>;
 
@@ -13,7 +13,7 @@ export enum OrderStatus {
 @Schema({ timestamps: true })
 export class Order {
   // ===== Student Info =====
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true, index: true })
   studentId: Types.ObjectId;
 
   @Prop({ required: true })
@@ -26,7 +26,7 @@ export class Order {
   @Prop({
     type: [
       {
-        classId: { type: Types.ObjectId, ref: 'ClassEntity' },
+        classId: { type: MongooseSchema.Types.ObjectId, ref: 'ClassEntity' },
         className: String,
         classSubject: String,
         classFee: Number,
