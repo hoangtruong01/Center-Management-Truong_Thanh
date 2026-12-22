@@ -21,6 +21,14 @@ import {
   PaymentTransactionDocument,
 } from '../src/payments/schemas/payment-transaction.schema';
 import { PayosGateway } from '../src/payments/gateways/payos.gateway';
+import {
+  ClassPaymentRequest,
+  ClassPaymentRequestDocument,
+} from '../src/payment-requests/schemas/class-payment-request.schema';
+import {
+  StudentPaymentRequest,
+  StudentPaymentRequestDocument,
+} from '../src/payment-requests/schemas/student-payment-request.schema';
 
 /**
  * SEC-01: kiểm tra các đường gian lận thanh toán qua HTTP thật.
@@ -419,5 +427,168 @@ describe('Payments security (e2e)', () => {
     const resolved = await paymentModel.findById(oldPayment._id);
     expect(resolved!.needsReconciliation).toBe(false);
     expect(resolved!.reconciliationResolvedBy).toBeDefined();
+  });
+
+  // ---------------- Legacy data: id lưu dạng chuỗi ----------------
+
+  it('ownership check works even when legacy rows store paidBy/studentId as strings', async () => {
+    // paidBy/studentId đang là Mixed trong schema: dữ liệu cũ có thể là chuỗi.
+    // Ghi thẳng qua driver để mô phỏng đúng dạng lưu đó.
+    const legacyId = new Types.ObjectId();
+    await paymentModel.collection.insertOne({
+      _id: legacyId,
+      requestIds: [new Types.ObjectId()],
+      paidBy: studentA._id.toString(),
+      studentId: studentA._id.toString(),
+      amount: 200_000,
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.SUCCESS,
+    });
+
+    await request(app.getHttpServer())
+      .get(`/payments/${legacyId.toString()}`)
+      .set('Authorization', `Bearer ${studentAToken}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .get(`/payments/${legacyId.toString()}`)
+      .set('Authorization', `Bearer ${studentBToken}`)
+      .expect(404);
+  });
+
+  // ---------------- Luồng tạo thanh toán thật ----------------
+
+  describe('create flow on real data', () => {
+    let classReqModel: Model<ClassPaymentRequestDocument>;
+    let studentReqModel: Model<StudentPaymentRequestDocument>;
+    let requestId: string;
+    let cashPaymentId: string;
+    let createLinkSpy: jest.SpyInstance;
+    let cancelLinkSpy: jest.SpyInstance;
+
+    beforeAll(async () => {
+      classReqModel = app.get(getModelToken(ClassPaymentRequest.name));
+      studentReqModel = app.get(getModelToken(StudentPaymentRequest.name));
+
+      const classId = new Types.ObjectId();
+      const classReq = await classReqModel.create({
+        classId,
+        title: 'Học phí tháng 12',
+        amount: 1_500_000,
+        createdBy: new Types.ObjectId(),
+        className: 'Toán 9A',
+        classSubject: 'Toán',
+      });
+      const studentReq = await studentReqModel.create({
+        classPaymentRequestId: classReq._id,
+        classId,
+        studentId: studentA._id,
+        studentName: 'Student A',
+        className: 'Toán 9A',
+        classSubject: 'Toán',
+        title: 'Học phí tháng 12',
+        baseAmount: 1_500_000,
+        finalAmount: 1_500_000,
+      });
+      requestId = studentReq._id.toString();
+
+      // Không gọi mạng tới PayOS trong test
+      createLinkSpy = jest
+        .spyOn(PayosGateway.prototype, 'createPayment')
+        .mockImplementation(async (params) => ({
+          paymentUrl: `https://pay.test/${params.orderCode}`,
+          vnpTxnRef: `PAYOS_${params.orderCode}`,
+        }));
+      cancelLinkSpy = jest
+        .spyOn(PayosGateway.prototype, 'cancelPaymentLink')
+        .mockImplementation(async () => undefined);
+    });
+
+    const create = (method: string, token = studentAToken) =>
+      request(app.getHttpServer())
+        .post('/payments/create')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ requestIds: [requestId], method });
+
+    it('student registers a cash payment (PENDING_CASH)', async () => {
+      const res = await create('CASH').expect(201);
+      cashPaymentId = res.body.paymentId;
+      const cash = await paymentModel.findById(cashPaymentId);
+      expect(cash!.status).toBe(PaymentStatus.PENDING_CASH);
+    });
+
+    it('cannot switch to PayOS (or a 2nd cash) while cash awaits confirmation; cash is untouched', async () => {
+      const res = await create('PAYOS').expect(409);
+      expect(res.body.message).toContain('tiền mặt');
+      await create('CASH').expect(409);
+
+      const cash = await paymentModel.findById(cashPaymentId);
+      expect(cash!.status).toBe(PaymentStatus.PENDING_CASH);
+      expect(createLinkSpy).not.toHaveBeenCalled();
+    });
+
+    it('student cannot cancel a cash request; admin can, exactly once', async () => {
+      await request(app.getHttpServer())
+        .post(`/payments/cash/${cashPaymentId}/cancel`)
+        .set('Authorization', `Bearer ${studentAToken}`)
+        .send({ reason: 'tự huỷ' })
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .post(`/payments/cash/${cashPaymentId}/cancel`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ reason: 'Phụ huynh chuyển sang trả online' })
+        .expect(201);
+
+      await request(app.getHttpServer())
+        .post(`/payments/cash/${cashPaymentId}/cancel`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ reason: 'lần 2' })
+        .expect(409);
+
+      const cash = await paymentModel.findById(cashPaymentId);
+      expect(cash!.status).toBe(PaymentStatus.CANCELLED);
+    });
+
+    it('a colliding orderCode is retried with a new one (real unique index)', async () => {
+      // Có sẵn giao dịch khác đang giữ mã 777 → lần sinh đầu sẽ đụng E11000
+      await createPendingPayos();
+      await paymentModel.updateOne(
+        { vnpTxnRef: `PAYOS_${orderSeq}` },
+        { $set: { vnpTxnRef: 'PAYOS_777' } },
+      );
+      const codeSpy = jest
+        .spyOn(PayosGateway, 'generateOrderCode')
+        .mockReturnValueOnce(777)
+        .mockReturnValueOnce(888);
+
+      try {
+        const res = await create('PAYOS').expect(201);
+        expect(res.body.vnpTxnRef).toBe('PAYOS_888');
+        expect(createLinkSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ orderCode: 888 }),
+        );
+        const created = await paymentModel.findById(res.body.paymentId);
+        expect(created!.status).toBe(PaymentStatus.PENDING);
+        expect(created!.vnpTxnRef).toBe('PAYOS_888');
+      } finally {
+        codeSpy.mockRestore();
+      }
+    });
+
+    it('a new PayOS attempt cancels the previous unpaid link on PayOS and in DB', async () => {
+      const res = await create('PAYOS').expect(201);
+
+      expect(cancelLinkSpy).toHaveBeenCalledWith(888, expect.any(String));
+      const previous = await paymentModel.findOne({ vnpTxnRef: 'PAYOS_888' });
+      expect(previous!.status).toBe(PaymentStatus.CANCELLED);
+
+      const open = await paymentModel.countDocuments({
+        requestIds: new Types.ObjectId(requestId),
+        status: { $in: ['init', 'pending', 'pending_cash'] },
+      });
+      expect(open).toBe(1);
+      expect(res.body.paymentId).toBeDefined();
+    });
   });
 });

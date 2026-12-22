@@ -9,11 +9,14 @@ import {
 } from '@jest/globals';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { PaymentsService } from './payments.service';
+import { PayosGateway } from './gateways/payos.gateway';
 import { PaymentMethod, PaymentStatus } from './schemas/payment.schema';
 import { UserRole } from '../common/enums/role.enum';
 
@@ -34,15 +37,22 @@ function query<T>(value: T): any {
 }
 
 function buildService() {
-  const paymentModel: any = {
+  // Model vừa gọi static (find, updateOne...) vừa khởi tạo được bằng `new`
+  const saveMock = jest.fn(async function (this: any) {
+    return this;
+  });
+  const paymentModel: any = jest.fn(function (this: any, doc: any) {
+    Object.assign(this, { _id: new Types.ObjectId(), ...doc, save: saveMock });
+  });
+  Object.assign(paymentModel, {
     // Mặc định: không có giao dịch SUCCESS nào khác trên cùng khoản phí
     find: jest.fn(() => query([])),
     findById: jest.fn(),
     findOne: jest.fn(),
     findOneAndUpdate: jest.fn(),
-    updateOne: jest.fn(),
+    updateOne: jest.fn(async () => ({ modifiedCount: 1 })),
     updateMany: jest.fn(async () => ({ modifiedCount: 1 })),
-  };
+  });
   const transactionModel: any = jest.fn();
   const userModel: any = { findById: jest.fn(), findOne: jest.fn() };
   const branchModel: any = { findById: jest.fn() };
@@ -86,6 +96,7 @@ function buildService() {
     payosGateway,
     toMock,
     emitMock,
+    saveMock,
   };
 }
 
@@ -805,5 +816,189 @@ describe('PaymentsService.confirmCashPayment (race)', () => {
 
     expect(result.success).toBe(true);
     expect(ctx.paymentRequestsService.markAsPaid).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================================
+describe('PaymentsService: tiền mặt đang chờ (PENDING_CASH)', () => {
+  let ctx: ReturnType<typeof buildService>;
+  beforeEach(() => {
+    ctx = buildService();
+    ctx.paymentRequestsService.validateRequestsForPayment.mockImplementation(
+      async () => ({ requests: [{}], totalAmount: 500_000 }),
+    );
+  });
+
+  it.each(['PAYOS', 'CASH'] as const)(
+    'blocks creating a new %s payment while a cash payment is awaiting confirmation, and never cancels it',
+    async (method) => {
+      const pendingCash = makePayment({
+        method: PaymentMethod.CASH,
+        status: PaymentStatus.PENDING_CASH,
+        vnpTxnRef: undefined,
+      });
+      ctx.paymentModel.find.mockImplementationOnce(() => query([pendingCash]));
+
+      await expect(
+        ctx.service.createPayment(
+          { requestIds: [new Types.ObjectId().toString()], method },
+          new Types.ObjectId().toString(),
+          UserRole.Student,
+          '127.0.0.1',
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      expect(ctx.paymentModel.updateOne).not.toHaveBeenCalled();
+      expect(ctx.paymentModel.findOneAndUpdate).not.toHaveBeenCalled();
+      expect(ctx.payosGateway.cancelPaymentLink).not.toHaveBeenCalled();
+      expect(ctx.saveMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('admin cancel only touches a CASH payment that is still PENDING_CASH', async () => {
+    const payment = makePayment({
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.PENDING_CASH,
+    });
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => ({
+      ...payment,
+      status: PaymentStatus.CANCELLED,
+    }));
+    const adminId = new Types.ObjectId().toString();
+
+    const result = await ctx.service.cancelCashPayment(
+      payment._id.toString(),
+      adminId,
+      'Phụ huynh chuyển sang trả online',
+    );
+
+    expect(result.success).toBe(true);
+    const [filter, update] = ctx.paymentModel.findOneAndUpdate.mock.calls[0];
+    expect(filter.method).toBe(PaymentMethod.CASH);
+    expect(filter.status).toBe(PaymentStatus.PENDING_CASH);
+    expect(update.$set.status).toBe(PaymentStatus.CANCELLED);
+    expect(ctx.transactionModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        performedBy: new Types.ObjectId(adminId),
+      }),
+    );
+  });
+
+  it('admin cancel refuses (409) a cash payment that was already confirmed', async () => {
+    const payment = makePayment({
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.SUCCESS,
+    });
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => null);
+    ctx.paymentModel.findById.mockImplementation(async () => payment);
+
+    await expect(
+      ctx.service.cancelCashPayment(
+        payment._id.toString(),
+        new Types.ObjectId().toString(),
+        'nhầm',
+      ),
+    ).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+// ============================================================
+describe('PaymentsService: giữ chỗ mã đơn PayOS (E11000 retry)', () => {
+  let ctx: ReturnType<typeof buildService>;
+  const studentId = new Types.ObjectId().toString();
+  const duplicateKeyError = Object.assign(
+    new Error('E11000 duplicate key error index: vnpTxnRef_1'),
+    { code: 11000, keyPattern: { vnpTxnRef: 1 } },
+  );
+
+  beforeEach(() => {
+    ctx = buildService();
+    ctx.paymentRequestsService.validateRequestsForPayment.mockImplementation(
+      async () => ({
+        requests: [{ classSubject: 'Toán' }],
+        totalAmount: 500_000,
+      }),
+    );
+    ctx.userModel.findById.mockReturnValue({
+      lean: jest.fn(async () => ({ _id: studentId })),
+    });
+    ctx.payosGateway.createPayment = jest.fn(async (params: any) => ({
+      paymentUrl: 'https://pay.test/checkout',
+      vnpTxnRef: `PAYOS_${params.orderCode}`,
+    }));
+    ctx.gatewayFactory.getByMethod.mockReturnValue(ctx.payosGateway);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  function create() {
+    return ctx.service.createPayment(
+      { requestIds: [new Types.ObjectId().toString()], method: 'PAYOS' },
+      studentId,
+      UserRole.Student,
+      '127.0.0.1',
+    );
+  }
+
+  it('retries with a new orderCode when the first one collides, and PayOS receives the reserved code', async () => {
+    jest
+      .spyOn(PayosGateway, 'generateOrderCode')
+      .mockReturnValueOnce(111)
+      .mockReturnValueOnce(222);
+    const savedRefs: string[] = [];
+    ctx.saveMock
+      .mockImplementationOnce(async function (this: any) {
+        savedRefs.push(this.vnpTxnRef);
+        throw duplicateKeyError;
+      })
+      .mockImplementationOnce(async function (this: any) {
+        savedRefs.push(this.vnpTxnRef);
+        return this;
+      });
+
+    const result = await create();
+
+    expect(savedRefs).toEqual(['PAYOS_111', 'PAYOS_222']);
+    expect(ctx.payosGateway.createPayment).toHaveBeenCalledTimes(1);
+    expect(ctx.payosGateway.createPayment).toHaveBeenCalledWith(
+      expect.objectContaining({ orderCode: 222 }),
+    );
+    expect(result.vnpTxnRef).toBe('PAYOS_222');
+  });
+
+  it('gives up after 3 collisions with 503 and never calls PayOS', async () => {
+    ctx.saveMock.mockImplementation(async () => {
+      throw duplicateKeyError;
+    });
+
+    await expect(create()).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(ctx.saveMock).toHaveBeenCalledTimes(3);
+    expect(ctx.payosGateway.createPayment).not.toHaveBeenCalled();
+  });
+
+  it('does not retry on other database errors', async () => {
+    const otherError = Object.assign(new Error('E11000 on _id'), {
+      code: 11000,
+      keyPattern: { _id: 1 },
+    });
+    ctx.saveMock.mockImplementation(async () => {
+      throw otherError;
+    });
+
+    await expect(create()).rejects.toBe(otherError);
+    expect(ctx.saveMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the reserved payment FAILED when PayOS link creation fails', async () => {
+    ctx.payosGateway.createPayment = jest.fn(async () => {
+      throw new Error('ECONNRESET');
+    });
+
+    await expect(create()).rejects.toBeInstanceOf(ServiceUnavailableException);
+    const [filter, update] = ctx.paymentModel.updateOne.mock.calls[0];
+    expect(filter.status).toBe(PaymentStatus.PENDING);
+    expect(update.$set.status).toBe(PaymentStatus.FAILED);
   });
 });

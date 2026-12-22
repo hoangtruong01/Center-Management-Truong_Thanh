@@ -6,7 +6,8 @@ import {
 
 export class FakeGateway implements PaymentGateway {
   async createPayment(params: CreatePaymentParams): Promise<PaymentResult> {
-    const fakeTxnId = `FAKE_${Date.now()}`;
+    // Gắn theo id giao dịch để luôn duy nhất (không trùng khi cùng mili-giây)
+    const fakeTxnId = `FAKE_${params.orderId}`;
 
     // Tạo link đến trang fake checkout
     // Format: /payment/fake-checkout?paymentId=...

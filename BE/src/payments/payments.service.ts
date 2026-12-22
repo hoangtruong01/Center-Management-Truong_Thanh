@@ -3,7 +3,10 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
+  HttpException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, Types, UpdateQuery } from 'mongoose';
@@ -24,6 +27,7 @@ import { User, UserDocument } from '../users/schemas/user.schema';
 import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import { PaymentGatewayFactory } from './gateways/gateway.factory';
 import { PayosGateway, PayosWebhook } from './gateways/payos.gateway';
+import type { PaymentResult } from './gateways/payment.gateway';
 import { ChatGateway } from '../chat/chat.gateway';
 import { UserRole } from '../common/enums/role.enum';
 
@@ -44,6 +48,26 @@ const OPEN_STATUSES = [
   PaymentStatus.PENDING,
   PaymentStatus.PENDING_CASH,
 ];
+
+/** Số lần thử lại khi mã đơn PayOS bị trùng (E11000). */
+const ORDER_CODE_MAX_ATTEMPTS = 3;
+
+/** Lỗi MongoDB trùng khoá unique (E11000) trên đúng field cần kiểm. */
+function isDuplicateKeyError(error: unknown, field: string): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as {
+    code?: number;
+    keyPattern?: Record<string, unknown>;
+    keyValue?: Record<string, unknown>;
+    message?: string;
+  };
+  if (e.code !== 11000) return false;
+  return Boolean(
+    (e.keyPattern && field in e.keyPattern) ||
+    (e.keyValue && field in e.keyValue) ||
+    e.message?.includes(field),
+  );
+}
 
 /** Lấy id dạng chuỗi từ ObjectId hoặc document đã populate. */
 function refId(ref: unknown): string {
@@ -224,9 +248,57 @@ export class PaymentsService {
       throw new BadRequestException('Phương thức thanh toán không hợp lệ');
     }
 
+    const orderInfo = `Thanh toan hoc phi - ${requests.length} yeu cau`;
+
+    if (gateway && dto.method === PaymentMethod.PAYOS) {
+      // Giữ chỗ mã đơn hàng trong DB (unique index) TRƯỚC khi tạo link PayOS,
+      // để link PayOS luôn khớp đúng 1 giao dịch trong hệ thống.
+      const orderCode = await this.reservePayosOrderCode(payment);
+
+      let result: PaymentResult;
+      try {
+        result = await gateway.createPayment({
+          orderId: (payment._id as Types.ObjectId).toString(),
+          amount: totalAmount,
+          orderInfo,
+          ipAddr,
+          requestIds: dto.requestIds,
+          orderCode,
+        });
+      } catch (error) {
+        await this.paymentModel.updateOne(
+          { _id: payment._id, status: PaymentStatus.PENDING },
+          {
+            $set: {
+              status: PaymentStatus.FAILED,
+              failReason: 'Không tạo được link PayOS',
+            },
+          },
+        );
+        this.logger.error(
+          `Tạo link PayOS thất bại cho ${orderCode}: ${(error as Error).message}`,
+        );
+        if (error instanceof HttpException) throw error;
+        throw new ServiceUnavailableException(
+          'Không kết nối được cổng thanh toán, vui lòng thử lại sau',
+        );
+      }
+
+      await this.logTransaction(
+        payment._id as Types.ObjectId,
+        TransactionType.CREATE,
+        { ...result, amount: totalAmount, requestIds: dto.requestIds },
+        `Created ${dto.method} payment`,
+      );
+
+      return {
+        paymentId: (payment._id as Types.ObjectId).toString(),
+        ...result,
+      };
+    }
+
     if (gateway) {
-      // PAYOS or FAKE
-      const orderInfo = `Thanh toan hoc phi - ${requests.length} yeu cau`;
+      // FAKE (chỉ dev)
       const result = await gateway.createPayment({
         orderId: (payment._id as Types.ObjectId).toString(),
         amount: totalAmount,
@@ -438,6 +510,34 @@ export class PaymentsService {
     return false;
   }
 
+  // ==================== ORDER CODE RESERVATION ====================
+
+  /**
+   * Lưu giao dịch với mã đơn PayOS mới. Nếu trùng mã (E11000 trên vnpTxnRef,
+   * xác suất rất thấp khi 2 người tạo cùng mili-giây) thì sinh mã khác và thử
+   * lại, tối đa ORDER_CODE_MAX_ATTEMPTS lần.
+   */
+  private async reservePayosOrderCode(
+    payment: PaymentDocument,
+  ): Promise<number> {
+    for (let attempt = 1; attempt <= ORDER_CODE_MAX_ATTEMPTS; attempt++) {
+      const orderCode = PayosGateway.generateOrderCode();
+      payment.vnpTxnRef = `PAYOS_${orderCode}`;
+      try {
+        await payment.save();
+        return orderCode;
+      } catch (error) {
+        if (!isDuplicateKeyError(error, 'vnpTxnRef')) throw error;
+        this.logger.warn(
+          `Trùng mã đơn PayOS ${orderCode} (lần ${attempt}/${ORDER_CODE_MAX_ATTEMPTS}), sinh mã mới`,
+        );
+      }
+    }
+    throw new ServiceUnavailableException(
+      'Hệ thống đang bận, vui lòng thử lại sau ít phút',
+    );
+  }
+
   // ==================== SUPERSEDE OPEN PAYMENTS ====================
 
   /**
@@ -451,6 +551,14 @@ export class PaymentsService {
       requestIds: { $in: requestIds.map((id) => new Types.ObjectId(id)) },
       status: { $in: OPEN_STATUSES },
     });
+
+    // Tiền mặt đang chờ xác nhận: KHÔNG tự huỷ (phụ huynh có thể đã đưa tiền
+    // cho nhân viên). Chặn tạo giao dịch mới; chỉ admin được huỷ yêu cầu này.
+    if (openPayments.some((p) => p.status === PaymentStatus.PENDING_CASH)) {
+      throw new ConflictException(
+        'Khoản phí đang chờ xác nhận nộp tiền mặt. Vui lòng liên hệ trung tâm để xác nhận hoặc huỷ yêu cầu tiền mặt trước khi thanh toán cách khác.',
+      );
+    }
 
     for (const open of openPayments) {
       const orderCode =
@@ -775,6 +883,54 @@ export class PaymentsService {
       return { success: true, message: 'Giao dịch đã được xác nhận trước đó' };
     }
     return { success: true, message: 'Đã xác nhận thanh toán thành công' };
+  }
+
+  /**
+   * Admin huỷ yêu cầu nộp tiền mặt đang chờ (vd. phụ huynh đổi sang trả
+   * online). Chỉ huỷ được khi vẫn còn PENDING_CASH: không bao giờ đè lên
+   * giao dịch đã được xác nhận.
+   */
+  async cancelCashPayment(
+    paymentId: string,
+    adminId: string,
+    reason: string,
+  ): Promise<{ success: boolean; message: string }> {
+    if (!Types.ObjectId.isValid(paymentId)) {
+      throw new NotFoundException('Không tìm thấy giao dịch');
+    }
+    const adminObjectId = new Types.ObjectId(adminId);
+    const updated = await this.paymentModel.findOneAndUpdate(
+      {
+        _id: new Types.ObjectId(paymentId),
+        method: PaymentMethod.CASH,
+        status: PaymentStatus.PENDING_CASH,
+      },
+      {
+        $set: {
+          status: PaymentStatus.CANCELLED,
+          failReason: `Admin huỷ yêu cầu tiền mặt: ${reason}`,
+        },
+      },
+      { new: true },
+    );
+
+    if (!updated) {
+      const existing = await this.paymentModel.findById(paymentId);
+      if (!existing) throw new NotFoundException('Không tìm thấy giao dịch');
+      throw new ConflictException(
+        'Chỉ huỷ được yêu cầu tiền mặt đang chờ xác nhận',
+      );
+    }
+
+    await this.emitPaymentStatusUpdated(updated);
+    await this.logTransaction(
+      updated._id as Types.ObjectId,
+      TransactionType.SYSTEM,
+      { reason },
+      'Admin huỷ yêu cầu tiền mặt',
+      adminObjectId,
+    );
+    return { success: true, message: 'Đã huỷ yêu cầu nộp tiền mặt' };
   }
 
   async findPendingCashPayments(): Promise<Payment[]> {

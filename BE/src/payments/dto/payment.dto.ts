@@ -43,6 +43,14 @@ export class ConfirmCashPaymentDto {
   paymentId: string;
 }
 
+export class CancelCashPaymentDto {
+  // Lý do huỷ (vd. "Phụ huynh chuyển sang thanh toán online")
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason: string;
+}
+
 export class ResolveReconciliationDto {
   // Ghi chú cách xử lý (vd. "Đã hoàn 1.500.000đ qua chuyển khoản ngày 23/12")
   @IsString()

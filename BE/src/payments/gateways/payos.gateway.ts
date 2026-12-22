@@ -67,7 +67,7 @@ export class PayosGateway implements PaymentGateway {
   async createPayment(params: CreatePaymentParams): Promise<PaymentResult> {
     const payOS = this.requireClient();
 
-    const orderCode = PayosGateway.generateOrderCode();
+    const orderCode = params.orderCode ?? PayosGateway.generateOrderCode();
 
     // Return URL phải trỏ về BACKEND để server tự hỏi PayOS trạng thái thật
     const backendUrl = process.env.BACKEND_URL || 'http://localhost:3000';

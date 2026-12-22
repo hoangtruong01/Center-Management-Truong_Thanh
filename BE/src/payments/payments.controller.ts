@@ -19,6 +19,7 @@ import {
   ConfirmCashPaymentDto,
   FakeCallbackDto,
   ResolveReconciliationDto,
+  CancelCashPaymentDto,
 } from './dto/payment.dto';
 import type { PayosWebhook } from './gateways/payos.gateway';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -109,6 +110,22 @@ export class PaymentsController {
   @Roles(UserRole.Admin)
   async confirmCashPayment(@Request() req, @Body() dto: ConfirmCashPaymentDto) {
     return this.paymentsService.confirmCashPayment(dto, req.user._id);
+  }
+
+  /** Admin huỷ yêu cầu nộp tiền mặt đang chờ (học sinh/phụ huynh không tự huỷ được). */
+  @Post('cash/:id/cancel')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.Admin)
+  async cancelCashPayment(
+    @Request() req,
+    @Param('id') id: string,
+    @Body() dto: CancelCashPaymentDto,
+  ) {
+    return this.paymentsService.cancelCashPayment(
+      id,
+      req.user._id.toString(),
+      dto.reason,
+    );
   }
 
   @Get('cash/pending')

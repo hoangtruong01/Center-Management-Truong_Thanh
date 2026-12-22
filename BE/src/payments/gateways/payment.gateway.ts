@@ -12,6 +12,8 @@ export interface CreatePaymentParams {
   orderInfo: string;
   ipAddr: string;
   requestIds: string[];
+  // Mã đơn PayOS đã được giữ chỗ (unique) trong DB trước khi tạo link
+  orderCode?: number;
 }
 
 export interface PaymentGateway {
