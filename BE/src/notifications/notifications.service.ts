@@ -12,6 +12,7 @@ import { UserRole } from '../common/enums/role.enum';
 import { ClassEntity, ClassDocument, ClassSchema } from '../classes/schemas/class.schema';
 
 import { UsersModule } from '../users/users.module';
+import { isDuplicateKeyError } from '../utils/mongo-errors';
 
 @Injectable()
 export class NotificationsService {
@@ -30,6 +31,48 @@ export class NotificationsService {
       userId: dto.userId ? new Types.ObjectId(dto.userId) : undefined,
     });
     return doc.save();
+  }
+
+  /**
+   * Tạo thông báo đúng 1 lần cho mỗi (userId, dedupeKey), an toàn khi gọi song song
+   * hoặc từ nhiều instance. Trả về true nếu lần gọi này thực sự tạo thông báo.
+   */
+  async createOnce(
+    dto: CreateNotificationDto,
+    dedupeKey: string,
+  ): Promise<boolean> {
+    const userId = dto.userId ? new Types.ObjectId(dto.userId) : undefined;
+    try {
+      const res = await this.model
+        .updateOne(
+          { userId, dedupeKey },
+          {
+            $setOnInsert: {
+              title: dto.title,
+              body: dto.body,
+              type: dto.type,
+              read: false,
+              ...(dto.studentId
+                ? { studentId: new Types.ObjectId(dto.studentId) }
+                : {}),
+            },
+          },
+          { upsert: true },
+        )
+        .exec();
+      return res.upsertedCount > 0;
+    } catch (error) {
+      if (isDuplicateKeyError(error)) return false;
+      throw error;
+    }
+  }
+
+  /** Người dùng đã nhận thông báo có dedupeKey này chưa. */
+  async hasDeduped(userId: string, dedupeKey: string): Promise<boolean> {
+    const found = await this.model
+      .exists({ userId: new Types.ObjectId(userId), dedupeKey })
+      .exec();
+    return !!found;
   }
 
   listForUser(user: UserDocument) {
@@ -67,12 +110,30 @@ export class NotificationsService {
     return { message: 'Xóa tất cả thông báo thành công' };
   }
 
-  async notifyAdmins(dto: Omit<CreateNotificationDto, 'userId'>) {
+  async notifyAdmins(
+    dto: Omit<CreateNotificationDto, 'userId'>,
+    options?: { dedupeKey?: string },
+  ) {
     // 1. Tìm tất cả users có quyền Admin
     const admins = await this.userModel.find({ role: UserRole.Admin }).exec();
 
     if (!admins || admins.length === 0) {
       return { message: 'Không có Admin nào trong hệ thống để nhận thông báo' };
+    }
+
+    if (options?.dedupeKey) {
+      const results = await Promise.all(
+        admins.map((admin) =>
+          this.createOnce(
+            { ...dto, userId: admin._id.toString() },
+            options.dedupeKey!,
+          ),
+        ),
+      );
+      return {
+        message: 'Gửi thông báo cho Admin thành công',
+        count: results.filter(Boolean).length,
+      };
     }
 
     // 2. Tạo mảng dữ liệu thông báo cho từng Admin

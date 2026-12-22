@@ -25,7 +25,7 @@ import type { UserDocument } from '../users/schemas/user.schema';
 @Controller('attendance')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class AttendanceController {
-  constructor(private readonly attendanceService: AttendanceService) { }
+  constructor(private readonly attendanceService: AttendanceService) {}
 
   @Post()
   @Roles(UserRole.Admin, UserRole.Teacher)
@@ -79,7 +79,11 @@ export class AttendanceController {
 
   @Patch(':id')
   @Roles(UserRole.Admin, UserRole.Teacher)
-  update(@Param('id') id: string, @Body() dto: UpdateAttendanceDto) {
-    return this.attendanceService.update(id, dto);
+  update(
+    @CurrentUser() user: UserDocument,
+    @Param('id') id: string,
+    @Body() dto: UpdateAttendanceDto,
+  ) {
+    return this.attendanceService.update(user, id, dto);
   }
 }

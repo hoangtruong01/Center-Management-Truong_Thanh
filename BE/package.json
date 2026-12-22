@@ -15,6 +15,8 @@
     "seed": "ts-node -r tsconfig-paths/register src/seed.ts",
     "seed:fresh": "ts-node -r tsconfig-paths/register src/seed-fresh.ts",
     "drop-test-db": "ts-node -r tsconfig-paths/register src/scripts/drop-test-db.ts",
+    "attendance:dedupe": "node dist/scripts/attendance-dedupe.js",
+    "db:indexes": "node dist/scripts/sync-indexes.js",
     "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\" --fix",
     "test": "jest",
     "test:watch": "jest --watch",

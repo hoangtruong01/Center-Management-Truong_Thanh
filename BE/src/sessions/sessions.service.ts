@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -20,6 +21,29 @@ import {
 } from './dto/schedule-query.dto';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
+import { isDuplicateKeyError } from '../utils/mongo-errors';
+import {
+  addDaysToDateKey,
+  normalizeTimeKey,
+  vnDateKey,
+  vnDateTime,
+  vnDayOfWeek,
+} from '../utils/vn-time';
+
+const DUPLICATE_SLOT_MESSAGE =
+  'Lớp đã có buổi học thường vào đúng ngày giờ này. Hãy sửa buổi có sẵn hoặc chọn giờ khác.';
+
+/** Đổi lỗi trùng khoá (lớp + ngày + giờ) thành 409 dễ hiểu. */
+async function withSlotConflict<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      throw new ConflictException(DUPLICATE_SLOT_MESSAGE);
+    }
+    throw error;
+  }
+}
 
 type StudentConflictDetail = {
   studentId: string;
@@ -422,7 +446,7 @@ export class SessionsService {
       endTime: new Date(dto.endTime),
       createdBy: user._id,
     });
-    return doc.save();
+    return withSlotConflict(() => doc.save());
   }
 
   findByClass(classId: string) {
@@ -561,75 +585,53 @@ export class SessionsService {
     }
 
     const sessions: Session[] = [];
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+    // Ngày và giờ trong lịch lớp đều hiểu theo giờ VN, không theo múi giờ máy chủ.
+    const startKey = vnDateKey(startDate);
+    const endKey = vnDateKey(endDate);
 
-    // Map dayOfWeek string to number (0 = Sunday, 1 = Monday, ...)
-    const dayMap: Record<string, number> = {
-      sunday: 0,
-      monday: 1,
-      tuesday: 2,
-      wednesday: 3,
-      thursday: 4,
-      friday: 5,
-      saturday: 6,
-      'chủ nhật': 0,
-      'thứ 2': 1,
-      'thứ 3': 2,
-      'thứ 4': 3,
-      'thứ 5': 4,
-      'thứ 6': 5,
-      'thứ 7': 6,
-    };
+    for (
+      let dateKey = startKey;
+      dateKey <= endKey;
+      dateKey = addDaysToDateKey(dateKey, 1)
+    ) {
+      const dayOfWeek = vnDayOfWeek(dateKey);
 
-    // Iterate through each day from start to end
-    const current = new Date(start);
-    while (current <= end) {
-      const dayOfWeek = current.getDay();
-
-      // Check if this day matches any schedule
       for (const schedule of classDoc.schedule) {
-        const scheduleDayNum = schedule.dayOfWeek;
+        if (Number(schedule.dayOfWeek) !== dayOfWeek) continue;
 
-        if (scheduleDayNum === dayOfWeek) {
-          // Parse time
-          const [startHour, startMin] = schedule.startTime
-            .split(':')
-            .map(Number);
-          const [endHour, endMin] = schedule.endTime.split(':').map(Number);
+        const startSlot = normalizeTimeKey(schedule.startTime);
+        const endSlot = normalizeTimeKey(schedule.endTime);
+        if (!startSlot || !endSlot) continue;
 
-          const sessionStart = new Date(current);
-          sessionStart.setHours(startHour, startMin, 0, 0);
+        const sessionStart = vnDateTime(dateKey, startSlot);
+        const sessionEnd = vnDateTime(dateKey, endSlot);
 
-          const sessionEnd = new Date(current);
-          sessionEnd.setHours(endHour, endMin, 0, 0);
+        // Đã có buổi đúng giờ này (kể cả buổi đã huỷ) thì không tạo lại.
+        const existing = await this.model
+          .findOne({
+            classId: new Types.ObjectId(classId),
+            startTime: sessionStart,
+          })
+          .exec();
+        if (existing) continue;
 
-          // Check if session already exists
-          const existing = await this.model
-            .findOne({
-              classId: new Types.ObjectId(classId),
-              startTime: sessionStart,
-            })
-            .exec();
-
-          if (!existing) {
-            const session = new this.model({
-              classId: new Types.ObjectId(classId),
-              startTime: sessionStart,
-              endTime: sessionEnd,
-              type,
-              status: 'pending',
-              createdBy: user._id,
-              note: schedule.room ? `Phòng: ${schedule.room}` : undefined,
-            });
-            const saved = await session.save();
-            sessions.push(saved);
-          }
+        const session = new this.model({
+          classId: new Types.ObjectId(classId),
+          startTime: sessionStart,
+          endTime: sessionEnd,
+          type,
+          status: 'pending',
+          createdBy: user._id,
+          room: schedule.room,
+          note: schedule.room ? `Phòng: ${schedule.room}` : undefined,
+        });
+        try {
+          sessions.push(await session.save());
+        } catch (error) {
+          // Request khác vừa tạo đúng buổi này: bỏ qua thay vì báo lỗi.
+          if (!isDuplicateKeyError(error)) throw error;
         }
       }
-
-      // Move to next day
-      current.setDate(current.getDate() + 1);
     }
 
     return {
@@ -658,7 +660,7 @@ export class SessionsService {
         createdBy: user._id,
         note: item.note,
       });
-      const saved = await session.save();
+      const saved = await withSlotConflict(() => session.save());
       created.push(saved);
     }
 
@@ -817,9 +819,9 @@ export class SessionsService {
     if (dto.startTime) updatePayload.startTime = new Date(dto.startTime);
     if (dto.endTime) updatePayload.endTime = new Date(dto.endTime);
 
-    const updated = await this.model
-      .findByIdAndUpdate(id, updatePayload, { new: true })
-      .exec();
+    const updated = await withSlotConflict(() =>
+      this.model.findByIdAndUpdate(id, updatePayload, { new: true }).exec(),
+    );
     if (!updated) throw new NotFoundException('Session not found');
     return updated;
   }

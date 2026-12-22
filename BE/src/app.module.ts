@@ -51,9 +51,18 @@ const isTestEnv = process.env.NODE_ENV === 'test';
     MongooseModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        uri: configService.get<string>('MONGODB_URI'),
-      }),
+      useFactory: (configService: ConfigService) => {
+        // Production tắt tự tạo index lúc khởi động: unique index mới sẽ tạo lỗi âm thầm
+        // nếu dữ liệu còn trùng. Tạo index bằng `npm run db:indexes` sau khi dọn dữ liệu.
+        const autoIndexFlag = configService.get<string>('MONGO_AUTO_INDEX');
+        return {
+          uri: configService.get<string>('MONGODB_URI'),
+          autoIndex:
+            autoIndexFlag !== undefined && autoIndexFlag !== ''
+              ? autoIndexFlag === 'true'
+              : configService.get<string>('NODE_ENV') !== 'production',
+        };
+      },
     }),
     AuthModule,
     UsersModule,

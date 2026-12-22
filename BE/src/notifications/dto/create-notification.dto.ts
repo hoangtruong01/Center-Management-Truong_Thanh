@@ -1,4 +1,4 @@
-import { IsOptional, IsString } from 'class-validator';
+import { IsMongoId, IsOptional, IsString } from 'class-validator';
 
 export class CreateNotificationDto {
   @IsString()
@@ -14,4 +14,9 @@ export class CreateNotificationDto {
   @IsOptional()
   @IsString()
   userId?: string; // if omitted, broadcast
+
+  /** Học sinh mà thông báo nói tới, để app phụ huynh lọc theo con. */
+  @IsOptional()
+  @IsMongoId()
+  studentId?: string;
 }
