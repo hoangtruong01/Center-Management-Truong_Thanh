@@ -5,13 +5,17 @@
  *
  *   npm run attendance:dedupe                       # dry-run, báo cáo vào ./reports
  *   npm run attendance:dedupe -- --out D:/bao-cao   # đổi thư mục báo cáo
- *   npm run attendance:dedupe -- --apply --confirm <tên database>   # ghi thật
+ *   npm run attendance:dedupe -- --apply --normalize-only --confirm <tên database>  # chỉ bước a+b
+ *   npm run attendance:dedupe -- --apply --confirm <tên database>   # ghi thật, mọi bước
  *
- * Thứ tự triển khai production (MONGO_AUTO_INDEX tắt):
+ * Thứ tự triển khai production (MONGO_AUTO_INDEX tắt). Nên chạy thử trên bản sao/staging trước:
  *   1. Deploy code mới.
- *   2. Chạy dry-run, gửi báo cáo cho người duyệt.
- *   3. Được duyệt: chạy --apply (báo cáo kèm bản sao các bản ghi bị xoá để khôi phục nếu cần).
- *   4. Chạy `npm run db:indexes` để tạo unique index.
+ *   2. NGAY SAU deploy: --apply --normalize-only (đổi kiểu chuỗi -> ObjectId + khoá ngày/giờ).
+ *      Schema mới là ObjectId thật nên bản ghi còn lưu dạng chuỗi sẽ không truy vấn được
+ *      cho tới khi bước này chạy. Bước này không xoá/gộp gì, không cần chờ duyệt.
+ *   3. Chạy dry-run, gửi báo cáo gộp trùng cho người duyệt.
+ *   4. Được duyệt: chạy --apply (báo cáo kèm bản sao các bản ghi bị xoá để khôi phục nếu cần).
+ *   5. Chạy `npm run db:indexes` để tạo unique index.
  *
  * Việc script làm:
  *   a. Đổi các field tham chiếu đang lưu dạng chuỗi sang ObjectId (sessions, attendances,
@@ -60,12 +64,17 @@ type RecordKind = {
 
 export interface DedupeOptions {
   apply: boolean;
+  /**
+   * all: mọi bước. normalize: chỉ bước a + b (đổi kiểu tham chiếu, bổ sung khoá ngày/giờ),
+   * không gộp/xoá gì. Chạy ngay sau deploy, không cần chờ duyệt.
+   */
+  scope?: 'all' | 'normalize';
   now?: Date;
 }
 
 export interface DedupeReport {
   generatedAt: string;
-  mode: 'dry-run' | 'apply';
+  mode: 'dry-run' | 'apply' | 'apply-normalize';
   database: string;
   summary: {
     refFieldsToConvert: Record<string, number>;
@@ -291,7 +300,11 @@ export async function runAttendanceDedupe(
 
   const report: DedupeReport = {
     generatedAt: now.toISOString(),
-    mode: options.apply ? 'apply' : 'dry-run',
+    mode: !options.apply
+      ? 'dry-run'
+      : options.scope === 'normalize'
+        ? 'apply-normalize'
+        : 'apply',
     database: db.databaseName,
     summary: {
       refFieldsToConvert,
@@ -499,6 +512,9 @@ export async function runAttendanceDedupe(
         await db.collection<AnyDoc>(col).bulkWrite(ops, { ordered: false });
     }
     if (keyOps.length) await sessionsCol.bulkWrite(keyOps, { ordered: false });
+  }
+
+  if (options.apply && options.scope !== 'normalize') {
     if (toDeleteIds.length)
       await attendanceCol.deleteMany({ _id: { $in: toDeleteIds } });
     if (attendanceOps.length)
@@ -631,6 +647,7 @@ function parseArgs(argv: string[]) {
   };
   return {
     apply: argv.includes('--apply'),
+    normalizeOnly: argv.includes('--normalize-only'),
     confirm: get('--confirm'),
     out: get('--out') ?? path.resolve(process.cwd(), 'reports'),
   };
@@ -658,7 +675,7 @@ async function main() {
     }
 
     console.log(
-      `Database: ${db.databaseName} | Chế độ: ${args.apply ? 'GHI THẬT' : 'CHẠY THỬ (chỉ đọc)'}`,
+      `Database: ${db.databaseName} | Chế độ: ${!args.apply ? 'CHẠY THỬ (chỉ đọc)' : args.normalizeOnly ? 'GHI: chỉ đổi kiểu + khoá ngày/giờ' : 'GHI THẬT: gộp trùng'}`,
     );
 
     // Luôn chạy thử trước để lưu báo cáo + bản sao, kể cả khi --apply.
@@ -673,12 +690,17 @@ async function main() {
     console.log(`Chi tiết + bản sao: ${base}.json`);
 
     if (args.apply) {
-      const applied = await runAttendanceDedupe(db, { apply: true });
+      const scope = args.normalizeOnly ? 'normalize' : 'all';
+      const applied = await runAttendanceDedupe(db, { apply: true, scope });
       fs.writeFileSync(
-        `${base}.applied.json`,
+        `${base}.applied-${scope}.json`,
         JSON.stringify(applied.summary, null, 2),
       );
-      console.log('Đã ghi. Bước tiếp theo: npm run db:indexes');
+      console.log(
+        scope === 'normalize'
+          ? 'Đã đổi kiểu tham chiếu + bổ sung khoá. Bước tiếp: duyệt báo cáo gộp trùng rồi chạy --apply.'
+          : 'Đã ghi. Bước tiếp theo: npm run db:indexes',
+      );
     }
   } finally {
     await conn.close();

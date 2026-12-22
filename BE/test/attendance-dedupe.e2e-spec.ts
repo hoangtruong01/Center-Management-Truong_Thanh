@@ -168,20 +168,18 @@ describe('attendance-dedupe + db:indexes (e2e)', () => {
 
   it('db:indexes khi còn trùng: báo trùng và KHÔNG tạo index', async () => {
     // Bổ sung khoá cho buổi học để kiểm tra trùng chạy được trên dữ liệu thật.
-    await db
-      .collection('sessions')
-      .updateMany(
-        { _id: { $in: [keeperId, loserId] } },
-        {
-          $set: {
-            isActive: true,
-            type: 'regular',
-            dateKey: '2026-12-22',
-            slotKey: '18:00',
-            classId,
-          },
+    await db.collection('sessions').updateMany(
+      { _id: { $in: [keeperId, loserId] } },
+      {
+        $set: {
+          isActive: true,
+          type: 'regular',
+          dateKey: '2026-12-22',
+          slotKey: '18:00',
+          classId,
         },
-      );
+      },
+    );
     const results = await syncIndexes(connection, { checkOnly: false });
     const att = results.find((r) => r.modelName === 'Attendance')!;
     const ses = results.find((r) => r.modelName === 'Session')!;
@@ -243,6 +241,29 @@ describe('attendance-dedupe + db:indexes (e2e)', () => {
     expect(await db.collection('attendances').find().toArray()).toEqual(
       beforeAtt,
     );
+  });
+
+  it('apply --normalize-only: chỉ đổi kiểu chuỗi -> ObjectId + khoá, không gộp/xoá gì', async () => {
+    const attBefore = await db.collection('attendances').countDocuments();
+    const report = await runAttendanceDedupe(db, {
+      apply: true,
+      scope: 'normalize',
+    });
+    expect(report.mode).toBe('apply-normalize');
+
+    const b = await db.collection('attendances').findOne({ studentId: stB });
+    expect(b?.studentId).toBeInstanceOf(ObjectId);
+    const makeup = await db.collection('sessions').findOne({ _id: makeupId });
+    expect(makeup?.originalSessionId).toEqual(loserId); // chưa trỏ lại
+
+    const loser = await db.collection('sessions').findOne({ _id: loserId });
+    expect(loser?.status).toBe('pending'); // chưa huỷ
+    expect(await db.collection('attendances').countDocuments()).toBe(attBefore);
+
+    const after = await runAttendanceDedupe(db, { apply: false });
+    expect(Object.keys(after.summary.refFieldsToConvert)).toHaveLength(0);
+    expect(after.summary.sessionsMissingKeys).toBe(0);
+    expect(after.summary.duplicateSessionGroups).toBe(1); // vẫn chờ duyệt
   });
 
   it('apply: gộp đúng, chạy lại lần 2 không còn gì để làm, rồi tạo được index', async () => {
