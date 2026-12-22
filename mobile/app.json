@@ -31,10 +31,6 @@
     "plugins": ["expo-router", "expo-secure-store"],
     "experiments": {
       "typedRoutes": true
-    },
-    "extra": {
-      "apiUrl": "http://localhost:3000",
-      "localIP": "192.168.101.87"
     }
   }
 }

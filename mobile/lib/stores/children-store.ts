@@ -1,6 +1,10 @@
 import { create } from "zustand";
 import axios from "axios";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import api, { getAuthData } from "@/lib/api";
+
+// Only an id (not personal data) is stored, keyed by the parent account.
+const selectedChildKey = (parentId: string) => `selected-child:${parentId}`;
 
 export interface ChildInfo {
   _id: string;
@@ -15,6 +19,8 @@ interface ChildrenState {
   children: ChildInfo[];
   selectedChild: ChildInfo | null;
   isLoading: boolean;
+  /** parent whose children are loaded; used to remember the selected child */
+  parentId: string | null;
 
   fetchChildren: (parentId: string) => Promise<void>;
   setSelectedChild: (child: ChildInfo) => void;
@@ -25,6 +31,7 @@ export const useChildrenStore = create<ChildrenState>((set, get) => ({
   children: [],
   selectedChild: null,
   isLoading: false,
+  parentId: null,
 
   fetchChildren: async (parentId: string) => {
     if (!parentId || get().isLoading) return;
@@ -55,19 +62,19 @@ export const useChildrenStore = create<ChildrenState>((set, get) => ({
         // Sẽ được xử lý bởi component gọi
       }
 
-      set({ children: childrenData });
+      // Pick, in order: the child already selected in this session, the child
+      // remembered from the last session, then the first child. Always take the
+      // fresh object from the API, and clear the selection when the parent no
+      // longer has any linked child (never keep showing an unlinked child).
+      const currentId =
+        get().selectedChild?._id ??
+        (await AsyncStorage.getItem(selectedChildKey(parentId)));
+      const nextSelected =
+        childrenData.find((c) => c._id === currentId) ??
+        childrenData[0] ??
+        null;
 
-      // Tự động chọn con đầu tiên nếu chưa chọn
-      const current = get().selectedChild;
-      if (!current && childrenData.length > 0) {
-        set({ selectedChild: childrenData[0] });
-      } else if (current) {
-        // Kiểm tra con đã chọn còn tồn tại không
-        const stillExists = childrenData.find((c) => c._id === current._id);
-        if (!stillExists && childrenData.length > 0) {
-          set({ selectedChild: childrenData[0] });
-        }
-      }
+      set({ children: childrenData, selectedChild: nextSelected, parentId });
     } catch (error) {
       const status = axios.isAxiosError(error)
         ? error.response?.status
@@ -87,9 +94,14 @@ export const useChildrenStore = create<ChildrenState>((set, get) => ({
 
   setSelectedChild: (child: ChildInfo) => {
     set({ selectedChild: child });
+    // Remember the choice for the next app launch (per parent account)
+    const { parentId } = get();
+    if (parentId) {
+      AsyncStorage.setItem(selectedChildKey(parentId), child._id).catch(() => {});
+    }
   },
 
   reset: () => {
-    set({ children: [], selectedChild: null, isLoading: false });
+    set({ children: [], selectedChild: null, isLoading: false, parentId: null });
   },
 }));

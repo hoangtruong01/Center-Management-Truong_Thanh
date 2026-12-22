@@ -504,6 +504,7 @@ export default function HomeScreen() {
 
   // State for grades data
   const [gradesData, setGradesData] = useState<StudentGradeRecord[]>([]);
+  const gradesRequestSeq = useRef(0);
   const [gradesLoading, setGradesLoading] = useState(false);
   const [classRankings, setClassRankings] = useState<
     Record<string, StudentRankInfo>
@@ -525,9 +526,14 @@ export default function HomeScreen() {
         studentId || (role === "student" ? user?._id : selectedChild?._id);
       if (!targetId) return;
 
+      // Only the latest request may update state (parent switching child fast)
+      const requestId = ++gradesRequestSeq.current;
+      const isStale = () => requestId !== gradesRequestSeq.current;
+
       setGradesLoading(true);
       try {
         const data = await gradingService.getMyGrades(targetId);
+        if (isStale()) return;
         setGradesData(data);
 
         // Lấy xếp hạng cho từng lớp
@@ -547,11 +553,12 @@ export default function HomeScreen() {
             console.error(`Failed to fetch rank for class ${classId}`, err);
           }
         }
+        if (isStale()) return;
         setClassRankings(rankings);
       } catch (error) {
         console.error("Error fetching grades:", error);
       } finally {
-        setGradesLoading(false);
+        if (!isStale()) setGradesLoading(false);
       }
     },
     [role, user?._id, selectedChild?._id],

@@ -1,3 +1,4 @@
+import { toLocalDateString } from "@/lib/date";
 import { useEffect, useState, useCallback, useMemo } from "react";
 import {
   View,
@@ -221,7 +222,7 @@ export default function AdminDashboardScreen() {
   const [expenseAmount, setExpenseAmount] = useState("");
   const [expenseDesc, setExpenseDesc] = useState("");
   const [expenseDate, setExpenseDate] = useState(
-    new Date().toISOString().split("T")[0],
+    toLocalDateString(),
   );
   const [expenseSubmitting, setExpenseSubmitting] = useState(false);
   const [expenseError, setExpenseError] = useState("");
@@ -318,7 +319,7 @@ export default function AdminDashboardScreen() {
       await fetchFinanceDashboard(selectedFinanceBranch, selectedFinanceYear);
       setExpenseAmount("");
       setExpenseDesc("");
-      setExpenseDate(new Date().toISOString().split("T")[0]);
+      setExpenseDate(toLocalDateString());
       setShowExpenseModal(false);
       Alert.alert("Thành công", "Đã thêm chi phí thành công");
     } catch (err: any) {

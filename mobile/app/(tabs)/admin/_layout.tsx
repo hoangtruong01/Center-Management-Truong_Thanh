@@ -1,9 +1,18 @@
-import { Stack } from "expo-router";
+import { Redirect, Stack } from "expo-router";
 import { TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useAuthStore } from "@/lib/stores";
 
 export default function AdminLayout() {
+  const role = useAuthStore((s) => s.user?.role);
+
+  // Admin screens are only for admins, even if reached by a deep link or a
+  // stale navigation state after switching accounts.
+  if (role && role !== "admin") {
+    return <Redirect href="/(tabs)" />;
+  }
+
   const BackButton = () => (
     <TouchableOpacity
       onPress={() => router.replace("/(tabs)/admin")}

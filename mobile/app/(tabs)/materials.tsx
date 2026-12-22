@@ -20,6 +20,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import { useAuthStore, useClassesStore, Class } from "@/lib/stores";
 import documentsApi, { Document } from "@/lib/api/documents";
+import { API_BASE_URL } from "@/lib/config";
 
 // Upload Modal Component
 function UploadModal({
@@ -299,7 +300,18 @@ function UploadModal({
   );
 }
 
+// Role gate lives in its own component: returning early inside the screen,
+// before its useEffect/useCallback, broke the Rules of Hooks (hook count
+// changes when the role changes, e.g. after switching accounts).
 export default function MaterialsScreen() {
+  const role = useAuthStore((s) => s.user?.role);
+  if (role !== "teacher" && role !== "student") {
+    return <Redirect href="/(tabs)" />;
+  }
+  return <MaterialsContent />;
+}
+
+function MaterialsContent() {
   const { user, accessToken } = useAuthStore();
   const { classes, fetchClasses } = useClassesStore();
   const [documents, setDocuments] = useState<Document[]>([]);
@@ -312,11 +324,6 @@ export default function MaterialsScreen() {
 
   const isTeacher = user?.role === "teacher";
   const isStudent = user?.role === "student";
-
-  // Redirect if not teacher or student
-  if (!isTeacher && !isStudent) {
-    return <Redirect href="/(tabs)" />;
-  }
 
   useEffect(() => {
     if (isTeacher) {
@@ -392,10 +399,9 @@ export default function MaterialsScreen() {
 
   const handleDownload = async (doc: Document) => {
     try {
-      const baseUrl =
-        documentsApi["axiosInstance"]?.defaults.baseURL ||
-        "http://192.168.101.87:3000";
-      const downloadUrl = `${baseUrl}/documents/${doc._id}/file?token=${accessToken}`;
+      // TODO(SEC-05): stop putting the token in the URL (it ends up in browser
+      // history and server logs) once the backend offers a short-lived link.
+      const downloadUrl = `${API_BASE_URL}/documents/${doc._id}/file?token=${accessToken}`;
 
       const canOpen = await Linking.canOpenURL(downloadUrl);
       if (canOpen) {

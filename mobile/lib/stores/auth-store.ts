@@ -1,5 +1,12 @@
 import { create } from "zustand";
-import api, { setAuthData, clearAuthData, getAuthData } from "@/lib/api";
+import api, {
+  setAuthData,
+  clearAuthData,
+  getAuthData,
+  setSessionListeners,
+} from "@/lib/api";
+import { resetSessionStores } from "./session-reset";
+import socketService from "@/lib/socket";
 
 export type UserRole = "student" | "teacher" | "parent" | "admin";
 
@@ -124,7 +131,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   accessToken: null,
   refreshToken: null,
-  isLoading: false,
+  // true until loadAuthFromStorage finishes, so app/index.tsx shows a spinner
+  // instead of redirecting a signed-in user to the login screen on cold start.
+  isLoading: true,
   error: null,
   isAuthenticated: false,
 
@@ -169,6 +178,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: async () => {
     await clearAuthData();
+    resetSessionStores();
     set({
       user: null,
       accessToken: null,
@@ -216,3 +226,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setError: (error: string | null) => set({ error }),
   clearError: () => set({ error: null }),
 }));
+
+// Keep the in-memory session in sync with what the API interceptor does.
+setSessionListeners({
+  onTokensRefreshed: (accessToken, refreshToken) => {
+    useAuthStore.setState({ accessToken, refreshToken });
+    socketService.updateToken(accessToken);
+  },
+  onSessionExpired: () => {
+    if (!useAuthStore.getState().isAuthenticated) return;
+    resetSessionStores();
+    // (tabs)/_layout redirects to /(auth)/login when isAuthenticated is false.
+    useAuthStore.setState({
+      user: null,
+      accessToken: null,
+      refreshToken: null,
+      isAuthenticated: false,
+      error: "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại",
+    });
+  },
+});

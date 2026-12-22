@@ -14,8 +14,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFinanceStore } from "@/lib/stores";
 import { router } from "expo-router";
-import { format } from "date-fns";
-import { vi } from "date-fns/locale";
+
+// dd/MM/yyyy HH:mm in device local time (date-fns was imported here but never
+// added to package.json, which broke the bundle on a clean install)
+const formatDateTime = (value: string | Date) => {
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
 
 const formatCurrency = (amount: number) => {
   return new Intl.NumberFormat("vi-VN", {
@@ -83,14 +90,14 @@ export default function PayrollScreen() {
           <View style={styles.row}>
             <Text style={styles.label}>Ngày thông báo:</Text>
             <Text style={styles.value}>
-              {format(new Date(payout.notifiedAt), "dd/MM/yyyy HH:mm", { locale: vi })}
+              {formatDateTime(payout.notifiedAt)}
             </Text>
           </View>
           {payout.confirmedAt && (
             <View style={styles.row}>
               <Text style={styles.label}>Ngày xác nhận:</Text>
               <Text style={styles.value}>
-                {format(new Date(payout.confirmedAt), "dd/MM/yyyy HH:mm", { locale: vi })}
+                {formatDateTime(payout.confirmedAt)}
               </Text>
             </View>
           )}

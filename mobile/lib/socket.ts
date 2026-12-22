@@ -1,39 +1,5 @@
 import { io, Socket } from 'socket.io-client';
-import Constants from 'expo-constants';
-import { Platform } from 'react-native';
-
-// Get the same base URL as api.ts
-const getBaseUrl = () => {
-    const envUrl =
-        process.env.EXPO_PUBLIC_API_URL || Constants.expoConfig?.extra?.apiUrl;
-
-    if (
-        envUrl &&
-        !envUrl.includes("localhost") &&
-        !envUrl.includes("10.0.2.2")
-    ) {
-        return envUrl;
-    }
-
-    if (__DEV__) {
-        const manifestHost = Constants.expoConfig?.hostUri?.split(":")?.[0];
-        if (manifestHost && manifestHost !== "localhost") {
-            return `http://${manifestHost}:3000`;
-        }
-
-        const realDeviceIP = Constants.expoConfig?.extra?.localIP;
-        if (realDeviceIP) {
-            return `http://${realDeviceIP}:3000`;
-        }
-
-        if (Platform.OS === "android") {
-            return "http://10.0.2.2:3000";
-        }
-        return "http://localhost:3000";
-    }
-
-    return envUrl || "http://localhost:3000";
-};
+import { API_BASE_URL } from './config';
 
 class SocketService {
     private socket: Socket | null = null;
@@ -45,9 +11,7 @@ class SocketService {
         }
 
         this.token = token;
-        const baseUrl = getBaseUrl();
-
-        this.socket = io(baseUrl, {
+        this.socket = io(API_BASE_URL, {
             auth: {
                 token: token,
             },
@@ -71,6 +35,18 @@ class SocketService {
         });
 
         return this.socket;
+    }
+
+    /**
+     * Called after the access token is refreshed. The live connection was
+     * authenticated at handshake, but automatic reconnects (after a network
+     * drop) re-send `auth`, so it must carry the new token, not the expired one.
+     */
+    updateToken(token: string): void {
+        this.token = token;
+        if (this.socket) {
+            this.socket.auth = { token };
+        }
     }
 
     disconnect(): void {

@@ -1,3 +1,4 @@
+import { toLocalDateString } from "@/lib/date";
 import { useEffect, useState } from "react";
 import {
   View,
@@ -1919,7 +1920,7 @@ export default function ClassesScreen() {
                     if (date)
                       setCreateForm((prev) => ({
                         ...prev,
-                        startDate: date.toISOString().split("T")[0],
+                        startDate: toLocalDateString(date),
                       }));
                   }}
                 />
@@ -1963,7 +1964,7 @@ export default function ClassesScreen() {
                     if (date)
                       setCreateForm((prev) => ({
                         ...prev,
-                        endDate: date.toISOString().split("T")[0],
+                        endDate: toLocalDateString(date),
                       }));
                   }}
                 />

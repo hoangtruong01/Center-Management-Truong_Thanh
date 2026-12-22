@@ -1,0 +1,30 @@
+// Extends app.json. Adds a build-time guard so a store build can never ship
+// pointing at localhost / a LAN IP / plain http.
+//
+// The API URL comes from EXPO_PUBLIC_API_URL:
+//  - local dev: mobile/.env (see .env.example), optional
+//  - EAS builds: `eas env:create --environment production --name EXPO_PUBLIC_API_URL ...`
+//    (eas.json maps each build profile to an EAS environment)
+
+const PROFILE = process.env.EAS_BUILD_PROFILE || "";
+const API_URL = process.env.EXPO_PUBLIC_API_URL || "";
+
+const isPrivateHost = (url) =>
+  /localhost|127\.0\.0\.1|10\.0\.2\.2|192\.168\.|\b10\.\d+\.\d+\.\d+/.test(url);
+
+if (PROFILE === "production" || PROFILE === "preview") {
+  if (!API_URL || !API_URL.startsWith("https://") || isPrivateHost(API_URL)) {
+    throw new Error(
+      `[app.config] Build profile "${PROFILE}" needs EXPO_PUBLIC_API_URL to be a public https URL (got "${API_URL || "<empty>"}"). ` +
+        `Set it with: eas env:create --environment ${PROFILE} --name EXPO_PUBLIC_API_URL --value https://...`,
+    );
+  }
+}
+
+module.exports = ({ config }) => ({
+  ...config,
+  extra: {
+    ...config.extra,
+    buildProfile: PROFILE || "local",
+  },
+});

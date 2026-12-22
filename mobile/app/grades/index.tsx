@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useChildrenStore } from "@/lib/stores/children-store";
 import {
@@ -33,21 +33,31 @@ export default function GradesListScreen() {
   const targetStudentId =
     user?.role === "parent" ? selectedChild?._id : user?._id;
 
+  // Guards against a slow response for the previously selected child
+  // overwriting the grades of the child the parent just switched to.
+  const requestSeq = useRef(0);
+
   const fetchGrades = useCallback(async () => {
     if (!targetStudentId) return;
+    const requestId = ++requestSeq.current;
     try {
       if (!refreshing) setLoading(true);
       const data = await gradingService.getMyGrades(targetStudentId);
+      if (requestId !== requestSeq.current) return;
       setGrades(data);
     } catch (e) {
       console.error("Failed to fetch grades:", e);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (requestId === requestSeq.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [targetStudentId, refreshing]);
 
   useEffect(() => {
+    // Don't keep showing the previous child's grades while the new ones load
+    setGrades([]);
     fetchGrades();
   }, [targetStudentId]); // Re-fetch when target changes
 

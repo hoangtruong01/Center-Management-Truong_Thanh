@@ -61,6 +61,8 @@ interface ScheduleState {
   clearError: () => void;
 }
 
+let fetchStudentScheduleSeq = 0;
+
 export const useScheduleStore = create<ScheduleState>((set) => ({
   sessions: [],
   schedule: [],
@@ -120,13 +122,17 @@ export const useScheduleStore = create<ScheduleState>((set) => ({
     startDate: string,
     endDate: string
   ) => {
+    // Ignore responses superseded by a newer call (e.g. parent switched child)
+    const requestId = ++fetchStudentScheduleSeq;
     set({ isLoading: true, error: null });
     try {
       const response = await api.get(
         `/sessions/student/${studentId}?startDate=${startDate}&endDate=${endDate}`
       );
+      if (requestId !== fetchStudentScheduleSeq) return;
       set({ sessions: response.data, isLoading: false });
     } catch (error: any) {
+      if (requestId !== fetchStudentScheduleSeq) return;
       const errorMessage = translateErrorMessage(
         error,
         "Không thể tải lịch học"

@@ -1,45 +1,8 @@
 import axios from "axios";
 import * as SecureStore from "expo-secure-store";
-import Constants from "expo-constants";
-import { Platform } from "react-native";
+import { API_BASE_URL } from "./config";
 
-// Resolve API base URL depending on where the app runs.
-// Prefers explicit config/env, then auto-detects the dev host (works when IP changes).
-const getBaseUrl = () => {
-  const envUrl =
-    process.env.EXPO_PUBLIC_API_URL || Constants.expoConfig?.extra?.apiUrl;
-
-  // If a non-localhost URL is configured, use it as-is
-  if (
-    envUrl &&
-    !envUrl.includes("localhost") &&
-    !envUrl.includes("10.0.2.2")
-  ) {
-    return envUrl;
-  }
-
-  // In dev, try to derive the machine IP that Metro shows (handles changing Wi‑Fi IPs)
-  if (__DEV__) {
-    const manifestHost = Constants.expoConfig?.hostUri?.split(":")?.[0];
-    if (manifestHost && manifestHost !== "localhost") {
-      return `http://${manifestHost}:3000`;
-    }
-
-    const realDeviceIP = Constants.expoConfig?.extra?.localIP;
-    if (realDeviceIP) {
-      return `http://${realDeviceIP}:3000`;
-    }
-
-    if (Platform.OS === "android") {
-      return "http://10.0.2.2:3000"; // Android emulator
-    }
-    return "http://localhost:3000"; // iOS simulator
-  }
-
-  return envUrl || "http://localhost:3000";
-};
-
-const API_BASE_URL = getBaseUrl();
+export { API_BASE_URL };
 
 // Create axios instance with default config
 export const api = axios.create({
@@ -93,6 +56,61 @@ api.interceptors.request.use(
   }
 );
 
+// --- Session listeners -------------------------------------------------------
+// auth-store registers these so the interceptor can keep the in-memory session
+// in sync without importing the store (which would create an import cycle).
+type SessionListeners = {
+  onTokensRefreshed?: (accessToken: string, refreshToken: string) => void;
+  onSessionExpired?: () => void;
+};
+let sessionListeners: SessionListeners = {};
+export const setSessionListeners = (listeners: SessionListeners) => {
+  sessionListeners = listeners;
+};
+
+// Requests that must never trigger a refresh (avoid loops / wrong-password 401s)
+const AUTH_ENDPOINTS = ["/auth/login", "/auth/refresh"];
+const isAuthEndpoint = (url?: string) =>
+  !!url && AUTH_ENDPOINTS.some((p) => url.includes(p));
+
+/** True when the request never reached the server (offline, DNS, timeout). */
+export const isNetworkError = (error: any) =>
+  !!error && !error.response && (error.isAxiosError || error.request != null);
+
+// Single-flight refresh: when several requests get 401 at the same time, only
+// one refresh call is made and the others wait for its result. Without this,
+// the second refresh uses an already-rotated refresh token and logs the user out.
+let refreshPromise: Promise<string> | null = null;
+
+const refreshAccessToken = (): Promise<string> => {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      const authData = await getAuthData();
+      const currentRefresh = authData?.state?.refreshToken;
+      if (!currentRefresh) throw new Error("NO_REFRESH_TOKEN");
+
+      const response = await axios.post(
+        `${API_BASE_URL}/auth/refresh`,
+        { refreshToken: currentRefresh },
+        { timeout: 30000 },
+      );
+      const { accessToken, refreshToken: newRefreshToken } = response.data;
+
+      authData.state.accessToken = accessToken;
+      authData.state.refreshToken = newRefreshToken ?? currentRefresh;
+      await setAuthData(authData);
+      sessionListeners.onTokensRefreshed?.(
+        accessToken,
+        authData.state.refreshToken,
+      );
+      return accessToken as string;
+    })().finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
+};
+
 // Response interceptor - handle errors and token refresh
 api.interceptors.response.use(
   (response) => response,
@@ -100,31 +118,28 @@ api.interceptors.response.use(
     const originalRequest = error.config;
 
     // If 401 and not already retrying, try to refresh token
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !isAuthEndpoint(originalRequest.url)
+    ) {
       originalRequest._retry = true;
 
       try {
-        const authData = await getAuthData();
-        if (authData?.state?.refreshToken) {
-          const response = await axios.post(`${API_BASE_URL}/auth/refresh`, {
-            refreshToken: authData.state.refreshToken,
-          });
-
-          const { accessToken, refreshToken: newRefreshToken } = response.data;
-
-          // Update tokens in SecureStore
-          authData.state.accessToken = accessToken;
-          authData.state.refreshToken = newRefreshToken;
-          await setAuthData(authData);
-
-          // Retry original request with new token
-          originalRequest.headers.Authorization = `Bearer ${accessToken}`;
-          return api(originalRequest);
-        }
+        const accessToken = await refreshAccessToken();
+        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+        return api(originalRequest);
       } catch (refreshError) {
-        // Refresh failed, clear auth
+        // Offline while refreshing: keep the session, the user can retry later.
+        if (isNetworkError(refreshError)) {
+          return Promise.reject(refreshError);
+        }
+        // Refresh token rejected/missing: end the session everywhere so the
+        // tab layout redirects to login instead of showing a half-logged-in app.
         await clearAuthData();
-        return Promise.reject(refreshError);
+        sessionListeners.onSessionExpired?.();
+        return Promise.reject(error);
       }
     }
 

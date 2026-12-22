@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { checkMaxScore, checkScore, parseScoreText } from "@/lib/grade-input";
 import {
   View,
   Text,
@@ -91,12 +92,18 @@ function CreateSheetModal({
       Alert.alert("Lỗi", "Vui lòng nhập tiêu đề và chọn lớp");
       return;
     }
+    // Previously an invalid value silently became 10; tell the teacher instead.
+    const max = checkMaxScore(maxScore);
+    if (!max.ok) {
+      Alert.alert("Lỗi", max.error);
+      return;
+    }
     onSubmit({
       title: title.trim(),
       description: description.trim() || undefined,
       classId: selectedClass,
       category,
-      maxScore: parseFloat(maxScore) || 10,
+      maxScore: max.value as number,
     });
   };
 
@@ -189,7 +196,7 @@ function CreateSheetModal({
               placeholder="10"
               value={maxScore}
               onChangeText={setMaxScore}
-              keyboardType="numeric"
+              keyboardType="decimal-pad"
               placeholderTextColor="#9CA3AF"
             />
           </ScrollView>
@@ -305,14 +312,42 @@ function GradeStudentsModal({
     }
   }, [sheetData]);
 
+  const maxScoreOfSheet = sheetData?.gradingSheet.maxScore ?? 10;
+
+  // Per-row validation, shown under each input as the teacher types
+  const scoreErrors = useMemo(() => {
+    const errors: Record<string, string> = {};
+    Object.entries(studentGrades).forEach(([studentId, g]) => {
+      const check = checkScore(g?.score ?? "", maxScoreOfSheet);
+      if (!check.ok) errors[studentId] = check.error;
+    });
+    return errors;
+  }, [studentGrades, maxScoreOfSheet]);
+
   const handleSave = () => {
     if (!sheetData) return;
 
+    const invalidIds = Object.keys(scoreErrors);
+    if (invalidIds.length > 0) {
+      const names = sheetData.students
+        .filter((s) => scoreErrors[s._id])
+        .slice(0, 3)
+        .map((s) => `• ${s.name}: ${scoreErrors[s._id]}`)
+        .join("\n");
+      const more =
+        invalidIds.length > 3 ? `\n… và ${invalidIds.length - 3} học sinh khác` : "";
+      Alert.alert(
+        "Điểm chưa hợp lệ",
+        `Vui lòng sửa ${invalidIds.length} ô điểm:\n${names}${more}`,
+      );
+      return;
+    }
+
     const grades = Object.entries(studentGrades)
-      .filter(([_, g]) => g.score !== "")
+      .filter(([_, g]) => g.score.trim() !== "")
       .map(([studentId, g]) => ({
         studentId,
-        score: parseFloat(g.score),
+        score: parseScoreText(g.score),
         feedback: g.feedback || undefined,
       }));
 
@@ -370,7 +405,12 @@ function GradeStudentsModal({
               </View>
 
               <View style={styles.gradeInputRow}>
-                <View style={styles.scoreInputContainer}>
+                <View
+                  style={[
+                    styles.scoreInputContainer,
+                    scoreErrors[item._id] && styles.scoreInputContainerError,
+                  ]}
+                >
                   <Text style={styles.scoreLabel}>Điểm</Text>
                   <TextInput
                     style={styles.scoreInput}
@@ -382,8 +422,9 @@ function GradeStudentsModal({
                         [item._id]: { ...prev[item._id], score: v },
                       }))
                     }
-                    keyboardType="numeric"
+                    keyboardType="decimal-pad"
                     placeholderTextColor="#9CA3AF"
+                    accessibilityLabel={`Điểm của ${item.name}`}
                   />
                   <Text style={styles.maxScoreText}>
                     /{sheetData.gradingSheet.maxScore}
@@ -403,6 +444,11 @@ function GradeStudentsModal({
                   placeholderTextColor="#9CA3AF"
                 />
               </View>
+              {scoreErrors[item._id] && (
+                <Text style={styles.scoreErrorText}>
+                  {scoreErrors[item._id]}
+                </Text>
+              )}
             </View>
           )}
         />
@@ -988,6 +1034,16 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
+  },
+  scoreInputContainerError: {
+    borderWidth: 1,
+    borderColor: "#EF4444",
+    backgroundColor: "#FEF2F2",
+  },
+  scoreErrorText: {
+    marginTop: 6,
+    fontSize: 12,
+    color: "#DC2626",
   },
   scoreLabel: {
     fontSize: 13,

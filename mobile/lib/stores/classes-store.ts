@@ -189,6 +189,8 @@ const normalizeClass = (c: any): Class => {
   return normalized as Class;
 };
 
+let fetchClassesSeq = 0;
+
 export const useClassesStore = create<ClassesState>((set, get) => ({
   classes: [],
   currentClass: null,
@@ -196,6 +198,9 @@ export const useClassesStore = create<ClassesState>((set, get) => ({
   error: null,
 
   fetchClasses: async (branchId?: string, studentId?: string) => {
+    // Only the latest call may write: when a parent switches child quickly, a
+    // slow response for the previous child must not overwrite the new one.
+    const requestId = ++fetchClassesSeq;
     set({ isLoading: true, error: null });
     try {
       const params: Record<string, string> = {};
@@ -203,12 +208,14 @@ export const useClassesStore = create<ClassesState>((set, get) => ({
       if (studentId) params.studentId = studentId;
 
       const response = await api.get("/classes", { params });
+      if (requestId !== fetchClassesSeq) return;
       const classes = Array.isArray(response.data)
         ? response.data
         : response.data.classes || [];
       const normalizedClasses = classes.map(normalizeClass);
       set({ classes: normalizedClasses, isLoading: false });
     } catch (error: any) {
+      if (requestId !== fetchClassesSeq) return;
       const errorMessage = translateErrorMessage(
         error,
         "Không thể tải danh sách lớp học",

@@ -1,0 +1,68 @@
+import type { StoreApi, UseBoundStore } from "zustand";
+import { useAttendanceStore } from "./attendance-store";
+import { useChatStore } from "./chat-store";
+import { useChildrenStore } from "./children-store";
+import { useClassesStore } from "./classes-store";
+import { useFeedbackStore } from "./feedback-store";
+import { useFinanceStore } from "./finance-store";
+import { useIncidentsStore } from "./incidents-store";
+import { useLeaderboardStore } from "./leaderboard-store";
+import { useNotificationsStore } from "./notifications-store";
+import { usePaymentRequestsStore } from "./payment-requests-store";
+import { usePaymentsStore } from "./payments-store";
+import { useScheduleStore } from "./schedule-store";
+import { useSessionsStore } from "./sessions-store";
+import { useTuitionStore } from "./tuition-store";
+import { useUsersStore } from "./users-store";
+import { useOfflineAttendanceStore } from "../offline/attendance-queue";
+
+type AnyStore = UseBoundStore<StoreApi<any>>;
+
+/**
+ * Clears every store that holds data belonging to the signed-in account, so the
+ * next account on this device never sees the previous user's classes, grades,
+ * children, payments, chats…
+ *
+ * Intentionally NOT reset (device-level, not account data):
+ *  - ui-store (theme)
+ *  - branches-store (branch picked on the login screen)
+ *  - auth-store (handled by logout itself)
+ *
+ * Pending offline attendance is kept on disk per user and only unloaded from
+ * memory, so a teacher who logs out before syncing does not lose it.
+ */
+export function resetSessionStores() {
+  // Chat owns a socket connection: use its own reset to disconnect it.
+  try {
+    useChatStore.getState().reset();
+  } catch (e) {
+    console.error("[session-reset] chat reset failed", e);
+  }
+
+  const stores: AnyStore[] = [
+    useAttendanceStore,
+    useChildrenStore,
+    useClassesStore,
+    useFeedbackStore,
+    useFinanceStore,
+    useIncidentsStore,
+    useLeaderboardStore,
+    useNotificationsStore,
+    usePaymentRequestsStore,
+    usePaymentsStore,
+    useScheduleStore,
+    useSessionsStore,
+    useTuitionStore,
+    useUsersStore,
+  ];
+
+  for (const store of stores) {
+    try {
+      store.setState(store.getInitialState(), true);
+    } catch (e) {
+      console.error("[session-reset] store reset failed", e);
+    }
+  }
+
+  useOfflineAttendanceStore.getState().unload();
+}

@@ -6,6 +6,7 @@ import {
   usePaymentRequestsStore,
 } from "@/lib/stores";
 import { useUiStore } from "@/lib/stores/ui-store";
+import { useAttendanceSync } from "@/lib/offline/use-attendance-sync";
 import {
   View,
   Platform,
@@ -21,6 +22,17 @@ export default function TabsLayout() {
   const { theme } = useUiStore();
   const { unreadCount } = useNotificationsStore();
   const { myRequests, childrenRequests } = usePaymentRequestsStore();
+  // Resend attendance that was saved on the phone while offline
+  useAttendanceSync();
+
+  // Wait for the stored session before deciding (avoids a flash to login on cold start)
+  if (isLoading && !isAuthenticated) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+        <ActivityIndicator size="large" color="#3B82F6" />
+      </View>
+    );
+  }
 
   if (!isAuthenticated) {
     return <Redirect href="/(auth)/login" />;

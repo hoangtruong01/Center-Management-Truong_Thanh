@@ -1,3 +1,4 @@
+import { toLocalDateString } from "@/lib/date";
 import { useEffect, useState, useCallback } from "react";
 import {
   View,
@@ -54,7 +55,7 @@ function ExpenseModal({
 }) {
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
-  const [expenseDate, setExpenseDate] = useState(new Date().toISOString().split("T")[0]);
+  const [expenseDate, setExpenseDate] = useState(toLocalDateString());
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -74,7 +75,7 @@ function ExpenseModal({
       await onSubmit({ amount: numAmount, description: description.trim(), expenseDate });
       setAmount("");
       setDescription("");
-      setExpenseDate(new Date().toISOString().split("T")[0]);
+      setExpenseDate(toLocalDateString());
       onClose();
     } catch (err: any) {
       setError(err.message || "Có lỗi xảy ra");
@@ -86,7 +87,7 @@ function ExpenseModal({
   const handleClose = () => {
     setAmount("");
     setDescription("");
-    setExpenseDate(new Date().toISOString().split("T")[0]);
+    setExpenseDate(toLocalDateString());
     setError("");
     onClose();
   };

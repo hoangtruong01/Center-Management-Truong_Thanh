@@ -1,3 +1,4 @@
+import { toLocalDateString, toLocalNoonISO } from "@/lib/date";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import {
   View,
@@ -33,6 +34,8 @@ import { subjects, getSubjectLabel } from "@/lib/constants/subjects";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
 import { notificationService } from "@/lib/services/notification.service";
+import PendingAttendanceBanner from "@/components/PendingAttendanceBanner";
+import { useOfflineAttendanceStore } from "@/lib/offline/attendance-queue";
 
 const { width } = Dimensions.get("window");
 
@@ -205,6 +208,7 @@ export default function ScheduleScreen() {
   >([]);
   const [attendanceNote, setAttendanceNote] = useState("");
   const [isSavingAttendance, setIsSavingAttendance] = useState(false);
+  const submitOfflineAttendance = useOfflineAttendanceStore((s) => s.submit);
   const [selectedScheduleItem, setSelectedScheduleItem] =
     useState<TimetableItem | null>(null);
 
@@ -367,6 +371,8 @@ export default function ScheduleScreen() {
           const attendanceRes = await api.get("/attendance", {
             params: { studentId: cId },
           });
+          // Parent switched to another child meanwhile: drop this response
+          if (useChildrenStore.getState().selectedChild?._id !== cId) return;
           setStudentAttendanceRecords(
             Array.isArray(attendanceRes.data) ? attendanceRes.data : [],
           );
@@ -1221,7 +1227,7 @@ export default function ScheduleScreen() {
       const response = await api.get("/attendance/by-class-date", {
         params: {
           classId: item.classId,
-          date: dateForAttendance.toISOString(),
+          date: toLocalNoonISO(dateForAttendance),
         },
       });
       const existingRecords = response.data || [];
@@ -1243,6 +1249,23 @@ export default function ScheduleScreen() {
       }
     } catch (error) {
       console.log("No existing attendance records");
+    }
+
+    // Attendance saved on the phone but not yet synced is newer than what the
+    // server returned: show it so the teacher doesn't redo or overwrite it.
+    const pending = useOfflineAttendanceStore
+      .getState()
+      .findPending(item.classId, dateForAttendance, item.startTime);
+    if (pending) {
+      setAttendanceRecords((prevRows) =>
+        prevRows.map((row) => {
+          const queued = pending.records.find(
+            (r) => r.studentId === row.studentId,
+          );
+          return queued ? { ...row, status: queued.status } : row;
+        }),
+      );
+      if (pending.note) setAttendanceNote(pending.note);
     }
 
     setShowAttendanceModal(true);
@@ -1277,37 +1300,28 @@ export default function ScheduleScreen() {
         return;
       }
 
-      await api.post("/attendance/timetable", {
+      // Saves now, or keeps it on the phone and resends automatically when the
+      // connection is back (parent notifications are sent once it reaches the server).
+      const result = await submitOfflineAttendance({
         classId: attendanceClassId,
-        date: attendanceDate.toISOString(),
+        className: selectedScheduleItem.className,
+        date: toLocalNoonISO(attendanceDate),
+        startTime: selectedScheduleItem.startTime,
         records: payloadRecords,
+        studentNames: Object.fromEntries(
+          attendanceRecords.map((r) => [r.studentId, r.name]),
+        ),
         note: attendanceNote || undefined,
       });
 
-      // Send notifications for each student
-      const className = selectedScheduleItem.className;
-      const dateStr = attendanceDate.toLocaleDateString("vi-VN");
-
-      attendanceRecords.forEach((record) => {
-        if (record.status) {
-          notificationService
-            .notifyAttendance({
-              studentId: record.studentId,
-              studentName: record.name,
-              status: record.status,
-              className: className,
-              date: dateStr,
-            })
-            .catch((err) =>
-              console.error(
-                `Failed to notify attendance for ${record.name}:`,
-                err,
-              ),
-            );
-        }
-      });
-
-      Alert.alert("Thành công", "Đã lưu điểm danh thành công");
+      if (result === "sent") {
+        Alert.alert("Thành công", "Đã lưu điểm danh thành công");
+      } else {
+        Alert.alert(
+          "Đã lưu trên máy",
+          "Mạng đang yếu nên chưa gửi được. Điểm danh đã được lưu trên điện thoại và sẽ tự gửi khi có mạng trở lại.",
+        );
+      }
       setShowAttendanceModal(false);
     } catch (error: any) {
       console.error("Error saving attendance:", error);
@@ -1549,7 +1563,7 @@ export default function ScheduleScreen() {
 
     setIsCreatingSession(true);
     try {
-      const dateStr = sessionForm.date.toISOString().split("T")[0];
+      const dateStr = toLocalDateString(sessionForm.date);
       const startDateTime = new Date(`${dateStr}T${sessionForm.startTime}:00`);
       const endDateTime = new Date(`${dateStr}T${sessionForm.endTime}:00`);
 
@@ -2973,6 +2987,11 @@ export default function ScheduleScreen() {
           <View style={styles.teacherTitleRow}>
             <Text style={styles.teacherTitle}>Lịch dạy của tôi</Text>
           </View>
+
+          {/* Attendance saved offline, waiting to sync */}
+          <PendingAttendanceBanner
+            style={{ marginHorizontal: 0, marginTop: 10 }}
+          />
 
           {/* Week Navigation */}
           <View style={styles.weekNavRow}>

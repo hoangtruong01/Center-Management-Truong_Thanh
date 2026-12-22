@@ -45,3 +45,6 @@ android/
 
 expo-env.d.ts
 # @end expo-cli
+# local env (API URL for dev)
+.env
+.env.local
