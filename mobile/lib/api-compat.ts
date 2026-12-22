@@ -1,41 +1,79 @@
 /**
- * The backend validates bodies with `forbidNonWhitelisted`, so sending a field
- * an older server doesn't know yet (e.g. `platform`, `startTime`) fails with
- * 400 "property X should not exist". These helpers let a newer app talk to a
- * server that has not been deployed yet: retry once without the unknown fields.
+ * TEMPORARY BRIDGE — delete this file once SEC-01 (payments `platform`) and
+ * BE-08a (attendance `startTime`) are live on the PRODUCTION API.
+ *
+ * TODO(remove after SEC-01 + BE-08a are on production): at the 2 call sites
+ * (lib/stores/payments-store.ts, lib/offline/attendance-queue.ts) replace
+ * `postWithCompat(endpoint, body, post)` with `api.post(endpoint, body)`, then
+ * delete this file.
+ *
+ * Why it exists: the backend ValidationPipe uses `forbidNonWhitelisted`, so an
+ * API that has not been deployed yet answers
+ *   400 { message: ["property platform should not exist"] }
+ * when the new app sends the new field.
+ *
+ * Scope is deliberately narrow:
+ *  - only the endpoints and fields listed in COMPAT_FIELDS (2 + 2);
+ *  - retried once, and only when EVERY message of the 400 is
+ *    "property <allowed field> should not exist".
+ * Any other 400 (invalid data, or a business rule such as "Khoản phí này đã
+ * được thanh toán") is rethrown untouched — never swallowed.
  */
 
-const messagesOf = (error: any): string[] => {
-  const msg = error?.response?.data?.message;
-  if (Array.isArray(msg)) return msg.map(String);
-  return msg ? [String(msg)] : [];
-};
+const COMPAT_FIELDS = {
+  "/payments/create": ["platform"],
+  "/attendance/timetable": ["startTime"],
+} as const;
 
-/** Fields the server rejected as unknown, among `candidates`. */
-export function rejectedUnknownFields(error: any, candidates: string[]): string[] {
-  if (error?.response?.status !== 400) return [];
-  const messages = messagesOf(error);
-  return candidates.filter((field) =>
-    messages.some((m) => m.includes(`property ${field} should not exist`)),
-  );
+export type CompatEndpoint = keyof typeof COMPAT_FIELDS;
+
+const UNKNOWN_FIELD = /^property (\w+) should not exist$/;
+
+/**
+ * Fields to drop before retrying, or null when the error must be rethrown
+ * as is (not a 400, other validation errors, or a field outside the list).
+ */
+export function compatFieldsToDrop(
+  endpoint: CompatEndpoint,
+  error: unknown,
+): string[] | null {
+  const response = (error as any)?.response;
+  if (response?.status !== 400) return null;
+
+  const raw = response.data?.message;
+  const messages: string[] = Array.isArray(raw)
+    ? raw.map(String)
+    : typeof raw === "string"
+      ? [raw]
+      : [];
+  if (messages.length === 0) return null;
+
+  const allowed: readonly string[] = COMPAT_FIELDS[endpoint];
+  const fields = messages.map((m) => UNKNOWN_FIELD.exec(m.trim())?.[1]);
+  if (fields.some((f) => !f || !allowed.includes(f))) return null;
+  return Array.from(new Set(fields as string[]));
 }
 
 /**
- * Run `send(body)`; if the server rejects any of `optionalFields` as unknown,
- * send again without them. Any other error is rethrown unchanged.
+ * POST `body`; if (and only if) the server rejects nothing but the optional
+ * new field(s) of this endpoint, POST once more without them.
  */
-export async function sendWithOptionalFields<T>(
-  body: Record<string, any>,
-  optionalFields: string[],
-  send: (body: Record<string, any>) => Promise<T>,
-): Promise<T> {
+export async function postWithCompat<R>(
+  endpoint: CompatEndpoint,
+  body: Record<string, unknown>,
+  post: (endpoint: CompatEndpoint, body: Record<string, unknown>) => Promise<R>,
+): Promise<R> {
   try {
-    return await send(body);
+    return await post(endpoint, body);
   } catch (error) {
-    const rejected = rejectedUnknownFields(error, optionalFields);
-    if (rejected.length === 0) throw error;
-    const stripped = { ...body };
-    rejected.forEach((f) => delete stripped[f]);
-    return send(stripped);
+    const drop = compatFieldsToDrop(endpoint, error);
+    if (!drop) throw error;
+
+    const retryBody = { ...body };
+    drop.forEach((field) => delete retryBody[field]);
+    console.warn(
+      `[api-compat] ${endpoint}: API chưa nhận ${drop.join(", ")}, gửi lại không kèm (gỡ cầu nối này khi SEC-01 + BE-08a lên production).`,
+    );
+    return post(endpoint, retryBody);
   }
 }

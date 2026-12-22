@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api, { isNetworkError } from "@/lib/api";
-import { sendWithOptionalFields } from "@/lib/api-compat";
+import { postWithCompat } from "@/lib/api-compat";
 import { notificationService } from "@/lib/services/notification.service";
 
 /**
@@ -75,10 +75,11 @@ const sendNotifications = (item: PendingAttendance) => {
 };
 
 // startTime (BE-08a) lets the server pick the right session when a class has
-// several on the same day. Servers without BE-08a reject the unknown field,
-// so it is retried without it (instead of being marked "rejected").
+// several on the same day.
+// TODO(remove after BE-08a is on production): use api.post directly.
 const postAttendance = (item: SubmitAttendancePayload) =>
-  sendWithOptionalFields(
+  postWithCompat(
+    "/attendance/timetable",
     {
       classId: item.classId,
       date: item.date,
@@ -86,8 +87,7 @@ const postAttendance = (item: SubmitAttendancePayload) =>
       records: item.records,
       note: item.note || undefined,
     },
-    ["startTime"],
-    (body) => api.post("/attendance/timetable", body),
+    (url, body) => api.post(url, body),
   );
 
 const serverMessage = (error: any) =>

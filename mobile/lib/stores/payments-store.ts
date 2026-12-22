@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
-import { sendWithOptionalFields } from "@/lib/api-compat";
+import { postWithCompat } from "@/lib/api-compat";
 
 export type PaymentMethod = "PAYOS" | "FAKE" | "CASH";
 
@@ -39,11 +39,11 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
     try {
       // platform=mobile makes PayOS send the user back to the app
       // (giaoduc-truongthanh://payment-result) instead of the web site.
-      // Older servers reject unknown fields, so it is retried without it.
-      const response = await sendWithOptionalFields(
+      // TODO(remove after SEC-01 is on production): use api.post directly.
+      const response = await postWithCompat(
+        "/payments/create",
         { requestIds, method, studentId, platform: "mobile" },
-        ["platform"],
-        (body) => api.post("/payments/create", body),
+        (url, body) => api.post(url, body),
       );
       set({ isLoading: false });
       return response.data as CreatePaymentResult;
