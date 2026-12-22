@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api, { isNetworkError } from "@/lib/api";
+import { sendWithOptionalFields } from "@/lib/api-compat";
 import { notificationService } from "@/lib/services/notification.service";
 
 /**
@@ -27,11 +28,7 @@ export interface PendingAttendance {
   className: string;
   /** ISO date sent to the API */
   date: string;
-  /**
-   * Session start "HH:mm" (from the timetable). Kept locally to tell sessions
-   * apart; not sent to the API yet. TODO(BE-08a): send it once the backend
-   * accepts `startTime` on POST /attendance/timetable.
-   */
+  /** Session start "HH:mm" (timetable, Vietnam time); sent as `startTime`. */
   startTime?: string;
   records: { studentId: string; status: AttendanceStatus }[];
   /** used to send parent notifications once the save reaches the server */
@@ -77,13 +74,21 @@ const sendNotifications = (item: PendingAttendance) => {
   });
 };
 
+// startTime (BE-08a) lets the server pick the right session when a class has
+// several on the same day. Servers without BE-08a reject the unknown field,
+// so it is retried without it (instead of being marked "rejected").
 const postAttendance = (item: SubmitAttendancePayload) =>
-  api.post("/attendance/timetable", {
-    classId: item.classId,
-    date: item.date,
-    records: item.records,
-    note: item.note || undefined,
-  });
+  sendWithOptionalFields(
+    {
+      classId: item.classId,
+      date: item.date,
+      startTime: item.startTime || undefined,
+      records: item.records,
+      note: item.note || undefined,
+    },
+    ["startTime"],
+    (body) => api.post("/attendance/timetable", body),
+  );
 
 const serverMessage = (error: any) =>
   error?.response?.data?.message || error?.message || "Máy chủ từ chối lưu";

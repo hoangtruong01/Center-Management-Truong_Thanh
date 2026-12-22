@@ -15,6 +15,7 @@ import { useSessionsStore } from "./sessions-store";
 import { useTuitionStore } from "./tuition-store";
 import { useUsersStore } from "./users-store";
 import { useOfflineAttendanceStore } from "../offline/attendance-queue";
+import { usePendingPaymentsStore } from "../payments/pending-payments";
 
 type AnyStore = UseBoundStore<StoreApi<any>>;
 
@@ -65,4 +66,6 @@ export function resetSessionStores() {
   }
 
   useOfflineAttendanceStore.getState().unload();
+  // Pending PayOS ids stay on disk for that account, checked after next login
+  usePendingPaymentsStore.getState().unload();
 }

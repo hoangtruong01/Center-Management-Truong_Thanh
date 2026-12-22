@@ -20,7 +20,7 @@ import {
   CreatePaymentResult,
 } from "@/lib/stores/payments-store";
 import { StudentPaymentRequest } from "@/lib/stores/payment-requests-store";
-import api from "@/lib/api";
+import { usePendingPaymentsStore } from "@/lib/payments/pending-payments";
 
 // ==========================================================================
 // Types
@@ -114,8 +114,30 @@ export default function PaymentModal({
   // Use ref to avoid stale closure in setInterval
   const pendingPayOSRef = useRef<{ paymentId: string } | null>(null);
   const isPollingRef = useRef(false);
+  // Guards against a double tap on "Thanh toán"
+  const payingRef = useRef(false);
+  // Set when the PayOS return link opened app/payment-result: that screen
+  // shows the outcome, this modal just closes.
+  const handedOverRef = useRef(false);
 
   const { createPayment, confirmFakePayment, isLoading } = usePaymentsStore();
+  const trackPayment = usePendingPaymentsStore((s) => s.track);
+  const checkTrackedPayment = usePendingPaymentsStore((s) => s.check);
+  const claimAnnouncement = usePendingPaymentsStore((s) => s.claimAnnouncement);
+
+  // PayOS sends the user back with giaoduc-truongthanh://payment-result?...
+  // Expo Router opens app/payment-result for it; close this modal so it does
+  // not cover that screen.
+  useEffect(() => {
+    if (step !== "payos_waiting") return;
+    const sub = Linking.addEventListener("url", ({ url }) => {
+      if (url.includes("payment-result")) {
+        handedOverRef.current = true;
+        handleClose();
+      }
+    });
+    return () => sub.remove();
+  }, [step]);
 
   // -------------------------------------------------------------------------
   // Cleanup polling on unmount
@@ -150,13 +172,16 @@ export default function PaymentModal({
   // -------------------------------------------------------------------------
   // Poll payment status (for PayOS return)
   // -------------------------------------------------------------------------
+  // Returns true when polling should stop (final result or a reported error).
   const checkPaymentStatus = async (paymentId: string): Promise<boolean> => {
-    try {
-      const res = await api.get(`/payments/${paymentId}`);
-      const payment = res.data;
+    const result = await checkTrackedPayment(paymentId);
+    // The return deep link opened app/payment-result, which shows the result:
+    // don't pop a second message from here.
+    if (handedOverRef.current) return true;
 
-      if (payment.status === "success") {
-        stopPolling();
+    if (result.kind === "success") {
+      stopPolling();
+      if (claimAnnouncement(paymentId)) {
         Alert.alert(
           "✅ Thanh toán thành công!",
           "Giao dịch của bạn đã được xác nhận.",
@@ -170,19 +195,35 @@ export default function PaymentModal({
             },
           ],
         );
-        return true;
+      } else {
+        handleClose();
+        onSuccess();
       }
-      if (payment.status === "cancelled") {
-        stopPolling();
-        Alert.alert("❌ Giao dịch đã bị huỷ", "Thanh toán không thành công.", [
-          { text: "Đóng", onPress: handleClose },
-        ]);
-        return true;
-      }
-      return false;
-    } catch (e: any) {
-      return false;
+      return true;
     }
+    if (result.kind === "cancelled" || result.kind === "not_found") {
+      stopPolling();
+      if (claimAnnouncement(paymentId)) {
+        Alert.alert(
+          "❌ Giao dịch không thành công",
+          "Giao dịch đã bị huỷ hoặc thất bại. Bạn chưa bị trừ tiền cho giao dịch này.",
+          [{ text: "Đóng", onPress: handleClose }],
+        );
+      } else {
+        handleClose();
+      }
+      return true;
+    }
+    if (result.kind === "error") {
+      // Previously swallowed: the parent waited 30s and nothing was said.
+      stopPolling();
+      Alert.alert("Chưa xác nhận được giao dịch", result.message, [
+        { text: "Để sau", style: "cancel" },
+        { text: "Thử lại", onPress: () => startPolling() },
+      ]);
+      return true;
+    }
+    return false;
   };
 
   const startPolling = async () => {
@@ -205,7 +246,16 @@ export default function PaymentModal({
     pollIntervalRef.current = setInterval(async () => {
       count++;
       const finished = await checkPaymentStatus(paymentId);
-      if (finished || count >= 10) stopPolling();
+      if (finished) return;
+      if (count >= 10) {
+        stopPolling();
+        // Still pending after ~30s: the payment stays tracked and is checked
+        // again whenever the app opens, so tell the parent it is not lost.
+        Alert.alert(
+          "Chưa nhận được xác nhận",
+          "Ngân hàng chưa xác nhận giao dịch. Nếu bạn đã chuyển khoản, ứng dụng sẽ tự kiểm tra lại và báo cho bạn. Bạn cũng có thể bấm \"Kiểm tra\" lần nữa.",
+        );
+      }
     }, 3000);
   };
 
@@ -234,6 +284,8 @@ export default function PaymentModal({
   // -------------------------------------------------------------------------
   const handlePay = async () => {
     if (!selectedMethod || !request) return;
+    // A quick double tap used to create two payments (the second cancels the first)
+    if (payingRef.current) return;
     if (selectedMethod === "FAKE" && !ENABLE_FAKE_PAYMENT) {
       Alert.alert(
         "Không khả dụng",
@@ -242,6 +294,8 @@ export default function PaymentModal({
       return;
     }
 
+    payingRef.current = true;
+    handedOverRef.current = false;
     try {
       setStep("processing");
       const result: CreatePaymentResult = await createPayment({
@@ -256,6 +310,9 @@ export default function PaymentModal({
         const payInfo = { paymentId: result.paymentId };
         setPendingPayOS(payInfo);
         pendingPayOSRef.current = payInfo;
+        // Remember it on the phone: if the app is killed while the parent is in
+        // the banking app, it is checked again on next launch.
+        await trackPayment(result.paymentId, request.title);
         // Open in browser
         await Linking.openURL(url);
         // Switch to waiting screen
@@ -283,8 +340,24 @@ export default function PaymentModal({
         );
       }
     } catch (err: any) {
-      Alert.alert("Lỗi", err.message || "Có lỗi xảy ra khi tạo giao dịch");
-      setStep("select");
+      const message: string = err?.message || "Có lỗi xảy ra khi tạo giao dịch";
+      if (message.toLowerCase().includes("đã được thanh toán")) {
+        // Paid meanwhile (other device / other parent): refresh the list.
+        Alert.alert("Khoản phí đã được thanh toán", "Khoản phí này đã được thanh toán trước đó. Danh sách sẽ được cập nhật.", [
+          {
+            text: "Đóng",
+            onPress: () => {
+              handleClose();
+              onSuccess();
+            },
+          },
+        ]);
+      } else {
+        Alert.alert("Lỗi", message);
+        setStep("select");
+      }
+    } finally {
+      payingRef.current = false;
     }
   };
 

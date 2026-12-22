@@ -1,0 +1,226 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ActivityIndicator,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import {
+  PaymentCheck,
+  usePendingPaymentsStore,
+} from "@/lib/payments/pending-payments";
+import { refreshFeesForCurrentUser } from "@/lib/payments/refresh-fees";
+
+/**
+ * Opened by the PayOS return link:
+ *   giaoduc-truongthanh://payment-result?success=..&paymentId=..&message=..
+ *
+ * `success` / `message` in the link are NOT trusted (anyone can open such a
+ * link). The real status always comes from GET /payments/:id.
+ */
+type ViewState = { kind: "checking" } | PaymentCheck;
+
+const PENDING_RETRIES = 4;
+const RETRY_DELAY_MS = 3000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export default function PaymentResultScreen() {
+  const { paymentId } = useLocalSearchParams<{ paymentId?: string }>();
+  const { isAuthenticated, isLoading: authLoading } = useAuthStore();
+  const check = usePendingPaymentsStore((s) => s.check);
+  const claimAnnouncement = usePendingPaymentsStore((s) => s.claimAnnouncement);
+  const [state, setState] = useState<ViewState>({ kind: "checking" });
+
+  const runCheck = useCallback(async () => {
+    if (!paymentId) return;
+    setState({ kind: "checking" });
+    // The bank webhook can arrive a few seconds after the redirect.
+    let result = await check(paymentId);
+    for (let i = 0; i < PENDING_RETRIES && result.kind === "pending"; i++) {
+      await sleep(RETRY_DELAY_MS);
+      result = await check(paymentId);
+    }
+    if (result.kind === "success" || result.kind === "cancelled") {
+      claimAnnouncement(paymentId); // shown here: no popup elsewhere
+      if (result.kind === "success") refreshFeesForCurrentUser();
+    }
+    setState(result);
+  }, [paymentId, check, claimAnnouncement]);
+
+  useEffect(() => {
+    if (authLoading || !isAuthenticated) return;
+    runCheck();
+  }, [authLoading, isAuthenticated, runCheck]);
+
+  if (!authLoading && !isAuthenticated) {
+    // Payment stays tracked for that account and is checked after login.
+    return <Redirect href="/(auth)/login" />;
+  }
+
+  const goToFees = () => router.replace("/(tabs)/payments");
+
+  if (!paymentId) {
+    return (
+      <Shell
+        icon="help-circle"
+        color="#6B7280"
+        title="Không tìm thấy giao dịch"
+        body="Đường dẫn không có mã giao dịch. Vui lòng mở mục Học phí để xem trạng thái."
+        primary={{ label: "Xem học phí", onPress: goToFees }}
+      />
+    );
+  }
+
+  switch (state.kind) {
+    case "checking":
+      return (
+        <SafeAreaView style={styles.container}>
+          <ActivityIndicator size="large" color="#2563EB" />
+          <Text style={styles.title}>Đang xác nhận giao dịch…</Text>
+          <Text style={styles.body}>Vui lòng chờ trong giây lát.</Text>
+        </SafeAreaView>
+      );
+    case "success":
+      return (
+        <Shell
+          icon="checkmark-circle"
+          color="#059669"
+          title="Thanh toán thành công"
+          body="Giao dịch đã được xác nhận. Khoản phí đã được cập nhật."
+          primary={{ label: "Xem học phí", onPress: goToFees }}
+        />
+      );
+    case "cancelled":
+      return (
+        <Shell
+          icon="close-circle"
+          color="#DC2626"
+          title="Giao dịch không thành công"
+          body="Giao dịch đã bị huỷ hoặc thất bại. Bạn chưa bị trừ tiền cho giao dịch này."
+          primary={{ label: "Về học phí", onPress: goToFees }}
+        />
+      );
+    case "not_found":
+      return (
+        <Shell
+          icon="alert-circle"
+          color="#6B7280"
+          title="Không tìm thấy giao dịch"
+          body="Giao dịch không thuộc tài khoản đang đăng nhập hoặc không còn tồn tại."
+          primary={{ label: "Xem học phí", onPress: goToFees }}
+        />
+      );
+    case "pending":
+      return (
+        <Shell
+          icon="time"
+          color="#D97706"
+          title="Đang chờ ngân hàng xác nhận"
+          body="Nếu bạn đã chuyển khoản, ứng dụng sẽ tự kiểm tra lại và báo cho bạn. Bạn có thể kiểm tra lại ngay."
+          primary={{ label: "Kiểm tra lại", onPress: runCheck }}
+          secondary={{ label: "Xem học phí", onPress: goToFees }}
+        />
+      );
+    case "error":
+      return (
+        <Shell
+          icon="cloud-offline"
+          color="#D97706"
+          title="Chưa xác nhận được giao dịch"
+          body={state.message}
+          primary={{ label: "Kiểm tra lại", onPress: runCheck }}
+          secondary={{ label: "Xem học phí", onPress: goToFees }}
+        />
+      );
+  }
+}
+
+function Shell({
+  icon,
+  color,
+  title,
+  body,
+  primary,
+  secondary,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
+  title: string;
+  body: string;
+  primary: { label: string; onPress: () => void };
+  secondary?: { label: string; onPress: () => void };
+}) {
+  return (
+    <SafeAreaView style={styles.container}>
+      <Ionicons name={icon} size={72} color={color} />
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.body}>{body}</Text>
+      <TouchableOpacity
+        style={[styles.primaryBtn, { backgroundColor: color }]}
+        onPress={primary.onPress}
+        accessibilityRole="button"
+      >
+        <Text style={styles.primaryText}>{primary.label}</Text>
+      </TouchableOpacity>
+      {secondary && (
+        <TouchableOpacity
+          style={styles.secondaryBtn}
+          onPress={secondary.onPress}
+          accessibilityRole="button"
+        >
+          <Text style={styles.secondaryText}>{secondary.label}</Text>
+        </TouchableOpacity>
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 32,
+    backgroundColor: "#FFFFFF",
+  },
+  title: {
+    marginTop: 16,
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#111827",
+    textAlign: "center",
+  },
+  body: {
+    marginTop: 8,
+    fontSize: 15,
+    lineHeight: 22,
+    color: "#4B5563",
+    textAlign: "center",
+  },
+  primaryBtn: {
+    marginTop: 28,
+    alignSelf: "stretch",
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: "center",
+  },
+  primaryText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  secondaryBtn: {
+    marginTop: 12,
+    paddingVertical: 10,
+  },
+  secondaryText: {
+    color: "#2563EB",
+    fontSize: 15,
+    fontWeight: "600",
+  },
+});
