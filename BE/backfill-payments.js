@@ -1,7 +1,12 @@
 const mongoose = require('mongoose');
 
-// URI from .env
-const uri = "mongodb+srv://giaoductruongthanh:admin123@truongthanhedu.ufhdc3a.mongodb.net/truongthanhedu?retryWrites=true&w=majority&appName=truongthanhedu";
+// Đọc chuỗi kết nối từ biến môi trường, KHÔNG ghi vào code.
+// Cách chạy: node --env-file=.env backfill-payments.js
+const uri = process.env.MONGODB_URI;
+if (!uri) {
+  console.error('Thiếu MONGODB_URI. Chạy: node --env-file=.env backfill-payments.js');
+  process.exit(1);
+}
 
 async function run() {
   try {
