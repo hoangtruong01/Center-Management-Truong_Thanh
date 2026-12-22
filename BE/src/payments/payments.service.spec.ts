@@ -1,40 +1,69 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from '@jest/globals';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Types } from 'mongoose';
 import { PaymentsService } from './payments.service';
 import { PaymentMethod, PaymentStatus } from './schemas/payment.schema';
+import { UserRole } from '../common/enums/role.enum';
 
-describe('PaymentsService.findByUser', () => {
-  const paymentModel: any = {
-    find: jest.fn(),
-    findById: jest.fn(),
+const ORIGINAL_ENV = { ...process.env };
+
+/** Giả lập Mongoose Query: vừa await được, vừa gọi chuỗi .sort/.lean/... */
+function query<T>(value: T): any {
+  const q: any = {
+    sort: () => q,
+    select: () => q,
+    populate: () => q,
+    lean: async () => value,
+    exec: async () => value,
+    then: (resolve: (v: T) => unknown, reject?: (e: unknown) => unknown) =>
+      Promise.resolve(value).then(resolve, reject),
   };
+  return q;
+}
 
-  const transactionModel: any = jest.fn();
-
-  const userModel: any = {
+function buildService() {
+  const paymentModel: any = {
+    // Mặc định: không có giao dịch SUCCESS nào khác trên cùng khoản phí
+    find: jest.fn(() => query([])),
     findById: jest.fn(),
     findOne: jest.fn(),
+    findOneAndUpdate: jest.fn(),
+    updateOne: jest.fn(),
+    updateMany: jest.fn(async () => ({ modifiedCount: 1 })),
   };
-
-  const branchModel: any = {};
-
+  const transactionModel: any = jest.fn();
+  const userModel: any = { findById: jest.fn(), findOne: jest.fn() };
+  const branchModel: any = { findById: jest.fn() };
   const paymentRequestsService: any = {
-    markAsPaid: jest.fn(),
+    markAsPaid: jest.fn(async () => undefined),
     validateRequestsForPayment: jest.fn(),
   };
-
-  const gatewayFactory: any = {
-    getByMethod: jest.fn(),
-  };
-
+  const gatewayFactory: any = { getByMethod: jest.fn() };
   const emitMock = jest.fn();
   const toMock = jest.fn().mockReturnValue({ emit: emitMock });
-  const chatGateway: any = {
-    server: {
-      to: toMock,
-    },
+  const chatGateway: any = { server: { to: toMock } };
+  const payosGateway: any = {
+    isConfigured: true,
+    verifyWebhook: jest.fn(),
+    getPaymentLink: jest.fn(),
+    cancelPaymentLink: jest.fn(async () => undefined),
   };
+
+  transactionModel.mockImplementation(() => ({
+    save: jest.fn(async () => undefined),
+  }));
 
   const service = new PaymentsService(
     paymentModel,
@@ -44,139 +73,737 @@ describe('PaymentsService.findByUser', () => {
     paymentRequestsService,
     gatewayFactory,
     chatGateway,
+    payosGateway,
   );
 
+  return {
+    service,
+    paymentModel,
+    transactionModel,
+    userModel,
+    paymentRequestsService,
+    gatewayFactory,
+    payosGateway,
+    toMock,
+    emitMock,
+  };
+}
+
+function makePayment(overrides: Record<string, unknown> = {}): any {
+  return {
+    _id: new Types.ObjectId(),
+    requestIds: [new Types.ObjectId()],
+    paidBy: new Types.ObjectId(),
+    studentId: new Types.ObjectId(),
+    amount: 1_500_000,
+    method: PaymentMethod.PAYOS,
+    status: PaymentStatus.PENDING,
+    vnpTxnRef: 'PAYOS_1766000000000123',
+    returnPlatform: 'web',
+    ...overrides,
+  };
+}
+
+function mockParentChildren(userModel: any, childIds: string[]) {
+  userModel.findById.mockReturnValue({
+    lean: jest.fn(async () => ({
+      childrenIds: childIds,
+      childEmail: undefined,
+    })),
+  });
+}
+
+afterEach(() => {
+  process.env = { ...ORIGINAL_ENV };
+});
+
+// ============================================================
+describe('PaymentsService.findByUser', () => {
+  let ctx: ReturnType<typeof buildService>;
   beforeEach(() => {
-    jest.clearAllMocks();
-    transactionModel.mockImplementation(() => ({
-      save: jest.fn().mockImplementation(async () => undefined),
-    }));
+    ctx = buildService();
   });
 
   it('returns parent payment history by paidBy and child studentId', async () => {
     const parentId = new Types.ObjectId().toString();
     const childId = new Types.ObjectId().toString();
 
-    userModel.findById.mockReturnValue({
-      lean: jest.fn().mockImplementation(async () => ({
+    ctx.userModel.findById.mockReturnValue({
+      lean: jest.fn(async () => ({
         _id: parentId,
         childEmail: 'child@example.com',
         childrenIds: [],
       })),
     });
-
-    userModel.findOne.mockReturnValue({
-      lean: jest.fn().mockImplementation(async () => ({
+    ctx.userModel.findOne.mockReturnValue({
+      lean: jest.fn(async () => ({
         _id: new Types.ObjectId(childId),
         email: 'child@example.com',
       })),
     });
 
     const sortedPayments = [{ _id: 'p1' }];
-    const sortMock = jest.fn().mockImplementation(async () => sortedPayments);
-    paymentModel.find.mockReturnValue({ sort: sortMock });
+    const sortMock = jest.fn(async (_order: unknown) => sortedPayments);
+    ctx.paymentModel.find.mockReturnValue({ sort: sortMock });
 
-    const result = await service.findByUser(parentId, 'parent');
+    const result = await ctx.service.findByUser(parentId, 'parent');
 
     expect(result).toEqual(sortedPayments);
-    expect(userModel.findById).toHaveBeenCalledWith(parentId);
-    expect(userModel.findOne).toHaveBeenCalledWith({
-      email: 'child@example.com',
-    });
-    expect(paymentModel.find).toHaveBeenCalledTimes(1);
-
-    const query = paymentModel.find.mock.calls[0][0];
-    expect(Array.isArray(query.$or)).toBe(true);
-    expect(query.$or.length).toBe(2);
-
+    const query = ctx.paymentModel.find.mock.calls[0][0];
+    expect(query.$or).toHaveLength(2);
     expect(query.$or[0].paidBy.toString()).toBe(parentId);
-
-    const studentIds = query.$or[1].studentId.$in as Types.ObjectId[];
-    expect(studentIds).toHaveLength(1);
-    expect(studentIds[0].toString()).toBe(childId);
-
+    expect(query.$or[1].studentId.$in[0].toString()).toBe(childId);
     expect(sortMock).toHaveBeenCalledWith({ createdAt: -1 });
   });
 
   it('falls back to paidBy-only query when parent has no linked child', async () => {
     const parentId = new Types.ObjectId().toString();
+    mockParentChildren(ctx.userModel, []);
+    ctx.paymentModel.find.mockReturnValue({ sort: jest.fn(async () => []) });
 
-    userModel.findById.mockReturnValue({
-      lean: jest.fn().mockImplementation(async () => ({
-        _id: parentId,
-        childEmail: undefined,
-        childrenIds: [],
-      })),
-    });
+    await ctx.service.findByUser(parentId, 'parent');
 
-    const sortMock = jest.fn().mockImplementation(async () => []);
-    paymentModel.find.mockReturnValue({ sort: sortMock });
-
-    await service.findByUser(parentId, 'parent');
-
-    const query = paymentModel.find.mock.calls[0][0];
+    const query = ctx.paymentModel.find.mock.calls[0][0];
     expect(query.$or).toHaveLength(1);
-    expect(query.$or[0].paidBy.toString()).toBe(parentId);
   });
 
   it('keeps student behavior unchanged', async () => {
     const studentId = new Types.ObjectId().toString();
+    ctx.paymentModel.find.mockReturnValue({
+      sort: jest.fn(async () => [{ _id: 'p-student' }]),
+    });
 
-    const sortMock = jest
-      .fn()
-      .mockImplementation(async () => [{ _id: 'p-student' }]);
-    paymentModel.find.mockReturnValue({ sort: sortMock });
-
-    const result = await service.findByUser(studentId, 'student');
+    const result = await ctx.service.findByUser(studentId, 'student');
 
     expect(result).toEqual([{ _id: 'p-student' }]);
-    expect(paymentModel.find).toHaveBeenCalledWith({
+    expect(ctx.paymentModel.find).toHaveBeenCalledWith({
       studentId: new Types.ObjectId(studentId),
     });
-    expect(sortMock).toHaveBeenCalledWith({ createdAt: -1 });
+  });
+});
+
+// ============================================================
+describe('PaymentsService.createPayment (SEC-01)', () => {
+  let ctx: ReturnType<typeof buildService>;
+  beforeEach(() => {
+    ctx = buildService();
   });
 
-  it('emits realtime payment update for student and payer after successful callback', async () => {
-    const paymentId = new Types.ObjectId();
-    const studentId = new Types.ObjectId();
-    const parentId = new Types.ObjectId();
-    const requestId = new Types.ObjectId();
+  it('rejects FAKE method when ENABLE_FAKE_PAYMENT is not set', async () => {
+    delete process.env.ENABLE_FAKE_PAYMENT;
+    await expect(
+      ctx.service.createPayment(
+        { requestIds: [new Types.ObjectId().toString()], method: 'FAKE' },
+        new Types.ObjectId().toString(),
+        UserRole.Student,
+        '127.0.0.1',
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(
+      ctx.paymentRequestsService.validateRequestsForPayment,
+    ).not.toHaveBeenCalled();
+  });
 
-    const paymentDoc: any = {
-      _id: paymentId,
-      requestIds: [requestId],
-      paidBy: parentId,
-      studentId,
-      method: PaymentMethod.FAKE,
-      status: PaymentStatus.PENDING,
-      save: jest.fn().mockImplementation(async () => undefined),
+  it('rejects FAKE method in production even if the flag is on', async () => {
+    process.env.ENABLE_FAKE_PAYMENT = 'true';
+    process.env.NODE_ENV = 'production';
+    await expect(
+      ctx.service.createPayment(
+        { requestIds: [new Types.ObjectId().toString()], method: 'FAKE' },
+        new Types.ObjectId().toString(),
+        UserRole.Student,
+        '127.0.0.1',
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('forbids a parent from paying for a student who is not their child', async () => {
+    mockParentChildren(ctx.userModel, [new Types.ObjectId().toString()]);
+    await expect(
+      ctx.service.createPayment(
+        {
+          requestIds: [new Types.ObjectId().toString()],
+          method: 'PAYOS',
+          studentId: new Types.ObjectId().toString(),
+        },
+        new Types.ObjectId().toString(),
+        UserRole.Parent,
+        '127.0.0.1',
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(
+      ctx.paymentRequestsService.validateRequestsForPayment,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('refuses a new payment and records the old one when PayOS says the old link was already paid', async () => {
+    const studentId = new Types.ObjectId().toString();
+    const requestId = new Types.ObjectId().toString();
+    const old = makePayment({ amount: 500_000 });
+
+    ctx.paymentRequestsService.validateRequestsForPayment.mockImplementation(
+      async () => ({ requests: [{}], totalAmount: 500_000 }),
+    );
+    ctx.paymentModel.find.mockImplementationOnce(() => query([old]));
+    ctx.payosGateway.getPaymentLink.mockImplementation(async () => ({
+      status: 'PAID',
+      amountPaid: 500_000,
+    }));
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => ({
+      ...old,
+      status: PaymentStatus.SUCCESS,
+    }));
+
+    await expect(
+      ctx.service.createPayment(
+        { requestIds: [requestId], method: 'PAYOS' },
+        studentId,
+        UserRole.Student,
+        '127.0.0.1',
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(ctx.paymentRequestsService.markAsPaid).toHaveBeenCalledTimes(1);
+    expect(ctx.payosGateway.cancelPaymentLink).not.toHaveBeenCalled();
+  });
+
+  it('cancels an unpaid open payment on the same request before creating a new one', async () => {
+    const studentId = new Types.ObjectId().toString();
+    const requestId = new Types.ObjectId().toString();
+    const old = makePayment({ amount: 500_000 });
+
+    ctx.paymentRequestsService.validateRequestsForPayment.mockImplementation(
+      async () => ({ requests: [{}], totalAmount: 500_000 }),
+    );
+    ctx.paymentModel.find.mockImplementationOnce(() => query([old]));
+    ctx.payosGateway.getPaymentLink.mockImplementation(async () => ({
+      status: 'PENDING',
+      amountPaid: 0,
+    }));
+    ctx.paymentModel.updateOne.mockImplementation(async () => ({
+      modifiedCount: 1,
+    }));
+    // Dừng sau bước supersede để không phải mock toàn bộ luồng tạo mới
+    ctx.userModel.findById.mockReturnValue({ lean: jest.fn(async () => null) });
+
+    await expect(
+      ctx.service.createPayment(
+        { requestIds: [requestId], method: 'PAYOS' },
+        studentId,
+        UserRole.Student,
+        '127.0.0.1',
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(ctx.payosGateway.cancelPaymentLink).toHaveBeenCalledWith(
+      1766000000000123,
+      expect.any(String),
+    );
+    const [filter, update] = ctx.paymentModel.updateOne.mock.calls[0];
+    expect(filter.status.$in).toContain(PaymentStatus.PENDING);
+    expect(update.$set.status).toBe(PaymentStatus.CANCELLED);
+  });
+});
+
+// ============================================================
+describe('PaymentsService.handlePayosWebhook (SEC-01)', () => {
+  let ctx: ReturnType<typeof buildService>;
+  const orderCode = 1766000000000123;
+
+  beforeEach(() => {
+    ctx = buildService();
+  });
+
+  function webhookBody(overrides: Record<string, unknown> = {}): any {
+    return {
+      code: '00',
+      desc: 'success',
+      success: true,
+      signature: 'sig',
+      data: {
+        orderCode,
+        amount: 1_500_000,
+        code: '00',
+        reference: 'FT123',
+        transactionDateTime: '2026-12-22 10:00:00',
+      },
+      ...overrides,
     };
+  }
 
-    paymentModel.findById.mockImplementation(async () => paymentDoc);
-    paymentRequestsService.markAsPaid.mockImplementation(async () => undefined);
+  it('rejects a webhook with an invalid signature and changes nothing', async () => {
+    ctx.payosGateway.verifyWebhook.mockImplementation(async () => {
+      throw new Error('Data not integrity');
+    });
 
-    const result = await service.handleFakePayosCallback(
-      paymentId.toString(),
+    await expect(
+      ctx.service.handlePayosWebhook(webhookBody()),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(ctx.paymentModel.findOne).not.toHaveBeenCalled();
+    expect(ctx.paymentModel.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('does not mark paid when the amount does not match', async () => {
+    const body = webhookBody();
+    ctx.payosGateway.verifyWebhook.mockImplementation(async () => ({
+      ...body.data,
+      amount: 1_000,
+    }));
+    ctx.paymentModel.findOne.mockImplementation(async () => makePayment());
+
+    const result = await ctx.service.handlePayosWebhook(body);
+
+    expect(result.success).toBe(false);
+    expect(ctx.paymentModel.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(ctx.paymentRequestsService.markAsPaid).not.toHaveBeenCalled();
+  });
+
+  it('ignores a non-success webhook code', async () => {
+    const body = webhookBody({ code: '01' });
+    ctx.payosGateway.verifyWebhook.mockImplementation(async () => body.data);
+    ctx.paymentModel.findOne.mockImplementation(async () => makePayment());
+
+    await ctx.service.handlePayosWebhook(body);
+
+    expect(ctx.paymentModel.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('marks paid with a conditional update when signature and amount are valid', async () => {
+    const body = webhookBody();
+    const payment = makePayment();
+    ctx.payosGateway.verifyWebhook.mockImplementation(async () => body.data);
+    ctx.paymentModel.findOne.mockImplementation(async () => payment);
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => ({
+      ...payment,
+      status: PaymentStatus.SUCCESS,
+    }));
+
+    const result = await ctx.service.handlePayosWebhook(body);
+
+    expect(result).toEqual({ success: true, message: 'Payment confirmed' });
+    const [filter, update] = ctx.paymentModel.findOneAndUpdate.mock.calls[0];
+    expect(filter._id).toBe(payment._id);
+    expect(filter.status.$in).not.toContain(PaymentStatus.SUCCESS);
+    expect(update.$set.status).toBe(PaymentStatus.SUCCESS);
+    expect(update.$set.vnpTransactionNo).toBe('FT123');
+    expect(ctx.paymentRequestsService.markAsPaid).toHaveBeenCalledTimes(1);
+    expect(ctx.emitMock).toHaveBeenCalled();
+  });
+
+  it('is idempotent: a replayed webhook for a SUCCESS payment has no side effects', async () => {
+    const body = webhookBody();
+    ctx.payosGateway.verifyWebhook.mockImplementation(async () => body.data);
+    ctx.paymentModel.findOne.mockImplementation(async () =>
+      makePayment({ status: PaymentStatus.SUCCESS }),
+    );
+
+    const result = await ctx.service.handlePayosWebhook(body);
+
+    expect(result.message).toBe('Already processed');
+    expect(ctx.paymentModel.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(ctx.emitMock).not.toHaveBeenCalled();
+    expect(ctx.transactionModel).not.toHaveBeenCalled();
+  });
+
+  it('is race-safe: losing the conditional update emits nothing', async () => {
+    const body = webhookBody();
+    ctx.payosGateway.verifyWebhook.mockImplementation(async () => body.data);
+    ctx.paymentModel.findOne.mockImplementation(async () => makePayment());
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => null);
+
+    const result = await ctx.service.handlePayosWebhook(body);
+
+    expect(result.message).toBe('Already processed');
+    expect(ctx.paymentRequestsService.markAsPaid).not.toHaveBeenCalled();
+    expect(ctx.emitMock).not.toHaveBeenCalled();
+  });
+
+  it('returns 200-style success for unknown orderCode (PayOS URL confirmation)', async () => {
+    const body = webhookBody();
+    ctx.payosGateway.verifyWebhook.mockImplementation(async () => body.data);
+    ctx.paymentModel.findOne.mockImplementation(async () => null);
+
+    const result = await ctx.service.handlePayosWebhook(body);
+
+    expect(result.success).toBe(true);
+    expect(ctx.paymentModel.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================================
+describe('PaymentsService reconciliation (trả trùng / link cũ)', () => {
+  let ctx: ReturnType<typeof buildService>;
+  const orderCode = 1766000000000123;
+  beforeEach(() => {
+    ctx = buildService();
+  });
+
+  function signedData(amount: number) {
+    return {
+      orderCode,
+      amount,
+      code: '00',
+      reference: 'FT999',
+      transactionDateTime: '2026-12-22 10:00:00',
+    };
+  }
+
+  it('does NOT ignore money received for a payment already cancelled in our system: records it and flags for admin', async () => {
+    const payment = makePayment({ status: PaymentStatus.CANCELLED });
+    const data = signedData(payment.amount);
+    ctx.payosGateway.verifyWebhook.mockImplementation(async () => data);
+    ctx.paymentModel.findOne.mockImplementation(async () => payment);
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => ({
+      ...payment,
+      status: PaymentStatus.SUCCESS,
+    }));
+
+    const result = await ctx.service.handlePayosWebhook({
+      code: '00',
+      data,
+    } as any);
+
+    expect(result.message).toBe('Payment confirmed');
+    const [filter, update] = ctx.paymentModel.findOneAndUpdate.mock.calls[0];
+    expect(filter.status.$in).toContain(PaymentStatus.CANCELLED);
+    expect(update.$set.status).toBe(PaymentStatus.SUCCESS);
+    expect(update.$set.needsReconciliation).toBe(true);
+    expect(update.$set.reconciliationNote).toContain('cancelled');
+  });
+
+  it('when a request was already paid by an earlier payment, the later one is flagged and does not overwrite the request', async () => {
+    const earlierId = new Types.ObjectId('000000000000000000000001');
+    const payment = makePayment({
+      _id: new Types.ObjectId('000000000000000000000009'),
+    });
+    const data = signedData(payment.amount);
+    ctx.payosGateway.verifyWebhook.mockImplementation(async () => data);
+    ctx.paymentModel.findOne.mockImplementation(async () => payment);
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => ({
+      ...payment,
+      status: PaymentStatus.SUCCESS,
+    }));
+    ctx.paymentModel.find.mockImplementationOnce(() =>
+      query([{ _id: earlierId }, { _id: payment._id }]),
+    );
+
+    await ctx.service.handlePayosWebhook({ code: '00', data } as any);
+
+    expect(ctx.paymentRequestsService.markAsPaid).not.toHaveBeenCalled();
+    const [flagFilter, flagUpdate] = ctx.paymentModel.updateMany.mock.calls[0];
+    expect(flagFilter._id.$in.map(String)).toEqual([payment._id.toString()]);
+    expect(flagUpdate.$set.needsReconciliation).toBe(true);
+    expect(flagUpdate.$set.reconciliationNote).toContain(earlierId.toString());
+  });
+
+  it('the earliest payment stays primary and keeps the request link', async () => {
+    const payment = makePayment({
+      _id: new Types.ObjectId('000000000000000000000001'),
+    });
+    const laterId = new Types.ObjectId('000000000000000000000009');
+    const data = signedData(payment.amount);
+    ctx.payosGateway.verifyWebhook.mockImplementation(async () => data);
+    ctx.paymentModel.findOne.mockImplementation(async () => payment);
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => ({
+      ...payment,
+      status: PaymentStatus.SUCCESS,
+    }));
+    ctx.paymentModel.find.mockImplementationOnce(() =>
+      query([{ _id: payment._id }, { _id: laterId }]),
+    );
+
+    await ctx.service.handlePayosWebhook({ code: '00', data } as any);
+
+    expect(ctx.paymentRequestsService.markAsPaid).toHaveBeenCalledWith(
+      payment.requestIds.map(String),
+      payment._id,
+    );
+    const [flagFilter] = ctx.paymentModel.updateMany.mock.calls[0];
+    expect(flagFilter._id.$in.map(String)).toEqual([laterId.toString()]);
+  });
+
+  it('a replayed webhook for a flagged duplicate never re-links the request', async () => {
+    const data = signedData(1_500_000);
+    ctx.payosGateway.verifyWebhook.mockImplementation(async () => data);
+    ctx.paymentModel.findOne.mockImplementation(async () =>
+      makePayment({ status: PaymentStatus.SUCCESS, needsReconciliation: true }),
+    );
+
+    await ctx.service.handlePayosWebhook({ code: '00', data } as any);
+
+    expect(ctx.paymentRequestsService.markAsPaid).not.toHaveBeenCalled();
+  });
+
+  it('admin resolve clears the flag only for flagged payments', async () => {
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => null);
+    await expect(
+      ctx.service.resolveReconciliation(
+        new Types.ObjectId().toString(),
+        new Types.ObjectId().toString(),
+        'Đã hoàn tiền',
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    const [filter] = ctx.paymentModel.findOneAndUpdate.mock.calls[0];
+    expect(filter.needsReconciliation).toBe(true);
+  });
+});
+
+// ============================================================
+describe('PaymentsService.handlePayosReturn (SEC-01)', () => {
+  let ctx: ReturnType<typeof buildService>;
+  beforeEach(() => {
+    ctx = buildService();
+  });
+
+  it('does NOT trust status=PAID / code=00 from the query string', async () => {
+    ctx.paymentModel.findOne.mockImplementation(async () => makePayment());
+    ctx.payosGateway.getPaymentLink.mockImplementation(async () => ({
+      status: 'PENDING',
+      amountPaid: 0,
+    }));
+
+    const result = await ctx.service.handlePayosReturn({
+      orderCode: '1766000000000123',
+      status: 'PAID',
+      code: '00',
+    });
+
+    expect(result.success).toBe(false);
+    expect(ctx.paymentModel.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(ctx.paymentRequestsService.markAsPaid).not.toHaveBeenCalled();
+  });
+
+  it('does NOT trust cancel=true from the query string', async () => {
+    ctx.paymentModel.findOne.mockImplementation(async () => makePayment());
+    ctx.payosGateway.getPaymentLink.mockImplementation(async () => ({
+      status: 'PENDING',
+      amountPaid: 0,
+    }));
+
+    await ctx.service.handlePayosReturn({
+      orderCode: '1766000000000123',
+      cancel: 'true',
+    });
+
+    expect(ctx.paymentModel.updateOne).not.toHaveBeenCalled();
+  });
+
+  it('marks paid only when PayOS itself reports PAID for the full amount', async () => {
+    const payment = makePayment();
+    ctx.paymentModel.findOne.mockImplementation(async () => payment);
+    ctx.payosGateway.getPaymentLink.mockImplementation(async () => ({
+      status: 'PAID',
+      amountPaid: payment.amount,
+    }));
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => ({
+      ...payment,
+      status: PaymentStatus.SUCCESS,
+    }));
+
+    const result = await ctx.service.handlePayosReturn({
+      orderCode: '1766000000000123',
+    });
+
+    expect(result.success).toBe(true);
+    expect(ctx.payosGateway.getPaymentLink).toHaveBeenCalledWith(
+      1766000000000123,
+    );
+    expect(ctx.paymentRequestsService.markAsPaid).toHaveBeenCalledTimes(1);
+  });
+
+  it('never downgrades a SUCCESS payment when user returns with cancel', async () => {
+    ctx.paymentModel.findOne.mockImplementation(async () =>
+      makePayment({ status: PaymentStatus.SUCCESS }),
+    );
+
+    const result = await ctx.service.handlePayosReturn({
+      orderCode: '1766000000000123',
+      cancel: 'true',
+    });
+
+    expect(result.success).toBe(true);
+    expect(ctx.paymentModel.updateOne).not.toHaveBeenCalled();
+    expect(ctx.payosGateway.getPaymentLink).not.toHaveBeenCalled();
+  });
+
+  it('rejects a malformed orderCode without touching the database', async () => {
+    const result = await ctx.service.handlePayosReturn({
+      orderCode: '{"$gt":""}',
+    });
+    expect(result.success).toBe(false);
+    expect(ctx.paymentModel.findOne).not.toHaveBeenCalled();
+  });
+
+  it('redirect platform follows the stored payment, not the query', async () => {
+    ctx.paymentModel.findOne.mockImplementation(async () =>
+      makePayment({ status: PaymentStatus.SUCCESS, returnPlatform: 'mobile' }),
+    );
+    const result = await ctx.service.handlePayosReturn({
+      orderCode: '1766000000000123',
+      platform: 'web',
+    });
+    expect(result.platform).toBe('mobile');
+  });
+});
+
+// ============================================================
+describe('PaymentsService.handleFakePayosCallback (SEC-01)', () => {
+  let ctx: ReturnType<typeof buildService>;
+  beforeEach(() => {
+    ctx = buildService();
+  });
+
+  it('is disabled (404) unless ENABLE_FAKE_PAYMENT=true outside production', async () => {
+    delete process.env.ENABLE_FAKE_PAYMENT;
+    const payment = makePayment({ method: PaymentMethod.FAKE });
+
+    await expect(
+      ctx.service.handleFakePayosCallback(payment._id.toString(), 'SUCCESS', {
+        _id: payment.paidBy,
+        role: UserRole.Student,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(ctx.paymentModel.findById).not.toHaveBeenCalled();
+  });
+
+  it('only the payer can complete a fake payment', async () => {
+    process.env.ENABLE_FAKE_PAYMENT = 'true';
+    process.env.NODE_ENV = 'test';
+    const payment = makePayment({ method: PaymentMethod.FAKE });
+    ctx.paymentModel.findById.mockImplementation(async () => payment);
+
+    await expect(
+      ctx.service.handleFakePayosCallback(payment._id.toString(), 'SUCCESS', {
+        _id: new Types.ObjectId(),
+        role: UserRole.Student,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(ctx.paymentModel.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('emits realtime update for student and payer after successful dev callback', async () => {
+    process.env.ENABLE_FAKE_PAYMENT = 'true';
+    process.env.NODE_ENV = 'test';
+    const payment = makePayment({ method: PaymentMethod.FAKE });
+    ctx.paymentModel.findById.mockImplementation(async () => payment);
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => ({
+      ...payment,
+      status: PaymentStatus.SUCCESS,
+    }));
+
+    const result = await ctx.service.handleFakePayosCallback(
+      payment._id.toString(),
       'SUCCESS',
+      { _id: payment.paidBy, role: UserRole.Parent },
     );
 
     expect(result.success).toBe(true);
-    expect(paymentRequestsService.markAsPaid).toHaveBeenCalledWith(
-      [requestId.toString()],
-      paymentId,
-    );
-
-    expect(toMock).toHaveBeenCalledWith(`user_${studentId.toString()}`);
-    expect(toMock).toHaveBeenCalledWith(`user_${parentId.toString()}`);
-
-    expect(emitMock).toHaveBeenCalledWith(
+    expect(ctx.toMock).toHaveBeenCalledWith(`user_${payment.studentId}`);
+    expect(ctx.toMock).toHaveBeenCalledWith(`user_${payment.paidBy}`);
+    expect(ctx.emitMock).toHaveBeenCalledWith(
       'paymentStatusUpdated',
-      expect.objectContaining({
-        paymentId: paymentId.toString(),
-        status: PaymentStatus.SUCCESS,
-        studentId: studentId.toString(),
-        paidBy: parentId.toString(),
-      }),
+      expect.objectContaining({ status: PaymentStatus.SUCCESS }),
     );
+  });
+});
+
+// ============================================================
+describe('PaymentsService.findById ownership (SEC-01 IDOR)', () => {
+  let ctx: ReturnType<typeof buildService>;
+  beforeEach(() => {
+    ctx = buildService();
+  });
+
+  function mockFindById(payment: any) {
+    ctx.paymentModel.findById.mockReturnValue({
+      populate: jest.fn().mockReturnThis(),
+      exec: jest.fn(async () => payment),
+    });
+  }
+
+  it('hides another student payment behind 404', async () => {
+    const payment = makePayment();
+    mockFindById(payment);
+
+    await expect(
+      ctx.service.findById(payment._id.toString(), {
+        _id: new Types.ObjectId(),
+        role: UserRole.Student,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('hides payments from teachers', async () => {
+    const payment = makePayment();
+    mockFindById(payment);
+
+    await expect(
+      ctx.service.findById(payment._id.toString(), {
+        _id: new Types.ObjectId(),
+        role: UserRole.Teacher,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('allows the student owner (populated refs)', async () => {
+    const payment = makePayment();
+    const populated = {
+      ...payment,
+      studentId: { _id: payment.studentId, name: 'HS' },
+      paidBy: { _id: payment.paidBy, name: 'PH' },
+    };
+    mockFindById(populated);
+
+    await expect(
+      ctx.service.findById(payment._id.toString(), {
+        _id: payment.studentId,
+        role: UserRole.Student,
+      }),
+    ).resolves.toBe(populated);
+  });
+
+  it('allows the parent of the student', async () => {
+    const payment = makePayment();
+    mockFindById(payment);
+    mockParentChildren(ctx.userModel, [payment.studentId.toString()]);
+
+    await expect(
+      ctx.service.findById(payment._id.toString(), {
+        _id: new Types.ObjectId(),
+        role: UserRole.Parent,
+      }),
+    ).resolves.toBe(payment);
+  });
+
+  it('allows admin', async () => {
+    const payment = makePayment();
+    mockFindById(payment);
+
+    await expect(
+      ctx.service.findById(payment._id.toString(), {
+        _id: new Types.ObjectId(),
+        role: UserRole.Admin,
+      }),
+    ).resolves.toBe(payment);
+  });
+});
+
+// ============================================================
+describe('PaymentsService.confirmCashPayment (race)', () => {
+  it('does not mark requests paid twice when two admins confirm at once', async () => {
+    const ctx = buildService();
+    const payment = makePayment({
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.PENDING_CASH,
+    });
+    ctx.paymentModel.findById.mockImplementation(async () => payment);
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => null);
+
+    const result = await ctx.service.confirmCashPayment(
+      { paymentId: payment._id.toString() },
+      new Types.ObjectId().toString(),
+    );
+
+    expect(result.success).toBe(true);
+    expect(ctx.paymentRequestsService.markAsPaid).not.toHaveBeenCalled();
   });
 });

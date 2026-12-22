@@ -84,9 +84,35 @@ export class Payment {
 
   @Prop()
   subjectName?: string; // Snapshot môn học (nối chuỗi nếu nhiều môn)
-}
 
+  // Nơi chuyển hướng sau khi thanh toán PayOS (web hoặc app mobile)
+  @Prop({ type: String, enum: ['web', 'mobile'], default: 'web' })
+  returnPlatform?: 'web' | 'mobile';
+
+  // Giờ server lúc giao dịch được ghi nhận SUCCESS (khác paidAt do PayOS gửi).
+  // Dùng để xác định giao dịch "chính" khi một khoản phí bị trả trùng.
+  @Prop()
+  succeededAt?: Date;
+
+  // ===== Đối soát (trả trùng, nhận tiền cho giao dịch đã huỷ) =====
+  @Prop({ default: false })
+  needsReconciliation?: boolean;
+
+  @Prop()
+  reconciliationNote?: string;
+
+  @Prop({ type: Types.ObjectId, ref: 'User' })
+  reconciliationResolvedBy?: Types.ObjectId;
+
+  @Prop()
+  reconciliationResolvedAt?: Date;
+}
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);
 PaymentSchema.index({ studentId: 1, createdAt: -1 });
-PaymentSchema.index({ vnpTxnRef: 1 }, { unique: true, sparse: true });
+// vnpTxnRef đã có unique + sparse trong @Prop, không khai báo index lần 2
+PaymentSchema.index({ requestIds: 1, status: 1 });
+PaymentSchema.index(
+  { needsReconciliation: 1, updatedAt: -1 },
+  { partialFilterExpression: { needsReconciliation: true } },
+);

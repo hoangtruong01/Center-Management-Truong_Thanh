@@ -1,15 +1,28 @@
-import { Injectable } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { randomInt } from 'crypto';
 import {
   PaymentGateway,
   CreatePaymentParams,
   PaymentResult,
 } from './payment.gateway';
 
-// Correct: Named import
 import { PayOS } from '@payos/node';
+import type {
+  Webhook,
+  WebhookData,
+} from '@payos/node/lib/resources/webhooks/webhook';
+import type { PaymentLink } from '@payos/node/lib/resources/v2/payment-requests/payment-requests';
+
+export type { Webhook as PayosWebhook, WebhookData as PayosWebhookData };
+export type { PaymentLink as PayosPaymentLink };
 
 @Injectable()
 export class PayosGateway implements PaymentGateway {
+  private readonly logger = new Logger(PayosGateway.name);
   private payOS: PayOS | null;
 
   constructor() {
@@ -20,7 +33,6 @@ export class PayosGateway implements PaymentGateway {
     if (!clientId || !apiKey || !checksumKey) {
       this.payOS = null;
     } else {
-      // PayOS constructor accepts an options object
       this.payOS = new PayOS({
         clientId,
         apiKey,
@@ -29,56 +41,89 @@ export class PayosGateway implements PaymentGateway {
     }
   }
 
+  get isConfigured(): boolean {
+    return this.payOS !== null;
+  }
+
+  private requireClient(): PayOS {
+    if (!this.payOS) {
+      throw new ServiceUnavailableException(
+        'Cổng thanh toán PayOS chưa được cấu hình',
+      );
+    }
+    return this.payOS;
+  }
+
+  /**
+   * Mã đơn hàng PayOS phải là số nguyên dương và duy nhất.
+   * Dùng mili-giây hiện tại nhân 1000 cộng số ngẫu nhiên để tránh trùng khi
+   * nhiều người tạo thanh toán trong cùng một mili-giây
+   * (vẫn nhỏ hơn Number.MAX_SAFE_INTEGER).
+   */
+  static generateOrderCode(): number {
+    return Date.now() * 1000 + randomInt(0, 1000);
+  }
+
   async createPayment(params: CreatePaymentParams): Promise<PaymentResult> {
+    const payOS = this.requireClient();
+
+    const orderCode = PayosGateway.generateOrderCode();
+
+    // Return URL phải trỏ về BACKEND để server tự hỏi PayOS trạng thái thật
+    const backendUrl = process.env.BACKEND_URL || 'http://localhost:3000';
+    const returnUrl = `${backendUrl}/payments/payos/return`;
+    const cancelUrl = `${backendUrl}/payments/payos/return`;
+
+    // PayOS yêu cầu description <= 25 ký tự
+    let description = params.orderInfo || 'Thanh toan hoc phi';
+    if (description.length > 25) {
+      description = description.substring(0, 22) + '...';
+    }
+
+    const response = await payOS.paymentRequests.create({
+      orderCode,
+      amount: params.amount,
+      description,
+      returnUrl,
+      cancelUrl,
+    });
+
+    if (!response || !response.checkoutUrl) {
+      throw new ServiceUnavailableException(
+        'PayOS không trả về link thanh toán hợp lệ',
+      );
+    }
+
+    return {
+      paymentUrl: response.checkoutUrl,
+      vnpTxnRef: `PAYOS_${orderCode}`,
+    };
+  }
+
+  /**
+   * Kiểm chữ ký webhook bằng checksum key. Ném lỗi nếu dữ liệu bị sửa
+   * hoặc không có chữ ký.
+   */
+  async verifyWebhook(body: Webhook): Promise<WebhookData> {
+    const payOS = this.requireClient();
+    return payOS.webhooks.verify(body);
+  }
+
+  /** Hỏi PayOS trạng thái thật của link thanh toán (gọi từ phía server). */
+  async getPaymentLink(orderCode: number): Promise<PaymentLink> {
+    const payOS = this.requireClient();
+    return payOS.paymentRequests.get(orderCode);
+  }
+
+  /** Huỷ link thanh toán trên PayOS. Không ném lỗi, chỉ ghi log. */
+  async cancelPaymentLink(orderCode: number, reason: string): Promise<void> {
+    if (!this.payOS) return;
     try {
-      if (!this.payOS) {
-        const frontendUrl =
-          process.env.FRONTEND_URL?.split(',')[0] || 'http://localhost:3001';
-        const errorMessage = encodeURIComponent(
-          'PayOS chưa được cấu hình. Vui lòng kiểm tra PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY trong file .env',
-        );
-
-        return {
-          paymentUrl: `${frontendUrl}/payment-result?success=false&message=${errorMessage}`,
-          vnpTxnRef: `PAYOS_ERROR_${Date.now()}`,
-        };
-      }
-
-      // Generate unique orderCode (must be a number)
-      const orderCode = Number(Date.now().toString().slice(-9));
-
-      // Return URL must point to BACKEND, not frontend
-      const backendUrl = process.env.BACKEND_URL || 'http://localhost:3000';
-      const returnUrl = `${backendUrl}/payments/payos/return`;
-      const cancelUrl = `${backendUrl}/payments/payos/return`;
-
-      // PayOS requires description <= 25 characters
-      let description = params.orderInfo || 'Thanh toan hoc phi';
-      if (description.length > 25) {
-        description = description.substring(0, 22) + '...';
-      }
-
-      const paymentData = {
-        orderCode,
-        amount: params.amount,
-        description,
-        returnUrl,
-        cancelUrl,
-      };
-
-      // Use paymentRequests.create() method
-      const response = await this.payOS.paymentRequests.create(paymentData);
-
-      if (!response || !response.checkoutUrl) {
-        throw new Error('PayOS did not return a valid checkout URL');
-      }
-
-      return {
-        paymentUrl: response.checkoutUrl,
-        vnpTxnRef: `PAYOS_${orderCode}`,
-      };
-    } catch (error: any) {
-      throw error;
+      await this.payOS.paymentRequests.cancel(orderCode, reason);
+    } catch (error) {
+      this.logger.warn(
+        `Không huỷ được link PayOS ${orderCode}: ${(error as Error).message}`,
+      );
     }
   }
 }

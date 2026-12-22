@@ -9,39 +9,29 @@ import {
   Request,
   Res,
   Ip,
+  HttpCode,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { PaymentsService } from './payments.service';
-import { CreatePaymentDto, ConfirmCashPaymentDto } from './dto/payment.dto';
+import {
+  CreatePaymentDto,
+  ConfirmCashPaymentDto,
+  FakeCallbackDto,
+  ResolveReconciliationDto,
+} from './dto/payment.dto';
+import type { PayosWebhook } from './gateways/payos.gateway';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
 
 interface PayosReturnQuery {
-  code?: string;
   orderCode?: string;
-  status?: string;
-  cancel?: string;
   [key: string]: string | undefined;
 }
 
-interface PayosWebhookPayload {
-  code?: string;
-  desc?: string;
-  data?: {
-    orderCode?: string | number;
-    amount?: number;
-    description?: string;
-    accountNumber?: string;
-    reference?: string;
-    transactionDateTime?: string;
-    [key: string]: unknown;
-  };
-  signature?: string;
-  [key: string]: unknown;
-}
+const DEFAULT_MOBILE_RETURN_URL = 'giaoduc-truongthanh://payment-result';
 
 @ApiTags('Payments')
 @ApiBearerAuth()
@@ -77,28 +67,38 @@ export class PaymentsController {
   ) {
     const result = await this.paymentsService.handlePayosReturn(queryParams);
 
-    const frontendUrl =
-      process.env.FRONTEND_URL?.split(',')[0] || 'http://localhost:3001';
-    const redirectUrl = `${frontendUrl}/payment-result?success=${result.success}&paymentId=${result.paymentId}&message=${encodeURIComponent(result.message)}`;
+    const baseUrl =
+      result.platform === 'mobile'
+        ? process.env.MOBILE_PAYMENT_RETURN_URL || DEFAULT_MOBILE_RETURN_URL
+        : `${process.env.FRONTEND_URL?.split(',')[0] || 'http://localhost:3001'}/payment-result`;
+    const params = new URLSearchParams({
+      success: String(result.success),
+      paymentId: result.paymentId,
+      message: result.message,
+    });
+    const redirectUrl = `${baseUrl}?${params.toString()}`;
 
     return res.redirect(redirectUrl);
   }
 
   @Post('payos/webhook')
-  async payosWebhook(@Body() webhookData: PayosWebhookPayload) {
-    console.log('PayOS Webhook endpoint hit');
+  @HttpCode(200)
+  async payosWebhook(@Body() webhookData: PayosWebhook) {
+    // Không cần đăng nhập: PayOS gọi trực tiếp. Bảo vệ bằng chữ ký checksum.
     return this.paymentsService.handlePayosWebhook(webhookData);
   }
 
   // ==================== FAKE PAYOS ====================
 
+  // Chỉ hoạt động khi ENABLE_FAKE_PAYMENT=true và không phải production
   @Post('fake/callback')
-  async fakePayosCallback(
-    @Body() body: { paymentId: string; status: 'SUCCESS' | 'CANCELLED' },
-  ) {
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.Student, UserRole.Parent)
+  async fakePayosCallback(@Request() req, @Body() body: FakeCallbackDto) {
     return this.paymentsService.handleFakePayosCallback(
       body.paymentId,
       body.status,
+      req.user,
     );
   }
 
@@ -137,6 +137,31 @@ export class PaymentsController {
     return this.paymentsService.getFinanceOverview(from, to);
   }
 
+  // ==================== RECONCILIATION ====================
+
+  /** Giao dịch cần đối soát: trả trùng, hoặc nhận tiền cho giao dịch đã huỷ. */
+  @Get('admin/reconciliation')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.Admin)
+  async getReconciliation() {
+    return this.paymentsService.findPaymentsNeedingReconciliation();
+  }
+
+  @Post('admin/:id/reconciliation/resolve')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.Admin)
+  async resolveReconciliation(
+    @Request() req,
+    @Param('id') id: string,
+    @Body() dto: ResolveReconciliationDto,
+  ) {
+    return this.paymentsService.resolveReconciliation(
+      id,
+      req.user._id.toString(),
+      dto.note,
+    );
+  }
+
   // ==================== COMMON ====================
 
   @Get('my')
@@ -148,7 +173,7 @@ export class PaymentsController {
 
   @Get(':id')
   @UseGuards(JwtAuthGuard)
-  async findById(@Param('id') id: string) {
-    return this.paymentsService.findById(id);
+  async findById(@Request() req, @Param('id') id: string) {
+    return this.paymentsService.findById(id, req.user);
   }
 }

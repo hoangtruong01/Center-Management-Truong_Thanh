@@ -11,22 +11,26 @@ export class PaymentGatewayFactory {
 
   constructor(private readonly payosGateway: PayosGateway) {}
 
+  /**
+   * Cổng giả (FAKE) chỉ dùng để thử nghiệm. Chỉ bật khi đặt rõ
+   * ENABLE_FAKE_PAYMENT=true VÀ không chạy production.
+   * Mặc định là TẮT, kể cả khi quên đặt NODE_ENV.
+   */
+  static isFakeEnabled(): boolean {
+    return (
+      process.env.ENABLE_FAKE_PAYMENT === 'true' &&
+      process.env.NODE_ENV !== 'production'
+    );
+  }
+
   getByMethod(method: string): PaymentGateway | null {
-    console.log(`PaymentGatewayFactory.getByMethod input: '${method}'`);
-    
     switch (method) {
       case PaymentMethod.FAKE:
-        console.log('Selected FakeGateway');
-        return this.fakeGateway;
+        return PaymentGatewayFactory.isFakeEnabled() ? this.fakeGateway : null;
       case PaymentMethod.PAYOS:
-        console.log('Selected PayosGateway');
         return this.payosGateway;
-      // CASH doesn't use a gateway url generation in the traditional sense, handled by service directly
-      case PaymentMethod.CASH:
-        console.log('Selected CASH (null gateway)');
-        return null;
+      // CASH không cần gateway, service tự xử lý
       default:
-        console.log(`Method '${method}' not handled by factory, returning null`);
         return null;
     }
   }

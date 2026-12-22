@@ -1,10 +1,12 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { FilterQuery, Model, Types, UpdateQuery } from 'mongoose';
 import {
   Payment,
   PaymentDocument,
@@ -21,31 +23,49 @@ import { CreatePaymentDto, ConfirmCashPaymentDto } from './dto/payment.dto';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import { PaymentGatewayFactory } from './gateways/gateway.factory';
+import { PayosGateway, PayosWebhook } from './gateways/payos.gateway';
 import { ChatGateway } from '../chat/chat.gateway';
-
-interface PayosWebhookPayload {
-  code?: string;
-  desc?: string;
-  data?: {
-    orderCode?: string | number;
-    reference?: string;
-    transactionDateTime?: string;
-    [key: string]: unknown;
-  };
-  signature?: string;
-  [key: string]: unknown;
-}
+import { UserRole } from '../common/enums/role.enum';
 
 interface PayosReturnQuery {
-  code?: string;
   orderCode?: string;
-  status?: string;
-  cancel?: string;
   [key: string]: string | undefined;
+}
+
+/** Người đang gọi API (lấy từ JWT). */
+export interface PaymentActor {
+  _id: Types.ObjectId | string;
+  role: string;
+}
+
+/** Các trạng thái "đang mở" của một giao dịch (chưa kết thúc). */
+const OPEN_STATUSES = [
+  PaymentStatus.INIT,
+  PaymentStatus.PENDING,
+  PaymentStatus.PENDING_CASH,
+];
+
+/** Lấy id dạng chuỗi từ ObjectId hoặc document đã populate. */
+function refId(ref: unknown): string {
+  if (ref && typeof ref === 'object' && '_id' in ref) {
+    return String((ref as { _id: unknown })._id);
+  }
+  return String(ref);
+}
+
+/** Tách mã đơn hàng PayOS từ chuỗi 'PAYOS_<số>'. Trả null nếu không hợp lệ. */
+function parsePayosOrderCode(ref?: string | null): number | null {
+  if (!ref) return null;
+  const match = /^PAYOS_(\d{1,16})$/.exec(ref);
+  if (!match) return null;
+  const value = Number(match[1]);
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
 @Injectable()
 export class PaymentsService {
+  private readonly logger = new Logger(PaymentsService.name);
+
   constructor(
     @InjectModel(Payment.name) private paymentModel: Model<PaymentDocument>,
     @InjectModel(PaymentTransaction.name)
@@ -55,7 +75,57 @@ export class PaymentsService {
     private paymentRequestsService: PaymentRequestsService,
     private gatewayFactory: PaymentGatewayFactory,
     private chatGateway: ChatGateway,
+    private payosGateway: PayosGateway,
   ) {}
+
+  // ==================== OWNERSHIP HELPERS ====================
+
+  /** Danh sách id học sinh mà phụ huynh được quyền thao tác. */
+  async getChildIdsOfParent(parentId: string): Promise<Set<string>> {
+    const childIds = new Set<string>();
+    if (!Types.ObjectId.isValid(parentId)) return childIds;
+
+    const parent = await this.userModel.findById(parentId).lean();
+    if (!parent) return childIds;
+
+    if (Array.isArray(parent.childrenIds)) {
+      parent.childrenIds.forEach((id) => {
+        if (id) childIds.add(id.toString());
+      });
+    }
+
+    if (parent.childEmail) {
+      const child = await this.userModel
+        .findOne({ email: parent.childEmail })
+        .lean();
+      if (child?._id) {
+        childIds.add((child._id as Types.ObjectId).toString());
+      }
+    }
+
+    return childIds;
+  }
+
+  /** Người gọi có được xem giao dịch này không. */
+  private async canAccessPayment(
+    payment: Pick<Payment, 'paidBy' | 'studentId'>,
+    actor: PaymentActor,
+  ): Promise<boolean> {
+    if (actor.role === UserRole.Admin) return true;
+
+    const actorId = actor._id.toString();
+    const paidBy = payment.paidBy ? refId(payment.paidBy) : '';
+    const studentId = payment.studentId ? refId(payment.studentId) : '';
+
+    if (actorId === paidBy || actorId === studentId) return true;
+
+    if (actor.role === UserRole.Parent && studentId) {
+      const children = await this.getChildIdsOfParent(actorId);
+      return children.has(studentId);
+    }
+
+    return false;
+  }
 
   // ==================== CREATE PAYMENT ====================
 
@@ -71,9 +141,23 @@ export class PaymentsService {
     vnpTxnRef?: string;
     message?: string;
   }> {
-    // 1. Xác định studentId
+    // 0. Cổng giả chỉ dùng được khi bật rõ ràng ở môi trường dev
+    if (
+      dto.method === PaymentMethod.FAKE &&
+      !PaymentGatewayFactory.isFakeEnabled()
+    ) {
+      throw new BadRequestException('Phương thức thanh toán không hợp lệ');
+    }
+
+    // 1. Xác định studentId. Phụ huynh chỉ được thanh toán cho con mình.
     let studentId = userId;
-    if (userRole === 'parent' && dto.studentId) {
+    if (userRole === UserRole.Parent && dto.studentId) {
+      const children = await this.getChildIdsOfParent(userId);
+      if (!children.has(dto.studentId)) {
+        throw new ForbiddenException(
+          'Bạn chỉ có thể thanh toán cho học sinh được liên kết với tài khoản',
+        );
+      }
       studentId = dto.studentId;
     }
 
@@ -87,6 +171,9 @@ export class PaymentsService {
     if (totalAmount <= 0) {
       throw new BadRequestException('Tổng số tiền phải lớn hơn 0');
     }
+
+    // 2b. Mỗi khoản phí chỉ có tối đa 1 giao dịch đang mở
+    await this.supersedeOpenPayments(dto.requestIds);
 
     // 3. Fetch student để lấy branchId snapshot
     const student = await this.userModel.findById(studentId).lean();
@@ -127,16 +214,15 @@ export class PaymentsService {
       branchId: branchId ? new Types.ObjectId(branchId) : null,
       branchName: branchName,
       subjectName: subjectName || undefined,
+      returnPlatform: dto.platform === 'mobile' ? 'mobile' : 'web',
     });
 
     // 5. Gateway Factory Logic
-    console.log(
-      `PaymentsService requesting gateway for method: '${dto.method}'`,
-    );
     const gateway = this.gatewayFactory.getByMethod(dto.method);
-    console.log(
-      `Gateway obtained: ${gateway ? gateway.constructor.name : 'null'}`,
-    );
+
+    if (!gateway && !isCash) {
+      throw new BadRequestException('Phương thức thanh toán không hợp lệ');
+    }
 
     if (gateway) {
       // PAYOS or FAKE
@@ -181,162 +267,440 @@ export class PaymentsService {
     }
   }
 
-  // ==================== PAYOS HANDLERS ====================
+  // ==================== SUCCESS TRANSITION (ATOMIC) ====================
 
-  async handlePayosWebhook(
-    webhookData: PayosWebhookPayload,
-  ): Promise<{ success: boolean; message: string }> {
-    try {
-      console.log('PayOS Webhook received:', webhookData);
+  /**
+   * Chuyển giao dịch sang SUCCESS bằng một lệnh cập nhật có điều kiện.
+   * Chỉ một lời gọi thắng; các lời gọi trùng (webhook gửi lại, bấm 2 lần,
+   * admin xác nhận song song) nhận về null và không tạo tác dụng phụ.
+   */
+  private async markPaymentSucceeded(
+    paymentId: Types.ObjectId,
+    fromStatuses: PaymentStatus[],
+    extraSet: UpdateQuery<PaymentDocument>['$set'],
+    txType: TransactionType,
+    rawData: Record<string, unknown>,
+    message: string,
+    performedBy?: Types.ObjectId,
+  ): Promise<PaymentDocument | null> {
+    const filter: FilterQuery<PaymentDocument> = {
+      _id: paymentId,
+      status: { $in: fromStatuses },
+    };
+    const updated = await this.paymentModel.findOneAndUpdate(
+      filter,
+      {
+        $set: {
+          status: PaymentStatus.SUCCESS,
+          paidAt: new Date(),
+          ...extraSet,
+          // Đặt sau extraSet để không bị ghi đè: thứ tự ghi nhận thật trên server
+          succeededAt: new Date(),
+        },
+      },
+      { new: true },
+    );
 
-      // PayOS webhook structure: { code, desc, data: { orderCode, amount, ... }, signature }
-      if (!webhookData.data || !webhookData.data.orderCode) {
-        throw new BadRequestException('Invalid webhook data');
+    if (!updated) return null;
+
+    await this.settleRequestsOrFlagDuplicate(updated);
+    await this.emitPaymentStatusUpdated(updated);
+    await this.logTransaction(
+      updated._id as Types.ObjectId,
+      txType,
+      rawData,
+      message,
+      performedBy,
+    );
+    return updated;
+  }
+
+  /**
+   * Sau khi một giao dịch thành công: nếu khoản phí đã có giao dịch thành
+   * công khác (trả trùng do race hoặc trả bằng link cũ), giao dịch được ghi
+   * nhận SUCCESS sớm nhất (succeededAt, rồi _id) là "chính" và được gắn vào
+   * khoản phí; các giao dịch còn lại bị gắn cờ cần đối soát để admin hoàn
+   * tiền, KHÔNG ghi đè khoản phí. Giao dịch cũ chưa có succeededAt (null)
+   * được xếp trước, nên giữ nguyên liên kết hiện có.
+   */
+  private async settleRequestsOrFlagDuplicate(
+    updated: PaymentDocument,
+  ): Promise<void> {
+    const siblings: Array<{ _id: Types.ObjectId }> = await this.paymentModel
+      .find(
+        {
+          requestIds: { $in: updated.requestIds },
+          status: PaymentStatus.SUCCESS,
+        },
+        { _id: 1 },
+      )
+      .sort({ succeededAt: 1, _id: 1 })
+      .lean();
+
+    const selfId = (updated._id as Types.ObjectId).toString();
+    const primaryId = siblings.length > 0 ? siblings[0]._id.toString() : selfId;
+    const duplicates = siblings.filter((s) => s._id.toString() !== primaryId);
+
+    if (duplicates.length > 0) {
+      const note = `Trả trùng khoản phí với giao dịch ${primaryId}. Cần hoàn tiền hoặc đối soát.`;
+      const flagged = await this.paymentModel.updateMany(
+        {
+          _id: { $in: duplicates.map((d) => d._id) },
+          needsReconciliation: { $ne: true },
+        },
+        { $set: { needsReconciliation: true, reconciliationNote: note } },
+      );
+      if (flagged.modifiedCount > 0) {
+        this.logger.error(`Phát hiện trả trùng: ${note}`);
+        for (const dup of duplicates) {
+          await this.logTransaction(
+            dup._id,
+            TransactionType.SYSTEM,
+            { primaryPaymentId: primaryId },
+            'Phát hiện trả trùng, cần đối soát',
+          );
+        }
       }
+    }
 
-      const { orderCode, reference, transactionDateTime } = webhookData.data;
-
-      // Find payment by orderCode (stored in vnpTxnRef as PAYOS_{orderCode})
-      const payment = await this.paymentModel.findOne({
-        vnpTxnRef: `PAYOS_${orderCode}`,
-      });
-
-      if (!payment) {
-        console.error('Payment not found for orderCode:', orderCode);
-        return { success: false, message: 'Payment not found' };
-      }
-
-      // Idempotent check
-      if (payment.status === PaymentStatus.SUCCESS) {
-        return { success: true, message: 'Already processed' };
-      }
-
-      // Update payment status
-      payment.status = PaymentStatus.SUCCESS;
-      payment.paidAt = transactionDateTime
-        ? new Date(transactionDateTime)
-        : new Date();
-      payment.vnpTransactionNo = reference || `PAYOS_${orderCode}`;
-      await payment.save();
-
-      // Mark requests as paid
+    if (primaryId === selfId) {
       await this.paymentRequestsService.markAsPaid(
-        payment.requestIds.map((id) => id.toString()),
-        payment._id as Types.ObjectId,
+        updated.requestIds.map((id) => id.toString()),
+        updated._id as Types.ObjectId,
       );
-
-      await this.emitPaymentStatusUpdated(payment);
-
-      // Log transaction
-      await this.logTransaction(
-        payment._id as Types.ObjectId,
-        TransactionType.IPN,
-        webhookData,
-        'PayOS Webhook: SUCCESS',
-      );
-
-      console.log('PayOS payment processed successfully:', payment._id);
-
-      return { success: true, message: 'Payment confirmed' };
-    } catch (error) {
-      console.error('PayOS Webhook Error:', error);
-      throw error;
+    } else {
+      updated.needsReconciliation = true;
     }
   }
 
-  async handlePayosReturn(
-    queryParams: PayosReturnQuery,
-  ): Promise<{ success: boolean; paymentId: string; message: string }> {
-    try {
-      console.log('PayOS Return URL params:', queryParams);
+  // ==================== RECONCILIATION (ADMIN) ====================
 
-      // PayOS return URL có: code, id, cancel, status, orderCode
-      const { code, orderCode, status, cancel } = queryParams;
+  async findPaymentsNeedingReconciliation(): Promise<Payment[]> {
+    return this.paymentModel
+      .find({ needsReconciliation: true })
+      .populate('studentId', 'name email studentCode')
+      .populate('paidBy', 'name email')
+      .sort({ updatedAt: -1 });
+  }
 
-      if (!orderCode) {
-        return { success: false, paymentId: '', message: 'Missing orderCode' };
-      }
+  async resolveReconciliation(
+    paymentId: string,
+    adminId: string,
+    note: string,
+  ): Promise<{ success: boolean; message: string }> {
+    if (!Types.ObjectId.isValid(paymentId)) {
+      throw new NotFoundException('Không có giao dịch cần đối soát với mã này');
+    }
+    const adminObjectId = new Types.ObjectId(adminId);
+    const updated = await this.paymentModel.findOneAndUpdate(
+      { _id: new Types.ObjectId(paymentId), needsReconciliation: true },
+      {
+        $set: {
+          needsReconciliation: false,
+          reconciliationResolvedBy: adminObjectId,
+          reconciliationResolvedAt: new Date(),
+        },
+      },
+      { new: true },
+    );
+    if (!updated) {
+      throw new NotFoundException('Không có giao dịch cần đối soát với mã này');
+    }
+    await this.logTransaction(
+      updated._id as Types.ObjectId,
+      TransactionType.SYSTEM,
+      { note },
+      'Admin đã xử lý đối soát',
+      adminObjectId,
+    );
+    return { success: true, message: 'Đã đánh dấu xử lý đối soát' };
+  }
 
-      const payment = await this.paymentModel.findOne({
-        vnpTxnRef: `PAYOS_${orderCode}`,
-      });
+  /** Đóng giao dịch đang chờ (chỉ khi nó vẫn còn ở trạng thái mở). */
+  private async markPaymentCancelled(
+    payment: PaymentDocument,
+    reason: string,
+    txType: TransactionType,
+  ): Promise<boolean> {
+    const result = await this.paymentModel.updateOne(
+      { _id: payment._id, status: { $in: OPEN_STATUSES } },
+      { $set: { status: PaymentStatus.CANCELLED, failReason: reason } },
+    );
+    if (result.modifiedCount > 0) {
+      await this.logTransaction(
+        payment._id as Types.ObjectId,
+        txType,
+        { previousStatus: payment.status },
+        `Cancelled: ${reason}`,
+      );
+      return true;
+    }
+    return false;
+  }
 
-      if (!payment) {
-        return {
-          success: false,
-          paymentId: '',
-          message: 'Không tìm thấy giao dịch',
-        };
-      }
+  // ==================== SUPERSEDE OPEN PAYMENTS ====================
 
-      // Check if cancelled
-      if (cancel === 'true') {
-        payment.status = PaymentStatus.CANCELLED;
-        payment.failReason = 'User cancelled';
-        await payment.save();
+  /**
+   * Trước khi tạo giao dịch mới, đóng mọi giao dịch còn mở trên cùng khoản
+   * phí, để không bao giờ có 2 giao dịch chờ song song cho một khoản.
+   * Với PayOS: hỏi trạng thái thật trước. Nếu người dùng đã trả tiền link cũ
+   * thì ghi nhận thanh toán và từ chối tạo giao dịch mới.
+   */
+  private async supersedeOpenPayments(requestIds: string[]): Promise<void> {
+    const openPayments = await this.paymentModel.find({
+      requestIds: { $in: requestIds.map((id) => new Types.ObjectId(id)) },
+      status: { $in: OPEN_STATUSES },
+    });
 
-        await this.logTransaction(
-          payment._id as Types.ObjectId,
-          TransactionType.RETURN_URL,
-          queryParams,
-          'PayOS Return: CANCELLED',
+    for (const open of openPayments) {
+      const orderCode =
+        open.method === PaymentMethod.PAYOS
+          ? parsePayosOrderCode(open.vnpTxnRef)
+          : null;
+
+      if (orderCode !== null && this.payosGateway.isConfigured) {
+        const link = await this.payosGateway
+          .getPaymentLink(orderCode)
+          .catch((error: Error) => {
+            this.logger.warn(
+              `Không lấy được trạng thái PayOS ${orderCode}: ${error.message}`,
+            );
+            return null;
+          });
+
+        if (link?.status === 'PAID' && link.amountPaid >= open.amount) {
+          await this.markPaymentSucceeded(
+            open._id as Types.ObjectId,
+            OPEN_STATUSES,
+            { vnpTransactionNo: `PAYOS_${orderCode}` },
+            TransactionType.SYSTEM,
+            { orderCode, payosStatus: link.status },
+            'PayOS: phát hiện đã thanh toán khi tạo giao dịch mới',
+          );
+          throw new BadRequestException(
+            'Khoản phí này đã được thanh toán. Vui lòng tải lại trang.',
+          );
+        }
+
+        await this.payosGateway.cancelPaymentLink(
+          orderCode,
+          'Thay the boi giao dich moi',
         );
-
-        return {
-          success: false,
-          paymentId: (payment._id as Types.ObjectId).toString(),
-          message: 'Giao dịch đã bị hủy',
-        };
       }
 
-      // If status === 'PAID' or code === '00', mark as success (webhook will confirm later)
-      if (status === 'PAID' || code === '00') {
-        payment.status = PaymentStatus.SUCCESS;
-        payment.paidAt = new Date();
-        await payment.save();
+      await this.markPaymentCancelled(
+        open,
+        'Thay thế bởi giao dịch mới',
+        TransactionType.SYSTEM,
+      );
+    }
+  }
 
+  // ==================== PAYOS HANDLERS ====================
+
+  /**
+   * Webhook PayOS: nguồn sự thật duy nhất để ghi nhận thanh toán online.
+   * - Kiểm chữ ký bằng checksum key (sai chữ ký → 400).
+   * - Chỉ xử lý khi code = '00' và số tiền khớp.
+   * - Cập nhật có điều kiện, gửi lại nhiều lần không tạo tác dụng phụ.
+   */
+  async handlePayosWebhook(
+    body: PayosWebhook,
+  ): Promise<{ success: boolean; message: string }> {
+    let data: PayosWebhook['data'];
+    try {
+      data = await this.payosGateway.verifyWebhook(body);
+    } catch (error) {
+      this.logger.warn(`PayOS webhook bị từ chối: ${(error as Error).message}`);
+      throw new BadRequestException('Invalid webhook signature');
+    }
+
+    const orderCode = data.orderCode;
+    const payment = await this.paymentModel.findOne({
+      vnpTxnRef: `PAYOS_${orderCode}`,
+    });
+
+    if (!payment) {
+      // PayOS gửi dữ liệu mẫu khi đăng ký webhook: trả 200 để xác nhận URL
+      this.logger.log(`PayOS webhook: không có giao dịch ${orderCode}`);
+      return { success: true, message: 'Payment not found' };
+    }
+
+    if (body.code !== '00' || data.code !== '00') {
+      await this.logTransaction(
+        payment._id as Types.ObjectId,
+        TransactionType.IPN,
+        { orderCode, code: body.code, dataCode: data.code },
+        'PayOS Webhook: giao dịch không thành công, bỏ qua',
+      );
+      return { success: true, message: 'Ignored non-success webhook' };
+    }
+
+    if (data.amount !== payment.amount) {
+      await this.logTransaction(
+        payment._id as Types.ObjectId,
+        TransactionType.IPN,
+        { orderCode, received: data.amount, expected: payment.amount },
+        'PayOS Webhook: SỐ TIỀN KHÔNG KHỚP, không ghi nhận thanh toán',
+      );
+      this.logger.error(
+        `PayOS webhook amount mismatch cho ${orderCode}: nhận ${data.amount}, cần ${payment.amount}`,
+      );
+      return { success: false, message: 'Amount mismatch' };
+    }
+
+    if (payment.status === PaymentStatus.SUCCESS) {
+      // Tự đồng bộ lại khoản phí nếu lần trước bị lỗi giữa chừng (idempotent).
+      // Giao dịch đang bị gắn cờ trả trùng thì không được gắn vào khoản phí.
+      if (!payment.needsReconciliation) {
         await this.paymentRequestsService.markAsPaid(
           payment.requestIds.map((id) => id.toString()),
           payment._id as Types.ObjectId,
         );
-
-        await this.emitPaymentStatusUpdated(payment);
-
-        await this.logTransaction(
-          payment._id as Types.ObjectId,
-          TransactionType.RETURN_URL,
-          queryParams,
-          'PayOS Return: SUCCESS',
-        );
-
-        return {
-          success: true,
-          paymentId: (payment._id as Types.ObjectId).toString(),
-          message: 'Thanh toán thành công',
-        };
       }
-
-      // Pending or other status
-      return {
-        success: false,
-        paymentId: (payment._id as Types.ObjectId).toString(),
-        message: 'Đang xử lý giao dịch',
-      };
-    } catch (error) {
-      console.error('PayOS Return Error:', error);
-      throw error;
+      return { success: true, message: 'Already processed' };
     }
+
+    // Tiền đã thực sự về (chữ ký hợp lệ): KHÔNG bỏ qua, kể cả khi giao dịch
+    // đã bị đóng phía hệ thống (vd. trả bằng link/QR cũ sau khi tạo mới).
+    // Trường hợp đó gắn cờ cho admin đối soát.
+    const wasClosed = !OPEN_STATUSES.includes(payment.status);
+    const updated = await this.markPaymentSucceeded(
+      payment._id as Types.ObjectId,
+      [...OPEN_STATUSES, PaymentStatus.CANCELLED, PaymentStatus.FAILED],
+      {
+        paidAt: data.transactionDateTime
+          ? new Date(data.transactionDateTime)
+          : new Date(),
+        vnpTransactionNo: data.reference || `PAYOS_${orderCode}`,
+        ...(wasClosed
+          ? {
+              needsReconciliation: true,
+              reconciliationNote: `Nhận tiền cho giao dịch đã ở trạng thái "${payment.status}". Kiểm tra trả trùng / hoàn tiền.`,
+            }
+          : {}),
+      },
+      TransactionType.IPN,
+      {
+        orderCode,
+        amount: data.amount,
+        reference: data.reference,
+        transactionDateTime: data.transactionDateTime,
+        previousStatus: payment.status,
+      },
+      wasClosed
+        ? `PayOS Webhook: SUCCESS (giao dịch đang ở trạng thái ${payment.status}, cần đối soát)`
+        : 'PayOS Webhook: SUCCESS',
+    );
+
+    return updated
+      ? { success: true, message: 'Payment confirmed' }
+      : { success: true, message: 'Already processed' };
   }
 
-  // ==================== FAKE PAYOS HANDLERS ====================
+  /**
+   * Người dùng quay về từ trang PayOS. KHÔNG tin tham số trên URL:
+   * server tự hỏi PayOS trạng thái thật của link.
+   */
+  async handlePayosReturn(queryParams: PayosReturnQuery): Promise<{
+    success: boolean;
+    paymentId: string;
+    message: string;
+    platform: 'web' | 'mobile';
+  }> {
+    const orderCode = parsePayosOrderCode(`PAYOS_${queryParams.orderCode}`);
+    if (orderCode === null) {
+      return {
+        success: false,
+        paymentId: '',
+        message: 'Thiếu mã giao dịch',
+        platform: 'web',
+      };
+    }
+
+    const payment = await this.paymentModel.findOne({
+      vnpTxnRef: `PAYOS_${orderCode}`,
+    });
+
+    if (!payment) {
+      return {
+        success: false,
+        paymentId: '',
+        message: 'Không tìm thấy giao dịch',
+        platform: 'web',
+      };
+    }
+
+    const paymentId = (payment._id as Types.ObjectId).toString();
+    const platform: 'web' | 'mobile' =
+      payment.returnPlatform === 'mobile' ? 'mobile' : 'web';
+    const result = (success: boolean, message: string) => ({
+      success,
+      paymentId,
+      message,
+      platform,
+    });
+
+    if (payment.status === PaymentStatus.SUCCESS) {
+      return result(true, 'Thanh toán thành công');
+    }
+    if (!OPEN_STATUSES.includes(payment.status)) {
+      return result(false, 'Giao dịch đã bị hủy');
+    }
+
+    const link = await this.payosGateway
+      .getPaymentLink(orderCode)
+      .catch((error: Error) => {
+        this.logger.warn(
+          `PayOS return: không lấy được trạng thái ${orderCode}: ${error.message}`,
+        );
+        return null;
+      });
+
+    if (!link) {
+      return result(false, 'Đang xử lý giao dịch');
+    }
+
+    if (link.status === 'PAID' && link.amountPaid >= payment.amount) {
+      const updated = await this.markPaymentSucceeded(
+        payment._id as Types.ObjectId,
+        OPEN_STATUSES,
+        { vnpTransactionNo: `PAYOS_${orderCode}` },
+        TransactionType.RETURN_URL,
+        { orderCode, payosStatus: link.status, amountPaid: link.amountPaid },
+        'PayOS Return: SUCCESS (đã xác minh với PayOS)',
+      );
+      // updated = null nghĩa là webhook đã ghi nhận trước đó
+      void updated;
+      return result(true, 'Thanh toán thành công');
+    }
+
+    if (['CANCELLED', 'EXPIRED', 'FAILED'].includes(link.status)) {
+      await this.markPaymentCancelled(
+        payment,
+        `PayOS: ${link.status}`,
+        TransactionType.RETURN_URL,
+      );
+      return result(false, 'Giao dịch đã bị hủy');
+    }
+
+    return result(false, 'Đang xử lý giao dịch');
+  }
+
+  // ==================== FAKE PAYOS HANDLERS (CHỈ DÙNG KHI DEV) ====================
 
   async handleFakePayosCallback(
     paymentId: string,
     status: 'SUCCESS' | 'CANCELLED',
+    actor: PaymentActor,
   ): Promise<{ success: boolean; message: string }> {
+    if (!PaymentGatewayFactory.isFakeEnabled()) {
+      throw new NotFoundException();
+    }
+
     const payment = await this.paymentModel.findById(paymentId);
 
-    if (!payment) {
+    if (!payment || refId(payment.paidBy) !== actor._id.toString()) {
       throw new NotFoundException('Không tìm thấy giao dịch');
     }
 
@@ -348,34 +712,26 @@ export class PaymentsService {
       return { success: true, message: 'Giao dịch đã thành công trước đó' };
     }
 
-    await this.logTransaction(
-      payment._id as Types.ObjectId,
-      TransactionType.IPN,
-      { status, paymentId },
-      `Fake PayOS Callback: ${status}`,
-    );
-
     if (status === 'SUCCESS') {
-      payment.status = PaymentStatus.SUCCESS;
-      payment.paidAt = new Date();
-      payment.vnpTransactionNo = `FAKE_TXN_${Date.now()}`;
-      await payment.save();
-
-      // Mark requests as paid
-      await this.paymentRequestsService.markAsPaid(
-        payment.requestIds.map((id) => id.toString()),
+      const updated = await this.markPaymentSucceeded(
         payment._id as Types.ObjectId,
+        OPEN_STATUSES,
+        { vnpTransactionNo: `FAKE_TXN_${Date.now()}` },
+        TransactionType.IPN,
+        { status, paymentId },
+        'Fake PayOS Callback: SUCCESS',
       );
-
-      await this.emitPaymentStatusUpdated(payment);
-
-      return { success: true, message: 'Thanh toán thành công (Fake)' };
-    } else {
-      payment.status = PaymentStatus.CANCELLED;
-      payment.failReason = 'User cancelled implementation';
-      await payment.save();
-      return { success: false, message: 'Đã huỷ giao dịch' };
+      return updated
+        ? { success: true, message: 'Thanh toán thành công (Fake)' }
+        : { success: false, message: 'Giao dịch không còn ở trạng thái chờ' };
     }
+
+    await this.markPaymentCancelled(
+      payment,
+      'User cancelled (fake)',
+      TransactionType.IPN,
+    );
+    return { success: false, message: 'Đã huỷ giao dịch' };
   }
 
   // ==================== CASH HANDLERS ====================
@@ -404,29 +760,20 @@ export class PaymentsService {
       );
     }
 
-    // Update payment
-    payment.status = PaymentStatus.SUCCESS;
-    payment.confirmedBy = new Types.ObjectId(adminId);
-    payment.confirmedAt = new Date();
-    payment.paidAt = new Date();
-    await payment.save();
-
-    // Mark requests as paid
-    await this.paymentRequestsService.markAsPaid(
-      payment.requestIds.map((id) => id.toString()),
+    const adminObjectId = new Types.ObjectId(adminId);
+    const updated = await this.markPaymentSucceeded(
       payment._id as Types.ObjectId,
-    );
-
-    await this.emitPaymentStatusUpdated(payment);
-
-    await this.logTransaction(
-      payment._id as Types.ObjectId,
+      [PaymentStatus.PENDING_CASH],
+      { confirmedBy: adminObjectId, confirmedAt: new Date() },
       TransactionType.CASH_CONFIRM,
       { adminId },
       'Cash payment confirmed',
-      new Types.ObjectId(adminId),
+      adminObjectId,
     );
 
+    if (!updated) {
+      return { success: true, message: 'Giao dịch đã được xác nhận trước đó' };
+    }
     return { success: true, message: 'Đã xác nhận thanh toán thành công' };
   }
 
@@ -450,30 +797,8 @@ export class PaymentsService {
   }
 
   async findByUser(userId: string, userRole: string): Promise<Payment[]> {
-    if (userRole === 'parent') {
-      const parent = await this.userModel.findById(userId).lean();
-      if (!parent) {
-        return [];
-      }
-
-      const childIds = new Set<string>();
-
-      if (Array.isArray(parent.childrenIds)) {
-        parent.childrenIds.forEach((id) => {
-          if (id) {
-            childIds.add(id.toString());
-          }
-        });
-      }
-
-      if (parent.childEmail) {
-        const child = await this.userModel
-          .findOne({ email: parent.childEmail })
-          .lean();
-        if (child?._id) {
-          childIds.add((child._id as Types.ObjectId).toString());
-        }
-      }
+    if (userRole === UserRole.Parent) {
+      const childIds = await this.getChildIdsOfParent(userId);
 
       const studentObjectIds = Array.from(childIds)
         .filter((id) => Types.ObjectId.isValid(id))
@@ -565,18 +890,6 @@ export class PaymentsService {
       { $sort: { _id: 1 } },
     ]);
 
-    // Debug logging
-    console.log('=== FINANCE OVERVIEW DEBUG ===');
-    console.log('Date range:', { from, to });
-    console.log('Match stage:', JSON.stringify(matchStage, null, 2));
-
-    // Count total SUCCESS payments
-    const totalSuccessCount = await this.paymentModel.countDocuments({
-      status: PaymentStatus.SUCCESS,
-    });
-    console.log('Total SUCCESS payments in DB:', totalSuccessCount);
-    console.log('Monthly stats result:', monthlyStats);
-
     // Aggregate by method
 
     const methodStats = await this.paymentModel.aggregate([
@@ -665,9 +978,6 @@ export class PaymentsService {
       byMethod,
     };
 
-    console.log('Final result:', JSON.stringify(result, null, 2));
-    console.log('==============================\n');
-
     return result;
   }
 
@@ -726,7 +1036,11 @@ export class PaymentsService {
 
   // ==================== FIND BY ID (for mobile polling) ====================
 
-  async findById(id: string): Promise<PaymentDocument> {
+  /**
+   * Chỉ admin, người trả tiền, học sinh được thanh toán, hoặc phụ huynh của
+   * học sinh đó mới xem được. Người khác nhận 404 (không lộ là ID có tồn tại).
+   */
+  async findById(id: string, actor: PaymentActor): Promise<PaymentDocument> {
     if (!Types.ObjectId.isValid(id)) {
       throw new NotFoundException('Payment not found');
     }
@@ -736,8 +1050,8 @@ export class PaymentsService {
       .populate('studentId', 'name fullName')
       .exec();
 
-    if (!payment) {
-      throw new NotFoundException(`Payment ${id} not found`);
+    if (!payment || !(await this.canAccessPayment(payment, actor))) {
+      throw new NotFoundException('Payment not found');
     }
     return payment;
   }
