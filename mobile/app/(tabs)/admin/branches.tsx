@@ -16,6 +16,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useBranchesStore } from "@/lib/stores";
+import { friendlyError } from "@/lib/errors";
+import { isBranchOpen, toggleBranchBody } from "@/lib/branches/status";
 
 interface Branch {
   _id: string;
@@ -23,6 +25,7 @@ interface Branch {
   address?: string;
   phone?: string;
   isActive?: boolean;
+  status?: string;
   description?: string;
   createdAt?: string;
 }
@@ -135,13 +138,13 @@ function BranchFormModal({
             >
               <Ionicons
                 name={
-                  selectedBranch.isActive !== false
+                  isBranchOpen(selectedBranch)
                     ? "close-circle-outline"
                     : "checkmark-circle-outline"
                 }
                 size={20}
                 color={
-                  selectedBranch.isActive !== false ? "#DC2626" : "#059669"
+                  isBranchOpen(selectedBranch) ? "#DC2626" : "#059669"
                 }
               />
               <Text
@@ -149,11 +152,11 @@ function BranchFormModal({
                   styles.toggleButtonText,
                   {
                     color:
-                      selectedBranch.isActive !== false ? "#DC2626" : "#059669",
+                      isBranchOpen(selectedBranch) ? "#DC2626" : "#059669",
                   },
                 ]}
               >
-                {selectedBranch.isActive !== false
+                {isBranchOpen(selectedBranch)
                   ? "Vô hiệu hóa cơ sở"
                   : "Kích hoạt cơ sở"}
               </Text>
@@ -241,14 +244,16 @@ export default function BranchesManagementScreen() {
   };
 
   const handleToggleStatus = async (branch: Branch) => {
+    // status (shown on the web) and isActive (shown here) are written together.
+    const wasOpen = isBranchOpen(branch);
     try {
-      await updateBranch(branch._id, { isActive: !branch.isActive });
+      await updateBranch(branch._id, toggleBranchBody(branch));
       Alert.alert(
         "Thành công",
-        `Đã ${branch.isActive ? "vô hiệu hóa" : "kích hoạt"} cơ sở`,
+        `Đã ${wasOpen ? "vô hiệu hóa" : "kích hoạt"} cơ sở`,
       );
     } catch (error) {
-      Alert.alert("Lỗi", "Không thể thay đổi trạng thái");
+      Alert.alert("Lỗi", friendlyError(error, "Không thể thay đổi trạng thái"));
     }
   };
 
@@ -281,7 +286,7 @@ export default function BranchesManagementScreen() {
     >
       <LinearGradient
         colors={
-          branch.isActive !== false
+          isBranchOpen(branch)
             ? ["#8B5CF6", "#7C3AED"]
             : ["#9CA3AF", "#6B7280"]
         }
@@ -312,17 +317,17 @@ export default function BranchesManagementScreen() {
             styles.statusBadge,
             {
               backgroundColor:
-                branch.isActive !== false ? "#D1FAE5" : "#F3F4F6",
+                isBranchOpen(branch) ? "#D1FAE5" : "#F3F4F6",
             },
           ]}
         >
           <Text
             style={[
               styles.statusText,
-              { color: branch.isActive !== false ? "#059669" : "#6B7280" },
+              { color: isBranchOpen(branch) ? "#059669" : "#6B7280" },
             ]}
           >
-            {branch.isActive !== false ? "Hoạt động" : "Ngưng"}
+            {isBranchOpen(branch) ? "Hoạt động" : "Ngưng"}
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={20} color="#D1D5DB" />

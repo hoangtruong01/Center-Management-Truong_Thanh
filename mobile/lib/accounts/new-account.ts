@@ -1,4 +1,5 @@
 import { isValidEmail } from "@/lib/auth/login-input";
+import { isBranchOpen, type BranchFlags } from "@/lib/branches/status";
 
 /**
  * Checks of the "Tạo tài khoản mới" form before POST /users.
@@ -43,10 +44,10 @@ export function newAccountError(form: {
  * is still in the list and open, otherwise the only open branch, otherwise none.
  */
 export function defaultBranchId(
-  branches: { _id: string; isActive?: boolean }[],
+  branches: ({ _id: string } & BranchFlags)[],
   selectedId: string | null | undefined,
 ): string {
-  const open = branches.filter((b) => b.isActive !== false);
+  const open = branches.filter(isBranchOpen);
   if (selectedId && open.some((b) => b._id === selectedId)) return selectedId;
   return open.length === 1 ? open[0]._id : "";
 }

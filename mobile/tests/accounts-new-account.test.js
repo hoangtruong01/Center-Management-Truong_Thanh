@@ -21,7 +21,8 @@ const E = load("lib/errors.ts");
 const S = load("lib/accounts/status.ts", { "@/lib/api": { __esModule: true, default: api }, "@/lib/errors": E });
 const T = load("lib/accounts/temp-password.ts", { "@/lib/api": { __esModule: true, default: api }, "@/lib/errors": E, "./status": S });
 const L = load("lib/auth/login-input.ts");
-const N = load("lib/accounts/new-account.ts", { "@/lib/auth/login-input": L });
+const B = load("lib/branches/status.ts");
+const N = load("lib/accounts/new-account.ts", { "@/lib/auth/login-input": L, "@/lib/branches/status": B });
 
 // Keys CreateUserDto accepts (BE/src/users/dto/create-user.dto.ts).
 const DTO = new Set([
@@ -85,6 +86,8 @@ test("default branch: the one chosen in the app if open; else the only open one;
   assert.equal(N.defaultBranchId(list, "b2"), ""); // closed branch not preselected; 2 open → admin chooses
   assert.equal(N.defaultBranchId([{ _id: "b1" }], null), "b1");
   assert.equal(N.defaultBranchId([], "b1"), "");
+  // closed by status only (set from the web) is not preselected either
+  assert.equal(N.defaultBranchId([{ _id: "b1", status: "inactive", isActive: true }, { _id: "b4" }], "b1"), "b4");
 });
 
 test("screen wiring", () => {

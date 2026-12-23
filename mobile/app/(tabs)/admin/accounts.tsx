@@ -20,6 +20,7 @@ import { Ionicons } from "@expo/vector-icons";
 import api from "@/lib/api";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
+import { isBranchOpen } from "@/lib/branches/status";
 import {
   CHILD_EMAIL_NOTE,
   defaultBranchId,
@@ -124,7 +125,7 @@ export default function AccountsManagementScreen() {
   const branches = useBranchesStore((s) => s.branches);
   const selectedBranchId = useBranchesStore((s) => s.selectedBranch?._id);
   const fetchBranches = useBranchesStore((s) => s.fetchBranches);
-  const openBranches = branches.filter((b) => b.isActive !== false);
+  const openBranches = branches.filter(isBranchOpen);
 
   // Temporary password box: the password stays here only while it is open.
   const currentUserId = useAuthStore((s) => s.user?._id);
