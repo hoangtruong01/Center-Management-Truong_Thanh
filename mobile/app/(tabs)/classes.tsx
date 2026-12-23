@@ -18,8 +18,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
-import { DASH } from "@/lib/format/date";
-import { classFillPercent, classSizeText, hasClassLimit, plainNumber } from "@/lib/format/numbers";
+import { classFillPercent, classSizeText, hasClassLimit } from "@/lib/format/numbers";
+import {
+  classEditBody,
+  MSG_CLASS_NAME_REQUIRED,
+  MSG_CLASS_UPDATE_FAILED,
+} from "@/lib/classes/edit";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -93,7 +97,6 @@ export default function ClassesScreen() {
   const [editForm, setEditForm] = useState({
     name: "",
     maxStudents: "",
-    tuitionFee: "",
     description: "",
   });
 
@@ -200,7 +203,6 @@ export default function ClassesScreen() {
     setEditForm({
       name: classItem.name,
       maxStudents: classItem.maxStudents?.toString() || "30",
-      tuitionFee: classItem.tuitionFee?.toString() || "0",
       description: classItem.description || "",
     });
     setIsDetailVisible(true);
@@ -355,19 +357,20 @@ export default function ClassesScreen() {
 
   const handleSaveEdit = async () => {
     if (!selectedClass) return;
+    // The server has no tuition on a class: only name / size / description.
+    const body = classEditBody(editForm);
+    if (!body) {
+      Alert.alert("Thiếu thông tin", MSG_CLASS_NAME_REQUIRED);
+      return;
+    }
 
     try {
-      await api.patch(`/classes/${selectedClass._id}`, {
-        name: editForm.name,
-        maxStudents: parseInt(editForm.maxStudents) || 30,
-        tuitionFee: parseInt(editForm.tuitionFee) || 0,
-        description: editForm.description,
-      });
+      await api.patch(`/classes/${selectedClass._id}`, body);
       Alert.alert("Thành công", "Đã cập nhật thông tin lớp học");
       fetchClasses();
       setIsEditing(false);
     } catch (error) {
-      Alert.alert("Lỗi", "Không thể cập nhật lớp học");
+      Alert.alert("Lỗi", friendlyError(error, MSG_CLASS_UPDATE_FAILED));
     }
   };
 
@@ -470,15 +473,6 @@ export default function ClassesScreen() {
                 />
               </View>
             )}
-          </View>
-
-          <View style={styles.detailRow}>
-            <View style={styles.detailIconBg}>
-              <Ionicons name="cash-outline" size={14} color="#F59E0B" />
-            </View>
-            <Text style={styles.detailText}>
-              {plainNumber(item.tuitionFee) ? `${plainNumber(item.tuitionFee)} VNĐ/tháng` : DASH}
-            </Text>
           </View>
         </View>
 
@@ -1284,16 +1278,6 @@ export default function ClassesScreen() {
                         {classSizeText(selectedClass.studentIds?.length, selectedClass.maxStudents)}
                       </Text>
                     </View>
-                    <View style={styles.infoCard}>
-                      <Ionicons name="cash-outline" size={20} color="#8B5CF6" />
-                      <Text style={styles.infoLabel}>Học phí</Text>
-                      <Text style={styles.infoValue}>
-                        {new Intl.NumberFormat("vi-VN").format(
-                          selectedClass.tuitionFee || 0,
-                        )}
-                        đ
-                      </Text>
-                    </View>
                   </View>
 
                   {/* Schedule */}
@@ -1357,18 +1341,6 @@ export default function ClassesScreen() {
                         setEditForm({ ...editForm, maxStudents: text })
                       }
                       placeholder="30"
-                      keyboardType="numeric"
-                    />
-                  </View>
-                  <View style={styles.formGroup}>
-                    <Text style={styles.formLabel}>Học phí (VNĐ/tháng)</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      value={editForm.tuitionFee}
-                      onChangeText={(text) =>
-                        setEditForm({ ...editForm, tuitionFee: text })
-                      }
-                      placeholder="0"
                       keyboardType="numeric"
                     />
                   </View>

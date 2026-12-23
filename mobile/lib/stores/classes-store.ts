@@ -22,7 +22,7 @@ export interface Class {
   startDate: Date;
   endDate: Date;
   maxStudents: number;
-  tuitionFee: number;
+  // No tuition on a class: the server does not store one (fees are payment requests).
   status: "active" | "inactive" | "completed";
   isActive: boolean;
   createdAt: Date;
