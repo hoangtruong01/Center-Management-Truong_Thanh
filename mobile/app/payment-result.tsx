@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -15,6 +15,7 @@ import {
   usePendingPaymentsStore,
 } from "@/lib/payments/pending-payments";
 import { refreshFeesForCurrentUser } from "@/lib/payments/refresh-fees";
+import { announcePaymentResult } from "@/lib/payments/use-pending-payments-check";
 
 /**
  * Opened by the PayOS return link:
@@ -35,21 +36,49 @@ export default function PaymentResultScreen() {
   const check = usePendingPaymentsStore((s) => s.check);
   const claimAnnouncement = usePendingPaymentsStore((s) => s.claimAnnouncement);
   const [state, setState] = useState<ViewState>({ kind: "checking" });
+  const mountedRef = useRef(true);
+
+  // While this screen is open it is the one reporting this payment: the
+  // global checker skips it. Released on close so a payment still pending
+  // here gets reported later by the checker.
+  useEffect(() => {
+    mountedRef.current = true;
+    if (!paymentId) return;
+    const store = usePendingPaymentsStore.getState();
+    store.ownByScreen(paymentId);
+    return () => {
+      mountedRef.current = false;
+      usePendingPaymentsStore.getState().releaseScreen(paymentId);
+    };
+  }, [paymentId]);
 
   const runCheck = useCallback(async () => {
     if (!paymentId) return;
     setState({ kind: "checking" });
+    // fee title for the popup case (check() drops the entry once final)
+    const label = usePendingPaymentsStore
+      .getState()
+      .items.find((p) => p.paymentId === paymentId)?.label;
     // The bank webhook can arrive a few seconds after the redirect.
     let result = await check(paymentId);
-    for (let i = 0; i < PENDING_RETRIES && result.kind === "pending"; i++) {
+    for (
+      let i = 0;
+      i < PENDING_RETRIES && result.kind === "pending" && mountedRef.current;
+      i++
+    ) {
       await sleep(RETRY_DELAY_MS);
+      if (!mountedRef.current) break;
       result = await check(paymentId);
     }
     if (result.kind === "success" || result.kind === "cancelled") {
-      claimAnnouncement(paymentId); // shown here: no popup elsewhere
       if (result.kind === "success") refreshFeesForCurrentUser();
+      // check() already stopped tracking it, so nobody else will report it:
+      // shown here if the screen is still open, otherwise as a popup.
+      if (claimAnnouncement(paymentId) && !mountedRef.current) {
+        announcePaymentResult(label, result.kind);
+      }
     }
-    setState(result);
+    if (mountedRef.current) setState(result);
   }, [paymentId, check, claimAnnouncement]);
 
   useEffect(() => {

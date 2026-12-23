@@ -119,6 +119,13 @@ export default function PaymentModal({
   // Set when the PayOS return link opened app/payment-result: that screen
   // shows the outcome, this modal just closes.
   const handedOverRef = useRef(false);
+  // The modal was closed: async work still running (create / polling) must
+  // not reopen a waiting state or pop messages on a closed modal.
+  const closedRef = useRef(false);
+  // A final result was already handled (avoid a 2nd onSuccess from a late check)
+  const finishedRef = useRef(false);
+  // One status check at a time (slow network: interval ticks could overlap)
+  const checkingRef = useRef(false);
 
   const { createPayment, confirmFakePayment, isLoading } = usePaymentsStore();
   const trackPayment = usePendingPaymentsStore((s) => s.track);
@@ -174,12 +181,16 @@ export default function PaymentModal({
   // -------------------------------------------------------------------------
   // Returns true when polling should stop (final result or a reported error).
   const checkPaymentStatus = async (paymentId: string): Promise<boolean> => {
+    if (finishedRef.current || closedRef.current) return true;
     const result = await checkTrackedPayment(paymentId);
     // The return deep link opened app/payment-result, which shows the result:
-    // don't pop a second message from here.
-    if (handedOverRef.current) return true;
+    // don't pop a second message from here. Same if the modal was closed.
+    if (handedOverRef.current || closedRef.current || finishedRef.current) {
+      return true;
+    }
 
     if (result.kind === "success") {
+      finishedRef.current = true;
       stopPolling();
       if (claimAnnouncement(paymentId)) {
         Alert.alert(
@@ -202,6 +213,7 @@ export default function PaymentModal({
       return true;
     }
     if (result.kind === "cancelled" || result.kind === "not_found") {
+      finishedRef.current = true;
       stopPolling();
       if (claimAnnouncement(paymentId)) {
         Alert.alert(
@@ -238,14 +250,23 @@ export default function PaymentModal({
     setIsPolling(true);
 
     // Check immediately first (don't wait 3s)
+    checkingRef.current = true;
     const done = await checkPaymentStatus(paymentId);
+    checkingRef.current = false;
     if (done) return;
+    if (closedRef.current) {
+      stopPolling();
+      return;
+    }
 
     // Then poll every 3s up to 10 times
     let count = 0;
     pollIntervalRef.current = setInterval(async () => {
+      if (checkingRef.current) return; // previous check still running
       count++;
+      checkingRef.current = true;
       const finished = await checkPaymentStatus(paymentId);
+      checkingRef.current = false;
       if (finished) return;
       if (count >= 10) {
         stopPolling();
@@ -270,6 +291,7 @@ export default function PaymentModal({
 
   // Reset when closed
   const handleClose = () => {
+    closedRef.current = true;
     stopPolling();
     setSelectedMethod(null);
     setStep("select");
@@ -296,6 +318,8 @@ export default function PaymentModal({
 
     payingRef.current = true;
     handedOverRef.current = false;
+    closedRef.current = false;
+    finishedRef.current = false;
     try {
       setStep("processing");
       const result: CreatePaymentResult = await createPayment({
@@ -306,13 +330,17 @@ export default function PaymentModal({
       if (selectedMethod === "PAYOS") {
         const url = result.paymentUrl;
         if (!url) throw new Error("Không nhận được link PayOS");
+        // Closed while the payment was being created: don't open the bank page
+        // or leave the modal stuck in "waiting" for the next fee.
+        if (closedRef.current) return;
         // Store paymentId in BOTH state and ref (ref avoids stale closure)
         const payInfo = { paymentId: result.paymentId };
         setPendingPayOS(payInfo);
         pendingPayOSRef.current = payInfo;
         // Remember it on the phone: if the app is killed while the parent is in
-        // the banking app, it is checked again on next launch.
-        await trackPayment(result.paymentId, request.title);
+        // the banking app, it is checked again on next launch. Passing the fee
+        // id drops older payments for the same fee (the server cancels them).
+        await trackPayment(result.paymentId, request.title, request._id);
         // Open in browser
         await Linking.openURL(url);
         // Switch to waiting screen

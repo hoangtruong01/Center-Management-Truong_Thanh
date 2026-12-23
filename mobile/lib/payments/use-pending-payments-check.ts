@@ -5,6 +5,22 @@ import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePendingPaymentsStore } from "./pending-payments";
 import { refreshFeesForCurrentUser } from "./refresh-fees";
 
+/** Popup for a final result found outside the payment-result screen. */
+export function announcePaymentResult(
+  label: string | undefined,
+  kind: "success" | "cancelled",
+) {
+  const what = label ? `"${label}"` : "khoản phí";
+  if (kind === "success") {
+    Alert.alert("✅ Thanh toán thành công", `Giao dịch cho ${what} đã được xác nhận.`);
+  } else {
+    Alert.alert(
+      "Giao dịch không thành công",
+      `Giao dịch cho ${what} đã bị huỷ hoặc thất bại. Bạn chưa bị trừ tiền cho giao dịch này.`,
+    );
+  }
+}
+
 /**
  * Re-checks PayOS payments left open (app killed while in the banking app,
  * return link not opened…) when the session starts and when the app comes
@@ -24,21 +40,18 @@ export function usePendingPaymentsCheck() {
       const finals = await store.checkAll();
       if (finals.length === 0) return;
 
-      const toAnnounce = finals.filter(({ payment }) =>
-        usePendingPaymentsStore.getState().claimAnnouncement(payment.paymentId),
-      );
+      const toAnnounce = finals.filter(({ payment }) => {
+        const s = usePendingPaymentsStore.getState();
+        // The return screen opened while we were checking: it shows the result.
+        if (s.ownedByScreen[payment.paymentId]) return false;
+        return s.claimAnnouncement(payment.paymentId);
+      });
       if (finals.some((f) => f.result.kind === "success")) {
         refreshFeesForCurrentUser();
       }
       toAnnounce.forEach(({ payment, result }) => {
-        const what = payment.label ? `"${payment.label}"` : "khoản phí";
-        if (result.kind === "success") {
-          Alert.alert("✅ Thanh toán thành công", `Giao dịch cho ${what} đã được xác nhận.`);
-        } else {
-          Alert.alert(
-            "Giao dịch không thành công",
-            `Giao dịch cho ${what} đã bị huỷ hoặc thất bại. Bạn chưa bị trừ tiền cho giao dịch này.`,
-          );
+        if (result.kind === "success" || result.kind === "cancelled") {
+          announcePaymentResult(payment.label, result.kind);
         }
       });
     };
@@ -48,13 +61,17 @@ export function usePendingPaymentsCheck() {
       if (s === "active") run();
     });
     // Coming back through the PayOS return link: app/payment-result shows the
-    // outcome of that payment, so no popup for it here.
+    // outcome of that payment, so the checker skips it while that screen is
+    // open. Not marked as announced: if the screen only gets "pending" or an
+    // error, the result must still be reported later (the screen releases it
+    // when it closes). The link event can come before the screen mounts and
+    // before AppState "active", hence owning it here too.
     const linkSub = Linking.addEventListener("url", ({ url }) => {
       const id = url.includes("payment-result")
         ? Linking.parse(url).queryParams?.paymentId
         : undefined;
       if (typeof id === "string") {
-        usePendingPaymentsStore.getState().claimAnnouncement(id);
+        usePendingPaymentsStore.getState().ownByScreen(id);
       }
     });
     return () => {

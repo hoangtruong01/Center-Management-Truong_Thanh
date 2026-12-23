@@ -18,6 +18,8 @@ export interface PendingPayment {
   paymentId: string;
   /** short description for messages, e.g. the fee title */
   label?: string;
+  /** fee (payment request) this payment is for */
+  requestId?: string;
   createdAt: string;
 }
 
@@ -63,10 +65,21 @@ interface PendingPaymentsState {
   items: PendingPayment[];
   /** ids whose final result was already shown to the user (avoid 2 popups) */
   announced: Record<string, true>;
+  /**
+   * ids currently shown by the payment-result screen: the global checker
+   * skips them so the result is not shown twice, without marking them as
+   * announced (a pending/error result must still be reported later).
+   */
+  ownedByScreen: Record<string, true>;
 
   load: (userId: string) => Promise<void>;
   unload: () => void;
-  track: (paymentId: string, label?: string) => Promise<void>;
+  /**
+   * Remember a payment. When `requestId` is given, older payments for the
+   * same fee are dropped: the server cancels them when a new link is created
+   * (supersede), so checking them would report a false "failed" payment.
+   */
+  track: (paymentId: string, label?: string, requestId?: string) => Promise<void>;
   untrack: (paymentId: string) => Promise<void>;
   /** Check one payment and stop tracking it once it is final. */
   check: (paymentId: string) => Promise<PaymentCheck>;
@@ -74,6 +87,8 @@ interface PendingPaymentsState {
   checkAll: () => Promise<{ payment: PendingPayment; result: PaymentCheck }[]>;
   /** Returns true only the first time it is called for an id. */
   claimAnnouncement: (paymentId: string) => boolean;
+  ownByScreen: (paymentId: string) => void;
+  releaseScreen: (paymentId: string) => void;
 }
 
 export const usePendingPaymentsStore = create<PendingPaymentsState>((set, get) => {
@@ -96,6 +111,7 @@ export const usePendingPaymentsStore = create<PendingPaymentsState>((set, get) =
     userId: null,
     items: [],
     announced: {},
+    ownedByScreen: {},
 
     load: async (userId) => {
       if (get().userId === userId) return;
@@ -112,13 +128,18 @@ export const usePendingPaymentsStore = create<PendingPaymentsState>((set, get) =
       }
     },
 
-    unload: () => set({ userId: null, items: [], announced: {} }),
+    unload: () =>
+      set({ userId: null, items: [], announced: {}, ownedByScreen: {} }),
 
-    track: async (paymentId, label) => {
-      const items = get().items.filter((p) => p.paymentId !== paymentId);
+    track: async (paymentId, label, requestId) => {
+      const items = get().items.filter(
+        (p) =>
+          p.paymentId !== paymentId &&
+          !(requestId && p.requestId === requestId),
+      );
       await persist([
         ...items,
-        { paymentId, label, createdAt: new Date().toISOString() },
+        { paymentId, label, requestId, createdAt: new Date().toISOString() },
       ]);
     },
 
@@ -142,6 +163,8 @@ export const usePendingPaymentsStore = create<PendingPaymentsState>((set, get) =
     checkAll: async () => {
       const finals: { payment: PendingPayment; result: PaymentCheck }[] = [];
       for (const payment of [...get().items]) {
+        // The payment-result screen is checking it and will show the result.
+        if (get().ownedByScreen[payment.paymentId]) continue;
         const result = await get().check(payment.paymentId);
         if (result.kind === "success" || result.kind === "cancelled") {
           finals.push({ payment, result });
@@ -155,6 +178,15 @@ export const usePendingPaymentsStore = create<PendingPaymentsState>((set, get) =
       if (get().announced[paymentId]) return false;
       set({ announced: { ...get().announced, [paymentId]: true } });
       return true;
+    },
+
+    ownByScreen: (paymentId) =>
+      set({ ownedByScreen: { ...get().ownedByScreen, [paymentId]: true } }),
+
+    releaseScreen: (paymentId) => {
+      if (!get().ownedByScreen[paymentId]) return;
+      const { [paymentId]: _, ...rest } = get().ownedByScreen;
+      set({ ownedByScreen: rest });
     },
   };
 });
