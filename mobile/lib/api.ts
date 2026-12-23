@@ -82,12 +82,26 @@ export const isNetworkError = (error: any) =>
 // the second refresh uses an already-rotated refresh token and logs the user out.
 let refreshPromise: Promise<string> | null = null;
 
+const NO_REFRESH_TOKEN = "NO_REFRESH_TOKEN";
+const SESSION_CHANGED = "SESSION_CHANGED";
+
+/**
+ * Only a real rejection of the refresh token ends the session. 5xx, 429,
+ * timeouts and offline are temporary: keep the session, the next request
+ * will try again.
+ */
+const isRefreshRejected = (error: any) => {
+  if (error?.message === NO_REFRESH_TOKEN) return true;
+  const status = error?.response?.status;
+  return status === 400 || status === 401 || status === 403;
+};
+
 const refreshAccessToken = (): Promise<string> => {
   if (!refreshPromise) {
     refreshPromise = (async () => {
       const authData = await getAuthData();
       const currentRefresh = authData?.state?.refreshToken;
-      if (!currentRefresh) throw new Error("NO_REFRESH_TOKEN");
+      if (!currentRefresh) throw new Error(NO_REFRESH_TOKEN);
 
       const response = await axios.post(
         `${API_BASE_URL}/auth/refresh`,
@@ -96,12 +110,18 @@ const refreshAccessToken = (): Promise<string> => {
       );
       const { accessToken, refreshToken: newRefreshToken } = response.data;
 
-      authData.state.accessToken = accessToken;
-      authData.state.refreshToken = newRefreshToken ?? currentRefresh;
-      await setAuthData(authData);
+      // The user may have logged out (or another account logged in) while the
+      // refresh was in flight: never write the old session back.
+      const latest = await getAuthData();
+      if (latest?.state?.refreshToken !== currentRefresh) {
+        throw new Error(SESSION_CHANGED);
+      }
+      latest.state.accessToken = accessToken;
+      latest.state.refreshToken = newRefreshToken ?? currentRefresh;
+      await setAuthData(latest);
       sessionListeners.onTokensRefreshed?.(
         accessToken,
-        authData.state.refreshToken,
+        latest.state.refreshToken,
       );
       return accessToken as string;
     })().finally(() => {
@@ -130,13 +150,16 @@ api.interceptors.response.use(
         const accessToken = await refreshAccessToken();
         originalRequest.headers.Authorization = `Bearer ${accessToken}`;
         return api(originalRequest);
-      } catch (refreshError) {
-        // Offline while refreshing: keep the session, the user can retry later.
-        if (isNetworkError(refreshError)) {
+      } catch (refreshError: any) {
+        // Session already changed (logout / other account): leave it alone.
+        if (refreshError?.message === SESSION_CHANGED) {
+          return Promise.reject(error);
+        }
+        // Offline, 5xx, 429…: temporary, keep the session.
+        if (!isRefreshRejected(refreshError)) {
           return Promise.reject(refreshError);
         }
-        // Refresh token rejected/missing: end the session everywhere so the
-        // tab layout redirects to login instead of showing a half-logged-in app.
+        // Refresh token rejected/missing: end the session everywhere.
         await clearAuthData();
         sessionListeners.onSessionExpired?.();
         return Promise.reject(error);

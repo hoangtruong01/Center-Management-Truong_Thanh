@@ -7,6 +7,7 @@ import api, {
 } from "@/lib/api";
 import { resetSessionStores } from "./session-reset";
 import socketService from "@/lib/socket";
+import { router } from "expo-router";
 
 export type UserRole = "student" | "teacher" | "parent" | "admin";
 
@@ -236,7 +237,6 @@ setSessionListeners({
   onSessionExpired: () => {
     if (!useAuthStore.getState().isAuthenticated) return;
     resetSessionStores();
-    // (tabs)/_layout redirects to /(auth)/login when isAuthenticated is false.
     useAuthStore.setState({
       user: null,
       accessToken: null,
@@ -244,5 +244,12 @@ setSessionListeners({
       isAuthenticated: false,
       error: "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại",
     });
+    // (tabs)/_layout's <Redirect> only fires while the tabs are focused; on
+    // root screens (payroll, grades, leaderboard…) navigate explicitly.
+    try {
+      router.replace("/(auth)/login");
+    } catch (e) {
+      console.warn("[auth] redirect to login failed", e);
+    }
   },
 });

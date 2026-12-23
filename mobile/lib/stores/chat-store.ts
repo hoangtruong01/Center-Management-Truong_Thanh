@@ -206,6 +206,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const socket = socketService.connect(token);
 
         if (socket) {
+            // Screens call this again whenever accessToken changes (e.g. after a
+            // token refresh). connect() then returns the same socket, so drop the
+            // previous handlers first or every message would be added twice.
+            ['newMessage', 'messageSent', 'userTyping', 'userOnline', 'userOffline']
+                .forEach((event) => socketService.off(event));
+
             // Listen for new messages
             socketService.onNewMessage((message: Message) => {
                 get().addMessage(message);
