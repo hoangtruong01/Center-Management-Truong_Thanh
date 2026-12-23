@@ -11,6 +11,7 @@ import api from "@/lib/api";
 import { AlertCircle, Phone, CheckCircle2, XCircle, Clock, UserCheck, AlertTriangle, FileSpreadsheet } from "lucide-react";
 import { toLocalDateString } from "@/lib/date";
 import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
+import { ATTENDANCE_RATE_HINT, formatAttendanceRate } from "@/lib/attendance-rate";
 
 interface AttendanceDetailModalProps {
   classData: Class;
@@ -313,9 +314,20 @@ export default function AttendanceManager() {
           </div>
         ) : (
           filteredClasses.map((cls) => {
-            // Stats logic would be more complex in real app (aggregate from store)
-            const stats = { rate: 85, total: cls.studentIds?.length || 0, present: 0 };
-            const statusColor = stats.rate >= 90 ? "emerald" : stats.rate >= 70 ? "amber" : "red";
+            // BE chưa có tỉ lệ chuyên cần tổng hợp theo lớp (GET /attendance/statistics tính
+            // theo từng học sinh). Không dùng số giả: chưa có số thì hiện "—".
+            const stats: { rate: number | null; total: number } = {
+              rate: null,
+              total: cls.studentIds?.length || 0,
+            };
+            const statusColor =
+              stats.rate === null
+                ? "gray"
+                : stats.rate >= 90
+                  ? "emerald"
+                  : stats.rate >= 70
+                    ? "amber"
+                    : "red";
 
             return (
               <Card key={cls._id} className="group overflow-hidden rounded-3xl border-gray-100 hover:border-emerald-200 transition-all hover:shadow-lg shadow-xs">
@@ -328,17 +340,27 @@ export default function AttendanceManager() {
                     <h3 className="text-xl font-black text-gray-900 group-hover:text-emerald-600 transition-colors">{cls.name}</h3>
                     <p className="text-sm text-gray-500 font-medium">GV: {(cls as any).teacher?.name || "Chưa phân công"} • Cơ sở: {(cls as any).branch?.name || "N/A"}</p>
                     
-                    <div className="mt-3 w-full max-w-sm mx-auto lg:mx-0">
+                    <div
+                      className="mt-3 w-full max-w-sm mx-auto lg:mx-0"
+                      title={ATTENDANCE_RATE_HINT}
+                    >
                       <div className="flex justify-between items-end mb-1.5">
                         <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Tỷ lệ chuyên cần</span>
-                        <span className={`text-xs font-black text-${statusColor}-600`}>{stats.rate}%</span>
+                        <span className={`text-xs font-black text-${statusColor}-600`}>
+                          {formatAttendanceRate(stats.rate)}
+                        </span>
                       </div>
                       <div className="h-2 w-full bg-gray-100 rounded-full overflow-hidden border border-gray-50">
-                        <div 
-                          className={`h-full bg-${statusColor}-500 rounded-full transition-all duration-1000 ease-out shadow-sm`} 
-                          style={{ width: `${stats.rate}%` }}
+                        <div
+                          className={`h-full bg-${statusColor}-500 rounded-full transition-all duration-1000 ease-out shadow-sm`}
+                          style={{ width: `${stats.rate ?? 0}%` }}
                         ></div>
                       </div>
+                      <p className="mt-1 text-[10px] text-gray-400">
+                        {stats.rate === null
+                          ? "Chưa có số tổng hợp cho lớp; xem từng học sinh trong mục Điểm danh."
+                          : ATTENDANCE_RATE_HINT}
+                      </p>
                     </div>
                   </div>
 

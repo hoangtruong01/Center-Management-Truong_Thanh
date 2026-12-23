@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { normalizeAttendanceStats, type AttendanceStats } from "@/lib/attendance-rate";
 
 export interface AttendanceRecord {
   _id: string;
@@ -37,14 +38,8 @@ interface AttendanceState {
   records: AttendanceRecord[];
   isLoading: boolean;
   error: string | null;
-  statistics: {
-    present: number;
-    absent: number;
-    late: number;
-    excused: number;
-    total: number;
-    attendanceRate: number;
-  } | null;
+  /** Khớp GET /attendance/statistics; rate null = chưa có buổi nào. */
+  statistics: AttendanceStats | null;
   highRiskStudents: any[];
 }
 
@@ -191,7 +186,7 @@ export const useAttendanceStore = create<AttendanceState & AttendanceActions>(
       try {
         const response = await api.get("/attendance/statistics", { params });
         set({
-          statistics: response.data,
+          statistics: normalizeAttendanceStats(response.data),
           isLoading: false,
         });
       } catch (error: any) {

@@ -38,6 +38,7 @@ import {
 } from "@/lib/services/student-grading.service";
 import { GRADE_CATEGORY_LABELS } from "@/lib/services/teacher-grading.service";
 import { toLocalDateInput } from "@/lib/date";
+import { ATTENDANCE_RATE_HINT, formatAttendanceRate } from "@/lib/attendance-rate";
 
 // Helper functions for week navigation
 const getStartOfWeek = (date: Date): Date => {
@@ -1452,8 +1453,13 @@ export default function StudentDashboard({
         },
         {
           label: "Chuyên cần",
-          value: `${dashboardData.attendanceStats.rate || 0}%`,
-          note: `${dashboardData.attendanceStats.present}/${dashboardData.attendanceStats.total} buổi`,
+          value: formatAttendanceRate(dashboardData.attendanceStats.rate),
+          // Tử số khớp cách BE tính tỉ lệ: có mặt + đi muộn.
+          note:
+            dashboardData.attendanceStats.total > 0
+              ? `${dashboardData.attendanceStats.present + dashboardData.attendanceStats.late}/${dashboardData.attendanceStats.total} buổi · ${ATTENDANCE_RATE_HINT.toLowerCase()}`
+              : "Chưa có buổi điểm danh",
+          hint: ATTENDANCE_RATE_HINT,
           icon: "✅",
           color: "from-purple-500 to-purple-600",
         },
@@ -1724,6 +1730,7 @@ export default function StudentDashboard({
                   {dynamicOverviewCards.map((card) => (
                     <Card
                       key={card.label}
+                      title={(card as { hint?: string }).hint}
                       className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1"
                     >
                       <div

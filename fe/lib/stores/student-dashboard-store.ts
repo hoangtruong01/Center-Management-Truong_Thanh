@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { EMPTY_ATTENDANCE_STATS, normalizeAttendanceStats, type AttendanceStats } from "@/lib/attendance-rate";
 
 export interface Session {
   _id: string;
@@ -48,13 +49,7 @@ export interface StudentDashboardData {
     percentage: number;
     assessedAt: string;
   }>;
-  attendanceStats: {
-    present: number;
-    absent: number;
-    late: number;
-    total: number;
-    rate: number;
-  };
+  attendanceStats: AttendanceStats;
   tuitionStatus: Array<{
     _id: string;
     className: string;
@@ -153,11 +148,11 @@ export const useStudentDashboardStore = create<
         assessedAt: a.assessedAt,
       }));
 
-      // Process attendance stats
+      // Process attendance stats: lỗi tải hoặc chưa có buổi => rate null (UI hiện "—", không hiện 0%)
       const attendanceStats =
         attendanceRes.status === "fulfilled"
-          ? attendanceRes.value.data
-          : { present: 0, absent: 0, late: 0, total: 0, rate: 0 };
+          ? normalizeAttendanceStats(attendanceRes.value.data)
+          : EMPTY_ATTENDANCE_STATS;
 
       // Process tuition
       const tuitionRaw =

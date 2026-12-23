@@ -37,6 +37,7 @@ import {
 } from "@/lib/services/student-grading.service";
 import { Bounce, ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
+import { ATTENDANCE_RATE_HINT, EMPTY_ATTENDANCE_STATS, formatAttendanceRate } from "@/lib/attendance-rate";
 
 // Day names for schedule
 const dayNames = [
@@ -1102,13 +1103,7 @@ export default function ParentDashboard({
     ).values(),
   );
 
-  const attendanceStats = dashboardData?.attendanceStats || {
-    present: 0,
-    absent: 0,
-    late: 0,
-    total: 0,
-    rate: 0,
-  };
+  const attendanceStats = dashboardData?.attendanceStats || EMPTY_ATTENDANCE_STATS;
 
   // Dynamic overview stats
   const dynamicOverviewStats = dashboardData
@@ -1140,14 +1135,19 @@ export default function ParentDashboard({
       {
         label: "Buổi học",
         value: attendanceStats.total,
-        note: `${attendanceStats.present} buổi tham dự`,
+        // Đi muộn vẫn tính là có tham dự, khớp cách BE tính tỉ lệ.
+        note: `${attendanceStats.present + attendanceStats.late} buổi tham dự`,
         icon: "📅",
         color: "from-amber-500 to-orange-500",
       },
       {
         label: "Chuyên cần",
-        value: `${attendanceStats.rate}%`,
-        note: "Tỉ lệ tham gia",
+        value: formatAttendanceRate(attendanceStats.rate),
+        note:
+          attendanceStats.total > 0
+            ? `Tỉ lệ tham gia · ${ATTENDANCE_RATE_HINT.toLowerCase()}`
+            : "Chưa có buổi điểm danh",
+        hint: ATTENDANCE_RATE_HINT,
         icon: "🏆",
         color: "from-purple-500 to-purple-600",
       },
@@ -1645,6 +1645,7 @@ export default function ParentDashboard({
                   {dynamicOverviewStats.map((item) => (
                     <Card
                       key={item.label}
+                      title={(item as { hint?: string }).hint}
                       className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1"
                     >
                       <div
