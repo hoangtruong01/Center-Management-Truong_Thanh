@@ -17,6 +17,15 @@ import {
   SUBMISSION_FILE_REF,
 } from './schemas/submission-file.schema';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
+import { Grade, GradeDocument } from '../grades/schemas/grade.schema';
+
+/** Bài nộp trả về client, kèm điểm và nhận xét (null khi chưa chấm). */
+export type SubmissionView = Record<string, unknown> & {
+  score: number | null;
+  maxScore: number | null;
+  feedback: string | null;
+  gradedAt: Date | null;
+};
 import { Assignment, AssignmentDocument } from '../assignments/schemas/assignment.schema';
 import { UserRole } from '../common/enums/role.enum';
 import {
@@ -46,6 +55,8 @@ export class SubmissionsService {
     private readonly assignmentModel: Model<AssignmentDocument>,
     @InjectModel(SubmissionFile.name)
     private readonly fileModel: Model<SubmissionFileDocument>,
+    @InjectModel(Grade.name)
+    private readonly gradeModel: Model<GradeDocument>,
     private readonly authz: AccessPolicyService,
   ) {}
 
@@ -237,12 +248,13 @@ export class SubmissionsService {
       if (!classId) this.notFound();
       await this.authz.assertCanTeachClass(actor, classId);
     }
-    return this.submissionModel
+    const docs = await this.submissionModel
       .find({ assignmentId: assignment._id })
       .populate('studentId', 'name email')
       .populate('assignmentId', 'title dueDate')
       .sort({ submittedAt: -1 })
       .exec();
+    return this.withGrades(docs);
   }
 
   /**
@@ -250,11 +262,64 @@ export class SubmissionsService {
    */
   async findByStudent(actor: Actor, studentId: string) {
     const filter = await this.studentSubmissionFilter(actor, studentId);
-    return this.submissionModel
+    const docs = await this.submissionModel
       .find(filter)
       .populate('assignmentId', 'title dueDate maxScore type')
       .sort({ submittedAt: -1 })
       .exec();
+    return this.withGrades(docs);
+  }
+
+  /**
+   * Gắn điểm và nhận xét của giáo viên vào bài nộp (bản ghi grades cùng học sinh + bài tập):
+   * score, maxScore, feedback, gradedAt; null khi chưa chấm.
+   * Giữ field cũ grade/graded để client cũ không đổi.
+   */
+  private async withGrades(docs: SubmissionDocument[]): Promise<SubmissionView[]> {
+    if (docs.length === 0) return [];
+    const keyOf = (studentId: unknown, assignmentId: unknown) =>
+      `${toIdString(studentId)}:${toIdString(assignmentId)}`;
+    const or = docs.map((d) => ({
+      studentId: new Types.ObjectId(toIdString(d.studentId) ?? undefined),
+      assignmentId: new Types.ObjectId(toIdString(d.assignmentId) ?? undefined),
+    }));
+    const grades = await this.gradeModel
+      .find(
+        { $or: or },
+        { studentId: 1, assignmentId: 1, score: 1, maxScore: 1, feedback: 1, gradedAt: 1 },
+      )
+      .sort({ gradedAt: -1 })
+      .lean<Pick<Grade, 'studentId' | 'assignmentId' | 'score' | 'maxScore' | 'feedback' | 'gradedAt'>[]>()
+      .exec();
+    const latest = new Map<string, (typeof grades)[number]>();
+    for (const g of grades) {
+      const key = keyOf(g.studentId, g.assignmentId);
+      if (!latest.has(key)) latest.set(key, g);
+    }
+
+    return docs.map((d) => {
+      const json = d.toJSON() as unknown as SubmissionView;
+      const g = latest.get(keyOf(d.studentId, d.assignmentId));
+      const assignmentMax = (d.assignmentId as unknown as { maxScore?: number } | null)?.maxScore;
+      if (g) {
+        json.score = g.score;
+        json.maxScore = g.maxScore;
+        json.feedback = g.feedback ?? null;
+        json.gradedAt = g.gradedAt;
+      } else if (d.graded && typeof d.grade === 'number') {
+        // Bài cũ: chỉ có điểm trên bài nộp, không có bản ghi điểm
+        json.score = d.grade;
+        json.maxScore = d.maxScore ?? assignmentMax ?? null;
+        json.feedback = null;
+        json.gradedAt = null;
+      } else {
+        json.score = null;
+        json.maxScore = d.maxScore ?? assignmentMax ?? null;
+        json.feedback = null;
+        json.gradedAt = null;
+      }
+      return json;
+    });
   }
 
   /**
@@ -276,7 +341,8 @@ export class SubmissionsService {
 
     if (!submission) this.notFound();
 
-    return submission;
+    const [view] = await this.withGrades([submission]);
+    return view;
   }
 
   /**

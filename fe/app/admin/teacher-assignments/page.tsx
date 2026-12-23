@@ -7,6 +7,7 @@ import {
     Submission,
     CreateAssignmentDto,
 } from '@/lib/services/teacher-assignment.service';
+import { SubmissionWork } from '@/components/assignments/submission-work';
 
 export default function TeacherAssignmentsPage() {
     const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -473,11 +474,14 @@ function SubmissionsModal({
                             <tbody className="bg-white divide-y divide-gray-200">
                                 {submissions.map((submission) => (
                                     <tr key={submission._id} className="hover:bg-gray-50">
-                                        <td className="px-6 py-4 whitespace-nowrap">
+                                        <td className="px-6 py-4 align-top">
                                             <div className="text-sm font-medium text-gray-900">
                                                 {submission.studentId.name}
                                             </div>
                                             <div className="text-sm text-gray-500">{submission.studentId.email}</div>
+                                            <div className="mt-2 min-w-60">
+                                                <SubmissionWork submission={submission} compact />
+                                            </div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             {new Date(submission.submittedAt).toLocaleString('vi-VN')}
@@ -495,21 +499,13 @@ function SubmissionsModal({
                                         <td className="px-6 py-4 whitespace-nowrap text-sm">
                                             {submission.graded ? (
                                                 <span className="text-green-600 font-medium">
-                                                    {submission.grade}/{submission.maxScore}
+                                                    {submission.score ?? submission.grade}/{submission.maxScore}
                                                 </span>
                                             ) : (
                                                 <span className="text-gray-400">Chưa chấm</span>
                                             )}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                            <a
-                                                href={submission.fileUrl}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="text-blue-600 hover:text-blue-900 mr-3"
-                                            >
-                                                Xem File
-                                            </a>
                                             {!submission.graded && (
                                                 <button
                                                     onClick={() => onGrade(submission)}

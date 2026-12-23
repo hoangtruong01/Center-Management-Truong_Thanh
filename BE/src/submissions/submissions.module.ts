@@ -9,6 +9,7 @@ import {
   SubmissionFileSchema,
 } from './schemas/submission-file.schema';
 import { Assignment, AssignmentSchema } from '../assignments/schemas/assignment.schema';
+import { Grade, GradeSchema } from '../grades/schemas/grade.schema';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { Assignment, AssignmentSchema } from '../assignments/schemas/assignment.
       { name: Submission.name, schema: SubmissionSchema },
       { name: SubmissionFile.name, schema: SubmissionFileSchema },
       { name: Assignment.name, schema: AssignmentSchema }, // Cần để check deadline
+      { name: Grade.name, schema: GradeSchema }, // Điểm + nhận xét trả kèm bài nộp
     ]),
   ],
   controllers: [SubmissionsController],

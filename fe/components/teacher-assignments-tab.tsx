@@ -10,6 +10,7 @@ import {
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { parseScore, scoreError } from '@/lib/validation';
+import { SubmissionWork } from '@/components/assignments/submission-work';
 
 export default function TeacherAssignmentsTab() {
     const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -490,8 +491,8 @@ function SubmissionsModal({
                                     key={submission._id}
                                     className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50"
                                 >
-                                    <div className="flex justify-between items-start">
-                                        <div>
+                                    <div className="flex justify-between items-start gap-4">
+                                        <div className="min-w-0 flex-1">
                                             <p className="font-medium text-gray-900">
                                                 {submission.studentId.name}
                                             </p>
@@ -506,16 +507,11 @@ function SubmissionsModal({
                                                     Trễ hạn
                                                 </span>
                                             )}
+                                            <div className="mt-2">
+                                                <SubmissionWork submission={submission} />
+                                            </div>
                                         </div>
-                                        <div className="flex gap-2">
-                                            <a
-                                                href={submission.fileUrl}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="px-3 py-1 text-sm border border-gray-300 rounded hover:bg-gray-100"
-                                            >
-                                                Xem File
-                                            </a>
+                                        <div className="flex shrink-0 gap-2">
                                             {!submission.graded && (
                                                 <button
                                                     onClick={() => onGrade(submission)}
@@ -526,7 +522,7 @@ function SubmissionsModal({
                                             )}
                                             {submission.graded && (
                                                 <div className="px-3 py-1 text-sm bg-green-100 text-green-800 rounded">
-                                                    Điểm: {submission.grade}/{submission.maxScore}
+                                                    Điểm: {submission.score ?? submission.grade}/{submission.maxScore}
                                                 </div>
                                             )}
                                         </div>

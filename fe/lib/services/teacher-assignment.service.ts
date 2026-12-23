@@ -32,12 +32,20 @@ export interface Submission {
     email: string;
   };
   assignmentId: string;
-  fileUrl: string;
+  /** File đầu tiên (client cũ). Dùng fileUrls. */
+  fileUrl?: string;
+  /** Link http(s) hoặc "/submissions/files/<id>" (riêng tư, mở bằng openSubmissionFile). */
+  fileUrls?: string[];
+  content?: string;
   submittedAt: string;
   status: 'submitted' | 'late';
   graded: boolean;
   grade?: number;
-  maxScore?: number;
+  maxScore?: number | null;
+  /** Điểm + nhận xét giáo viên; null khi chưa chấm. */
+  score?: number | null;
+  feedback?: string | null;
+  gradedAt?: string | null;
 }
 
 export interface CreateAssignmentDto {
