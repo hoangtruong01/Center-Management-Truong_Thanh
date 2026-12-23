@@ -5,7 +5,8 @@ import { notificationService } from "@/lib/services/notificationService.service"
 export interface Notification {
   _id: string;
   id?: string;
-  userId: string;
+  /** Không có = thông báo chung cho mọi người. */
+  userId?: string | null;
   title: string;
   message: string;
   type: "info" | "success" | "warning" | "error" | "reminder";
@@ -137,7 +138,14 @@ export const useNotificationsStore = create<
   clearAll: async () => {
     try {
       await notificationService.deleteAll();
-      set({ notifications: [], unreadCount: 0 });
+      // BE chỉ xoá thông báo riêng của người gọi; thông báo chung (không userId) vẫn còn.
+      set((state) => {
+        const notifications = state.notifications.filter((n) => !n.userId);
+        return {
+          notifications,
+          unreadCount: notifications.filter((n) => !n.isRead).length,
+        };
+      });
     } catch (error: any) {
       const message =
         error.response?.data?.message || "Lỗi khi xóa tất cả thông báo";

@@ -64,7 +64,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
   };
 
   const handleDeleteAll = async () => {
-    if (window.confirm("Bạn có chắc chắn muốn xóa tất cả thông báo?")) {
+    if (window.confirm("Xóa tất cả thông báo của bạn? Thông báo chung của trung tâm vẫn được giữ lại.")) {
       try {
         await clearAll();
       } catch (error) {
@@ -106,7 +106,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                   Đọc hết
                 </button>
               )}
-              {notifications.length > 0 && (
+              {notifications.some((n) => n.userId) && (
                 <button
                   onClick={handleDeleteAll}
                   className="text-xs text-red-600 hover:text-red-800 font-medium transition-colors pl-2"
@@ -157,12 +157,15 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                         >
                           Đã đọc
                         </button>
-                        <button
-                          onClick={() => remove(n._id)}
-                          className="text-red-500 hover:text-red-700 transition-colors"
-                        >
-                          Xóa
-                        </button>
+                        {/* Thông báo chung (không userId) chỉ admin xoá được */}
+                        {(n.userId || userRole === "admin") && (
+                          <button
+                            onClick={() => remove(n._id)}
+                            className="text-red-500 hover:text-red-700 transition-colors"
+                          >
+                            Xóa
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
