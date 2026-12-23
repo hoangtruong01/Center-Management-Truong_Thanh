@@ -51,6 +51,7 @@ Khi đặt `NODE_ENV=production`, lệnh `npm install` bỏ qua các gói chỉ 
 | `ENABLE_FAKE_PAYMENT` | `false` (hoặc xoá biến) | Khi `NODE_ENV=production` thì thanh toán giả luôn tắt, kể cả khi lỡ đặt `true`. |
 | `MONGO_AUTO_INDEX` | **bỏ trống** | Không đặt `true` trên production. Index được tạo bằng lệnh ở mục 3/4. |
 | `ATTENDANCE_NOTIFY_ON_MARK` | **bỏ trống** (tắt) | Giữ tắt cho tới khi app mobile mới ngừng tự gửi thông báo điểm danh từ máy (mục 6). |
+| `SUBMISSION_FILES_DIR` | bỏ trống, hoặc đường dẫn ổ đĩa gắn thêm (ví dụ `/var/data/submissions`) | Thư mục lưu file bài nộp của học sinh (riêng tư, không phục vụ công khai). Mặc định là `storage/submissions` trong thư mục backend. Render không giữ ổ đĩa giữa các lần deploy, nên file sẽ mất nếu không gắn Persistent Disk (xem backlog STORAGE-01). |
 | `JWT_EXPIRES_IN`, `REFRESH_JWT_EXPIRES_IN` | bỏ trống | Mặc định 1 giờ và 7 ngày. |
 | `TRUST_PROXY`, `THROTTLE_TTL_MS`, `THROTTLE_LIMIT`, `ENABLE_SWAGGER`, `PORT` | bỏ trống | Đã có mặc định phù hợp với Render. |
 

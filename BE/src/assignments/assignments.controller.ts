@@ -6,10 +6,13 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AssignmentsService } from './assignments.service';
+import { StudentAssignmentsService } from './student-assignments.service';
+import { MyAssignmentsQueryDto } from './dto/my-assignments-query.dto';
 import { CreateAssignmentDto } from './dto/create-assignment.dto';
 import { UpdateAssignmentDto } from './dto/update-assignment.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -25,7 +28,10 @@ import { CurrentActor, type Actor } from '../common/authz';
 @Controller('assignments')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class AssignmentsController {
-  constructor(private readonly assignmentsService: AssignmentsService) {}
+  constructor(
+    private readonly assignmentsService: AssignmentsService,
+    private readonly studentAssignments: StudentAssignmentsService,
+  ) {}
 
   @Get()
   @Roles(UserRole.Admin, UserRole.Teacher)
@@ -46,6 +52,16 @@ export class AssignmentsController {
   @ApiOperation({ summary: 'Lấy danh sách bài tập theo lớp (chỉ người thuộc lớp)' })
   findByClass(@CurrentActor() actor: Actor, @Param('classId') classId: string) {
     return this.assignmentsService.findByClass(actor, classId);
+  }
+
+  @Get('my')
+  @Roles(UserRole.Student, UserRole.Parent, UserRole.Admin)
+  @ApiOperation({
+    summary:
+      'Bài tập của học sinh kèm trạng thái nộp, điểm, nhận xét (HS của mình, PH của con, admin)',
+  })
+  findMine(@CurrentActor() actor: Actor, @Query() query: MyAssignmentsQueryDto) {
+    return this.studentAssignments.listForStudent(actor, query.studentId);
   }
 
   @Get(':id')
