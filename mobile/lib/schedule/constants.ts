@@ -94,6 +94,8 @@ export interface TimetableItem {
   sessionTitle?: string;
   sessionType?: "makeup" | "exam";
   isIrregular?: boolean;
+  /** Session status from the server: "pending" (waiting for admin), "approved", "cancelled". */
+  sessionStatus?: string;
 }
 
 // Class colors for admin view

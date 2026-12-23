@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { fullDaysOfWeek } from "@/lib/schedule/constants";
+import { ATTENDANCE_NOTE_MAX } from "@/lib/offline/attendance-queue";
 
 /**
  * Teacher attendance sheet of the schedule screen. Moved out of
@@ -240,6 +241,7 @@ export default function AttendanceModal({
                 numberOfLines={3}
                 value={note}
                 onChangeText={onChangeNote}
+                maxLength={ATTENDANCE_NOTE_MAX}
               />
             </View>
           }

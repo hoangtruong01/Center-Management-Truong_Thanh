@@ -7,6 +7,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { styles } from "@/components/schedule/styles";
+import SessionStatusBadge from "@/components/schedule/SessionStatusBadge";
 import { fullDaysOfWeek, type TimetableItem } from "@/lib/schedule/constants";
 
 /**
@@ -97,6 +98,7 @@ export default function ClassDetailModal({
                         : "Học bù"}
                     </Text>
                   </View>
+                  <SessionStatusBadge status={item.sessionStatus} />
                 </View>
                 <Text style={styles.classDetailName}>
                   {item.sessionTitle ||

@@ -38,12 +38,37 @@ export interface PendingAttendance {
   attempts: number;
   /** set when the server rejected it (4xx): kept for the teacher, not retried */
   failedMessage?: string;
+  /**
+   * Sent, but some students were not recorded (no longer in the class):
+   * kept only so the teacher sees the warning, never resent.
+   */
+  sentNotice?: string;
 }
 
 export type SubmitAttendancePayload = Omit<
   PendingAttendance,
-  "key" | "createdAt" | "attempts" | "failedMessage"
+  "key" | "createdAt" | "attempts" | "failedMessage" | "sentNotice"
 >;
+
+export type SubmitAttendanceResult =
+  | { result: "sent"; skippedStudentIds: string[] }
+  | { result: "queued" };
+
+/** Backend limits of POST /attendance/timetable. */
+export const ATTENDANCE_RECORDS_MAX = 500;
+export const ATTENDANCE_NOTE_MAX = 2000;
+
+/** Still waiting to be sent (not rejected, not already sent with a warning). */
+export const isWaiting = (i: PendingAttendance) => !i.failedMessage && !i.sentNotice;
+
+export const skippedMessage = (count: number) =>
+  `${count} học sinh không thuộc lớp nên không được ghi điểm danh.`;
+
+/** Message for an attendance save the server refused. */
+export const attendanceErrorMessage = (error: any): string =>
+  error?.response?.status === 404
+    ? "Bạn không có quyền điểm danh buổi này, hoặc ngày này không có buổi học nào được gán cho bạn."
+    : serverMessage(error);
 
 const storageKey = (userId: string) => `offline-attendance:${userId}`;
 
@@ -57,9 +82,12 @@ export const attendanceKey = (
   return `${classId}|${day}|${startTime || ""}`;
 };
 
-const sendNotifications = (item: PendingAttendance) => {
+const sendNotifications = (item: PendingAttendance, skipped: string[] = []) => {
   const dateStr = new Date(item.date).toLocaleDateString("vi-VN");
+  const notRecorded = new Set(skipped);
   item.records.forEach((r) => {
+    // Not recorded by the server (not in the class): no notification
+    if (notRecorded.has(r.studentId)) return;
     notificationService
       .notifyAttendance({
         studentId: r.studentId,
@@ -77,8 +105,9 @@ const sendNotifications = (item: PendingAttendance) => {
 // startTime (BE-08a) lets the server pick the right session when a class has
 // several on the same day.
 // TODO(remove after BE-08a is on production): use api.post directly.
-const postAttendance = (item: SubmitAttendancePayload) =>
-  postWithCompat(
+/** Sends one save; returns the students the server skipped (not in the class). */
+const postAttendance = async (item: SubmitAttendancePayload): Promise<string[]> => {
+  const res: any = await postWithCompat(
     "/attendance/timetable",
     {
       classId: item.classId,
@@ -89,6 +118,9 @@ const postAttendance = (item: SubmitAttendancePayload) =>
     },
     (url, body) => api.post(url, body),
   );
+  const skipped = res?.data?.skippedStudentIds;
+  return Array.isArray(skipped) ? skipped.map(String) : [];
+};
 
 /** Always a string: ValidationPipe errors come as string[] (Alert needs a string). */
 export const serverMessage = (error: any): string => {
@@ -128,7 +160,7 @@ interface OfflineAttendanceState {
    * the device is offline / server unavailable (saved on the phone instead).
    * Throws for validation/permission errors so the screen can show them.
    */
-  submit: (payload: SubmitAttendancePayload) => Promise<"sent" | "queued">;
+  submit: (payload: SubmitAttendancePayload) => Promise<SubmitAttendanceResult>;
   /** Send every pending item. Stops at the first network failure. */
   flush: () => Promise<{ sent: number; remaining: number }>;
   remove: (key: string) => Promise<void>;
@@ -209,18 +241,21 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
           payload.startTime,
         );
         try {
-          await postAttendance(payload);
+          const skippedStudentIds = await postAttendance(payload);
           // A fresh successful save supersedes anything still queued for that day.
           if (get().items.some((i) => i.key === key)) {
             await persist(get().items.filter((i) => i.key !== key));
           }
-          sendNotifications({
-            ...payload,
-            key,
-            createdAt: new Date().toISOString(),
-            attempts: 0,
-          });
-          return "sent";
+          sendNotifications(
+            {
+              ...payload,
+              key,
+              createdAt: new Date().toISOString(),
+              attempts: 0,
+            },
+            skippedStudentIds,
+          );
+          return { result: "sent", skippedStudentIds };
         } catch (error) {
           if (!isRetryable(error)) throw error;
           if (!get().userId) throw error; // no owner to store it under
@@ -231,7 +266,7 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
             attempts: 1,
           };
           await persist([...get().items.filter((i) => i.key !== key), item]);
-          return "queued";
+          return { result: "queued" };
         }
       },
 
@@ -246,17 +281,25 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
         try {
           for (const item of [...get().items]) {
             if (get().userId !== owner) break; // logged out mid-sync
-            if (item.failedMessage) continue;
+            if (!isWaiting(item)) continue;
             // Every update below only touches this exact version: if the
             // teacher saved a newer version of the same session while this
             // request was in flight, that newer one stays queued untouched.
             try {
-              await postAttendance(item);
+              const skipped = await postAttendance(item);
               sent++;
+              // Skipped students are not resent: the item stays only to show
+              // the warning until the teacher dismisses it.
               await updateQueueOf(owner, (items) =>
-                items.filter((i) => !isSameVersion(i, item)),
+                skipped.length
+                  ? items.map((i) =>
+                      isSameVersion(i, item)
+                        ? { ...i, sentNotice: `Đã gửi. ${skippedMessage(skipped.length)}` }
+                        : i,
+                    )
+                  : items.filter((i) => !isSameVersion(i, item)),
               );
-              if (get().userId === owner) sendNotifications(item);
+              if (get().userId === owner) sendNotifications(item, skipped);
             } catch (error) {
               if (isRetryable(error)) {
                 await updateQueueOf(owner, (items) =>
@@ -269,7 +312,7 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
               await updateQueueOf(owner, (items) =>
                 items.map((i) =>
                   isSameVersion(i, item)
-                    ? { ...i, failedMessage: serverMessage(error) }
+                    ? { ...i, failedMessage: attendanceErrorMessage(error) }
                     : i,
                 ),
               );
@@ -279,7 +322,7 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
           // unload() may already have reset it for a new session
           if (get().userId === owner) set({ isSyncing: false });
         }
-        return { sent, remaining: get().items.length };
+        return { sent, remaining: get().items.filter(isWaiting).length };
       },
 
       remove: async (key) => {
@@ -288,7 +331,7 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
 
       findPending: (classId, date, startTime) => {
         const key = attendanceKey(classId, date, startTime);
-        return get().items.find((i) => i.key === key);
+        return get().items.find((i) => i.key === key && !i.sentNotice);
       },
     };
   },

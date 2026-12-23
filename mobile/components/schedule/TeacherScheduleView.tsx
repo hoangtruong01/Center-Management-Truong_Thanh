@@ -10,6 +10,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import PendingAttendanceBanner from "@/components/PendingAttendanceBanner";
+import SessionStatusBadge from "@/components/schedule/SessionStatusBadge";
 import { styles } from "@/components/schedule/styles";
 import {
   daysOfWeek,
@@ -271,6 +272,7 @@ export default function TeacherScheduleView({
                           {canAttend ? "Đang diễn ra" : "Sắp tới"}
                         </Text>
                       </View>
+                      <SessionStatusBadge status={item.sessionStatus} />
                     </View>
                     <Text
                       style={styles.subject}

@@ -43,9 +43,12 @@ import TeacherScheduleView from "@/components/schedule/TeacherScheduleView";
 import BranchPickerModal from "@/components/schedule/BranchPickerModal";
 import ClassDetailModal from "@/components/schedule/ClassDetailModal";
 import CreateSessionModal from "@/components/schedule/CreateSessionModal";
+import SessionStatusBadge from "@/components/schedule/SessionStatusBadge";
+import { sessionErrorMessage } from "@/lib/schedule/session-errors";
 import {
   useOfflineAttendanceStore,
-  serverMessage,
+  attendanceErrorMessage,
+  skippedMessage,
 } from "@/lib/offline/attendance-queue";
 import {
   daysOfWeek,
@@ -384,6 +387,7 @@ export default function ScheduleScreen() {
           sessionTitle: session.title,
           sessionType: session.type as "makeup" | "exam",
           isIrregular: true,
+          sessionStatus: session.status,
         });
       }
     });
@@ -487,6 +491,7 @@ export default function ScheduleScreen() {
             sessionTitle: session.title,
             sessionType: session.type as "makeup" | "exam",
             isIrregular: true,
+            sessionStatus: session.status,
           });
         }
       });
@@ -661,6 +666,7 @@ export default function ScheduleScreen() {
           sessionTitle: session.title,
           sessionType: session.type as "makeup" | "exam",
           isIrregular: true,
+          sessionStatus: session.status,
         });
       }
     });
@@ -880,6 +886,9 @@ export default function ScheduleScreen() {
       `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`;
     filteredSessions.forEach((session) => {
       if (session.type !== "makeup" && session.type !== "exam") return;
+      // Students and parents only see sessions the admin approved
+      const status = String((session as any).status || "").toLowerCase();
+      if (status === "pending" || status === "cancelled") return;
       const sessStart = new Date(session.startTime);
       const sessEnd = new Date(session.endTime);
       const classId =
@@ -1265,8 +1274,13 @@ export default function ScheduleScreen() {
         note: attendanceNote || undefined,
       });
 
-      if (result === "sent") {
-        Alert.alert("Thành công", "Đã lưu điểm danh thành công");
+      if (result.result === "sent") {
+        const skipped = result.skippedStudentIds.length;
+        if (skipped > 0) {
+          Alert.alert("Đã lưu điểm danh", `Lưu ý: ${skippedMessage(skipped)}`);
+        } else {
+          Alert.alert("Thành công", "Đã lưu điểm danh thành công");
+        }
       } else {
         Alert.alert(
           "Đã lưu trên máy",
@@ -1276,8 +1290,8 @@ export default function ScheduleScreen() {
       setShowAttendanceModal(false);
     } catch (error: any) {
       console.error("Error saving attendance:", error);
-      // serverMessage always returns a string (validation errors are string[])
-      Alert.alert("Lỗi", serverMessage(error));
+      // Always a string (validation errors are string[]); 404 explained
+      Alert.alert("Chưa lưu được điểm danh", attendanceErrorMessage(error));
     } finally {
       setIsSavingAttendance(false);
     }
@@ -1420,6 +1434,7 @@ export default function ScheduleScreen() {
                   : "Cố định"}
               </Text>
             </View>
+            <SessionStatusBadge status={item.sessionStatus} />
           </View>
           <Text style={styles.subject} numberOfLines={1} ellipsizeMode="tail">
             {item.isIrregular && item.sessionTitle
@@ -1546,13 +1561,16 @@ export default function ScheduleScreen() {
           );
       }
 
-      Alert.alert("Thành công", "Đã tạo buổi học bất thường");
+      Alert.alert(
+        "Đã tạo buổi học",
+        "Buổi học bất thường đang ở trạng thái Chờ duyệt.",
+      );
       setShowCreateSessionModal(false);
       resetSessionForm();
       // Refresh both classes and sessions so the new session appears in the calendar
       await loadSchedule();
     } catch (error: any) {
-      Alert.alert("Lỗi", friendlyError(error, "Không thể tạo buổi học"));
+      Alert.alert("Chưa tạo được buổi học", sessionErrorMessage(error, "Không thể tạo buổi học"));
     } finally {
       setIsCreatingSession(false);
     }
@@ -1668,7 +1686,7 @@ export default function ScheduleScreen() {
     } catch (error: any) {
       Alert.alert(
         "Lỗi",
-        friendlyError(error, "Không thể xóa buổi học đã chọn."),
+        sessionErrorMessage(error, "Không thể xóa buổi học đã chọn."),
       );
     } finally {
       setIsDeletingOccurrence(false);
