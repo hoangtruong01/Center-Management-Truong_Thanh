@@ -50,6 +50,9 @@ import PayrollTab from "@/components/admin/tabs/PayrollTab";
 /**
  * Tạm ẩn tab Lương: web gọi GET /admin/finance/payroll nhưng backend chưa có API tính lương
  * theo block (chỉ có báo chi lương / giáo viên xác nhận). Bật lại khi API được duyệt và làm xong.
+ * Cách tính lương (BE-16) chờ chủ dự án chốt; tỉ lệ "70/30" trong PayrollTab chưa phải số đã duyệt.
+ * Khi có GET payroll: teacherShare phải được làm tròn thành số nguyên VNĐ ở BE, vì
+ * POST /admin/finance/payroll/payout chỉ nhận amount nguyên (số lẻ bị 400 INVALID_PAYOUT_INPUT).
  */
 const PAYROLL_TAB_ENABLED = false;
 
@@ -2816,7 +2819,7 @@ export default function AdminDashboard({
               value="payroll"
               className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-lg data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-md transition-all"
             >
-              💵 Lương (70/30)
+              💵 Lương
             </TabsTrigger>
             )}
             <TabsTrigger
