@@ -34,14 +34,6 @@ export class ChatController {
     return this.chatService.getAvailableUsers(user);
   }
 
-  @Post('test-message')
-  async createTestMessage(
-    @CurrentUser() user: UserDocument,
-    @Body() body: { receiverId: string; content: string },
-  ) {
-    return this.chatService.send(user, body);
-  }
-
   @Post('mark-as-read')
   markAsRead(
     @CurrentUser() user: UserDocument,

@@ -32,6 +32,7 @@ export class GoalsController {
   }
 
   @Get()
+  @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Student)
   list(@CurrentUser() user: UserDocument) {
     return this.goalsService.listForUser(user);
   }

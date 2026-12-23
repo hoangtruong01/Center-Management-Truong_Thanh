@@ -40,7 +40,6 @@ const KNOWN_UNMARKED: string[] = [
   'GET /documents/:id',
   'GET /documents/:id/file',
   'GET /documents/community',
-  'GET /goals',
   'GET /grades/class/:classId/ranking',
   'GET /grades/student/:studentId',
   'GET /grades/student/:studentId/class/:classId',
@@ -53,14 +52,10 @@ const KNOWN_UNMARKED: string[] = [
   'GET /sessions/schedule',
   'GET /sessions/student/:studentId',
   'GET /sessions/teacher/:teacherId',
-  'GET /submissions/:id',
-  'GET /submissions/student/:studentId',
-  'GET /submissions/student/:studentId/stats',
   'GET /tuition',
   'PATCH /documents/:id/download',
   'POST /chat/mark-as-read',
   'POST /chat/messages',
-  'POST /chat/test-message',
 ];
 
 type Route = { key: string; marked: boolean; jwt: boolean };

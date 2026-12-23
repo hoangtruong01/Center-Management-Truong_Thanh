@@ -37,19 +37,25 @@ export class SubmissionsController {
     return this.submissionsService.findByAssignment(assignmentId);
   }
 
+  // 3 route dưới chưa có client nào gọi và nhận id tuỳ ý, chưa kiểm học sinh/phụ huynh
+  // có quyền với bản ghi đó không. Tạm chỉ mở cho admin/giáo viên; khi làm màn cho
+  // học sinh/phụ huynh thì thêm kiểm theo bản ghi (AccessPolicyService) rồi mới mở rộng.
   @Get('student/:studentId')
+  @Roles(UserRole.Admin, UserRole.Teacher)
   @ApiOperation({ summary: 'Lịch sử nộp bài của học sinh' })
   findByStudent(@Param('studentId') studentId: string) {
     return this.submissionsService.findByStudent(studentId);
   }
 
   @Get('student/:studentId/stats')
+  @Roles(UserRole.Admin, UserRole.Teacher)
   @ApiOperation({ summary: 'Thống kê nộp bài của học sinh (cho leaderboard)' })
   getStudentStats(@Param('studentId') studentId: string) {
     return this.submissionsService.getStudentStats(studentId);
   }
 
   @Get(':id')
+  @Roles(UserRole.Admin, UserRole.Teacher)
   @ApiOperation({ summary: 'Chi tiết submission' })
   findOne(@Param('id') id: string) {
     return this.submissionsService.findOne(id);
