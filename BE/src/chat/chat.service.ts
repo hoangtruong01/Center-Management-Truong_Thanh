@@ -1,73 +1,207 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Message, MessageDocument } from './schemas/message.schema';
 import { SendMessageDto } from './dto/send-message.dto';
-import { UserDocument } from '../users/schemas/user.schema';
-import { UsersService } from '../users/users.service';
+import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassDocument, ClassEntity } from '../classes/schemas/class.schema';
+import { UserRole } from '../common/enums/role.enum';
+import {
+  AccessPolicyService,
+  Actor,
+  NOT_FOUND_MESSAGE,
+  idVariantsOf,
+  isObjectIdString,
+  toIdString,
+} from '../common/authz';
 
-type ChatUserSummary = Pick<UserDocument, '_id' | 'name' | 'role' | 'email'>;
+/** Chỉ 3 trường cho danh bạ chat (G5a-1): không email, không passwordHash. */
+export type ChatUserSummary = {
+  _id: Types.ObjectId;
+  name: string;
+  role: string;
+};
 
-interface TeacherClassView {
-  teacherId?: Types.ObjectId | ChatUserSummary;
-}
-
-interface TeacherStudentClassView {
-  name?: string;
-  studentIds: Array<Types.ObjectId | ChatUserSummary>;
-}
+/** Danh bạ được cache ngắn để sự kiện WS dày (typing) không truy vấn lại mỗi lần. */
+const CONTACT_CACHE_MS = 30_000;
 
 @Injectable()
 export class ChatService {
+  private readonly contactCache = new Map<
+    string,
+    { at: number; ids: Promise<Set<string>> }
+  >();
+
   constructor(
     @InjectModel(Message.name) private readonly model: Model<MessageDocument>,
     @InjectModel(ClassEntity.name)
     private readonly classModel: Model<ClassDocument>,
-    private readonly usersService: UsersService,
+    @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
+    private readonly authz: AccessPolicyService,
   ) {}
 
-  private toObjectId(value: unknown): Types.ObjectId {
-    if (value instanceof Types.ObjectId) {
-      return value;
+  private notFound(): never {
+    throw new NotFoundException(NOT_FOUND_MESSAGE);
+  }
+
+  // ==================== DANH BẠ ====================
+
+  /**
+   * Danh bạ theo bảng phân quyền SEC-04 (chưa gồm admin):
+   * - GV: HS các lớp mình dạy + PH của các em (childrenIds hoặc childEmail).
+   * - HS: GV các lớp mình học.
+   * - PH: GV các lớp của con.
+   * - Admin: không giới hạn (xử lý ở canContact), danh sách này rỗng.
+   */
+  private async computeContactIds(actor: Actor): Promise<Set<string>> {
+    const ids = new Set<string>();
+    switch (actor.role) {
+      case UserRole.Teacher: {
+        const studentIds = [...(await this.authz.getTaughtStudentIds(actor))];
+        studentIds.forEach((id) => ids.add(id));
+        if (studentIds.length > 0) {
+          const students = await this.userModel
+            .find(
+              { _id: { $in: studentIds.map((id) => new Types.ObjectId(id)) } },
+              { email: 1 },
+            )
+            .lean()
+            .exec();
+          const emails = students
+            .map((s) => s.email)
+            .filter((e): e is string => !!e);
+          // aggregate: không ép kiểu, khớp cả childrenIds lưu dạng chuỗi cũ.
+          const parents = await this.userModel
+            .aggregate<{ _id: Types.ObjectId }>([
+              {
+                $match: {
+                  role: UserRole.Parent,
+                  $or: [
+                    { childrenIds: { $in: idVariantsOf(studentIds) } },
+                    ...(emails.length > 0
+                      ? [{ childEmail: { $in: emails } }]
+                      : []),
+                  ],
+                },
+              },
+              { $project: { _id: 1 } },
+            ])
+            .exec();
+          parents.forEach((p) => ids.add(p._id.toString()));
+        }
+        break;
+      }
+      case UserRole.Student:
+      case UserRole.Parent: {
+        const studentIds =
+          actor.role === UserRole.Student
+            ? [actor.id]
+            : [...(await this.authz.getChildIds(actor))];
+        if (studentIds.length === 0) break;
+        const classes = await this.classModel
+          .aggregate<{
+            teacherId?: unknown;
+          }>([
+            { $match: { studentIds: { $in: idVariantsOf(studentIds) } } },
+            { $project: { teacherId: 1 } },
+          ])
+          .exec();
+        classes.forEach((c) => {
+          const t = toIdString(c.teacherId);
+          if (t) ids.add(t);
+        });
+        break;
+      }
+      default:
+        break;
     }
-    if (typeof value === 'string' && Types.ObjectId.isValid(value)) {
-      return new Types.ObjectId(value);
-    }
-    throw new Error('Invalid ObjectId value');
+    ids.delete(actor.id);
+    return ids;
   }
 
   /**
-   * Chỉ trả 4 trường an toàn cho danh sách liên hệ. Không bao giờ trả cả document User
-   * (trong đó có passwordHash, childEmail, thông tin học bổng...).
+   * `cached`: dùng cache 30 giây, chỉ cho sự kiện WS dày (typing, online/offline).
+   * Gửi tin và danh bạ REST luôn tính mới.
    */
-  private toChatUser(u: ChatUserSummary): ChatUserSummary {
-    return { _id: u._id, name: u.name, role: u.role, email: u.email };
+  contactIds(actor: Actor, cached = false): Promise<Set<string>> {
+    if (!cached) return this.computeContactIds(actor);
+    const now = Date.now();
+    const hit = this.contactCache.get(actor.id);
+    if (hit && now - hit.at < CONTACT_CACHE_MS) return hit.ids;
+    const ids = this.computeContactIds(actor);
+    this.contactCache.set(actor.id, { at: now, ids });
+    ids.catch(() => this.contactCache.delete(actor.id));
+    if (this.contactCache.size > 5000) {
+      for (const [k, v] of this.contactCache) {
+        if (now - v.at >= CONTACT_CACHE_MS) this.contactCache.delete(k);
+      }
+    }
+    return ids;
   }
 
-  private isChatUserSummary(value: unknown): value is ChatUserSummary {
-    return (
-      typeof value === 'object' &&
-      value !== null &&
-      '_id' in value &&
-      'name' in value
-    );
+  private async isAdminUser(userId: string): Promise<boolean> {
+    return !!(await this.userModel.exists({
+      _id: new Types.ObjectId(userId),
+      role: UserRole.Admin,
+    }));
   }
 
-  async send(user: UserDocument, dto: SendMessageDto) {
-    const doc = new this.model({
-      senderId: user._id,
+  /**
+   * G5a-4, G5a-V1: được nhắn tin cho người này không.
+   * Admin nhắn được mọi tài khoản; ai cũng nhắn (trả lời) được admin; còn lại theo danh bạ.
+   */
+  async canContact(
+    actor: Actor,
+    otherUserId: unknown,
+    cached = false,
+  ): Promise<boolean> {
+    const other = toIdString(otherUserId);
+    if (!other || !isObjectIdString(other) || other === actor.id) return false;
+    if (this.authz.isAdmin(actor)) {
+      return !!(await this.userModel.exists({
+        _id: new Types.ObjectId(other),
+      }));
+    }
+    if ((await this.contactIds(actor, cached)).has(other)) return true;
+    return this.isAdminUser(other);
+  }
+
+  /**
+   * Ai được nhận trạng thái online/offline của actor (quyết định d): danh bạ của họ.
+   * Admin: chỉ các admin khác (không phát trạng thái của admin cho cả trung tâm).
+   */
+  async presenceAudience(actor: Actor): Promise<string[]> {
+    if (this.authz.isAdmin(actor)) {
+      const admins = await this.userModel
+        .find(
+          { role: UserRole.Admin, _id: { $ne: new Types.ObjectId(actor.id) } },
+          { _id: 1 },
+        )
+        .lean()
+        .exec();
+      return admins.map((a) => a._id.toString());
+    }
+    return [...(await this.contactIds(actor, true))];
+  }
+
+  // ==================== TIN NHẮN ====================
+
+  /** Người nhận không thuộc danh bạ => 404, không phân biệt với id không tồn tại (G5a-V1). */
+  async send(actor: Actor, dto: SendMessageDto) {
+    if (!(await this.canContact(actor, dto.receiverId))) this.notFound();
+    return this.model.create({
+      senderId: new Types.ObjectId(actor.id),
       receiverId: new Types.ObjectId(dto.receiverId),
       content: dto.content,
       isRead: false,
     });
-
-    return doc.save();
   }
 
-  async list(user: UserDocument, otherUserId?: string) {
-    const userId = this.toObjectId(user._id);
-
+  /** Chỉ tin nhắn mà actor là người gửi hoặc người nhận. `with` sai định dạng => 404. */
+  async list(actor: Actor, otherUserId?: string) {
+    const userId = new Types.ObjectId(actor.id);
+    if (otherUserId !== undefined && !isObjectIdString(otherUserId))
+      this.notFound();
     const query = otherUserId
       ? {
           $or: [
@@ -77,28 +211,19 @@ export class ChatService {
         }
       : { $or: [{ senderId: userId }, { receiverId: userId }] };
 
-    const messages = await this.model
+    return this.model
       .find(query)
       .populate('senderId', 'name role')
       .populate('receiverId', 'name role')
       .sort({ createdAt: otherUserId ? 1 : -1 })
       .exec();
-
-    return messages;
   }
 
-  async getConversations(user: UserDocument) {
-    // Get all unique conversations for the user
-    const userId = this.toObjectId(user._id);
-    const conversations = await this.model.aggregate([
-      {
-        $match: {
-          $or: [{ senderId: userId }, { receiverId: userId }],
-        },
-      },
-      {
-        $sort: { createdAt: -1 },
-      },
+  async getConversations(actor: Actor) {
+    const userId = new Types.ObjectId(actor.id);
+    return this.model.aggregate([
+      { $match: { $or: [{ senderId: userId }, { receiverId: userId }] } },
+      { $sort: { createdAt: -1 } },
       {
         $group: {
           _id: {
@@ -127,112 +252,35 @@ export class ChatService {
           localField: '_id',
           foreignField: '_id',
           as: 'otherUser',
+          pipeline: [{ $project: { _id: 1, name: 1, role: 1 } }],
         },
       },
-      {
-        $unwind: '$otherUser',
-      },
-      {
-        $project: {
-          otherUser: {
-            _id: 1,
-            name: 1,
-            role: 1,
-          },
-          lastMessage: 1,
-          unreadCount: 1,
-        },
-      },
-      {
-        $sort: { 'lastMessage.createdAt': -1 },
-      },
+      { $unwind: '$otherUser' },
+      { $project: { otherUser: 1, lastMessage: 1, unreadCount: 1 } },
+      { $sort: { 'lastMessage.createdAt': -1 } },
     ]);
-
-    return conversations;
   }
 
-  async getAvailableUsers(user: UserDocument) {
-    const userRole = user.role;
-    let availableUsers: ChatUserSummary[] = [];
-
-    if (userRole === 'student') {
-      // Student can chat with teachers of classes they're enrolled in
-      const classes = (await this.classModel
-        .find({ studentIds: user._id })
-        .populate('teacherId', '_id name role')
-        .exec()) as TeacherClassView[];
-
-      availableUsers = classes
-        .map((cls) => cls.teacherId)
-        .filter(this.isChatUserSummary);
-
-      // Remove duplicates
-      availableUsers = Array.from(
-        new Map(availableUsers.map((u) => [u._id.toString(), u])).values(),
-      );
-    } else if (userRole === 'parent') {
-      // Parent can chat with teachers of classes their children are enrolled in
-      const childUser = user.childEmail
-        ? await this.usersService.findByEmail(user.childEmail)
-        : null;
-
-      if (childUser) {
-        const classes = (await this.classModel
-          .find({ studentIds: childUser._id })
-          .populate('teacherId', '_id name role')
-          .exec()) as TeacherClassView[];
-
-        availableUsers = classes
-          .map((cls) => cls.teacherId)
-          .filter(this.isChatUserSummary);
-
-        // Remove duplicates
-        availableUsers = Array.from(
-          new Map(availableUsers.map((u) => [u._id.toString(), u])).values(),
-        );
-      }
-    } else if (userRole === 'teacher') {
-      // Teacher can chat with students in their classes and their parents
-      const classes = (await this.classModel
-        .find({ teacherId: user._id })
-        .populate('studentIds', '_id name role email')
-        .exec()) as TeacherStudentClassView[];
-
-      const studentMap = new Map<string, ChatUserSummary>();
-      const parentEmails = new Set<string>();
-
-      // Add students and collect parent emails
-      classes.forEach((cls) => {
-        cls.studentIds.forEach((student) => {
-          if (this.isChatUserSummary(student)) {
-            studentMap.set(student._id.toString(), student);
-            // Collect parent email if student has one
-            if (student.email) {
-              parentEmails.add(student.email);
-            }
-          }
-        });
-      });
-
-      availableUsers = Array.from(studentMap.values());
-
-      // Find parents by their childEmail matching student emails
-      if (parentEmails.size > 0) {
-        const parents = await this.usersService.findByEmails(
-          Array.from(parentEmails),
-        );
-        availableUsers = [...availableUsers, ...parents];
-      }
-    }
-
-    return availableUsers.map((u) => this.toChatUser(u));
+  /** Danh bạ để bắt đầu cuộc trò chuyện. Admin: [] như cũ. Chỉ _id, name, role (G5a-1). */
+  async getAvailableUsers(actor: Actor): Promise<ChatUserSummary[]> {
+    const ids = [...(await this.contactIds(actor))];
+    if (ids.length === 0) return [];
+    const users = await this.userModel
+      .find(
+        { _id: { $in: ids.map((id) => new Types.ObjectId(id)) } },
+        { name: 1, role: 1 },
+      )
+      .sort({ role: 1, name: 1 })
+      .lean()
+      .exec();
+    return users.map((u) => ({ _id: u._id, name: u.name, role: u.role }));
   }
 
-  async markAsRead(user: UserDocument, otherUserId: string) {
+  async markAsRead(actor: Actor, otherUserId: string) {
     return this.model.updateMany(
       {
         senderId: new Types.ObjectId(otherUserId),
-        receiverId: user._id,
+        receiverId: new Types.ObjectId(actor.id),
         isRead: false,
       },
       { $set: { isRead: true } },

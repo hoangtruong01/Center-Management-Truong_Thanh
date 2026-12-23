@@ -1,44 +1,48 @@
 import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { ChatService } from './chat.service';
-import { SendMessageDto } from './dto/send-message.dto';
+import { MarkAsReadDto, SendMessageDto } from './dto/send-message.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import type { UserDocument } from '../users/schemas/user.schema';
+import { Roles } from '../common/decorators/roles.decorator';
+import { UserRole } from '../common/enums/role.enum';
+import { CurrentActor, type Actor } from '../common/authz';
+
+const ALL_ROLES = [
+  UserRole.Admin,
+  UserRole.Teacher,
+  UserRole.Student,
+  UserRole.Parent,
+];
 
 @Controller('chat')
 @UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(...ALL_ROLES)
 export class ChatController {
   constructor(private readonly chatService: ChatService) {}
 
+  /** Người nhận phải thuộc danh bạ (G5a-4). Không thì 404. */
   @Post('messages')
-  send(@CurrentUser() user: UserDocument, @Body() dto: SendMessageDto) {
-    return this.chatService.send(user, dto);
+  send(@CurrentActor() actor: Actor, @Body() dto: SendMessageDto) {
+    return this.chatService.send(actor, dto);
   }
 
   @Get('messages')
-  async list(
-    @CurrentUser() user: UserDocument,
-    @Query('with') withUserId?: string,
-  ) {
-    return this.chatService.list(user, withUserId);
+  list(@CurrentActor() actor: Actor, @Query('with') withUserId?: string) {
+    return this.chatService.list(actor, withUserId);
   }
 
   @Get('conversations')
-  getConversations(@CurrentUser() user: UserDocument) {
-    return this.chatService.getConversations(user);
+  getConversations(@CurrentActor() actor: Actor) {
+    return this.chatService.getConversations(actor);
   }
 
   @Get('available-users')
-  getAvailableUsers(@CurrentUser() user: UserDocument) {
-    return this.chatService.getAvailableUsers(user);
+  getAvailableUsers(@CurrentActor() actor: Actor) {
+    return this.chatService.getAvailableUsers(actor);
   }
 
   @Post('mark-as-read')
-  markAsRead(
-    @CurrentUser() user: UserDocument,
-    @Body() body: { otherUserId: string },
-  ) {
-    return this.chatService.markAsRead(user, body.otherUserId);
+  markAsRead(@CurrentActor() actor: Actor, @Body() dto: MarkAsReadDto) {
+    return this.chatService.markAsRead(actor, dto.otherUserId);
   }
 }
