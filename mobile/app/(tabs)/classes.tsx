@@ -159,7 +159,9 @@ export default function ClassesScreen() {
         await fetchClasses();
       }
       fetchBranches();
-      fetchUsers();
+      // Only the admin's "create class" form needs the teacher list. Teachers
+      // do not need it, and students/parents get a 403 from GET /users.
+      if (isAdmin) fetchUsers({ role: "teacher" });
     };
     loadData();
   }, []);
