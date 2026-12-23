@@ -1,8 +1,30 @@
 import { io, Socket } from "socket.io-client";
 
+type Listener = (...args: never[]) => void;
+
+/** Thông báo mới từ BE (sự kiện "notification:new"). userId null = thông báo chung. */
+export interface NotificationRealtimePayload {
+  _id: string;
+  title: string;
+  body: string;
+  type?: string;
+  userId: string | null;
+  studentId?: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export const NOTIFICATION_NEW_EVENT = "notification:new";
+
 class SocketService {
   private socket: Socket | null = null;
   private token: string | null = null;
+  /**
+   * Listener đăng ký qua subscribe(): giữ lại và tự gắn vào mỗi socket mới, nên
+   * component có thể đăng ký trước khi socket được tạo (vd. NotificationCenter
+   * mount trước ChatButton) hoặc sau khi socket được tạo lại.
+   */
+  private persistent = new Map<string, Set<Listener>>();
 
   connect(token: string) {
     if (this.socket?.connected) {
@@ -24,7 +46,26 @@ class SocketService {
       },
     );
 
+    for (const [event, listeners] of this.persistent) {
+      listeners.forEach((cb) => this.socket?.on(event, cb as never));
+    }
+
     return this.socket;
+  }
+
+  /** Đăng ký lắng nghe bền vững; trả về hàm huỷ đăng ký. */
+  subscribe<T extends Listener>(event: string, callback: T): () => void {
+    let set = this.persistent.get(event);
+    if (!set) {
+      set = new Set();
+      this.persistent.set(event, set);
+    }
+    set.add(callback);
+    this.socket?.on(event, callback as never);
+    return () => {
+      this.persistent.get(event)?.delete(callback);
+      this.socket?.off(event, callback as never);
+    };
   }
 
   disconnect() {

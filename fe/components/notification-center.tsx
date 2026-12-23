@@ -4,6 +4,10 @@ import { Bell, CheckCircle, AlertCircle, Info } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useNotificationsStore, type Notification } from "@/lib/stores/notifications-store";
+import socketService, {
+  NOTIFICATION_NEW_EVENT,
+  type NotificationRealtimePayload,
+} from "@/lib/socket";
 
 export default function NotificationCenter({ userRole }: { userRole: string }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -16,12 +20,32 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
     markAllAsRead,
     deleteNotification,
     clearAll,
+    addIncoming,
     isLoading
   } = useNotificationsStore();
 
   useEffect(() => {
     fetchNotifications().catch(console.error);
   }, [fetchNotifications]);
+
+  // Thông báo thời gian thực: thêm ngay vào danh sách và số đếm.
+  // Mất kết nối rồi nối lại thì tải lại danh sách để không sót thông báo trong lúc mất mạng.
+  useEffect(() => {
+    // Đã kết nối sẵn thì lần "connect" kế tiếp là nối lại.
+    let connectedOnce = socketService.isConnected();
+    const offNew = socketService.subscribe(
+      NOTIFICATION_NEW_EVENT,
+      (payload: NotificationRealtimePayload) => addIncoming(payload),
+    );
+    const offConnect = socketService.subscribe("connect", () => {
+      if (connectedOnce) fetchNotifications().catch(console.error);
+      connectedOnce = true;
+    });
+    return () => {
+      offNew();
+      offConnect();
+    };
+  }, [addIncoming, fetchNotifications]);
 
   const iconFor = (type: Notification["type"]) => {
     switch (type) {

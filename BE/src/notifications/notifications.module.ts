@@ -7,6 +7,7 @@ import { User, UserSchema } from '../users/schemas/user.schema';
 import { ClassEntity, ClassSchema } from '../classes/schemas/class.schema';
 
 import { UsersModule } from '../users/users.module';
+import { ChatModule } from '../chat/chat.module';
 
 @Module({
   imports: [
@@ -16,6 +17,8 @@ import { UsersModule } from '../users/users.module';
       { name: ClassEntity.name, schema: ClassSchema },
     ]),
     UsersModule,
+    // ChatGateway: phát thông báo thời gian thực qua socket dùng chung
+    ChatModule,
   ],
   controllers: [NotificationsController],
   providers: [NotificationsService],

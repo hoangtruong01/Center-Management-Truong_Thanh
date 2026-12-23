@@ -2,7 +2,9 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -16,11 +18,19 @@ import { User, UserDocument, UserSchema } from '../users/schemas/user.schema';
 import { UserRole } from '../common/enums/role.enum';
 import { ClassEntity, ClassDocument, ClassSchema } from '../classes/schemas/class.schema';
 
-import { UsersModule } from '../users/users.module';
 import { isDuplicateKeyError } from '../utils/mongo-errors';
+import { ChatGateway } from '../chat/chat.gateway';
+import {
+  AUTHENTICATED_ROOM,
+  NOTIFICATION_NEW_EVENT,
+  NotificationRealtimePayload,
+  userRoom,
+} from './notification-events';
 
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   constructor(
     @InjectModel(Notification.name)
     private readonly model: Model<NotificationDocument>,
@@ -28,6 +38,7 @@ export class NotificationsService {
     private readonly userModel: Model<UserDocument>,
     @InjectModel(ClassEntity.name)
     private readonly classModel: Model<ClassDocument>,
+    @Optional() private readonly gateway?: ChatGateway,
   ) { }
 
   async create(dto: CreateNotificationDto) {
@@ -35,7 +46,39 @@ export class NotificationsService {
       ...dto,
       userId: dto.userId ? new Types.ObjectId(dto.userId) : undefined,
     });
-    return doc.save();
+    const saved = await doc.save();
+    this.emitNew([saved]);
+    return saved;
+  }
+
+  /**
+   * Phát thông báo mới qua socket (xem notification-events.ts). Lỗi phát không làm
+   * hỏng việc tạo thông báo: client vẫn thấy khi tải lại danh sách.
+   */
+  private emitNew(docs: NotificationDocument[]) {
+    const server = this.gateway?.server;
+    if (!server) return;
+    for (const doc of docs) {
+      try {
+        const createdAt = (doc as unknown as { createdAt?: Date }).createdAt;
+        const payload: NotificationRealtimePayload = {
+          _id: doc._id.toString(),
+          title: doc.title,
+          body: doc.body,
+          type: doc.type,
+          userId: doc.userId ? doc.userId.toString() : null,
+          ...(doc.studentId ? { studentId: doc.studentId.toString() } : {}),
+          read: false,
+          createdAt: (createdAt ?? new Date()).toISOString(),
+        };
+        const room = payload.userId ? userRoom(payload.userId) : AUTHENTICATED_ROOM;
+        server.to(room).emit(NOTIFICATION_NEW_EVENT, payload);
+      } catch (error) {
+        this.logger.warn(
+          `Không phát được thông báo ${doc._id.toString()}: ${(error as Error).message}`,
+        );
+      }
+    }
   }
 
   /**
@@ -65,6 +108,10 @@ export class NotificationsService {
           { upsert: true },
         )
         .exec();
+      if (res.upsertedCount > 0 && res.upsertedId) {
+        const created = await this.model.findById(res.upsertedId).exec();
+        if (created) this.emitNew([created]);
+      }
       return res.upsertedCount > 0;
     } catch (error) {
       if (isDuplicateKeyError(error)) return false;
@@ -130,11 +177,28 @@ export class NotificationsService {
     }
   }
 
-  listForUser(user: UserDocument) {
-    return this.model
+  /**
+   * Trả thông báo theo góc nhìn của 1 người: thông báo chung có `read` = người này
+   * đã đọc chưa (theo readBy). Không bao giờ trả readBy ra ngoài (lộ ai đã đọc).
+   */
+  private viewFor<T extends { userId?: Types.ObjectId | null; read?: boolean; readBy?: Types.ObjectId[] }>(
+    doc: T,
+    userId: Types.ObjectId,
+  ): Omit<T, 'readBy'> & { read: boolean } {
+    const { readBy, ...rest } = doc;
+    const read = doc.userId
+      ? !!doc.read
+      : (readBy ?? []).some((id) => id.equals(userId));
+    return { ...rest, read };
+  }
+
+  async listForUser(user: UserDocument) {
+    const docs = await this.model
       .find({ $or: [{ userId: user._id }, { userId: null }] })
       .sort({ createdAt: -1 })
+      .lean()
       .exec();
+    return docs.map((d) => this.viewFor(d, user._id));
   }
 
   /**
@@ -155,21 +219,39 @@ export class NotificationsService {
 
   async markRead(id: string, user: UserDocument) {
     const doc = await this.findVisible(id, user);
-    // Thông báo chung dùng chung 1 cờ read: không cho 1 người đánh dấu thay cả hệ thống.
-    // Trạng thái đã đọc riêng từng người cho thông báo chung cần đổi schema (backlog).
-    if (!doc.userId) return doc;
+    if (!doc.userId) {
+      // Thông báo chung: ghi nhận riêng người này đã đọc (BE-18).
+      const updated = await this.model
+        .findByIdAndUpdate(
+          doc._id,
+          { $addToSet: { readBy: user._id } },
+          { new: true },
+        )
+        .lean()
+        .exec();
+      if (!updated) throw new NotFoundException('Thông báo không tồn tại');
+      return this.viewFor(updated, user._id);
+    }
     if (!doc.read) {
       doc.read = true;
       await doc.save();
     }
-    return doc;
+    return this.viewFor(doc.toObject(), user._id);
   }
 
   async markAllRead(user: UserDocument) {
-    // Chỉ thông báo riêng của người gọi; thông báo chung không bị đổi cờ cho người khác.
-    await this.model
-      .updateMany({ userId: user._id, read: false }, { read: true })
-      .exec();
+    // Thông báo riêng của người gọi + đánh dấu riêng người gọi đã đọc mọi thông báo chung.
+    await Promise.all([
+      this.model
+        .updateMany({ userId: user._id, read: false }, { read: true })
+        .exec(),
+      this.model
+        .updateMany(
+          { userId: null, readBy: { $ne: user._id } },
+          { $addToSet: { readBy: user._id } },
+        )
+        .exec(),
+    ]);
     return { message: 'Đã đánh dấu tất cả thông báo là đã đọc' };
   }
 
@@ -221,7 +303,8 @@ export class NotificationsService {
     }));
 
     // 3. Insert tất cả vào Database cùng 1 lúc (Dùng insertMany cho nhẹ server)
-    await this.model.insertMany(notificationsToInsert);
+    const inserted = await this.model.insertMany(notificationsToInsert);
+    this.emitNew(inserted as unknown as NotificationDocument[]);
 
     return {
       message: 'Gửi thông báo cho Admin thành công',
@@ -288,7 +371,8 @@ export class NotificationsService {
     }));
 
     // 5. Lưu hàng loạt vào database
-    await this.model.insertMany(notificationsToInsert);
+    const inserted = await this.model.insertMany(notificationsToInsert);
+    this.emitNew(inserted as unknown as NotificationDocument[]);
 
     return {
       message: 'Gửi thông báo lịch học bù thành công',

@@ -14,6 +14,10 @@ import { ChatService } from './chat.service';
 import { SendMessageDto } from './dto/send-message.dto';
 import { UsersService } from '../users/users.service';
 import { UserDocument } from '../users/schemas/user.schema';
+import {
+  AUTHENTICATED_ROOM,
+  userRoom,
+} from '../notifications/notification-events';
 
 interface AuthenticatedSocket extends Socket {
   userId?: string;
@@ -75,7 +79,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       console.log(`User ${user.name} connected with socket ${client.id}`);
 
       // Join user to their personal room
-      client.join(`user_${userId}`);
+      client.join(userRoom(userId));
+      // Room chung cho thông báo gửi tất cả (chỉ socket đã xác thực)
+      client.join(AUTHENTICATED_ROOM);
 
       // Notify user is online
       client.broadcast.emit('userOnline', {
