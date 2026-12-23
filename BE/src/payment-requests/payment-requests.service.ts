@@ -19,6 +19,18 @@ import {
 import { CreateClassPaymentRequestDto } from './dto/create-class-payment-request.dto';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
+import { NOT_FOUND_MESSAGE, isObjectIdString } from '../common/authz';
+
+/** id trên URL sai định dạng: trả 404 như không có, thay vì để Mongoose ném CastError (500). */
+function assertRequestId(id: string): void {
+  if (!isObjectIdString(id)) {
+    throw new NotFoundException({
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      message: NOT_FOUND_MESSAGE,
+    });
+  }
+}
 
 interface FinancialInputs {
   expectedCollectionRate: number;
@@ -206,6 +218,7 @@ export class PaymentRequestsService {
   }
 
   async getClassPaymentRequestById(id: string): Promise<ClassPaymentRequest> {
+    assertRequestId(id);
     const request = await this.classRequestModel
       .findById(id)
       .populate('classId', 'name subject')
@@ -222,6 +235,7 @@ export class PaymentRequestsService {
     pending: number;
     students: StudentPaymentRequest[];
   }> {
+    assertRequestId(classRequestId);
     const students = await this.studentRequestModel
       .find({ classPaymentRequestId: new Types.ObjectId(classRequestId) })
       .populate('studentId', 'name email studentCode')
@@ -243,6 +257,7 @@ export class PaymentRequestsService {
   }
 
   async cancelClassPaymentRequest(id: string): Promise<void> {
+    assertRequestId(id);
     const request = await this.classRequestModel.findById(id);
     if (!request) {
       throw new NotFoundException('Không tìm thấy yêu cầu');
@@ -265,6 +280,7 @@ export class PaymentRequestsService {
     classRequestId: string,
     adminId: string,
   ): Promise<ClassPaymentRequest> {
+    assertRequestId(classRequestId);
     const request = await this.classRequestModel.findById(classRequestId);
     if (!request) {
       throw new NotFoundException('Không tìm thấy yêu cầu');
@@ -294,6 +310,7 @@ export class PaymentRequestsService {
     adminId: string,
     reason?: string,
   ): Promise<ClassPaymentRequest> {
+    assertRequestId(classRequestId);
     const request = await this.classRequestModel.findById(classRequestId);
     if (!request) {
       throw new NotFoundException('Không tìm thấy yêu cầu');
@@ -357,6 +374,7 @@ export class PaymentRequestsService {
   async getStudentPaymentRequestById(
     id: string,
   ): Promise<StudentPaymentRequest> {
+    assertRequestId(id);
     const request = await this.studentRequestModel.findById(id);
     if (!request) {
       throw new NotFoundException('Không tìm thấy yêu cầu');

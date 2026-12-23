@@ -146,6 +146,21 @@ describe('Payment requests: từ chối ngoại lệ (e2e)', () => {
     expect(r2.body.financialSnapshot.exceptionRejectedReason ?? null).toBeNull();
   });
 
+  it.each([
+    ['patch', '/payment-requests/class/abc/exception/reject'],
+    ['patch', '/payment-requests/class/abc/exception/approve'],
+    ['delete', '/payment-requests/class/abc'],
+    ['get', '/payment-requests/class/abc/students'],
+    ['get', '/payment-requests/abc'],
+  ] as const)('id sai định dạng: %s %s => 404 NOT_FOUND (không phải 500)', async (method, path) => {
+    const res = await http()[method](path).set(as('admin')).expect(404);
+    expect(res.body.code).toBe('NOT_FOUND');
+  });
+
+  it('id đúng định dạng nhưng không có => 404', async () => {
+    await reject(new Types.ObjectId().toString()).expect(404);
+  });
+
   it('GV không gọi được (403)', async () => {
     const id = await pendingException();
     await reject(id, 'teacher').send({}).expect(403);
