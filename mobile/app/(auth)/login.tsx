@@ -20,6 +20,7 @@ import { router } from "expo-router";
 import { useAuthStore, useBranchesStore } from "@/lib/stores";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/lib/api";
+import { loginInput } from "@/lib/auth/login-input";
 
 const { width } = Dimensions.get("window");
 
@@ -88,22 +89,15 @@ export default function LoginScreen() {
   }, [clearError]);
 
   const handleLogin = async () => {
-    const trimmedEmail = email.trim();
-    const trimmedPassword = password.trim();
-
-    if (!trimmedEmail) {
-      const message = "Vui lòng nhập email";
-      setFormError(message);
-      Alert.alert("Thiếu thông tin", message);
+    // Email: trimmed + lower-case, checked here. Password: sent exactly as typed.
+    const input = loginInput(email, password);
+    if (!input.ok) {
+      setFormError(input.message);
+      Alert.alert("Thiếu thông tin", input.message);
       return;
     }
-
-    if (!trimmedPassword) {
-      const message = "Vui lòng nhập mật khẩu";
-      setFormError(message);
-      Alert.alert("Thiếu thông tin", message);
-      return;
-    }
+    const loginEmail = input.email;
+    const loginPassword = input.password;
 
     if (!selectedRole) {
       const message = "Vui lòng chọn vai trò đăng nhập";
@@ -127,7 +121,7 @@ export default function LoginScreen() {
       if (selectedBranch) {
         try {
           const validation = await api.post("/auth/validate-login", {
-            email: trimmedEmail,
+            email: loginEmail,
             role: selectedRole,
             branchId: selectedBranch._id,
           });
@@ -145,7 +139,7 @@ export default function LoginScreen() {
         }
       }
 
-      const userData = await login(trimmedEmail, trimmedPassword);
+      const userData = await login(loginEmail, loginPassword);
 
       if (selectedRole && userData.role !== selectedRole) {
         const mismatchMessage = `Tài khoản này thuộc vai trò "${

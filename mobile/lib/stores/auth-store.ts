@@ -10,6 +10,7 @@ import socketService from "@/lib/socket";
 import { router } from "expo-router";
 import { serverText } from "@/lib/errors";
 import { unregisterPushToken } from "@/lib/push/push";
+import { loginErrorMessage } from "@/lib/auth/login-input";
 
 export type UserRole = "student" | "teacher" | "parent" | "admin";
 
@@ -184,10 +185,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       return user;
     } catch (error: any) {
-      const errorMessage = translateErrorMessage(
-        error,
-        "Đăng nhập thất bại. Vui lòng thử lại",
-      );
+      // 400 (input refused by LoginDto) / 401 → "Email hoặc mật khẩu không đúng"
+      const errorMessage =
+        loginErrorMessage(error) ??
+        translateErrorMessage(error, "Đăng nhập thất bại. Vui lòng thử lại");
       set({
         error: errorMessage,
         isLoading: false,
