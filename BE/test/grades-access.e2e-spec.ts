@@ -330,6 +330,59 @@ describe('Grades access (e2e)', () => {
       await http().get(`/grades/leaderboard/teacher?classId=${ids.class1}`).set(as('teacherB')).expect(404);
     });
 
+    it('chuyên cần: rate = (có mặt + muộn) / tổng; thứ hạng theo công thức mới', async () => {
+      const users = app.get<Model<UserDocument>>(getModelToken(User.name));
+      const [s4] = await users.create([
+        {
+          name: 'student4',
+          email: 'student4@grd-test.com',
+          passwordHash: 'x',
+          role: UserRole.Student,
+          status: UserStatus.Active,
+          branchId: B2,
+        },
+      ]);
+      const rec = (studentId: Types.ObjectId, status: string) => ({
+        sessionId: new Types.ObjectId(),
+        studentId,
+        status,
+        source: 'manual',
+      });
+      // HS 3: có mặt, muộn, muộn, vắng => mới 75% (cũ chỉ tính có mặt: 25%).
+      // HS 4: có mặt, có mặt, vắng, có phép => 50% (cũ cũng 50%).
+      // Cách cũ HS 4 đứng trên; cách mới HS 3 đứng trên.
+      await grades.db.collection('attendances').insertMany([
+        rec(oid('student3'), 'present'),
+        rec(oid('student3'), 'late'),
+        rec(oid('student3'), 'late'),
+        rec(oid('student3'), 'absent'),
+        rec(s4._id, 'present'),
+        rec(s4._id, 'present'),
+        rec(s4._id, 'absent'),
+        rec(s4._id, 'excused'),
+      ]);
+
+      const res = await http()
+        .get(`/grades/leaderboard?branchId=${B2.toString()}`)
+        .set(as('admin'))
+        .expect(200);
+      expect(res.body.attendance[0]).toMatchObject({
+        rank: 1,
+        studentId: ids.student3,
+        attendanceRate: 75,
+        presentCount: 3,
+        totalSessions: 4,
+      });
+      expect(res.body.attendance[1]).toMatchObject({
+        rank: 2,
+        studentId: s4._id.toString(),
+        attendanceRate: 50,
+        presentCount: 2,
+        totalSessions: 4,
+      });
+      expect(res.body.summary.averageAttendanceRate).toBe(63);
+    });
+
     it('/my-rank: tính trên toàn chi nhánh', async () => {
       const res = await http().get('/grades/leaderboard/my-rank').set(as('student1')).expect(200);
       expect(res.body.totalStudents).toBe(24);

@@ -739,8 +739,11 @@ export class GradesService {
             $group: {
               _id: '$studentId',
               total: { $sum: 1 },
+              // Số buổi đi học = có mặt + đi muộn (cùng công thức với /attendance/statistics).
               present: {
-                $sum: { $cond: [{ $eq: ['$status', 'present'] }, 1, 0] },
+                $sum: {
+                  $cond: [{ $in: ['$status', ['present', 'late']] }, 1, 0],
+                },
               },
             },
           },

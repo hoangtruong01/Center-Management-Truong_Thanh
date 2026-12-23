@@ -51,7 +51,9 @@ export interface AttendanceLeaderboardItem {
   studentName: string;
   studentCode?: string;
   avatarUrl?: string;
+  /** Tỉ lệ đi học = (có mặt + đi muộn) / tổng buổi, buổi có phép vẫn ở mẫu số. */
   attendanceRate: number;
+  /** Số buổi đi học (có mặt + đi muộn), khớp với attendanceRate. */
   presentCount: number;
   totalSessions: number;
   daysEnrolled: number; // số ngày từ lúc tạo tài khoản đến hiện tại
