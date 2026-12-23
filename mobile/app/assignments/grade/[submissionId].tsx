@@ -15,7 +15,7 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useNetworkStatus } from "@/lib/network-status";
-import { friendlyError } from "@/lib/errors";
+import { friendlyError, hasErrorCode } from "@/lib/errors";
 import {
   AssignmentSubmissions,
   fetchAssignmentSubmissions,
@@ -144,8 +144,8 @@ export default function GradeSubmissionScreen() {
         ]);
       }
     } catch (e: any) {
-      const message = String(e?.response?.data?.message ?? "");
-      if (/already been graded/i.test(message)) {
+      // Backend code once available; English text kept as a fallback.
+      if (hasErrorCode(e, "ALREADY_GRADED", /already been graded/i)) {
         Alert.alert("Bài này đã được chấm", "Điểm đã có được hiển thị bên dưới.");
         load();
       } else {

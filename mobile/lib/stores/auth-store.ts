@@ -8,6 +8,7 @@ import api, {
 import { resetSessionStores } from "./session-reset";
 import socketService from "@/lib/socket";
 import { router } from "expo-router";
+import { serverText } from "@/lib/errors";
 
 export type UserRole = "student" | "teacher" | "parent" | "admin";
 
@@ -20,7 +21,14 @@ export function translateErrorMessage(
   const message = error?.response?.data?.message || error?.message || "";
   const msgLower = (typeof message === "string" ? message : "").toLowerCase();
 
-  // HTTP status code based errors
+  // Messages the backend already wrote in Vietnamese are shown as they are
+  // (except server crashes, which keep the generic text below).
+  if (!(typeof status === "number" && status >= 500)) {
+    const fromServer = serverText(error);
+    if (fromServer) return fromServer;
+  }
+
+  // HTTP status code based errors (old English backend messages)
   if (status === 401) {
     if (msgLower.includes("password") || msgLower.includes("mật khẩu")) {
       return "Mật khẩu không chính xác";

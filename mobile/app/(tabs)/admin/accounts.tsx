@@ -308,7 +308,7 @@ export default function AccountsManagementScreen() {
           { label: "Học sinh", value: stats.students, color: "#3B82F6" },
           { label: "Phụ huynh", value: stats.parents, color: "#10B981" },
           { label: "Giáo viên", value: stats.teachers, color: "#F59E0B" },
-          { label: "Admin", value: stats.admins, color: "#8B5CF6" },
+          { label: "Quản trị", value: stats.admins, color: "#8B5CF6" },
         ].map((stat, index) => (
           <View
             key={index}

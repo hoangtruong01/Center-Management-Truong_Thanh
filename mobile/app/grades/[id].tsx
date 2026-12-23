@@ -83,7 +83,7 @@ export default function GradeDetailScreen() {
   // Calculate Statistics
   const stats = useMemo(() => {
     if (!classGrades.length)
-      return { avg: "N/A", rank: "--", rankColor: "#6B7280" };
+      return { avg: "--", rank: "--", rankColor: "#6B7280" };
 
     let totalScore = 0;
     let totalMax = 0;

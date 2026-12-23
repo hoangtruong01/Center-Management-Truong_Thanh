@@ -497,7 +497,7 @@ const getQuickActions = (
       {
         icon: "shield-checkmark" as const,
         label: "Quản lý",
-        subtitle: "Dashboard",
+        subtitle: "Tổng quan",
         colors: ["#F59E0B", "#D97706"],
         badge: 0,
         onPress: () => router.push("/(tabs)/admin"),

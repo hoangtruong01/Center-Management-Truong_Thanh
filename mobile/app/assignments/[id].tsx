@@ -19,7 +19,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useChildrenStore } from "@/lib/stores/children-store";
 import { useNetworkStatus } from "@/lib/network-status";
-import { friendlyError } from "@/lib/errors";
+import { friendlyError, hasErrorCode } from "@/lib/errors";
 import {
   Assignment,
   fetchAssignment,
@@ -138,8 +138,11 @@ export default function AssignmentDetailScreen() {
       );
     } catch (e: any) {
       // Submitted already (e.g. from another phone): show that submission
-      const message = String(e?.response?.data?.message ?? "");
-      if (e?.response?.status === 400 && /already submitted/i.test(message)) {
+      // Backend code once available; English text kept as a fallback.
+      if (
+        e?.response?.status === 400 &&
+        hasErrorCode(e, "ALREADY_SUBMITTED", /already submitted/i)
+      ) {
         Alert.alert("Bài này đã được nộp", "Bài nộp trước đó được hiển thị bên dưới.");
         load();
         return;

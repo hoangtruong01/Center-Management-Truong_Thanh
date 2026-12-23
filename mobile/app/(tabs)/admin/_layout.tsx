@@ -42,7 +42,7 @@ export default function AdminLayout() {
         name="index"
         options={{
           headerShown: false,
-          title: "Admin Dashboard",
+          title: "Tổng quan quản trị",
         }}
       />
       <Stack.Screen
