@@ -259,13 +259,106 @@ describe('Documents access (e2e)', () => {
       expect(filesOnDisk()).toBe(before);
     });
 
-    it('Loại file không hỗ trợ => 400; HS => 403', async () => {
-      await upload(
+    it('Loại file không hỗ trợ => 400 DOCUMENT_FILE_TYPE_UNSUPPORTED; HS => 403', async () => {
+      const res = await upload(
         'teacherA',
         { title: 'x' },
         { buf: Buffer.from('<script>'), name: 'a.html', type: 'text/html' },
       ).expect(400);
+      expect(res.body.code).toBe('DOCUMENT_FILE_TYPE_UNSUPPORTED');
       await upload('student1', { title: 'x' }).expect(403);
+    });
+
+    it('SEC-05: body bị ValidationPipe từ chối => 400, không để lại file', async () => {
+      const before = filesOnDisk();
+      // Thiếu title, field lạ, visibility sai: đều bị chặn ở ValidationPipe, sau khi multer đã ghi file.
+      await upload('teacherA', {}).expect(400);
+      await upload('teacherA', { title: 'x', hacker: '1' }).expect(400);
+      await upload('teacherA', { title: 'x', visibility: 'public' }).expect(
+        400,
+      );
+      expect(filesOnDisk()).toBe(before);
+    });
+
+    it('SEC-05: nội dung không khớp MIME => 400 DOCUMENT_FILE_CONTENT_MISMATCH, không để lại file', async () => {
+      const before = filesOnDisk();
+      const fakes = [
+        // HTML khai là PDF / ảnh / docx
+        {
+          buf: Buffer.from('<html><script>alert(1)</script>'),
+          type: 'application/pdf',
+        },
+        { buf: Buffer.from('<svg onload=alert(1)>'), type: 'image/png' },
+        {
+          buf: Buffer.from('MZ\x90\x00 exe'),
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        },
+        // PDF khai là JPEG
+        { buf: PDF, type: 'image/jpeg' },
+        // File nhị phân khai là text
+        { buf: Buffer.from([0x4d, 0x5a, 0x00, 0x01]), type: 'text/plain' },
+        // File rỗng
+        { buf: Buffer.alloc(0), type: 'application/pdf' },
+      ];
+      for (const f of fakes) {
+        const res = await upload(
+          'teacherA',
+          { title: 'x', classIds: ids.class1 },
+          { buf: f.buf, name: 'a.pdf', type: f.type },
+        ).expect(400);
+        expect(res.body.code).toBe('DOCUMENT_FILE_CONTENT_MISMATCH');
+      }
+      expect(filesOnDisk()).toBe(before);
+    });
+
+    it('SEC-05: file thật đúng loại (PNG, GIF, DOCX, TXT tiếng Việt) => 201', async () => {
+      const ok = [
+        {
+          buf: Buffer.concat([
+            Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+            Buffer.alloc(16),
+          ]),
+          name: 'anh.png',
+          type: 'image/png',
+          ext: '.png',
+        },
+        {
+          buf: Buffer.from('GIF89a....'),
+          name: 'a.gif',
+          type: 'image/gif',
+          ext: '.gif',
+        },
+        {
+          buf: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]),
+          name: 'de.docx',
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          ext: '.docx',
+        },
+        {
+          buf: Buffer.from('Bài tập về nhà: giải phương trình'),
+          name: 'bt.txt',
+          type: 'text/plain',
+          ext: '.txt',
+        },
+      ];
+      for (const f of ok) {
+        const res = await upload(
+          'teacherA',
+          { title: 'x', classIds: ids.class1 },
+          f,
+        ).expect(201);
+        expect(res.body.fileUrl.endsWith(f.ext)).toBe(true);
+        await docs.deleteOne({ _id: res.body._id });
+      }
+    });
+
+    it('Không gửi file => 400 DOCUMENT_FILE_REQUIRED', async () => {
+      const res = await http()
+        .post('/documents/upload')
+        .set(as('teacherA'))
+        .field('title', 'x')
+        .expect(400);
+      expect(res.body.code).toBe('DOCUMENT_FILE_REQUIRED');
     });
   });
 

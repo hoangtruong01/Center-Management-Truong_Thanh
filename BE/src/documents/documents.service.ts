@@ -31,6 +31,12 @@ export const DOCUMENT_ERROR = {
   INVALID_CLASS_IDS: 'DOCUMENT_INVALID_CLASS_IDS',
   /** POST /documents thiếu link. 400 */
   URL_REQUIRED: 'DOCUMENT_URL_REQUIRED',
+  /** POST /documents/upload không có file. 400 */
+  FILE_REQUIRED: 'DOCUMENT_FILE_REQUIRED',
+  /** MIME không nằm trong danh sách cho phép. 400 */
+  FILE_TYPE_UNSUPPORTED: 'DOCUMENT_FILE_TYPE_UNSUPPORTED',
+  /** Nội dung file không khớp loại file khai báo (vd. HTML đổi MIME thành PDF). 400 */
+  FILE_CONTENT_MISMATCH: 'DOCUMENT_FILE_CONTENT_MISMATCH',
 } as const;
 
 const MAX_CLASS_IDS = 100;

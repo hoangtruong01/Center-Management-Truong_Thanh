@@ -26,12 +26,17 @@ import {
 import { diskStorage } from 'multer';
 import { randomBytes } from 'crypto';
 import { existsSync, mkdirSync } from 'fs';
-import { unlink } from 'fs/promises';
 import {
+  DOCUMENT_ERROR,
   DocumentsService,
   documentFileUrl,
   documentsDir,
 } from './documents.service';
+import {
+  matchesMimeSignature,
+  readFileHead,
+} from '../common/files/file-signature';
+import { UploadedFileCleanupInterceptor } from '../common/files/uploaded-file-cleanup.interceptor';
 import { CreateDocumentDto } from './dto/create-document.dto';
 import { UpdateDocumentDto } from './dto/update-document.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -48,7 +53,7 @@ const ALL_ROLES = [
 ];
 
 /** Loại file được nhận và đuôi file lưu trên đĩa (đuôi theo MIME, không lấy từ tên client gửi). */
-const DOCUMENT_MIME_EXT: Record<string, string> = {
+export const DOCUMENT_MIME_EXT: Record<string, string> = {
   'application/pdf': '.pdf',
   'application/msword': '.doc',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
@@ -109,14 +114,19 @@ export class DocumentsController {
           cb(null, true);
         } else {
           cb(
-            new BadRequestException(
-              'Loại file không được hỗ trợ: ' + file.mimetype,
-            ),
+            new BadRequestException({
+              statusCode: 400,
+              code: DOCUMENT_ERROR.FILE_TYPE_UNSUPPORTED,
+              message: 'Loại file không được hỗ trợ',
+            }),
             false,
           );
         }
       },
     }),
+    // Sau FileInterceptor: body sai (ValidationPipe), nội dung sai hay service từ
+    // chối đều xoá file vừa ghi (SEC-05).
+    UploadedFileCleanupInterceptor,
   )
   @ApiOperation({ summary: 'Upload file tài liệu (Giáo viên/Admin)' })
   @ApiConsumes('multipart/form-data')
@@ -139,27 +149,31 @@ export class DocumentsController {
     @Body() dto: CreateDocumentDto,
   ) {
     if (!file) {
-      throw new BadRequestException('Vui lòng chọn file để upload');
+      throw new BadRequestException({
+        statusCode: 400,
+        code: DOCUMENT_ERROR.FILE_REQUIRED,
+        message: 'Vui lòng chọn file để upload',
+      });
     }
-    try {
-      // Link do server sinh; bỏ qua fileUrl client gửi kèm.
-      return await this.documentsService.create(
-        actor,
-        { ...dto, fileUrl: undefined },
-        {
-          fileUrl: documentFileUrl(file.filename),
-          originalFileName: cleanOriginalName(file.originalname),
-        },
-      );
-    } catch (err) {
-      // Không giữ file mồ côi khi bị từ chối (sai lớp, sai chi nhánh...).
-      await unlink(file.path).catch(() =>
-        this.logger.warn(
-          `Không xoá được file tải lên bị từ chối: ${file.filename}`,
-        ),
-      );
-      throw err;
+    // MIME do client khai báo; đầu file phải khớp (chặn HTML/script đổi MIME).
+    const { head, truncated } = await readFileHead(file.path);
+    if (!matchesMimeSignature(file.mimetype, head, truncated)) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: DOCUMENT_ERROR.FILE_CONTENT_MISMATCH,
+        message: 'Nội dung file không khớp với loại file',
+      });
     }
+    // Link do server sinh; bỏ qua fileUrl client gửi kèm.
+    // Bị từ chối (sai lớp, sai chi nhánh...) thì interceptor xoá file.
+    return this.documentsService.create(
+      actor,
+      { ...dto, fileUrl: undefined },
+      {
+        fileUrl: documentFileUrl(file.filename),
+        originalFileName: cleanOriginalName(file.originalname),
+      },
+    );
   }
 
   @Post()
