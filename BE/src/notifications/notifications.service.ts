@@ -28,6 +28,9 @@ import {
   userRoom,
 } from './notification-events';
 
+/** Dữ liệu tạo thông báo từ server: như DTO của client, thêm link do server đặt. */
+export type NotificationInput = CreateNotificationDto & { link?: string };
+
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
@@ -43,7 +46,7 @@ export class NotificationsService {
     @Optional() private readonly push?: PushService,
   ) { }
 
-  async create(dto: CreateNotificationDto) {
+  async create(dto: NotificationInput) {
     const doc = new this.model({
       ...dto,
       userId: dto.userId ? new Types.ObjectId(dto.userId) : undefined,
@@ -76,6 +79,7 @@ export class NotificationsService {
           type: doc.type,
           userId: doc.userId ? doc.userId.toString() : null,
           ...(doc.studentId ? { studentId: doc.studentId.toString() } : {}),
+          ...(doc.link ? { link: doc.link } : {}),
           read: false,
           createdAt: (createdAt ?? new Date()).toISOString(),
         };
@@ -94,7 +98,7 @@ export class NotificationsService {
    * hoặc từ nhiều instance. Trả về true nếu lần gọi này thực sự tạo thông báo.
    */
   async createOnce(
-    dto: CreateNotificationDto,
+    dto: NotificationInput,
     dedupeKey: string,
   ): Promise<boolean> {
     const userId = dto.userId ? new Types.ObjectId(dto.userId) : undefined;
@@ -111,6 +115,7 @@ export class NotificationsService {
               ...(dto.studentId
                 ? { studentId: new Types.ObjectId(dto.studentId) }
                 : {}),
+              ...(dto.link ? { link: dto.link } : {}),
             },
           },
           { upsert: true },

@@ -39,6 +39,13 @@ export class Notification {
   studentId?: Types.ObjectId;
 
   /**
+   * Màn hình app mở khi bấm vào thông báo, vd "/assignments/<assignmentId>".
+   * Do server đặt (không nhận từ client). Không có thì app mở danh sách thông báo.
+   */
+  @Prop()
+  link?: string;
+
+  /**
    * Khoá chống gửi trùng, do server đặt (không nhận từ client).
    * Vd "attendance:absent:<sessionId>:<studentId>".
    */

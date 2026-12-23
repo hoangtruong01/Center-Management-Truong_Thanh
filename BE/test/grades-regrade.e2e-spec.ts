@@ -19,6 +19,10 @@ import {
   SubmissionStatus,
 } from '../src/submissions/schemas/submission.schema';
 import { Grade, GradeDocument } from '../src/grades/schemas/grade.schema';
+import {
+  Notification,
+  NotificationDocument,
+} from '../src/notifications/schemas/notification.schema';
 import { UserRole } from '../src/common/enums/role.enum';
 import { UserStatus } from '../src/common/enums/user-status.enum';
 
@@ -184,5 +188,22 @@ describe('Grades: chấm và chấm lại bài tập (e2e)', () => {
     await grade('teacherA', { submissionId: 'abc', score: 5 }).expect(400);
     await grade('teacherA', { submissionId: ids.s2, score: 5, feedback: 'x'.repeat(2001) }).expect(400);
     await grade('teacherA', { submissionId: '6650f0f0f0f0f0f0f0f0f0f0', score: 5 }).expect(404);
+  });
+
+  it('thông báo "đã được chấm": lần đầu + mỗi lần chấm lại, không ghi điểm; chấm lỗi không báo', async () => {
+    const notifs = app.get<Model<NotificationDocument>>(getModelToken(Notification.name));
+    const all = await notifs.find({ type: 'grade' }).sort({ createdAt: 1 }).lean();
+    const studentId = (await submissions.findById(ids.s1).lean())?.studentId?.toString();
+    // Của riêng học sinh (phụ huynh liên kết cũng nhận bản riêng)
+    const list = all.filter((n) => n.userId?.toString() === studentId);
+    expect(list.length).toBeGreaterThanOrEqual(2);
+    expect(list[0].dedupeKey).toBe(`grade:${ids.s1}`);
+    expect(list.slice(1).every((n) => n.dedupeKey?.startsWith(`grade:${ids.s1}:`))).toBe(true);
+    for (const n of all) {
+      expect(n).toMatchObject({ title: 'Bài đã được chấm', body: 'Bài 1 đã được chấm' });
+      expect(n.link).toMatch(/^\/assignments\/[0-9a-f]{24}$/);
+    }
+    // Bài 2 chỉ bị chấm lỗi (vượt tối đa, dữ liệu sai): không có thông báo
+    expect(all.some((n) => n.dedupeKey?.startsWith(`grade:${ids.s2}`))).toBe(false);
   });
 });

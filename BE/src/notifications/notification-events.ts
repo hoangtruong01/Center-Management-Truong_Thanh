@@ -21,6 +21,8 @@ export interface NotificationRealtimePayload {
   /** null = thông báo chung. */
   userId: string | null;
   studentId?: string;
+  /** Màn hình app mở khi bấm vào, vd "/assignments/<id>". */
+  link?: string;
   read: boolean;
   createdAt: string;
 }

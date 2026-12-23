@@ -4,6 +4,7 @@ import { Model, Types } from 'mongoose';
 import { Assignment, AssignmentDocument } from './schemas/assignment.schema';
 import { CreateAssignmentDto } from './dto/create-assignment.dto';
 import { UpdateAssignmentDto } from './dto/update-assignment.dto';
+import { AssignmentNotificationsService } from './assignment-notifications.service';
 import {
   AccessPolicyService,
   Actor,
@@ -25,6 +26,7 @@ export class AssignmentsService {
     @InjectModel(Assignment.name)
     private readonly assignmentModel: Model<AssignmentDocument>,
     private readonly authz: AccessPolicyService,
+    private readonly assignmentNotifications: AssignmentNotificationsService,
   ) {}
 
   private notFound(): never {
@@ -61,6 +63,8 @@ export class AssignmentsService {
     });
 
     await assignment.save();
+    // Báo HS trong lớp và PH; lỗi chỉ ghi log (xem AssignmentNotificationsService)
+    await this.assignmentNotifications.notifyNewAssignment(assignment);
 
     return this.assignmentModel
       .findById(assignment._id)

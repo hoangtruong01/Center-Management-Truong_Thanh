@@ -20,6 +20,8 @@ export interface PushableNotification {
   userId?: Types.ObjectId | string | null;
   studentId?: Types.ObjectId | string | null;
   dedupeKey?: string;
+  /** Màn hình app do nơi tạo thông báo đặt sẵn, vd "/assignments/<id>". */
+  link?: string;
 }
 
 export interface PushData {
@@ -49,6 +51,7 @@ interface ExpoTicket {
  * bỏ trống để app mở danh sách thông báo.
  */
 export function pushRouteFor(n: PushableNotification): string | undefined {
+  if (n.link) return n.link;
   const key = n.dedupeKey ?? '';
   if (key.startsWith('payment:')) return '/(tabs)/payments';
   if (key.startsWith('session:')) return '/(tabs)/schedule';

@@ -33,6 +33,7 @@ import {
   Assignment,
   AssignmentDocument,
 } from '../assignments/schemas/assignment.schema';
+import { AssignmentNotificationsService } from '../assignments/assignment-notifications.service';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
 import {
   Attendance,
@@ -73,6 +74,7 @@ export class GradesService {
     @InjectModel(Attendance.name)
     private readonly attendanceModel: Model<AttendanceDocument>,
     private readonly authz: AccessPolicyService,
+    private readonly assignmentNotifications: AssignmentNotificationsService,
   ) {}
 
   // ==================== GRADING SHEET METHODS ====================
@@ -332,12 +334,13 @@ export class GradesService {
     if (!submission) this.notFound();
 
     const assignment = await this.assignmentModel
-      .findById(submission.assignmentId, { classId: 1, subjectId: 1, maxScore: 1 })
+      .findById(submission.assignmentId, { classId: 1, subjectId: 1, maxScore: 1, title: 1 })
       .lean<{
         _id: Types.ObjectId;
         classId: Types.ObjectId;
         subjectId?: Types.ObjectId;
         maxScore: number;
+        title?: string;
       }>()
       .exec();
     if (!assignment) this.notFound();
@@ -401,6 +404,15 @@ export class GradesService {
     submission.grade = dto.score;
     submission.maxScore = assignment.maxScore;
     await submission.save();
+
+    // Báo HS và PH "bài đã được chấm" (không ghi điểm); lỗi chỉ ghi log
+    await this.assignmentNotifications.notifyGraded({
+      assignmentId: assignment._id,
+      assignmentTitle: assignment.title ?? 'Bài tập',
+      submissionId: submission._id,
+      studentId: submission.studentId,
+      regradedAt: existing ? now : undefined,
+    });
 
     const grade = await this.gradeModel
       .findById(gradeId)
