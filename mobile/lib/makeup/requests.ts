@@ -353,14 +353,72 @@ export const conflictText = (list: Conflict[]) =>
     .map((c) => `${c.className} ${hhmm(c.start)}–${hhmm(c.end)}`)
     .join(", ")}${list.length > 2 ? ` và ${list.length - 2} buổi khác` : ""}`;
 
-export async function checkConflicts(d: MakeupDraft, excludeSessionId?: string): Promise<Conflict[]> {
+// ---------- Students of the class busy in another class (warning only, BE 1261f19) ----------
+
+/** studentConflicts.total counts students, not sessions. Teachers get names only (no `sessions` key). */
+export interface StudentConflicts {
+  total: number;
+  names: string[];
+}
+
+export const STUDENT_NAMES_MAX = 5;
+export const STUDENT_CONFLICT_NOTE = "Bạn vẫn gửi yêu cầu được; trung tâm sẽ xem khi duyệt.";
+
+/** null when the response has no studentConflicts (older server, or no classId sent). */
+export function parseStudentConflicts(data: any): StudentConflicts | null {
+  const sc = data?.studentConflicts;
+  if (!sc || typeof sc !== "object") return null;
+  const items: any[] = Array.isArray(sc.items) ? sc.items : [];
+  const names = items
+    .map((i) => (typeof i?.studentName === "string" ? i.studentName.trim() : ""))
+    .filter(Boolean);
+  const total = typeof sc.total === "number" && Number.isFinite(sc.total) ? sc.total : items.length;
+  return { total, names };
+}
+
+/**
+ * "6 học sinh có lịch học lớp khác vào giờ này: A, B, C, D, E và 1 học sinh khác."
+ * null when nobody clashes.
+ */
+export function studentConflictText(sc: StudentConflicts | null): string | null {
+  if (!sc || sc.total <= 0) return null;
+  const head = `${sc.total} học sinh có lịch học lớp khác vào giờ này`;
+  const shown = sc.names.slice(0, STUDENT_NAMES_MAX);
+  if (shown.length === 0) return `${head}.`;
+  const rest = sc.total - shown.length;
+  return `${head}: ${shown.join(", ")}${rest > 0 ? ` và ${rest} học sinh khác` : ""}.`;
+}
+
+export interface ConflictCheck {
+  /** The teacher's own lessons at that time: blocks sending. */
+  teacher: Conflict[];
+  /** Students of the class busy elsewhere: warning only, never blocks. */
+  students: StudentConflicts | null;
+}
+
+/**
+ * POST /sessions/check-conflict with the class, so the server also checks its
+ * students. An older server answers 400 to `classId` (forbidNonWhitelisted)
+ * and a class out of scope answers 404 for the whole request: in both cases
+ * ask once more without classId and keep only the teacher part.
+ */
+export async function checkConflicts(d: MakeupDraft, excludeSessionId?: string): Promise<ConflictCheck> {
   const body: Record<string, unknown> = {
     startTime: at(d.date, d.start).toISOString(),
     endTime: at(d.date, d.end).toISOString(),
   };
   if (excludeSessionId) body.excludeSessionId = excludeSessionId;
+  if (d.classId) {
+    try {
+      const res = await api.post("/sessions/check-conflict", { ...body, classId: d.classId });
+      return { teacher: parseConflicts(res.data), students: parseStudentConflicts(res.data) };
+    } catch (e: any) {
+      const status = e?.response?.status;
+      if (status !== 400 && status !== 404) throw e;
+    }
+  }
   const res = await api.post("/sessions/check-conflict", body);
-  return parseConflicts(res.data);
+  return { teacher: parseConflicts(res.data), students: null };
 }
 
 // ---------- Errors ----------

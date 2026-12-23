@@ -24,6 +24,9 @@ import {
   checkConflicts,
   Conflict,
   conflictText,
+  STUDENT_CONFLICT_NOTE,
+  StudentConflicts,
+  studentConflictText,
   createPayload,
   createRequest,
   draftFromRequest,
@@ -88,6 +91,8 @@ export default function MakeupFormScreen() {
   const [missedFailed, setMissedFailed] = useState(false);
   const [conflictState, setConflictState] = useState<ConflictState>("idle");
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
+  // Students busy in another class at that time: shown, never blocks sending.
+  const [studentConflicts, setStudentConflicts] = useState<StudentConflicts | null>(null);
   const conflictRun = useRef(0);
 
   const load = useCallback(async () => {
@@ -162,27 +167,33 @@ export default function MakeupFormScreen() {
   }, [editing, draft.classId, loadState]);
 
   // Clash with the teacher's own lessons, checked again when the time changes
-  const slotKey = `${draft.date.toDateString()}|${draft.start}|${draft.end}`;
+  // The class is part of the key: its students are checked too.
+  const slotKey = `${draft.classId}|${draft.date.toDateString()}|${draft.start}|${draft.end}`;
   useEffect(() => {
     const s = toMinutes(draft.start);
     const e = toMinutes(draft.end);
     if (loadState !== "ready" || s === null || e === null || e <= s || at(draft.date, draft.start).getTime() <= Date.now()) {
+      conflictRun.current++;
       setConflictState("idle");
       setConflicts([]);
+      setStudentConflicts(null);
       return;
     }
     const run = ++conflictRun.current;
     setConflictState("checking");
+    setStudentConflicts(null);
     const timer = setTimeout(() => {
       checkConflicts(draft, original?._id)
-        .then((list) => {
+        .then(({ teacher, students }) => {
           if (run !== conflictRun.current) return;
-          setConflicts(list);
-          setConflictState(list.length > 0 ? "conflict" : "ok");
+          setConflicts(teacher);
+          setStudentConflicts(students);
+          setConflictState(teacher.length > 0 ? "conflict" : "ok");
         })
         .catch(() => {
           if (run !== conflictRun.current) return;
           setConflicts([]);
+          setStudentConflicts(null);
           setConflictState("failed");
         });
     }, 400);
@@ -327,7 +338,9 @@ export default function MakeupFormScreen() {
     );
   }
 
+  // Only the teacher's own clash blocks; student clashes are a warning.
   const blocked = conflictState === "conflict" || conflictState === "checking";
+  const studentWarning = studentConflictText(studentConflicts);
   const canSave = !submitting && !blocked;
   const saveLabel = editing ? "Lưu giờ mới" : "Gửi yêu cầu";
   const originalText = draft.originalSessionId
@@ -428,6 +441,15 @@ export default function MakeupFormScreen() {
               <View style={local.conflict}>
                 <Ionicons name="warning" size={18} color="#B91C1C" />
                 <Text style={local.conflictText}>{conflictText(conflicts)}. Hãy chọn giờ khác.</Text>
+              </View>
+            )}
+            {(conflictState === "ok" || conflictState === "conflict") && studentWarning && (
+              <View style={local.studentWarn} accessibilityLiveRegion="polite">
+                <Ionicons name="warning" size={18} color="#B45309" />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={local.studentWarnText}>{studentWarning}</Text>
+                  <Text style={local.studentWarnNote}>{STUDENT_CONFLICT_NOTE}</Text>
+                </View>
               </View>
             )}
             {conflictState === "failed" && (
@@ -600,6 +622,9 @@ const local = StyleSheet.create({
   error: { fontSize: 13, color: "#DC2626" },
   conflict: { flexDirection: "row", gap: 8, backgroundColor: "#FEE2E2", borderRadius: 12, padding: 10, alignItems: "flex-start" },
   conflictText: { flex: 1, fontSize: 13, color: "#991B1B", lineHeight: 18 },
+  studentWarn: { flexDirection: "row", gap: 8, backgroundColor: "#FEF3C7", borderRadius: 12, padding: 10, alignItems: "flex-start" },
+  studentWarnText: { fontSize: 13, color: "#92400E", lineHeight: 18, fontWeight: "600" },
+  studentWarnNote: { fontSize: 12, color: "#92400E", lineHeight: 17 },
   info: { flexDirection: "row", gap: 8, backgroundColor: "#DBEAFE", borderRadius: 12, padding: 12, alignItems: "flex-start" },
   infoText: { flex: 1, fontSize: 13, color: "#1E3A8A", lineHeight: 18 },
   banner: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#FEE2E2", borderRadius: 12, padding: 12 },

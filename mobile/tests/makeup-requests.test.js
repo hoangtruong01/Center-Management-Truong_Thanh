@@ -141,13 +141,109 @@ const httpError = (status, code) => ({ response: { status, data: code ? { code }
     assert.equal(list[0].cancelled, true);
   });
 
-  await test("conflict check sends the slot (and the request itself is excluded when editing)", async () => {
+  const TEACHER_CLASH = { hasConflict: true, conflicts: [{ classId: { name: "Toán 8B" }, startTime: "2026-12-24T10:30:00Z", endTime: "2026-12-24T12:00:00Z" }] };
+
+  await test("conflict check sends the slot + classId (and the request itself is excluded when editing)", async () => {
     calls.length = 0;
-    routes["POST /sessions/check-conflict"] = { hasConflict: true, conflicts: [{ classId: { name: "Toán 8B" }, startTime: "2026-12-24T10:30:00Z", endTime: "2026-12-24T12:00:00Z" }] };
+    routes["POST /sessions/check-conflict"] = TEACHER_CLASH;
     const d = M.emptyDraft(CLS, NOW);
-    const list = await M.checkConflicts(d, "a1");
-    assert.deepEqual(calls[0][2], { startTime: "2026-12-24T10:30:00.000Z", endTime: "2026-12-24T12:00:00.000Z", excludeSessionId: "a1" });
-    assert.equal(M.conflictText(list), "Trùng lịch dạy của bạn: Toán 8B 17:30–19:00");
+    const r = await M.checkConflicts(d, "a1");
+    assert.deepEqual(calls[0][2], { startTime: "2026-12-24T10:30:00.000Z", endTime: "2026-12-24T12:00:00.000Z", excludeSessionId: "a1", classId: "c1" });
+    assert.equal(calls.length, 1);
+    assert.equal(M.conflictText(r.teacher), "Trùng lịch dạy của bạn: Toán 8B 17:30–19:00");
+    assert.equal(r.students, null, "no studentConflicts in the response → nothing shown");
+  });
+
+  await test("student clashes, teacher response (names only, no `sessions` key)", async () => {
+    routes["POST /sessions/check-conflict"] = {
+      hasConflict: false,
+      conflicts: [],
+      studentConflicts: { total: 2, items: [{ studentId: "s1", studentName: "Lê An" }, { studentId: "s2", studentName: " Trần Bình " }] },
+    };
+    const r = await M.checkConflicts(M.emptyDraft(CLS, NOW));
+    assert.deepEqual(r.teacher, []);
+    assert.deepEqual(r.students, { total: 2, names: ["Lê An", "Trần Bình"] });
+    assert.equal(M.studentConflictText(r.students), "2 học sinh có lịch học lớp khác vào giờ này: Lê An, Trần Bình.");
+    assert.equal(M.STUDENT_CONFLICT_NOTE, "Bạn vẫn gửi yêu cầu được; trung tâm sẽ xem khi duyệt.");
+  });
+
+  await test("student clashes, admin response (with sessions): same reading; > 5 names → 'và N học sinh khác'", () => {
+    const items = ["A", "B", "C", "D", "E", "G", "H"].map((n, i) => ({
+      studentId: `s${i}`,
+      studentName: `HS ${n}`,
+      sessions: [{ sessionId: "x", classId: "c9", className: "Lý 9", teacherName: null, startTime: "2026-12-24T10:30:00Z", endTime: "2026-12-24T12:00:00Z", status: "approved" }],
+    }));
+    const sc = M.parseStudentConflicts({ conflicts: [], studentConflicts: { total: 7, items } });
+    assert.equal(sc.total, 7);
+    assert.equal(
+      M.studentConflictText(sc),
+      "7 học sinh có lịch học lớp khác vào giờ này: HS A, HS B, HS C, HS D, HS E và 2 học sinh khác.",
+    );
+    assert.equal(M.studentConflictText({ total: 0, names: [] }), null);
+    assert.equal(M.studentConflictText(M.parseStudentConflicts({ studentConflicts: { total: 3, items: [] } })), "3 học sinh có lịch học lớp khác vào giờ này.");
+    assert.equal(M.parseStudentConflicts({ conflicts: [] }), null);
+  });
+
+  await test("older server: 400 to classId → asked once more without it, teacher warning kept, no error", async () => {
+    calls.length = 0;
+    routes["POST /sessions/check-conflict"] = (body) => {
+      if (body.classId) throw httpError(400);
+      return TEACHER_CLASH;
+    };
+    const fake = fakeApi.post;
+    fakeApi.post = (u, b) => {
+      calls.push(["POST", u, b]);
+      try { return Promise.resolve({ data: routes[`POST ${u}`](b) }); } catch (e) { return Promise.reject(e); }
+    };
+    try {
+      const r = await M.checkConflicts(M.emptyDraft(CLS, NOW));
+      assert.equal(calls.length, 2);
+      assert.equal(calls[0][2].classId, "c1");
+      assert.equal("classId" in calls[1][2], false);
+      assert.equal(r.teacher.length, 1);
+      assert.equal(r.students, null);
+    } finally {
+      fakeApi.post = fake;
+    }
+  });
+
+  await test("class out of scope: 404 → students dropped, teacher part from a call without classId", async () => {
+    calls.length = 0;
+    const fake = fakeApi.post;
+    fakeApi.post = (u, b) => {
+      calls.push(["POST", u, b]);
+      return b.classId ? Promise.reject(httpError(404, "NOT_FOUND")) : Promise.resolve({ data: { hasConflict: false, conflicts: [] } });
+    };
+    try {
+      const r = await M.checkConflicts(M.emptyDraft(CLS, NOW));
+      assert.equal(calls.length, 2);
+      assert.deepEqual(r, { teacher: [], students: null });
+    } finally {
+      fakeApi.post = fake;
+    }
+  });
+
+  await test("other errors (offline, 500) are not retried: the form shows 'Chưa kiểm tra được'", async () => {
+    calls.length = 0;
+    const fake = fakeApi.post;
+    fakeApi.post = (u, b) => {
+      calls.push(["POST", u, b]);
+      return Promise.reject(httpError(500));
+    };
+    try {
+      await assert.rejects(M.checkConflicts(M.emptyDraft(CLS, NOW)));
+      assert.equal(calls.length, 1);
+    } finally {
+      fakeApi.post = fake;
+    }
+  });
+
+  await test("student clashes never block sending (form: only the teacher's own clash blocks)", () => {
+    const src = fs.readFileSync(path.join(ROOT, "app/makeup/form.tsx"), "utf8");
+    assert.match(src, /const blocked = conflictState === "conflict" \|\| conflictState === "checking";/);
+    assert.match(src, /setConflictState\(teacher\.length > 0 \? "conflict" : "ok"\)/);
+    assert.doesNotMatch(src, /blocked[^\n]*studentConflicts/);
+    assert.doesNotMatch(src, /students[^\n]*"conflict"/);
   });
 
   await test("errors → Vietnamese, field to highlight, leave on 404", () => {
