@@ -23,6 +23,7 @@ import {
   AccessPolicyService,
   Actor,
   NOT_FOUND_MESSAGE,
+  idVariants,
   isObjectIdString,
   sameId,
   toIdString,
@@ -414,41 +415,54 @@ export class PaymentRequestsService {
 
   // ==================== PARENT METHODS ====================
 
-  async getChildrenPaymentRequests(
-    parentId: string,
-  ): Promise<
+  /**
+   * GET /payment-requests/my-children: mọi con của PH (childrenIds + childEmail, chỉ role student),
+   * mỗi con 1 phần tử { studentId, studentName, requests } (hình dạng giữ nguyên như trước).
+   * Thứ tự như GET /users/:id/children: con qua childEmail trước, rồi theo thứ tự childrenIds.
+   */
+  async getChildrenPaymentRequests(actor: Actor): Promise<
     {
       studentId: string;
       studentName: string;
       requests: StudentPaymentRequest[];
     }[]
   > {
-    // Lấy parent
-    const parent = await this.userModel.findById(parentId);
-    if (!parent || !parent.childEmail) {
-      return [];
-    }
+    const ids = [...(await this.authz.getChildIds(actor))].filter(isObjectIdString);
+    if (ids.length === 0) return [];
 
-    // Tìm student theo childEmail
-    const child = await this.userModel.findOne({ email: parent.childEmail });
-    if (!child) {
-      return [];
-    }
+    const children = await this.userModel
+      .find(
+        { _id: { $in: ids.map((id) => new Types.ObjectId(id)) }, role: UserRole.Student },
+        { name: 1, email: 1 },
+      )
+      .lean<Array<{ _id: Types.ObjectId; name: string; email?: string }>>()
+      .exec();
+    if (children.length === 0) return [];
 
-    // Lấy requests của con
+    const rank = (c: { _id: Types.ObjectId; email?: string }) => {
+      if (actor.childEmail && c.email === actor.childEmail) return -1;
+      const i = actor.childrenIds.indexOf(c._id.toString());
+      return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+    };
+    children.sort((a, b) => rank(a) - rank(b));
+
     const requests = await this.studentRequestModel
-      .find({
-        studentId: child._id,
-      })
+      .find({ studentId: { $in: children.flatMap((c) => idVariants(c._id)) } })
       .sort({ createdAt: -1 });
+    const byStudent = new Map<string, StudentPaymentRequest[]>();
+    for (const r of requests) {
+      const key = toIdString(r.studentId);
+      if (!key) continue;
+      const list = byStudent.get(key) ?? [];
+      list.push(r);
+      byStudent.set(key, list);
+    }
 
-    return [
-      {
-        studentId: (child._id as Types.ObjectId).toString(),
-        studentName: child.name,
-        requests,
-      },
-    ];
+    return children.map((c) => ({
+      studentId: c._id.toString(),
+      studentName: c.name,
+      requests: byStudent.get(c._id.toString()) ?? [],
+    }));
   }
 
   // ==================== PAYMENT HELPERS ====================

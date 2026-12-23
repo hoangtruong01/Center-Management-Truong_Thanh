@@ -88,8 +88,8 @@ export class PaymentRequestsController {
 
   @Get('my-children')
   @Roles(UserRole.Parent)
-  async getChildrenPaymentRequests(@Request() req) {
-    return this.service.getChildrenPaymentRequests(req.user._id);
+  async getChildrenPaymentRequests(@CurrentActor() actor: Actor) {
+    return this.service.getChildrenPaymentRequests(actor);
   }
 
   // ==================== COMMON ====================

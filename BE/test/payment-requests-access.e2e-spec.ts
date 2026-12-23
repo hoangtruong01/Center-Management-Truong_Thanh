@@ -74,6 +74,11 @@ describe('Payment requests: quyền xem theo id (e2e)', () => {
       mk('parentA', UserRole.Parent, { childrenIds: [ids.studentA] }),
       // PH liên kết qua childEmail
       mk('parentB', UserRole.Parent, { childEmail: 'studentB@pr-access.test' }),
+      // PH 2 con: childEmail viết HOA (vẫn phải khớp) + childrenIds có cả 1 id không phải HS
+      mk('parentTwo', UserRole.Parent, {
+        childEmail: '  StudentA@PR-Access.test ',
+        childrenIds: [ids.studentB, ids.teacher],
+      }),
     ])) {
       ids[u.name] = u._id.toString();
     }
@@ -99,7 +104,7 @@ describe('Payment requests: quyền xem theo id (e2e)', () => {
     ids.reqA = reqA._id.toString();
     ids.reqB = reqB._id.toString();
 
-    for (const key of ['admin', 'teacher', 'studentA', 'studentB', 'parentA', 'parentB']) {
+    for (const key of ['admin', 'teacher', 'studentA', 'studentB', 'parentA', 'parentB', 'parentTwo']) {
       const res = await http()
         .post('/auth/login')
         .send({ email: `${key}@pr-access.test`, password: PASSWORD })
@@ -146,6 +151,48 @@ describe('Payment requests: quyền xem theo id (e2e)', () => {
     const forbidden = await view('studentA', ids.reqB).expect(404);
     const missing = await view('studentA', new Types.ObjectId().toString()).expect(404);
     expect(forbidden.body).toEqual(missing.body);
+  });
+
+  describe('GET /payment-requests/my-children', () => {
+    type ChildRow = { studentId: string; studentName: string; requests: Array<{ _id: string }> };
+    const children = async (who: string): Promise<ChildRow[]> =>
+      (
+        await http()
+          .get('/payment-requests/my-children')
+          .set({ Authorization: `Bearer ${tokens[who]}` })
+          .expect(200)
+      ).body;
+
+    it('PH qua childrenIds thấy con (trước đây rỗng vì chỉ tìm theo childEmail)', async () => {
+      const rows = await children('parentA');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ studentId: ids.studentA, studentName: 'studentA' });
+      expect(rows[0].requests.map((r) => r._id)).toEqual([ids.reqA]);
+    });
+
+    it('PH qua childEmail thấy con, không thấy HS khác', async () => {
+      const rows = await children('parentB');
+      expect(rows.map((r) => r.studentId)).toEqual([ids.studentB]);
+      expect(rows[0].requests.map((r) => r._id)).toEqual([ids.reqB]);
+    });
+
+    it('PH 2 con: thấy cả 2, con qua childEmail (khác hoa thường) đứng trước; id không phải HS bị bỏ', async () => {
+      const rows = await children('parentTwo');
+      expect(rows.map((r) => r.studentId)).toEqual([ids.studentA, ids.studentB]);
+      expect(rows[0].requests.map((r) => r._id)).toEqual([ids.reqA]);
+      expect(rows[1].requests.map((r) => r._id)).toEqual([ids.reqB]);
+    });
+
+    it('HS hoặc GV gọi => 403 (chỉ PH)', async () => {
+      await http()
+        .get('/payment-requests/my-children')
+        .set({ Authorization: `Bearer ${tokens.studentA}` })
+        .expect(403);
+      await http()
+        .get('/payment-requests/my-children')
+        .set({ Authorization: `Bearer ${tokens.teacher}` })
+        .expect(403);
+    });
   });
 
   it('chưa đăng nhập => 401', async () => {
