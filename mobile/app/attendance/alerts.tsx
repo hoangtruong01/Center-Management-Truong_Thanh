@@ -20,6 +20,7 @@ import {
   AlertsData,
   AlertsFailure,
   alertsFailure,
+  CASE_NOTE,
   classLabel,
   ClassCount,
   detailLine,
@@ -160,7 +161,9 @@ export default function AttendanceAlertsScreen() {
       : truncationNote(overview.total, overview.items.length, false);
 
   const windowDays = overview?.windowDays ?? 30;
-  const subtitle = overview ? `${windowDays} ngày gần nhất · ${overview.total} học sinh` : `${windowDays} ngày gần nhất`;
+  const subtitle = overview
+    ? `${windowDays} ngày gần nhất · ${overview.total} trường hợp cần chú ý`
+    : `${windowDays} ngày gần nhất`;
   const selectedName = chips.find((c) => c.classId === classId)?.className ?? "";
 
   if (!allowed) {
@@ -173,7 +176,9 @@ export default function AttendanceAlertsScreen() {
   }
 
   const header = (
-    <ScreenHeader title="Cảnh báo vắng" subtitle={subtitle} />
+    <ScreenHeader title="Cảnh báo vắng" subtitle={subtitle}>
+      {overview && overview.total > 0 ? <Text style={local.caseNote}>{CASE_NOTE}</Text> : null}
+    </ScreenHeader>
   );
 
   // ---------- First load ----------
@@ -331,7 +336,7 @@ function cannotCall(shown: string, raw: string) {
   Alert.alert("Không gọi được", `Thiết bị này không gọi điện được. Số: ${shown}`, [
     { text: "Đóng", style: "cancel" },
     {
-      text: "Sao chép số",
+      text: "Chia sẻ / sao chép số",
       // No clipboard module in the app: the share sheet offers "Copy".
       onPress: () => {
         Share.share({ message: raw }).catch(() => undefined);
@@ -396,6 +401,7 @@ function AlertRow({ item, role, showClass }: { item: AlertItem; role?: string; s
 
 const local = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
+  caseNote: { fontSize: 12, color: "rgba(255,255,255,0.85)", marginTop: 4, marginLeft: 52 },
   list: { padding: 16, gap: 10, flexGrow: 1 },
   chipScroll: { flexGrow: 0 },
   chips: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },

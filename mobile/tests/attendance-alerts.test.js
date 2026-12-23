@@ -134,6 +134,12 @@ test("labels: reason chips, absent rate with a comma, detail line in Vietnam tim
   assert.equal(A.classLabel(""), "Lớp không còn trong danh sách");
 });
 
+test("count wording: 'trường hợp' (a student at risk in 2 classes is 2 cases)", () => {
+  assert.equal(A.casesText(7), "7 trường hợp");
+  assert.equal(A.NO_CASES, "Không có trường hợp cần chú ý");
+  assert.equal(A.CASE_NOTE, "Mỗi trường hợp là một học sinh ở một lớp");
+});
+
 test("over the limit: 'Đang hiện 200/{total} dòng đầu' (+ 'Chọn từng lớp' on all classes)", () => {
   assert.equal(A.truncationNote(150, 150, false), null);
   assert.equal(A.truncationNote(260, 200, false), "Đang hiện 200/260 dòng đầu. Chọn từng lớp để xem đủ.");

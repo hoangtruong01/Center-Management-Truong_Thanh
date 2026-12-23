@@ -24,7 +24,9 @@ import { formatTimeRangeVN, formatWeekdayDateVN } from "@/lib/format/date";
 import {
   AlertsData,
   alertsFailure,
+  casesText,
   ClassSummary,
+  NO_CASES,
   countForClass,
   fetchAlerts,
   fetchClassSummary,
@@ -357,7 +359,7 @@ export default function AdminAttendanceScreen() {
           <View style={styles.alertCardRow}>
             <Ionicons name="checkmark-circle" size={20} color="#059669" />
             <Text style={[styles.alertCardTitle, { color: "#065F46" }]}>
-              Không có HS cần chú ý
+              {NO_CASES}
             </Text>
           </View>
           <Text style={[styles.alertCardSub, { color: "#047857" }]}>
@@ -373,12 +375,12 @@ export default function AdminAttendanceScreen() {
         onPress={() => openAlerts()}
         activeOpacity={0.7}
         accessibilityRole="button"
-        accessibilityLabel={`Cảnh báo vắng: ${data.total} học sinh cần chú ý. Mở danh sách`}
+        accessibilityLabel={`Cảnh báo vắng: ${casesText(data.total)} cần chú ý. Mở danh sách`}
       >
         <View style={styles.alertCardRow}>
           <Ionicons name="warning" size={20} color="#D97706" />
           <Text style={styles.alertCardTitle}>Cảnh báo vắng</Text>
-          <Text style={styles.alertCardCount}>{data.total} HS</Text>
+          <Text style={styles.alertCardCount}>{casesText(data.total)}</Text>
           <Ionicons name="chevron-forward" size={18} color="#B45309" />
         </View>
         <Text style={styles.alertCardSub}>{ruleText(data)}</Text>

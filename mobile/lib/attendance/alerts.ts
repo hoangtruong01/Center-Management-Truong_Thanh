@@ -166,7 +166,12 @@ export const MSG_CLASS_NOT_FOUND = "Không tìm thấy lớp hoặc bạn không
 export const MSG_TEACHER_NO_PHONE = "Liên hệ trung tâm để gọi phụ huynh";
 export const MSG_NO_PHONE = "Chưa có SĐT PH";
 
-export const studentLabel = (i: AlertItem) => i.studentName || UNNAMED_STUDENT;
+/** total counts (student, class) rows: a student at risk in 2 classes is 2 cases. */
+export const CASE_NOTE = "Mỗi trường hợp là một học sinh ở một lớp";
+export const NO_CASES = "Không có trường hợp cần chú ý";
+export const casesText = (n: number) => `${n} trường hợp`;
+
+export const studentLabel =(i: AlertItem) => i.studentName || UNNAMED_STUDENT;
 export const classLabel = (name: string) => name || UNKNOWN_CLASS;
 
 /** 18.2 → "18,2"; 25 → "25". */

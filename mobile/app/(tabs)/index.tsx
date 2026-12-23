@@ -42,7 +42,9 @@ import {
 } from "@/lib/attendance/streak";
 import {
   alertsFailure,
+  casesText,
   fetchAlerts,
+  NO_CASES,
   SUMMARY_LIMIT,
 } from "@/lib/attendance/alerts";
 import {
@@ -524,8 +526,8 @@ const getQuickActions = (
                 absenceAlerts.count === null
                   ? "HS vắng nhiều"
                   : absenceAlerts.count > 0
-                    ? `${absenceAlerts.count} HS cần chú ý`
-                    : "Không có HS cần chú ý",
+                    ? `${casesText(absenceAlerts.count)} cần chú ý`
+                    : NO_CASES,
               colors:
                 absenceAlerts.count !== null && absenceAlerts.count > 0
                   ? ["#EF4444", "#DC2626"]
