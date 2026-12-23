@@ -40,6 +40,7 @@ import AttendanceModal from "@/components/schedule/AttendanceModal";
 import { styles } from "@/components/schedule/styles";
 import StudentScheduleView from "@/components/schedule/StudentScheduleView";
 import TeacherScheduleView from "@/components/schedule/TeacherScheduleView";
+import BranchPickerModal from "@/components/schedule/BranchPickerModal";
 import {
   useOfflineAttendanceStore,
   serverMessage,
@@ -1960,77 +1961,13 @@ export default function ScheduleScreen() {
         </ScrollView>
 
         {/* Branch Picker Modal */}
-        <Modal
+        <BranchPickerModal
           visible={showBranchPicker}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setShowBranchPicker(false)}
-        >
-          <TouchableOpacity
-            style={styles.pickerOverlay}
-            activeOpacity={1}
-            onPress={() => setShowBranchPicker(false)}
-          >
-            <View style={styles.pickerContainer}>
-              <View style={styles.pickerHeader}>
-                <Text style={styles.pickerTitle}>Chọn chi nhánh</Text>
-                <TouchableOpacity onPress={() => setShowBranchPicker(false)} accessibilityRole="button" accessibilityLabel="Đóng">
-                  <Ionicons name="close" size={24} color="#6B7280" />
-                </TouchableOpacity>
-              </View>
-              <ScrollView style={styles.pickerList}>
-                <TouchableOpacity
-                  style={[
-                    styles.pickerItem,
-                    !selectedBranch && styles.pickerItemActive,
-                  ]}
-                  onPress={() => {
-                    setSelectedBranch("");
-                    setShowBranchPicker(false);
-                  }}
-                >
-                  <Text
-                    style={[
-                      styles.pickerItemText,
-                      !selectedBranch && styles.pickerItemTextActive,
-                    ]}
-                  >
-                    Tất cả chi nhánh
-                  </Text>
-                  {!selectedBranch && (
-                    <Ionicons name="checkmark" size={20} color="#3B82F6" />
-                  )}
-                </TouchableOpacity>
-                {branches.map((branch) => (
-                  <TouchableOpacity
-                    key={branch._id}
-                    style={[
-                      styles.pickerItem,
-                      selectedBranch === branch._id && styles.pickerItemActive,
-                    ]}
-                    onPress={() => {
-                      setSelectedBranch(branch._id);
-                      setShowBranchPicker(false);
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.pickerItemText,
-                        selectedBranch === branch._id &&
-                          styles.pickerItemTextActive,
-                      ]}
-                    >
-                      {branch.name}
-                    </Text>
-                    {selectedBranch === branch._id && (
-                      <Ionicons name="checkmark" size={20} color="#3B82F6" />
-                    )}
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-          </TouchableOpacity>
-        </Modal>
+          onClose={() => setShowBranchPicker(false)}
+          branches={branches}
+          selectedBranchId={selectedBranch}
+          onSelect={setSelectedBranch}
+        />
 
         {/* Class Detail Modal */}
         <Modal
