@@ -1,12 +1,13 @@
 "use client";
 
-import { useSearchParams, useRouter } from "next/navigation";
+import { notFound, useSearchParams, useRouter } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CheckCircle, XCircle, QrCode, Loader2, ArrowLeft } from "lucide-react";
 import api from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { ENABLE_FAKE_PAYMENT } from "@/lib/payment-config";
 
 function FakeCheckoutContent() {
     const searchParams = useSearchParams();
@@ -26,7 +27,7 @@ function FakeCheckoutContent() {
 
         setLoading(true);
         try {
-            const { data } = await api.post("/payments/fake/callback", {
+            await api.post("/payments/fake/callback", {
                 paymentId,
                 status,
             });
@@ -41,8 +42,10 @@ function FakeCheckoutContent() {
             router.push(
                 `/payment-result?success=${success}&paymentId=${paymentId}&message=${message}`
             );
-        } catch (error: any) {
-            const msg = error.response?.data?.message || "Lỗi xử lý thanh toán";
+        } catch (error: unknown) {
+            const msg =
+                (error as { response?: { data?: { message?: string } } })
+                    .response?.data?.message || "Lỗi xử lý thanh toán";
             notify.error(msg);
             setLoading(false);
         }
@@ -146,6 +149,10 @@ function FakeCheckoutContent() {
 }
 
 export default function FakeCheckoutPage() {
+    // Trang thanh toán giả chỉ có khi build với NEXT_PUBLIC_ENABLE_FAKE_PAYMENT=true.
+    // Mặc định (production) trả 404, không render form và không gọi API.
+    if (!ENABLE_FAKE_PAYMENT) notFound();
+
     return (
         <Suspense fallback={<div>Loading...</div>}>
             <FakeCheckoutContent />
