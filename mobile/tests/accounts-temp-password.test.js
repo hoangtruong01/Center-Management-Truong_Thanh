@@ -24,9 +24,14 @@ const api = {
   },
 };
 const E = load("lib/errors.ts");
+const S = load("lib/accounts/status.ts", {
+  "@/lib/api": { __esModule: true, default: api },
+  "@/lib/errors": E,
+});
 const T = load("lib/accounts/temp-password.ts", {
   "@/lib/api": { __esModule: true, default: api },
   "@/lib/errors": E,
+  "./status": S,
 });
 
 let passed = 0;
@@ -68,12 +73,13 @@ test("no reset button on your own account; other admins allowed", () => {
   assert.equal(T.canReset(undefined, "me"), false);
 });
 
-test("disabled account: isActive false or status locked (note under the button)", () => {
-  assert.equal(T.isDisabledAccount({ isActive: false }), true);
+test("note under 'Cấp lại': status locked or pending only (isActive is not a server field)", () => {
   assert.equal(T.isDisabledAccount({ status: "locked" }), true);
+  assert.equal(T.isDisabledAccount({ status: "pending" }), true);
   assert.equal(T.isDisabledAccount({ status: "active" }), false);
   assert.equal(T.isDisabledAccount({}), false);
-  assert.equal(T.MSG_DISABLED_NOTE, "Tài khoản đang bị vô hiệu hoá, cấp lại chưa đăng nhập được.");
+  assert.equal(T.isDisabledAccount({ isActive: false }), false);
+  assert.equal(T.MSG_DISABLED_NOTE, "Tài khoản đang bị khoá hoặc chờ duyệt, cấp lại chưa đăng nhập được.");
 });
 
 test("texts as approved", () => {

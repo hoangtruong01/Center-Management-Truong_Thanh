@@ -30,6 +30,19 @@ import {
   resetErrorMessage,
   resetPassword,
 } from "@/lib/accounts/temp-password";
+import {
+  canChangeStatus,
+  countByStatus,
+  filterByStatus,
+  lockConfirmText,
+  needsConfirm,
+  STATUS_FILTERS,
+  STATUS_UI,
+  StatusFilter,
+  statusErrorMessage,
+  statusOf,
+  updateStatus,
+} from "@/lib/accounts/status";
 import TempPasswordSheet, {
   TempPasswordInfo,
 } from "@/components/accounts/TempPasswordSheet";
@@ -43,7 +56,7 @@ interface User {
   fullName?: string;
   role: UserRole;
   phone?: string;
-  isActive?: boolean;
+  /** active | locked | pending; missing = active (schema default). */
   status?: string;
   createdAt?: string;
 }
@@ -104,6 +117,8 @@ export default function AccountsManagementScreen() {
   const currentUserId = useAuthStore((s) => s.user?._id);
   const [tempInfo, setTempInfo] = useState<TempPasswordInfo | null>(null);
   const [isResetting, setIsResetting] = useState(false);
+  const [isChangingStatus, setIsChangingStatus] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   // iOS cannot present a modal while another one is closing: wait for it.
   const showTempPassword = (info: TempPasswordInfo) => {
@@ -165,23 +180,44 @@ export default function AccountsManagementScreen() {
     setIsRefreshing(false);
   };
 
-  const filteredUsers = users.filter(
+  const statusCounts = countByStatus(users);
+  const filteredUsers = filterByStatus(users, statusFilter).filter(
     (user) =>
       getDisplayName(user).toLowerCase().includes(searchQuery.toLowerCase()) ||
       user.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       user.phone?.includes(searchQuery),
   );
 
-  const handleToggleStatus = async (user: User) => {
-    try {
-      await api.patch(`/users/${user._id}`, { isActive: !user.isActive });
-      Alert.alert(
-        "Thành công",
-        `Đã ${user.isActive ? "vô hiệu hóa" : "kích hoạt"} tài khoản`,
-      );
-      fetchUsers();
-    } catch (error) {
-      Alert.alert("Lỗi", "Không thể thay đổi trạng thái tài khoản");
+  // active → locked (asks first); locked → active; pending → active (approve).
+  const handleChangeStatus = (user: User) => {
+    if (isChangingStatus || !canChangeStatus(user._id, currentUserId)) return;
+    const from = statusOf(user);
+    const ui = STATUS_UI[from];
+    const run = async () => {
+      setIsChangingStatus(true);
+      try {
+        await updateStatus(user._id, ui.next);
+        setIsDetailVisible(false);
+        Alert.alert("Thành công", ui.done);
+        fetchUsers();
+      } catch (error) {
+        const message = statusErrorMessage(error);
+        Alert.alert("Lỗi", message);
+        if (message === MSG_USER_GONE) {
+          setIsDetailVisible(false);
+          fetchUsers();
+        }
+      } finally {
+        setIsChangingStatus(false);
+      }
+    };
+    if (needsConfirm(from)) {
+      Alert.alert(ui.action, lockConfirmText(getDisplayName(user)), [
+        { text: "Huỷ", style: "cancel" },
+        { text: "Khoá", style: "destructive", onPress: run },
+      ]);
+    } else {
+      run();
     }
   };
 
@@ -267,6 +303,7 @@ export default function AccountsManagementScreen() {
 
   const renderUserCard = ({ item: user }: { item: User }) => {
     const badge = getRoleBadge(user.role);
+    const status = STATUS_UI[statusOf(user)];
 
     return (
       <TouchableOpacity
@@ -293,30 +330,11 @@ export default function AccountsManagementScreen() {
             </Text>
           </View>
           <View
-            style={[
-              styles.statusBadge,
-              {
-                backgroundColor:
-                  user.isActive !== false ? "#D1FAE5" : "#FEE2E2",
-              },
-            ]}
+            style={[styles.statusBadge, { backgroundColor: status.background }]}
           >
-            <View
-              style={[
-                styles.statusDot,
-                {
-                  backgroundColor:
-                    user.isActive !== false ? "#10B981" : "#EF4444",
-                },
-              ]}
-            />
-            <Text
-              style={[
-                styles.statusText,
-                { color: user.isActive !== false ? "#059669" : "#DC2626" },
-              ]}
-            >
-              {user.isActive !== false ? "Hoạt động" : "Tạm khóa"}
+            <View style={[styles.statusDot, { backgroundColor: status.dot }]} />
+            <Text style={[styles.statusText, { color: status.color }]}>
+              {status.short}
             </Text>
           </View>
         </View>
@@ -426,6 +444,36 @@ export default function AccountsManagementScreen() {
             </Text>
           </TouchableOpacity>
         ))}
+      </ScrollView>
+
+      {/* Status filter (client side, on the loaded list) */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.statusFilterScroll}
+        contentContainerStyle={styles.tabsContainer}
+      >
+        {STATUS_FILTERS.map((f) => {
+          const active = statusFilter === f.key;
+          return (
+            <TouchableOpacity
+              key={f.key}
+              style={[styles.statusChip, active && styles.statusChipActive]}
+              onPress={() => setStatusFilter(f.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Text
+                style={[
+                  styles.statusChipText,
+                  active && styles.statusChipTextActive,
+                ]}
+              >
+                {f.label} ({statusCounts[f.key]})
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
 
       {/* Users List */}
@@ -541,17 +589,10 @@ export default function AccountsManagementScreen() {
                     <Text
                       style={[
                         styles.infoValue,
-                        {
-                          color:
-                            selectedUser.isActive !== false
-                              ? "#10B981"
-                              : "#EF4444",
-                        },
+                        { color: STATUS_UI[statusOf(selectedUser)].color },
                       ]}
                     >
-                      {selectedUser.isActive !== false
-                        ? "Đang hoạt động"
-                        : "Đã vô hiệu hóa"}
+                      {STATUS_UI[statusOf(selectedUser)].label}
                     </Text>
                   </View>
                 </View>
@@ -605,46 +646,48 @@ export default function AccountsManagementScreen() {
                     )}
                   </View>
                 )}
-                <TouchableOpacity
-                  style={[
-                    styles.actionButton,
-                    {
-                      backgroundColor:
-                        selectedUser.isActive !== false ? "#FEE2E2" : "#D1FAE5",
-                    },
-                  ]}
-                  onPress={() => {
-                    setIsDetailVisible(false);
-                    handleToggleStatus(selectedUser);
-                  }}
-                >
-                  <Ionicons
-                    name={
-                      selectedUser.isActive !== false
-                        ? "close-circle-outline"
-                        : "checkmark-circle-outline"
-                    }
-                    size={20}
-                    color={
-                      selectedUser.isActive !== false ? "#DC2626" : "#059669"
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.actionButtonText,
-                      {
-                        color:
-                          selectedUser.isActive !== false
-                            ? "#DC2626"
-                            : "#059669",
-                      },
-                    ]}
-                  >
-                    {selectedUser.isActive !== false
-                      ? "Vô hiệu hóa"
-                      : "Kích hoạt"}
-                  </Text>
-                </TouchableOpacity>
+                {canChangeStatus(selectedUser._id, currentUserId) &&
+                  (() => {
+                    const from = statusOf(selectedUser);
+                    const ui = STATUS_UI[from];
+                    return (
+                      <TouchableOpacity
+                        style={[
+                          styles.actionButton,
+                          { backgroundColor: ui.actionBackground },
+                          isChangingStatus && { opacity: 0.6 },
+                        ]}
+                        onPress={() => handleChangeStatus(selectedUser)}
+                        disabled={isChangingStatus}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${ui.action}: ${getDisplayName(selectedUser)}`}
+                      >
+                        {isChangingStatus ? (
+                          <ActivityIndicator color={ui.actionColor} />
+                        ) : (
+                          <Ionicons
+                            name={
+                              from === "active"
+                                ? "lock-closed-outline"
+                                : from === "locked"
+                                  ? "lock-open-outline"
+                                  : "checkmark-circle-outline"
+                            }
+                            size={20}
+                            color={ui.actionColor}
+                          />
+                        )}
+                        <Text
+                          style={[
+                            styles.actionButtonText,
+                            { color: ui.actionColor },
+                          ]}
+                        >
+                          {ui.action}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })()}
               </View>
             </ScrollView>
           )}
@@ -1114,6 +1157,30 @@ const styles = StyleSheet.create({
   actionButtonText: {
     fontSize: 15,
     fontWeight: "600",
+  },
+  statusFilterScroll: {
+    flexGrow: 0,
+    marginTop: 8,
+  },
+  statusChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  statusChipActive: {
+    backgroundColor: "#4F46E5",
+    borderColor: "#4F46E5",
+  },
+  statusChipText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#4B5563",
+  },
+  statusChipTextActive: {
+    color: "#FFFFFF",
   },
   resetNote: {
     fontSize: 12,

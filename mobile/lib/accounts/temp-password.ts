@@ -1,5 +1,6 @@
 import api from "@/lib/api";
 import { friendlyError } from "@/lib/errors";
+import { statusOf } from "./status";
 
 /**
  * Temporary passwords set by an admin (approved draft, BE b1a8ace / SEC-03 3.1).
@@ -22,7 +23,8 @@ export const MSG_CREATE_NOTE =
   "Hệ thống sẽ tạo mật khẩu tạm. Người dùng phải đổi mật khẩu ở lần đăng nhập đầu.";
 export const MSG_CLOSE_CONFIRM = "Bạn sẽ không xem lại được mật khẩu tạm.";
 export const MSG_USER_GONE = "Tài khoản không còn tồn tại.";
-export const MSG_DISABLED_NOTE = "Tài khoản đang bị vô hiệu hoá, cấp lại chưa đăng nhập được.";
+export const MSG_DISABLED_NOTE =
+  "Tài khoản đang bị khoá hoặc chờ duyệt, cấp lại chưa đăng nhập được.";
 
 export type AccountRole = "student" | "parent" | "teacher" | "admin";
 
@@ -69,8 +71,9 @@ export function readCreated(data: any, form: NewAccountForm): CreatedAccount {
 export const canReset = (targetId: string | undefined, currentUserId: string | undefined) =>
   !!targetId && !!currentUserId && String(targetId) !== String(currentUserId);
 
-export const isDisabledAccount = (u: { isActive?: boolean; status?: string } | null | undefined) =>
-  !!u && (u.isActive === false || u.status === "locked");
+/** Locked or pending: a new temporary password still cannot sign in. */
+export const isDisabledAccount = (u: { status?: unknown } | null | undefined) =>
+  !!u && statusOf(u) !== "active";
 
 export const resetConfirmText = (name: string) =>
   `Cấp mật khẩu tạm mới cho ${name}? Mật khẩu hiện tại sẽ hết dùng được.`;
