@@ -41,7 +41,6 @@ import {
   teacherGradingService,
   GRADE_CATEGORY_LABELS,
 } from "@/lib/services/teacher-grading.service";
-import { notificationService } from "@/lib/services/notificationService.service";
 
 // Leaderboard types
 // Grade item returned from API
@@ -1709,23 +1708,7 @@ export default function TeacherDashboard({
 
     const { session, classData } = attendanceSession;
 
-    // Fetch parents for notification mapping
-    const parentMap: Record<string, string> = {};
-    try {
-      const parentsRes = await api.get("/users?role=parent");
-      const parents = parentsRes.data;
-      if (Array.isArray(parents)) {
-        parents.forEach((p: any) => {
-          if (p.childEmail) {
-            parentMap[p.childEmail.toLowerCase().trim()] = p._id || p.id;
-          }
-        });
-      }
-    } catch (error) {
-      console.error("Error fetching parents for notifications:", error);
-    }
-
-    // Save attendance for each student
+    // Lưu từng học sinh. Thông báo vắng/muộn cho HS và PH do BE gửi (?notify=1 trong store).
     for (const record of records) {
       if (record.status) {
         await markAttendance({
@@ -1735,39 +1718,6 @@ export default function TeacherDashboard({
           status: record.status,
           notes: note,
         });
-      }
-    }
-
-    // Send notifications to students and parents
-    for (const record of records) {
-      if (record.status) {
-        const statusText =
-          record.status === "present"
-            ? "Có mặt"
-            : record.status === "absent"
-              ? "Vắng mặt"
-              : record.status === "late"
-                ? "Đi muộn"
-                : "Được phép nghỉ";
-
-        // Notify student
-        notificationService.send({
-          userId: record.studentId,
-          title: "Điểm danh buổi học",
-          body: `${statusText} buổi học ${classData.name} ngày ${new Date(session.startTime).toLocaleDateString("vi-VN")}`,
-          type: (record.status === "absent" ? "warning" : "info") as "warning" | "info" | "success" | "error",
-        }).catch((err) => console.error("Error notifying student:", err));
-
-        // Notify parent if found
-        const parentId = record.email ? parentMap[record.email.toLowerCase().trim()] : null;
-        if (parentId) {
-          notificationService.send({
-            userId: parentId,
-            title: "Thông báo điểm danh",
-            body: `Điểm danh: ${record.name} ${statusText.toLowerCase()} buổi học ${classData.name} ngày ${new Date(session.startTime).toLocaleDateString("vi-VN")}`,
-            type: (record.status === "absent" ? "warning" : "info") as "warning" | "info" | "success" | "error",
-          }).catch((err) => console.error("Error notifying parent:", err));
-        }
       }
     }
   };
@@ -1805,65 +1755,13 @@ export default function TeacherDashboard({
         return;
       }
 
-      // Use new timetable attendance API
+      // Thông báo vắng/muộn cho HS và PH do BE gửi (?notify=1 trong store), mỗi buổi 1 lần.
       await markTimetableAttendance({
         classId: classData._id,
         date: fullDate.toISOString(),
         records: attendanceRecords,
         note: note || undefined,
       });
-
-      // Fetch parents for notification mapping
-      const parentMap: Record<string, string> = {};
-      try {
-        const parentsRes = await api.get("/users?role=parent");
-        const parents = parentsRes.data;
-        if (Array.isArray(parents)) {
-          parents.forEach((p: any) => {
-            if (p.childEmail) {
-              parentMap[p.childEmail.toLowerCase().trim()] = p._id || p.id;
-            }
-          });
-        }
-      } catch (error) {
-        console.error("Error fetching parents for notifications:", error);
-      }
-
-      // Send notifications to students and parents
-      for (const record of records) {
-        if (record.status) {
-          const statusText =
-            record.status === "present"
-              ? "có mặt"
-              : record.status === "absent"
-                ? "vắng mặt"
-                : record.status === "late"
-                  ? "đi muộn"
-                  : "được phép nghỉ";
-
-          try {
-            // Notify student
-            notificationService.send({
-              userId: record.studentId,
-              title: "Điểm danh buổi học",
-              body: `${schedule.className}: "${statusText}" - ${fullDate.toLocaleDateString("vi-VN")}`,
-            }).catch((err) => console.error("Error notifying student:", err));
-
-            // Notify parent if found
-            const parentId = record.email ? parentMap[record.email.toLowerCase().trim()] : null;
-            if (parentId) {
-              notificationService.send({
-                userId: parentId,
-                title: `Điểm danh ${record.name}`,
-                body: `${schedule.className}: "${statusText}" - ${fullDate.toLocaleDateString("vi-VN")}`,
-                type: (record.status === "absent" ? "warning" : "info") as "warning" | "info" | "success" | "error",
-              }).catch((err) => console.error("Error notifying parent:", err));
-            }
-          } catch (notifError) {
-            console.error("Error sending notification:", notifError);
-          }
-        }
-      }
 
       alert("✅ Điểm danh thành công!");
       setTimetableAttendance(null);

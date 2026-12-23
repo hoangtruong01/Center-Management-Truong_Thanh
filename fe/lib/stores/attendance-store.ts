@@ -2,6 +2,12 @@ import { create } from "zustand";
 import api from "@/lib/api";
 import { normalizeAttendanceStats, type AttendanceStats } from "@/lib/attendance-rate";
 
+/**
+ * Nhờ BE gửi cảnh báo vắng/muộn khi lưu điểm danh. Dùng query, không dùng header riêng
+ * (CORS chỉ cho Content-Type, Authorization). BE cũ bỏ qua tham số này.
+ */
+const NOTIFY_PARAMS = { notify: "1" } as const;
+
 export interface AttendanceRecord {
   _id: string;
   id?: string;
@@ -117,7 +123,18 @@ export const useAttendanceStore = create<AttendanceState & AttendanceActions>(
     markAttendance: async (data: MarkAttendanceData) => {
       set({ isLoading: true, error: null });
       try {
-        const response = await api.post("/attendance", data);
+        // BE chỉ nhận sessionId, studentId, status, note (trường lạ bị 400).
+        // ?notify=1: BE gửi cảnh báo vắng/muộn cho HS và PH (web không tự gửi nữa).
+        const response = await api.post(
+          "/attendance",
+          {
+            sessionId: data.sessionId,
+            studentId: data.studentId,
+            status: data.status,
+            ...(data.notes ? { note: data.notes } : {}),
+          },
+          { params: NOTIFY_PARAMS },
+        );
         const newRecord = { ...response.data, id: response.data._id };
 
         set((state) => ({
@@ -134,7 +151,9 @@ export const useAttendanceStore = create<AttendanceState & AttendanceActions>(
     markTimetableAttendance: async (data: MarkTimetableAttendanceData) => {
       set({ isLoading: true, error: null });
       try {
-        const response = await api.post("/attendance/timetable", data);
+        const response = await api.post("/attendance/timetable", data, {
+          params: NOTIFY_PARAMS,
+        });
         const newRecords =
           response.data.attendanceRecords?.map((r: any) => ({
             ...r,
