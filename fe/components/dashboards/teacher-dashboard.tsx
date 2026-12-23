@@ -27,7 +27,12 @@ import { useDocumentsStore, UploadDocumentDto } from "@/lib/stores/documents-sto
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useLeaderboardStore } from "@/lib/stores/leaderboard-store";
 import { useFinanceStore } from "@/lib/stores/finance-store";
-import api, { API_BASE_URL } from "@/lib/api";
+import api from "@/lib/api";
+import {
+  documentErrorMessage,
+  openDocumentFile,
+  type DownloadableDocument,
+} from "@/lib/services/document-files";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import TeacherGradingTab from "@/components/teacher-grading-tab";
 import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
@@ -1418,10 +1423,42 @@ export default function TeacherDashboard({
     deleteDocument,
     shareToCommunity,
     restrictToClass,
-    incrementDownload,
+    markDownloaded,
     isLoading: documentsLoading,
   } = useDocumentsStore();
-  const { accessToken } = useAuthStore();
+
+  // Tải tài liệu kèm header đăng nhập (không gắn token lên URL); server tự đếm lượt tải.
+  const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
+  const handleDownloadDocument = async (doc: DownloadableDocument) => {
+    if (downloadingDocId) return;
+    setDownloadingDocId(doc._id);
+    try {
+      await openDocumentFile(doc);
+      markDownloaded(doc._id);
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setDownloadingDocId(null);
+    }
+  };
+
+  // Chia sẻ, giới hạn, xoá: chờ server trả lời rồi mới báo thành công.
+  const runDocumentAction = async (
+    action: () => Promise<unknown>,
+    successText: string,
+  ) => {
+    try {
+      await action();
+      toast.success(successText);
+    } catch (error) {
+      toast.error(
+        await documentErrorMessage(error, "Không thực hiện được, vui lòng thử lại", {
+          forbidden: "Bạn không có quyền với tài liệu này",
+          notFound: "Không tìm thấy tài liệu, hoặc bạn không có quyền sửa",
+        }),
+      );
+    }
+  };
   const {
     leaderboard,
     loading: leaderboardLoading,
@@ -2544,30 +2581,31 @@ export default function TeacherDashboard({
                               </p>
                             </div>
                             <div className="flex gap-2">
-                              <a
-                                href={`${API_BASE_URL}/documents/${doc._id}/file?token=${accessToken}`}
-                                target="_self"
-                                rel="noopener noreferrer"
-                                onClick={() => incrementDownload(doc._id)}
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="flex items-center gap-1"
+                                disabled={downloadingDocId === doc._id}
+                                onClick={() => handleDownloadDocument(doc)}
                               >
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  className="flex items-center gap-1"
-                                >
-                                  <DownloadIcon className="h-4 w-4" />
-                                  <span className="hidden sm:inline">Tải</span>
-                                </Button>
-                              </a>
+                                <DownloadIcon className="h-4 w-4" />
+                                <span className="hidden sm:inline">
+                                  {downloadingDocId === doc._id
+                                    ? "Đang tải..."
+                                    : "Tải"}
+                                </span>
+                              </Button>
                               {doc.visibility === "class" ? (
                                 <Button
                                   variant="outline"
                                   size="sm"
                                   className="text-purple-600 hover:bg-purple-50"
-                                  onClick={() => {
-                                    shareToCommunity(doc._id);
-                                    toast.success("Đã chia sẻ ra cộng đồng!");
-                                  }}
+                                  onClick={() =>
+                                    runDocumentAction(
+                                      () => shareToCommunity(doc._id),
+                                      "Đã chia sẻ ra cộng đồng!",
+                                    )
+                                  }
                                 >
                                   🌐 Chia sẻ
                                 </Button>
@@ -2576,10 +2614,12 @@ export default function TeacherDashboard({
                                   variant="outline"
                                   size="sm"
                                   className="text-blue-600 hover:bg-blue-50"
-                                  onClick={() => {
-                                    restrictToClass(doc._id);
-                                    toast.success("Đã giới hạn chỉ lớp học!");
-                                  }}
+                                  onClick={() =>
+                                    runDocumentAction(
+                                      () => restrictToClass(doc._id),
+                                      "Đã giới hạn chỉ lớp học!",
+                                    )
+                                  }
                                 >
                                   🔒 Giới hạn
                                 </Button>
@@ -2594,8 +2634,10 @@ export default function TeacherDashboard({
                                       "Bạn có chắc muốn xoá tài liệu này?",
                                     )
                                   ) {
-                                    deleteDocument(doc._id);
-                                    toast.success("Đã xoá tài liệu!");
+                                    runDocumentAction(
+                                      () => deleteDocument(doc._id),
+                                      "Đã xoá tài liệu!",
+                                    );
                                   }
                                 }}
                               >
@@ -3019,8 +3061,9 @@ export default function TeacherDashboard({
               toast.success("Tải lên tài liệu thành công!");
               setShowUploadModal(false);
             } catch (error: unknown) {
-              const err = error as { message?: string };
-              toast.error(err.message || "Lỗi khi tải lên tài liệu");
+              toast.error(
+                await documentErrorMessage(error, "Lỗi khi tải lên tài liệu"),
+              );
             }
           }}
         />

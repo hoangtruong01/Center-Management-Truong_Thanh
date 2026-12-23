@@ -28,7 +28,8 @@ import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
 import { useDocumentsStore, Document } from "@/lib/stores/documents-store";
 import { useLeaderboardStore } from "@/lib/stores/leaderboard-store";
 import { useChatStore } from "@/lib/stores/chat-store";
-import api, { API_BASE_URL } from "@/lib/api";
+import api from "@/lib/api";
+import { openDocumentFile } from "@/lib/services/document-files";
 import { AlertTriangle } from "lucide-react";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import {
@@ -792,7 +793,7 @@ export default function StudentDashboard({
     isLoading: dashboardLoading,
     fetchDashboardData,
   } = useStudentDashboardStore();
-  const { user: authUser, accessToken } = useAuthStore();
+  const { user: authUser } = useAuthStore();
 
   const { records: attendanceRecords, fetchAttendance } = useAttendanceStore();
   const { myRequests, fetchMyRequests } = usePaymentRequestsStore();
@@ -1086,12 +1087,22 @@ export default function StudentDashboard({
     }
   }, [authUser, user]);
 
-  // Function to increment download count
-  const incrementDownload = async (documentId: string) => {
+  // Tải tài liệu kèm header đăng nhập (không gắn token lên URL); server tự đếm lượt tải.
+  const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
+  const handleDownloadDocument = async (doc: Document) => {
+    if (downloadingDocId) return;
+    setDownloadingDocId(doc._id);
     try {
-      await api.patch(`/documents/${documentId}/download`);
+      await openDocumentFile(doc);
+      setStudentDocuments((docs) =>
+        docs.map((d) =>
+          d._id === doc._id ? { ...d, downloadCount: d.downloadCount + 1 } : d,
+        ),
+      );
     } catch (error) {
-      console.error("Failed to increment download count:", error);
+      toast.error((error as Error).message);
+    } finally {
+      setDownloadingDocId(null);
     }
   };
 
@@ -3136,20 +3147,16 @@ export default function StudentDashboard({
                             )}
                           </div>
                         </div>
-                        <a
-                          href={`${API_BASE_URL}/documents/${doc._id}/file?token=${accessToken}`}
-                          target="_self"
-                          rel="noopener noreferrer"
-                          className="shrink-0"
-                          onClick={() => incrementDownload(doc._id)}
+                        <Button
+                          size="sm"
+                          className="shrink-0 bg-linear-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white shadow-md"
+                          disabled={downloadingDocId === doc._id}
+                          onClick={() => handleDownloadDocument(doc)}
                         >
-                          <Button
-                            size="sm"
-                            className="bg-linear-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white shadow-md"
-                          >
-                            ⬇️ Tải xuống
-                          </Button>
-                        </a>
+                          {downloadingDocId === doc._id
+                            ? "Đang tải..."
+                            : "⬇️ Tải xuống"}
+                        </Button>
                       </div>
                     );
                   })}
@@ -3203,7 +3210,8 @@ export default function StudentDashboard({
           documents={studentDocuments}
           isLoading={documentsLoading}
           onClose={() => setShowDocumentsModal(false)}
-          onDownload={incrementDownload}
+          onDownload={handleDownloadDocument}
+          downloadingId={downloadingDocId}
         />
       )}
     </div>
@@ -3216,14 +3224,15 @@ function StudentDocumentsModal({
   isLoading,
   onClose,
   onDownload,
+  downloadingId,
 }: {
   documents: Document[];
   isLoading: boolean;
   onClose: () => void;
-  onDownload: (id: string) => void;
+  onDownload: (doc: Document) => void;
+  downloadingId: string | null;
 }) {
   const [filter, setFilter] = useState<"all" | "class" | "community">("all");
-  const { accessToken } = useAuthStore();
 
   const filteredDocs = documents.filter((doc) => {
     if (filter === "all") return true;
@@ -3375,20 +3384,14 @@ function StudentDocumentsModal({
                       )}
                     </div>
                   </div>
-                  <a
-                    href={`${API_BASE_URL}/documents/${doc._id}/file?token=${accessToken}`}
-                    target="_self"
-                    rel="noopener noreferrer"
-                    className="shrink-0"
-                    onClick={() => onDownload(doc._id)}
+                  <Button
+                    size="sm"
+                    className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white"
+                    disabled={downloadingId === doc._id}
+                    onClick={() => onDownload(doc)}
                   >
-                    <Button
-                      size="sm"
-                      className="bg-blue-600 hover:bg-blue-700 text-white"
-                    >
-                      ⬇️ Tải xuống
-                    </Button>
-                  </a>
+                    {downloadingId === doc._id ? "Đang tải..." : "⬇️ Tải xuống"}
+                  </Button>
                 </div>
               );
             })}

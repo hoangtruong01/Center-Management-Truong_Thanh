@@ -65,7 +65,8 @@ interface DocumentsState {
   deleteDocument: (id: string) => Promise<void>;
   shareToCommunity: (id: string) => Promise<Document>;
   restrictToClass: (id: string) => Promise<Document>;
-  incrementDownload: (id: string) => Promise<void>;
+  /** Tăng lượt tải trên màn sau khi tải xong (server đã tự đếm). */
+  markDownloaded: (id: string) => void;
   clearError: () => void;
 }
 
@@ -263,20 +264,14 @@ export const useDocumentsStore = create<DocumentsState>((set, get) => ({
     }
   },
 
-  incrementDownload: async (id: string) => {
-    try {
-      await api.patch(`/documents/${id}/download`);
-      set((state) => ({
-        documents: state.documents.map((doc) =>
-          doc._id === id
-            ? { ...doc, downloadCount: doc.downloadCount + 1 }
-            : doc,
-        ),
-      }));
-    } catch (error) {
-      console.error("Error incrementing download:", error);
-    }
-  },
+  markDownloaded: (id: string) =>
+    set((state) => ({
+      documents: state.documents.map((doc) =>
+        doc._id === id
+          ? { ...doc, downloadCount: doc.downloadCount + 1 }
+          : doc,
+      ),
+    })),
 
   clearError: () => set({ error: null }),
 }));
