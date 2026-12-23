@@ -513,7 +513,8 @@ describe('Users API (e2e)', () => {
       expect(res.body.length).toBe(0);
     });
 
-    it('should find children by parentPhone match', async () => {
+    // SEC-04: chỉ ghép con theo childrenIds + childEmail. PH tự đổi được SĐT nên khớp SĐT không được tính.
+    it('should NOT find children by parentPhone match', async () => {
       const timestamp3 = Date.now() + 2;
       const phone = `08${timestamp3}`.substring(0, 10);
 
@@ -543,8 +544,7 @@ describe('Users API (e2e)', () => {
         .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
-      expect(res.body.length).toBeGreaterThanOrEqual(1);
-      expect(res.body[0].role).toBe(UserRole.Student);
+      expect(res.body).toEqual([]);
     });
 
     it('should return 404 for non-existent parent', async () => {

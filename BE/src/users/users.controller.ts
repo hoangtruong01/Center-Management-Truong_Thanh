@@ -26,6 +26,7 @@ import type { UserDocument } from './schemas/user.schema';
 import { generateTempPassword } from '../common/security/temp-password';
 import { NOT_FOUND_MESSAGE, isObjectIdString, sameId } from '../common/authz';
 import { toTeacherUserView } from './teacher-user-view';
+import { toParentChildView } from './parent-child-view';
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -123,16 +124,17 @@ export class UsersController {
   // Lấy thông tin con của phụ huynh
   @Get('parent/:parentId/children')
   @Roles(UserRole.Admin, UserRole.Parent)
-  getParentChildren(
+  async getParentChildren(
     @Param('parentId') parentId: string,
     @CurrentUser() currentUser: UserDocument,
   ) {
-    // Parent chỉ có thể xem con của chính mình
-    if (
-      currentUser.role === UserRole.Parent &&
-      currentUser._id.toString() !== parentId
-    ) {
-      return { children: [] };
+    if (currentUser.role === UserRole.Parent) {
+      // Phụ huynh chỉ hỏi được chính mình; id người khác => 404 như không tồn tại.
+      if (currentUser._id.toString() !== parentId) {
+        throw new NotFoundException(NOT_FOUND_MESSAGE);
+      }
+      const children = await this.usersService.getParentChildren(parentId);
+      return children.map(toParentChildView);
     }
     return this.usersService.getParentChildren(parentId);
   }
@@ -154,11 +156,15 @@ export class UsersController {
   // Cho phép parent tìm child bằng email
   @Get('child-by-email')
   @Roles(UserRole.Admin, UserRole.Parent)
-  findChildByEmail(
+  async findChildByEmail(
     @Query('email') email: string,
     @CurrentUser() currentUser: UserDocument,
   ) {
-    return this.usersService.findChildByEmail(email, currentUser);
+    const child = await this.usersService.findChildByEmail(email, currentUser);
+    if (child && currentUser.role === UserRole.Parent) {
+      return toParentChildView(child);
+    }
+    return child;
   }
 
   @Get(':id')

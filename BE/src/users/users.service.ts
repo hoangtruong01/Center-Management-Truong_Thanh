@@ -12,6 +12,12 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserRole } from '../common/enums/role.enum';
 import { SUBJECT_LIST } from '../common/enums/subject.enum';
+import {
+  AccessPolicyService,
+  NOT_FOUND_MESSAGE,
+  isObjectIdString,
+  toActor,
+} from '../common/authz';
 
 /** Lỗi E11000 trên mã HS/GV/PH (không phải email/SĐT). */
 function isDuplicateUserCode(err: unknown): boolean {
@@ -31,7 +37,10 @@ interface FindAllFilters {
 
 @Injectable()
 export class UsersService {
-  constructor(@InjectModel(User.name) private userModel: Model<UserDocument>) {}
+  constructor(
+    @InjectModel(User.name) private userModel: Model<UserDocument>,
+    private readonly policy: AccessPolicyService,
+  ) {}
 
   // Sinh mã số tự động cho học sinh, giáo viên, phụ huynh
   private async generateUserCode(
@@ -329,110 +338,58 @@ export class UsersService {
   }
 
   // Lấy thông tin con của phụ huynh (dựa trên childEmail hoặc các tiêu chí khác)
+  /**
+   * Con của phụ huynh: CHỈ theo childrenIds (admin đặt) + học sinh có email = childEmail,
+   * dùng chung AccessPolicyService.getChildIds. Không ghép theo SĐT, tên hay số trong mã
+   * (PH tự đổi được SĐT/tên => xem được HS khác).
+   * Thứ tự: con theo childEmail trước, rồi theo thứ tự childrenIds.
+   */
   async getParentChildren(parentId: string): Promise<User[]> {
-    const parent = await this.userModel.findById(parentId).exec();
-    if (!parent) {
-      throw new NotFoundException('Parent not found');
-    }
+    const parent = isObjectIdString(parentId)
+      ? await this.userModel.findById(parentId).lean()
+      : null;
+    if (!parent) throw new NotFoundException(NOT_FOUND_MESSAGE);
+    if (parent.role !== UserRole.Parent) return [];
 
-    if (parent.role !== UserRole.Parent) {
-      return [];
-    }
+    const actor = toActor(parent);
+    const ids = [...(await this.policy.getChildIds(actor))];
+    if (ids.length === 0) return [];
 
-    const children: User[] = [];
-    const foundIds = new Set<string>();
-
-    // Cách 1: Tìm theo childEmail của phụ huynh
-    if (parent.childEmail) {
-      const child = await this.userModel
-        .findOne({
-          email: parent.childEmail.toLowerCase().trim(),
-          role: UserRole.Student,
-        })
-        .select('-passwordHash')
-        .exec();
-
-      if (child) {
-        children.push(child);
-        foundIds.add(child._id.toString());
-      }
-    }
-
-    // Cách 2: Tìm học sinh có parentPhone trùng với phone của phụ huynh
-    if (parent.phone) {
-      const byPhone = await this.userModel
-        .find({
-          role: UserRole.Student,
-          parentPhone: parent.phone,
-        })
-        .select('-passwordHash')
-        .exec();
-
-      for (const child of byPhone) {
-        if (!foundIds.has(child._id.toString())) {
-          children.push(child);
-          foundIds.add(child._id.toString());
-        }
-      }
-    }
-
-    // Cách 3: Tìm học sinh có parentName trùng với name của phụ huynh
-    if (parent.name) {
-      const byName = await this.userModel
-        .find({
-          role: UserRole.Student,
-          parentName: { $regex: new RegExp(parent.name, 'i') },
-        })
-        .select('-passwordHash')
-        .exec();
-
-      for (const child of byName) {
-        if (!foundIds.has(child._id.toString())) {
-          children.push(child);
-          foundIds.add(child._id.toString());
-        }
-      }
-    }
-
-    // Cách 4: Tìm theo parentCode - nếu mã phụ huynh trùng với số trong mã học sinh
-    if (parent.parentCode) {
-      const parentNumber = parent.parentCode.replace('PH', '');
-      const studentCode = `HS${parentNumber}`;
-      const byCode = await this.userModel
-        .findOne({
-          role: UserRole.Student,
-          studentCode: studentCode,
-        })
-        .select('-passwordHash')
-        .exec();
-
-      if (byCode && !foundIds.has(byCode._id.toString())) {
-        children.push(byCode);
-        foundIds.add(byCode._id.toString());
-      }
-    }
-
-    return children;
+    const children = await this.userModel
+      .find({ _id: { $in: ids }, role: UserRole.Student })
+      .select('-passwordHash')
+      .exec();
+    const rank = (c: UserDocument) => {
+      if (actor.childEmail && c.email === actor.childEmail) return -1;
+      const i = actor.childrenIds.indexOf(c._id.toString());
+      return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+    };
+    return children.sort((a, b) => rank(a) - rank(b));
   }
 
-  // Tìm child bằng email cho parent
+  /**
+   * Tìm học sinh theo email. Phụ huynh chỉ tìm được con của mình (childrenIds + childEmail),
+   * không phải con => 404 như không tồn tại. Admin: như cũ (không có => null).
+   */
   async findChildByEmail(
     email: string,
     currentUser: UserDocument,
   ): Promise<User | null> {
-    // Nếu là parent, chỉ cho phép tìm nếu email trùng với childEmail của họ
-    if (currentUser.role === UserRole.Parent) {
-      if (currentUser.childEmail?.toLowerCase() !== email.toLowerCase()) {
-        return null;
-      }
-    }
+    const normalized =
+      typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (!normalized) throw new NotFoundException(NOT_FOUND_MESSAGE);
 
-    return this.userModel
-      .findOne({
-        email: email.toLowerCase().trim(),
-        role: UserRole.Student,
-      })
+    const student = await this.userModel
+      .findOne({ email: normalized, role: UserRole.Student })
       .select('-passwordHash')
       .exec();
+
+    if (currentUser.role === UserRole.Parent) {
+      const childIds = await this.policy.getChildIds(toActor(currentUser));
+      if (!student || !childIds.has(student._id.toString())) {
+        throw new NotFoundException(NOT_FOUND_MESSAGE);
+      }
+    }
+    return student;
   }
 }
