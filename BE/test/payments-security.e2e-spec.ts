@@ -29,6 +29,10 @@ import {
   StudentPaymentRequest,
   StudentPaymentRequestDocument,
 } from '../src/payment-requests/schemas/student-payment-request.schema';
+import {
+  Notification,
+  NotificationDocument,
+} from '../src/notifications/schemas/notification.schema';
 
 /**
  * SEC-01: kiểm tra các đường gian lận thanh toán qua HTTP thật.
@@ -312,6 +316,27 @@ describe('Payments security (e2e)', () => {
   });
 
   it('a valid webhook marks paid exactly once, even when replayed', async () => {
+    // BE-17: phụ huynh liên kết qua childrenIds và qua childEmail (khác hoa thường) đều được báo
+    const userModel = app.get<Model<UserDocument>>(getModelToken(User.name));
+    const [parentById, parentByEmail] = await userModel.create([
+      {
+        name: 'Parent by id',
+        email: 'p1@pay-sec.test',
+        passwordHash: 'x',
+        role: UserRole.Parent,
+        status: UserStatus.Active,
+        childrenIds: [studentA._id.toString()],
+      },
+      {
+        name: 'Parent by email',
+        email: 'p2@pay-sec.test',
+        passwordHash: 'x',
+        role: UserRole.Parent,
+        status: UserStatus.Active,
+        childEmail: 'A@Pay-Sec.test',
+      },
+    ]);
+
     const p = await createPendingPayos();
     const body = await signedWebhook(orderCodeOf(p), p.amount);
 
@@ -337,6 +362,20 @@ describe('Payments security (e2e)', () => {
       message: 'PayOS Webhook: SUCCESS',
     });
     expect(successLogs).toBe(1);
+
+    // Đúng 1 thông báo cho mỗi người nhận dù webhook gửi lại 3 lần
+    const notificationModel = app.get<Model<NotificationDocument>>(
+      getModelToken(Notification.name),
+    );
+    const notes = await notificationModel
+      .find({ dedupeKey: `payment:success:${p._id.toString()}` })
+      .lean();
+    expect(notes.map((n) => n.userId!.toString()).sort()).toEqual(
+      [studentA._id, parentById._id, parentByEmail._id].map(String).sort(),
+    );
+    expect(notes[0]).toMatchObject({ title: 'Thanh toán thành công', type: 'success' });
+    expect(notes[0].body).toContain('1.500.000đ');
+    expect(notes.every((n) => n.studentId!.toString() === studentA._id.toString())).toBe(true);
   });
 
   it('concurrent valid webhooks produce a single SUCCESS transition', async () => {
@@ -548,6 +587,19 @@ describe('Payments security (e2e)', () => {
 
       const cash = await paymentModel.findById(cashPaymentId);
       expect(cash!.status).toBe(PaymentStatus.CANCELLED);
+
+      // BE-17: người tạo yêu cầu (cũng là học sinh) nhận đúng 1 thông báo kèm lý do
+      const notificationModel = app.get<Model<NotificationDocument>>(
+        getModelToken(Notification.name),
+      );
+      const notes = await notificationModel
+        .find({ dedupeKey: `payment:cash-cancelled:${cashPaymentId}` })
+        .lean();
+      expect(notes).toHaveLength(1);
+      expect(notes[0].userId!.toString()).toBe(studentA._id.toString());
+      expect(notes[0].body).toMatch(
+        /^Yêu cầu nộp tiền mặt [\d.]+đ đã được trung tâm huỷ\. Lý do: Phụ huynh chuyển sang trả online\. Bạn có thể thanh toán lại\.$/,
+      );
     });
 
     it('a colliding orderCode is retried with a new one (real unique index)', async () => {

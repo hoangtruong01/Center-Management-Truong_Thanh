@@ -12,6 +12,7 @@ import { PaymentRequestsModule } from '../payment-requests/payment-requests.modu
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
 import { ChatModule } from '../chat/chat.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 import { PayosGateway } from './gateways/payos.gateway';
 import { PaymentGatewayFactory } from './gateways/gateway.factory';
@@ -26,6 +27,8 @@ import { PaymentGatewayFactory } from './gateways/gateway.factory';
     ]),
     PaymentRequestsModule,
     ChatModule,
+    // BE-17: tự gửi thông báo khi thanh toán thành công hoặc khi admin huỷ yêu cầu tiền mặt
+    NotificationsModule,
   ],
   controllers: [PaymentsController],
   providers: [PaymentsService, PayosGateway, PaymentGatewayFactory],
