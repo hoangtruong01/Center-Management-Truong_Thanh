@@ -70,7 +70,33 @@ db.users.getIndexes().filter(i => i.key.parentCode)
 
 - Lệnh đầu có kết quả: gửi cho dev. Lệnh sửa đi kèm là `db.users.updateOne({ parentCode: "" }, { $unset: { parentCode: "" } })`. **Chỉ chạy khi chủ dự án đã duyệt.**
 
-### 1.5 Biến `ATTENDANCE_NOTIFY_ON_MARK`: giữ **tắt**
+### 1.5 Phụ huynh sẽ mất danh sách con (chỉ đọc)
+
+Từ Đợt 2, phụ huynh chỉ thấy con khi được liên kết qua danh sách con (`childrenIds`) hoặc email của con (`childEmail`). Trước đây hệ thống còn ghép theo số điện thoại, tên hoặc mã, nên phụ huynh có thể thấy học sinh không phải con mình. Chạy 2 lệnh dưới để biết phụ huynh nào sẽ không còn thấy con sau khi deploy. Database mới thì bỏ qua bước này.
+
+```js
+// (1) Số phụ huynh chưa liên kết con bằng cách nào
+db.users.countDocuments({ role: "parent",
+  $and: [
+    { $or: [ { childEmail: { $exists: false } }, { childEmail: null }, { childEmail: "" } ] },
+    { $or: [ { childrenIds: { $exists: false } }, { childrenIds: { $size: 0 } } ] }
+  ] })
+// (2) Phụ huynh có email con nhưng không khớp học sinh nào
+db.users.aggregate([
+  { $match: { role: "parent", childEmail: { $type: "string", $ne: "" } } },
+  { $lookup: { from: "users",
+      let: { ce: { $toLower: { $trim: { input: "$childEmail" } } } },
+      pipeline: [ { $match: { $expr: { $and: [ { $eq: ["$email", "$$ce"] }, { $eq: ["$role", "student"] } ] } } },
+                  { $project: { _id: 1 } } ],
+      as: "child" } },
+  { $match: { child: { $size: 0 } } },
+  { $project: { _id: 1, email: 1, childEmail: 1 } }
+])
+```
+
+Những phụ huynh này cần admin sửa lại email của con hoặc gán con trong màn quản lý người dùng, trước hoặc ngay sau khi deploy.
+
+### 1.6 Biến `ATTENDANCE_NOTIFY_ON_MARK`: giữ **tắt**
 
 Từ Đợt 2, web và app mobile mới tự yêu cầu máy chủ gửi cảnh báo vắng/muộn khi giáo viên điểm danh. App mobile **cũ** vẫn tự gửi thông báo cho học sinh từ điện thoại. Nếu bật biến này, học sinh dùng app cũ sẽ nhận 2 lần. Chỉ bật khi không còn ai dùng app cũ.
 
@@ -147,6 +173,8 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
 | Giáo viên tự sửa tên, số điện thoại, ảnh. Trình độ và ghi chú do trung tâm cập nhật. | Giáo viên |
 | Khi tạo hoặc duyệt buổi học, có cảnh báo học sinh trùng lịch lớp khác. Chỉ cảnh báo, vẫn lưu và duyệt được. | Admin, giáo viên |
 | Nhập danh sách người dùng không nhận vai trò admin. | Admin |
+| Phụ huynh chỉ thấy con đã được liên kết bằng email của con hoặc do admin gán. Phụ huynh chỉ được ghép theo số điện thoại hoặc tên sẽ không còn thấy con, xem mục 1.5. | Phụ huynh, admin |
+| Giáo viên xem danh sách người dùng chỉ thấy tên và mã, không còn số điện thoại, ngày sinh, học bổng. | Giáo viên |
 | Nhập danh sách người dùng chỉ nhận file `.xlsx`. File `.xls` hoặc `.csv` cần mở bằng Excel rồi lưu lại dạng `.xlsx`. Trước đây các file này cũng chưa từng nhập được. | Admin |
 
 ---
@@ -160,7 +188,7 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
   - **Giáo viên đăng tài liệu** trên app cũ vốn đã lỗi từ trước (app gửi sai địa chỉ). App mới đã sửa.
   - **Thông báo học bù:** backend mới tự báo học sinh và phụ huynh khi buổi bù được duyệt. Nếu admin tạo buổi bù bằng app **cũ**, app cũ vẫn gửi thêm một thông báo nữa, nên phụ huynh nhận 2 lần. Trong thời gian chuyển đổi, admin nên tạo buổi bù trên web.
   - **Màn tài khoản của admin** trên app cũ: nút "Vô hiệu hóa / Kích hoạt" vốn đã lỗi từ trước (app gửi sai trường). App mới đã sửa thành Khoá / Mở khoá / Duyệt.
-  - **Thông báo điểm danh** trên app cũ: app cũ tự gửi thông báo cho học sinh, không gửi cho phụ huynh. App mới để máy chủ gửi cho cả hai. Xem mục 1.5.
+  - **Thông báo điểm danh** trên app cũ: app cũ tự gửi thông báo cho học sinh, không gửi cho phụ huynh. App mới để máy chủ gửi cho cả hai. Xem mục 1.6.
 - Thứ tự deploy: **backend trước**, rồi mới phát hành app mới. Web có thể lên trước backend vài phút; trong khoảng đó, điểm danh trên web vẫn lưu được nhưng chưa gửi thông báo, và chưa có cảnh báo học sinh trùng lịch.
 - Nên yêu cầu giáo viên cập nhật app ngay sau khi phát hành.
 
