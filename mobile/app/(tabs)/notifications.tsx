@@ -185,28 +185,46 @@ export default function NotificationsScreen() {
     setSelectedNotification(null);
   };
 
-  // "Xóa hết" only removes the user's own notifications on the server;
-  // general notifications from the center stay.
-  const personalCount = notifications.filter((n) => !n.isBroadcast).length;
-  const hasBroadcasts = personalCount < notifications.length;
+  // "Xóa hết" only removes the user's own notifications; general notifications
+  // from the center stay. With the child filter, only the ones on screen are
+  // deleted, one by one, so another child's unseen notifications are kept.
+  const personalVisible = visibleNotifications.filter((n) => !n.isBroadcast);
+  const personalCount = personalVisible.length;
+  const hasBroadcasts = personalCount < visibleNotifications.length;
+
+  const deleteVisiblePersonal = async () => {
+    const results = await Promise.allSettled(
+      personalVisible.map((n) => deleteNotification(n._id)),
+    );
+    const failed = results.filter((r) => r.status === "rejected").length;
+    if (failed > 0) {
+      Alert.alert(
+        "Chưa xóa hết được",
+        `Còn ${failed} thông báo chưa xóa được. Vui lòng thử lại.`,
+      );
+    }
+  };
 
   const handleDeleteAll = () => {
     if (personalCount === 0) return;
 
-    Alert.alert(
-      "Xác nhận xóa",
-      hasBroadcasts
-        ? `Xóa ${personalCount} thông báo của bạn? Thông báo chung của trung tâm vẫn được giữ lại.`
-        : "Bạn có chắc chắn muốn xóa tất cả thông báo không?",
-      [
-        { text: "Hủy", style: "cancel" },
-        { 
-          text: "Xóa hết", 
-          style: "destructive",
-          onPress: () => deleteAllNotifications()
-        }
-      ]
-    );
+    let message = "Bạn có chắc chắn muốn xóa tất cả thông báo không?";
+    if (filterByChild) {
+      const name = selectedChild?.fullName || selectedChild?.name;
+      message = `Xóa ${personalCount} thông báo đang hiện${name ? ` (của ${name} và của bạn)` : ""}? Thông báo của con khác và thông báo chung của trung tâm vẫn được giữ lại.`;
+    } else if (hasBroadcasts) {
+      message = `Xóa ${personalCount} thông báo của bạn? Thông báo chung của trung tâm vẫn được giữ lại.`;
+    }
+
+    Alert.alert("Xác nhận xóa", message, [
+      { text: "Hủy", style: "cancel" },
+      {
+        text: "Xóa hết",
+        style: "destructive",
+        onPress: () =>
+          filterByChild ? deleteVisiblePersonal() : deleteAllNotifications(),
+      },
+    ]);
   };
 
   const handleDelete = async (id: string) => {
