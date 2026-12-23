@@ -26,7 +26,17 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { UserDocument } from '../users/schemas/user.schema';
+import { CurrentActor, type Actor } from '../common/authz';
 
+const ALL_ROLES = [
+  UserRole.Admin,
+  UserRole.Teacher,
+  UserRole.Student,
+  UserRole.Parent,
+] as const;
+
+// Kiểm theo bản ghi nằm trong SessionsService (SEC-04 / BE-02).
+// Buổi do giáo viên tạo hoặc dời giờ luôn chờ admin duyệt.
 @ApiTags('Sessions')
 @ApiBearerAuth()
 @Controller('sessions')
@@ -36,27 +46,29 @@ export class SessionsController {
 
   @Post()
   @Roles(UserRole.Admin, UserRole.Teacher)
-  create(@CurrentUser() user: UserDocument, @Body() dto: CreateSessionDto) {
-    return this.sessionsService.create(user, dto);
+  create(@CurrentActor() actor: Actor, @Body() dto: CreateSessionDto) {
+    return this.sessionsService.create(actor, dto);
   }
 
   // Lấy lịch với filter
   @Get('schedule')
-  getSchedule(@Query() query: ScheduleQueryDto) {
-    return this.sessionsService.getSchedule(query);
+  @Roles(...ALL_ROLES)
+  getSchedule(@CurrentActor() actor: Actor, @Query() query: ScheduleQueryDto) {
+    return this.sessionsService.getSchedule(actor, query);
   }
 
-  // Lấy lịch của người dùng hiện tại (student hoặc teacher)
+  // Lấy lịch của người dùng hiện tại (student, teacher hoặc parent)
   @Get('my-sessions')
-  getMySessions(@CurrentUser() user: UserDocument) {
-    return this.sessionsService.getMySessions(user);
+  @Roles(...ALL_ROLES)
+  getMySessions(@CurrentActor() actor: Actor) {
+    return this.sessionsService.getMySessions(actor);
   }
 
   // Kiểm tra xung đột lịch
   @Post('check-conflict')
   @Roles(UserRole.Admin, UserRole.Teacher)
-  checkConflict(@Body() dto: CheckConflictDto) {
-    return this.sessionsService.checkConflict(dto);
+  checkConflict(@CurrentActor() actor: Actor, @Body() dto: CheckConflictDto) {
+    return this.sessionsService.checkConflict(actor, dto);
   }
 
   // Tự động tạo sessions từ schedule của class
@@ -73,34 +85,40 @@ export class SessionsController {
   @Post('bulk')
   @Roles(UserRole.Admin, UserRole.Teacher)
   bulkCreate(
-    @CurrentUser() user: UserDocument,
+    @CurrentActor() actor: Actor,
     @Body() dto: BulkCreateSessionsDto,
   ) {
-    return this.sessionsService.bulkCreate(user, dto);
+    return this.sessionsService.bulkCreate(actor, dto);
   }
 
-  // Lấy lịch của giáo viên
+  // Lấy lịch của giáo viên (admin, hoặc chính giáo viên đó)
   @Get('teacher/:teacherId')
+  @Roles(UserRole.Admin, UserRole.Teacher)
   getTeacherSchedule(
+    @CurrentActor() actor: Actor,
     @Param('teacherId') teacherId: string,
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,
   ) {
-    return this.sessionsService.getTeacherSchedule(
+    return this.sessionsService.getTeacherScheduleForActor(
+      actor,
       teacherId,
       startDate,
       endDate,
     );
   }
 
-  // Lấy lịch của học sinh
+  // Lấy lịch của học sinh (người xem phải xem được học sinh đó)
   @Get('student/:studentId')
+  @Roles(...ALL_ROLES)
   getStudentSchedule(
+    @CurrentActor() actor: Actor,
     @Param('studentId') studentId: string,
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,
   ) {
-    return this.sessionsService.getStudentSchedule(
+    return this.sessionsService.getStudentScheduleForActor(
+      actor,
       studentId,
       startDate,
       endDate,
@@ -119,24 +137,29 @@ export class SessionsController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.sessionsService.findById(id);
+  @Roles(...ALL_ROLES)
+  findOne(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.sessionsService.findByIdForActor(actor, id);
   }
 
   @Get()
-  find(@Query('classId') classId?: string) {
-    if (classId) return this.sessionsService.findByClass(classId);
-    return this.sessionsService.findAll();
+  @Roles(...ALL_ROLES)
+  find(
+    @CurrentActor() actor: Actor,
+    @Query('classId') classId?: string,
+    @Query('studentId') studentId?: string,
+  ) {
+    return this.sessionsService.findForActor(actor, { classId, studentId });
   }
 
   @Patch(':id')
   @Roles(UserRole.Admin, UserRole.Teacher)
   update(
+    @CurrentActor() actor: Actor,
     @Param('id') id: string,
     @Body() dto: UpdateSessionDto,
-    @CurrentUser() user: UserDocument,
   ) {
-    return this.sessionsService.update(id, dto, user);
+    return this.sessionsService.update(actor, id, dto);
   }
 
   @Post(':id/cancel-and-makeup')

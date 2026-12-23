@@ -1,4 +1,16 @@
-import { IsDateString, IsOptional, IsString, IsEnum } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  IsArray,
+  IsDateString,
+  IsEnum,
+  IsMongoId,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
 import { SessionStatus, SessionType } from './create-session.dto';
 
 export class ScheduleQueryDto {
@@ -41,8 +53,10 @@ export class GenerateSessionsDto {
 }
 
 export class CheckConflictDto {
-  @IsString()
-  teacherId: string;
+  /** Admin bắt buộc truyền; giáo viên luôn bị ép về chính mình. */
+  @IsOptional()
+  @IsMongoId()
+  teacherId?: string;
 
   @IsDateString()
   startTime: string;
@@ -51,18 +65,35 @@ export class CheckConflictDto {
   endTime: string;
 
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   excludeSessionId?: string;
 }
 
-export class BulkCreateSessionsDto {
+export class BulkSessionItemDto {
+  @IsDateString()
+  startTime: string;
+
+  @IsDateString()
+  endTime: string;
+
+  @IsOptional()
+  @IsEnum(SessionType)
+  type?: SessionType;
+
+  @IsOptional()
   @IsString()
+  @MaxLength(1000)
+  note?: string;
+}
+
+export class BulkCreateSessionsDto {
+  @IsMongoId()
   classId: string;
 
-  sessions: Array<{
-    startTime: string;
-    endTime: string;
-    type?: SessionType;
-    note?: string;
-  }>;
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => BulkSessionItemDto)
+  sessions: BulkSessionItemDto[];
 }

@@ -272,7 +272,8 @@ describe('Sessions & Attendance API (e2e)', () => {
 
         await request(app.getHttpServer())
           .post('/sessions')
-          .set('Authorization', `Bearer ${teacherToken}`)
+          // Lớp 2 do giáo viên khác dạy: chỉ admin tạo buổi được (BE-02)
+          .set('Authorization', `Bearer ${adminToken}`)
           .send({
             classId: secondClassId,
             startTime: conflictStart.toISOString(),
@@ -313,7 +314,8 @@ describe('Sessions & Attendance API (e2e)', () => {
 
         await request(app.getHttpServer())
           .post('/sessions')
-          .set('Authorization', `Bearer ${teacherToken}`)
+          // Lớp 2 do giáo viên khác dạy: chỉ admin tạo buổi được (BE-02)
+          .set('Authorization', `Bearer ${adminToken}`)
           .send({
             classId: secondClassId,
             startTime: conflictStart.toISOString(),

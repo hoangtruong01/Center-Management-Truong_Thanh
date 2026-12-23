@@ -3,11 +3,16 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Session, SessionDocument } from './schemas/session.schema';
-import { CreateSessionDto, SessionType } from './dto/create-session.dto';
+import {
+  CreateSessionDto,
+  SessionStatus,
+  SessionType,
+} from './dto/create-session.dto';
 import { UpdateSessionDto } from './dto/update-session.dto';
 import {
   CancelAndMakeupSessionDto,
@@ -22,6 +27,15 @@ import {
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
 import { isDuplicateKeyError } from '../utils/mongo-errors';
+import { UserRole } from '../common/enums/role.enum';
+import {
+  AccessPolicyService,
+  Actor,
+  NOT_FOUND_MESSAGE,
+  isObjectIdString,
+  sameId,
+  toIdString,
+} from '../common/authz';
 import {
   addDaysToDateKey,
   normalizeTimeKey,
@@ -32,6 +46,37 @@ import {
 
 const DUPLICATE_SLOT_MESSAGE =
   'Lớp đã có buổi học thường vào đúng ngày giờ này. Hãy sửa buổi có sẵn hoặc chọn giờ khác.';
+
+/**
+ * Mã lỗi để web/mobile hiển thị đúng thông báo (BE-02, chính sách (a)):
+ * buổi do giáo viên tạo luôn chờ admin duyệt.
+ */
+export const SESSION_ERROR = {
+  /** GV tạo hoặc dời buổi vào thời điểm đã qua. 400 */
+  IN_PAST: 'SESSION_IN_PAST',
+  /** Giờ kết thúc không sau giờ bắt đầu. 400 */
+  INVALID_RANGE: 'SESSION_INVALID_RANGE',
+  /** GV tạo buổi mà không chọn lớp. 400 */
+  CLASS_REQUIRED: 'SESSION_CLASS_REQUIRED',
+  /** GV đổi trạng thái, lớp, giáo viên hoặc cờ xung đột của buổi. 403 */
+  FIELD_ADMIN_ONLY: 'SESSION_FIELD_ADMIN_ONLY',
+} as const;
+
+/** Trường của buổi học chỉ admin được đổi. */
+const ADMIN_ONLY_SESSION_FIELDS = [
+  'status',
+  'classId',
+  'teacherId',
+  'conflictResolutionRequired',
+  'conflictResolutionStatus',
+] as const;
+
+/** Populate cho HS/PH: chỉ tên, không email, không danh sách học sinh. */
+const LIMITED_CLASS_POPULATE = {
+  path: 'classId',
+  select: 'name subject teacherId',
+  populate: { path: 'teacherId', select: 'name' },
+};
 
 /** Đổi lỗi trùng khoá (lớp + ngày + giờ) thành 409 dễ hiểu. */
 async function withSlotConflict<T>(fn: () => Promise<T>): Promise<T> {
@@ -88,7 +133,95 @@ export class SessionsService {
     @InjectModel(Session.name) private model: Model<SessionDocument>,
     @InjectModel(ClassEntity.name) private classModel: Model<ClassDocument>,
     @InjectModel(User.name) private userModel: Model<UserDocument>,
+    private readonly authz: AccessPolicyService,
   ) {}
+
+  // ---------- Kiểm quyền (SEC-04 / BE-02) ----------
+
+  private notFound(): never {
+    throw new NotFoundException(NOT_FOUND_MESSAGE);
+  }
+
+  private isStaff(actor: Actor): boolean {
+    return actor.role === UserRole.Admin || actor.role === UserRole.Teacher;
+  }
+
+  private assertRange(start: Date, end: Date): void {
+    if (
+      Number.isNaN(start.getTime()) ||
+      Number.isNaN(end.getTime()) ||
+      end.getTime() <= start.getTime()
+    ) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: SESSION_ERROR.INVALID_RANGE,
+        message: 'Giờ kết thúc phải sau giờ bắt đầu',
+      });
+    }
+  }
+
+  /** Giáo viên không tạo hoặc dời buổi vào thời điểm đã qua (G2-V1). */
+  private assertNotPastForTeacher(actor: Actor, start: Date): void {
+    if (actor.role === UserRole.Teacher && start.getTime() <= Date.now()) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: SESSION_ERROR.IN_PAST,
+        message: 'Giáo viên không tạo hoặc dời buổi học vào thời điểm đã qua',
+      });
+    }
+  }
+
+  private toObjectIds(ids: Iterable<string>): Types.ObjectId[] {
+    return [...ids].map((id) => new Types.ObjectId(id));
+  }
+
+  /** Lớp mà HS đang học, hoặc lớp của các con (PH). Vai trò khác: rỗng. */
+  private async viewerClassIds(actor: Actor): Promise<Set<string>> {
+    if (actor.role === UserRole.Student) {
+      return new Set(await this.authz.getEnrolledClassIds(actor.id));
+    }
+    if (actor.role === UserRole.Parent) {
+      const result = new Set<string>();
+      for (const childId of await this.authz.getChildIds(actor)) {
+        for (const id of await this.authz.getEnrolledClassIds(childId)) {
+          result.add(id);
+        }
+      }
+      return result;
+    }
+    return new Set();
+  }
+
+  /** Lớp của một học sinh mà người gọi được xem; GV chỉ giữ lớp mình dạy. */
+  private async studentClassIdsFor(
+    actor: Actor,
+    studentId: string,
+  ): Promise<string[]> {
+    if (!isObjectIdString(studentId)) this.notFound();
+    await this.authz.assertCanViewStudent(actor, studentId);
+    let ids = [...(await this.authz.getEnrolledClassIds(studentId))];
+    if (actor.role === UserRole.Teacher) {
+      const taught = await this.authz.getTaughtClassIds(actor);
+      ids = ids.filter((id) => taught.has(id));
+    }
+    return ids;
+  }
+
+  /** Admin | GV của lớp hoặc GV dạy thay | HS/PH thuộc lớp của buổi. */
+  private async canViewSession(
+    actor: Actor,
+    s: { classId?: unknown; teacherId?: unknown },
+  ): Promise<boolean> {
+    if (this.authz.isAdmin(actor)) return true;
+    if (actor.role === UserRole.Teacher) {
+      return this.authz.canTeachSession(actor, {
+        teacherId: s.teacherId,
+        classId: s.classId,
+      });
+    }
+    const classId = toIdString(s.classId);
+    return !!classId && this.authz.isClassMember(actor, classId);
+  }
 
   private appendCancelReason(note: string | undefined, reason: string): string {
     const cancelNote = `Cancelled reason: ${reason}`;
@@ -235,7 +368,7 @@ export class SessionsService {
     const totalStudents = classStudentIds.length;
     const classStudentIdSet = new Set(classStudentIds);
 
-    let conflictStudents: StudentConflictDetail[] = [];
+    const conflictStudents: StudentConflictDetail[] = [];
     if (totalStudents > 0) {
       const otherClasses = await this.classModel
         .find({
@@ -437,29 +570,113 @@ export class SessionsService {
     };
   }
 
-  async create(user: UserDocument, dto: CreateSessionDto) {
+  /**
+   * Tạo buổi học. Buổi mới luôn ở trạng thái chờ duyệt (schema mặc định).
+   * Giáo viên: bắt buộc lớp mình dạy, teacherId ép về chính mình, không tạo buổi trong quá khứ.
+   */
+  async create(actor: Actor, dto: CreateSessionDto) {
+    const startTime = new Date(dto.startTime);
+    const endTime = new Date(dto.endTime);
+    this.assertRange(startTime, endTime);
+    if (dto.classId && !isObjectIdString(dto.classId)) {
+      throw new BadRequestException('Lớp không hợp lệ');
+    }
+    if (dto.teacherId && !isObjectIdString(dto.teacherId)) {
+      throw new BadRequestException('Giáo viên không hợp lệ');
+    }
+
+    let teacherId = dto.teacherId;
+    if (actor.role === UserRole.Teacher) {
+      if (!dto.classId) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: SESSION_ERROR.CLASS_REQUIRED,
+          message: 'Giáo viên cần chọn lớp mình dạy khi tạo buổi học',
+        });
+      }
+      await this.authz.assertCanTeachClass(actor, dto.classId);
+      this.assertNotPastForTeacher(actor, startTime);
+      teacherId = actor.id;
+    }
+
     const doc = new this.model({
       ...dto,
       classId: dto.classId ? new Types.ObjectId(dto.classId) : undefined,
-      teacherId: dto.teacherId ? new Types.ObjectId(dto.teacherId) : undefined,
-      startTime: new Date(dto.startTime),
-      endTime: new Date(dto.endTime),
-      createdBy: user._id,
+      teacherId: teacherId ? new Types.ObjectId(teacherId) : undefined,
+      startTime,
+      endTime,
+      status: SessionStatus.Pending,
+      createdBy: new Types.ObjectId(actor.id),
     });
     return withSlotConflict(() => doc.save());
   }
 
-  findByClass(classId: string) {
-    return this.model.find({ classId }).exec();
+  /**
+   * GET /sessions
+   * - classId: phải thuộc lớp (thành viên hoặc GV của lớp).
+   * - studentId: phải xem được học sinh; GV chỉ thấy lớp mình dạy.
+   * - Không tham số: admin tất cả; GV lớp mình + buổi được gán dạy thay;
+   *   HS lớp mình học; PH lớp của các con.
+   */
+  async findForActor(
+    actor: Actor,
+    query: { classId?: string; studentId?: string },
+  ) {
+    if (query.classId) {
+      if (!isObjectIdString(query.classId)) this.notFound();
+      if (!(await this.canViewSession(actor, { classId: query.classId }))) {
+        this.notFound();
+      }
+      return this.model
+        .find({ classId: new Types.ObjectId(query.classId) })
+        .sort({ startTime: 1 })
+        .exec();
+    }
+
+    if (query.studentId) {
+      const classIds = await this.studentClassIdsFor(actor, query.studentId);
+      if (classIds.length === 0) return [];
+      return this.model
+        .find({ classId: { $in: this.toObjectIds(classIds) } })
+        .sort({ startTime: 1 })
+        .exec();
+    }
+
+    if (this.authz.isAdmin(actor)) {
+      return this.model.find().sort({ startTime: 1 }).exec();
+    }
+    if (actor.role === UserRole.Teacher) {
+      const taught = await this.authz.getTaughtClassIds(actor);
+      return this.model
+        .find({
+          $or: [
+            { classId: { $in: this.toObjectIds(taught) } },
+            { teacherId: new Types.ObjectId(actor.id) },
+          ],
+        })
+        .sort({ startTime: 1 })
+        .exec();
+    }
+    const classIds = await this.viewerClassIds(actor);
+    if (classIds.size === 0) return [];
+    return this.model
+      .find({ classId: { $in: this.toObjectIds(classIds) } })
+      .sort({ startTime: 1 })
+      .exec();
   }
 
-  findAll() {
-    return this.model.find().exec();
-  }
+  /**
+   * Lấy lịch theo khoảng thời gian với filter.
+   * - Admin: lọc tuỳ ý.
+   * - GV: teacherId luôn là chính mình, bỏ qua branchId.
+   * - HS/PH: chỉ lớp mình học hoặc lớp của con; bỏ qua teacherId/branchId; chỉ thấy tên.
+   */
+  async getSchedule(actor: Actor, query: ScheduleQueryDto) {
+    const { startDate, endDate, classId, status } = query;
+    let { teacherId, branchId } = query;
 
-  // Lấy lịch theo khoảng thời gian với filter
-  async getSchedule(query: ScheduleQueryDto) {
-    const { startDate, endDate, teacherId, classId, branchId, status } = query;
+    if (classId && !isObjectIdString(classId)) return [];
+    if (teacherId && !isObjectIdString(teacherId)) return [];
 
     const filter: any = {
       startTime: {
@@ -468,12 +685,31 @@ export class SessionsService {
       },
     };
 
-    if (classId) {
-      filter.classId = new Types.ObjectId(classId);
-    }
-
     if (status) {
       filter.status = status;
+    }
+
+    if (!this.isStaff(actor)) {
+      const allowed = await this.viewerClassIds(actor);
+      if (classId && !allowed.has(classId)) return [];
+      const ids = classId ? [classId] : [...allowed];
+      if (ids.length === 0) return [];
+      filter.classId = { $in: this.toObjectIds(ids) };
+      return this.model
+        .find(filter)
+        .populate(LIMITED_CLASS_POPULATE)
+        .populate('teacherId', 'name')
+        .sort({ startTime: 1 })
+        .exec();
+    }
+
+    if (actor.role === UserRole.Teacher) {
+      teacherId = actor.id;
+      branchId = undefined;
+    }
+
+    if (classId) {
+      filter.classId = new Types.ObjectId(classId);
     }
 
     // Nếu có filter theo teacherId hoặc branchId, cần tìm các classId phù hợp trước
@@ -482,11 +718,13 @@ export class SessionsService {
       if (teacherId) classFilter.teacherId = new Types.ObjectId(teacherId);
       if (branchId) classFilter.branchId = branchId;
 
-      const classes = await this.classModel
-        .find(classFilter)
-        .select('_id')
-        .exec();
-      const classIds = classes.map((c) => c._id);
+      // GV xem lịch của mình: lấy lớp qua bộ kiểm quyền (khớp cả teacherId lưu dạng chuỗi)
+      const classIds =
+        actor.role === UserRole.Teacher
+          ? this.toObjectIds(await this.authz.getTaughtClassIds(actor))
+          : (
+              await this.classModel.find(classFilter).select('_id').exec()
+            ).map((c) => c._id);
 
       if (classId) {
         // Nếu đã có classId filter, kiểm tra xem nó có thuộc về teacher/branch không
@@ -496,7 +734,10 @@ export class SessionsService {
       } else {
         // Include sessions from teacher's classes OR directly assigned to the teacher
         const orConditions: any[] = [{ classId: { $in: classIds } }];
-        if (teacherId) {
+        if (actor.role === UserRole.Teacher) {
+          // GV thấy cả buổi được gán dạy thay ở lớp khác
+          orConditions.push({ teacherId: new Types.ObjectId(teacherId) });
+        } else if (teacherId) {
           orConditions.push({
             teacherId: new Types.ObjectId(teacherId),
             classId: { $exists: false },
@@ -529,9 +770,14 @@ export class SessionsService {
     return sessions;
   }
 
-  // Kiểm tra xung đột lịch của giáo viên
-  async checkConflict(dto: CheckConflictDto) {
-    const { teacherId, startTime, endTime, excludeSessionId } = dto;
+  // Kiểm tra xung đột lịch của giáo viên. GV chỉ kiểm lịch của chính mình (G2-12).
+  async checkConflict(actor: Actor, dto: CheckConflictDto) {
+    const { startTime, endTime, excludeSessionId } = dto;
+    const teacherId =
+      actor.role === UserRole.Teacher ? actor.id : dto.teacherId;
+    if (!teacherId) {
+      throw new BadRequestException('Cần chọn giáo viên để kiểm tra lịch');
+    }
 
     // Tìm tất cả lớp của giáo viên này
     const classes = await this.classModel
@@ -641,23 +887,37 @@ export class SessionsService {
   }
 
   // Tạo nhiều sessions cùng lúc
-  async bulkCreate(user: UserDocument, dto: BulkCreateSessionsDto) {
+  async bulkCreate(actor: Actor, dto: BulkCreateSessionsDto) {
     const { classId, sessions: sessionData } = dto;
 
-    const classDoc = await this.classModel.findById(classId).exec();
-    if (!classDoc) {
-      throw new NotFoundException('Class not found');
+    if (actor.role === UserRole.Teacher) {
+      await this.authz.assertCanTeachClass(actor, classId);
+    } else {
+      const classDoc = await this.classModel.findById(classId).exec();
+      if (!classDoc) {
+        throw new NotFoundException('Class not found');
+      }
+    }
+
+    // Kiểm hết trước khi ghi, để không tạo dở một nửa
+    for (const item of sessionData) {
+      const start = new Date(item.startTime);
+      this.assertRange(start, new Date(item.endTime));
+      this.assertNotPastForTeacher(actor, start);
     }
 
     const created: Session[] = [];
     for (const item of sessionData) {
       const session = new this.model({
         classId: new Types.ObjectId(classId),
+        ...(actor.role === UserRole.Teacher
+          ? { teacherId: new Types.ObjectId(actor.id) }
+          : {}),
         startTime: new Date(item.startTime),
         endTime: new Date(item.endTime),
         type: item.type || SessionType.Regular,
         status: 'pending',
-        createdBy: user._id,
+        createdBy: new Types.ObjectId(actor.id),
         note: item.note,
       });
       const saved = await withSlotConflict(() => session.save());
@@ -667,22 +927,42 @@ export class SessionsService {
     return created;
   }
 
-  // Lấy lịch của một giáo viên
+  /** GET /sessions/teacher/:teacherId: admin, hoặc chính giáo viên đó. */
+  async getTeacherScheduleForActor(
+    actor: Actor,
+    teacherId: string,
+    startDate: string,
+    endDate: string,
+  ) {
+    if (!isObjectIdString(teacherId)) this.notFound();
+    if (!this.authz.isAdmin(actor) && !sameId(actor.id, teacherId)) {
+      this.notFound();
+    }
+    return this.getTeacherSchedule(teacherId, startDate, endDate);
+  }
+
+  // Lấy lịch của một giáo viên (lớp mình dạy + buổi được gán dạy thay)
   async getTeacherSchedule(
     teacherId: string,
     startDate: string,
     endDate: string,
   ) {
-    const classes = await this.classModel
-      .find({ teacherId: new Types.ObjectId(teacherId) })
-      .select('_id name subject')
-      .exec();
-
-    const classIds = classes.map((c) => c._id);
+    const classIds = this.toObjectIds(
+      await this.authz.getTaughtClassIds({
+        id: teacherId,
+        role: UserRole.Teacher,
+        branchId: null,
+        childrenIds: [],
+        childEmail: null,
+      }),
+    );
 
     const sessions = await this.model
       .find({
-        classId: { $in: classIds },
+        $or: [
+          { classId: { $in: classIds } },
+          { teacherId: new Types.ObjectId(teacherId) },
+        ],
         startTime: { $gte: new Date(startDate) },
         endTime: { $lte: new Date(endDate) },
         status: { $ne: 'cancelled' },
@@ -696,23 +976,23 @@ export class SessionsService {
   }
 
   // Lấy lịch của người dùng hiện tại (student hoặc teacher)
-  async getMySessions(user: UserDocument) {
+  async getMySessions(actor: Actor) {
     // Mặc định lấy lịch từ 7 ngày trước đến 30 ngày sau
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - 7);
     const endDate = new Date();
     endDate.setDate(endDate.getDate() + 30);
 
-    const userId = user._id.toString();
-    const role = user.role;
+    const userId = actor.id;
+    const role = actor.role;
 
-    if (role === 'teacher') {
+    if (role === UserRole.Teacher) {
       return this.getTeacherSchedule(
         userId,
         startDate.toISOString(),
         endDate.toISOString(),
       );
-    } else if (role === 'student') {
+    } else if (role === UserRole.Student) {
       return this.getStudentSchedule(
         userId,
         startDate.toISOString(),
@@ -720,12 +1000,14 @@ export class SessionsService {
       );
     }
 
-    // For parents, get sessions of their children
-    if (role === 'parent' && user.childrenIds?.length) {
+    // Phụ huynh: lịch của các con (childrenIds + childEmail, chính sách SEC-04)
+    const childIds =
+      role === UserRole.Parent ? [...(await this.authz.getChildIds(actor))] : [];
+    if (childIds.length) {
       const allSessions: SessionDocument[] = [];
-      for (const childId of user.childrenIds) {
+      for (const childId of childIds) {
         const childSessions = await this.getStudentSchedule(
-          childId.toString(),
+          childId,
           startDate.toISOString(),
           endDate.toISOString(),
         );
@@ -746,19 +1028,28 @@ export class SessionsService {
     return [];
   }
 
-  // Lấy lịch của một học sinh
-  async getStudentSchedule(
+  /** GET /sessions/student/:studentId: người gọi phải xem được học sinh; GV chỉ lớp mình dạy. */
+  async getStudentScheduleForActor(
+    actor: Actor,
     studentId: string,
     startDate: string,
     endDate: string,
   ) {
-    const classes = await this.classModel
-      .find({ studentIds: new Types.ObjectId(studentId) })
-      .select('_id name subject teacherId')
-      .populate('teacherId', 'name')
-      .exec();
+    const classIds = await this.studentClassIdsFor(actor, studentId);
+    if (classIds.length === 0) return [];
+    return this.getStudentSchedule(studentId, startDate, endDate, classIds);
+  }
 
-    const classIds = classes.map((c) => c._id);
+  // Lấy lịch của một học sinh. onlyClassIds: giới hạn thêm theo lớp (dùng cho GV).
+  async getStudentSchedule(
+    studentId: string,
+    startDate: string,
+    endDate: string,
+    onlyClassIds?: string[],
+  ) {
+    const classIds = this.toObjectIds(
+      onlyClassIds ?? (await this.authz.getEnrolledClassIds(studentId)),
+    );
 
     const sessions = await this.model
       .find({
@@ -775,7 +1066,8 @@ export class SessionsService {
           select: 'name',
         },
       })
-      .populate('teacherId', 'name email subjects')
+      // Lịch của học sinh hiện cho HS/PH: không trả email giáo viên
+      .populate('teacherId', 'name subjects')
       .sort({ startTime: 1 })
       .exec();
 
@@ -813,11 +1105,77 @@ export class SessionsService {
     };
   }
 
-  async update(id: string, dto: UpdateSessionDto, approver?: UserDocument) {
+  /**
+   * Sửa buổi học.
+   * - Admin: như cũ; đổi trạng thái thì ghi approvedBy.
+   * - GV: chỉ buổi của lớp mình hoặc buổi được gán dạy thay (không thì 404).
+   *   Không đổi status/classId/teacherId/cờ xung đột (403 SESSION_FIELD_ADMIN_ONLY).
+   *   Không dời vào quá khứ (400 SESSION_IN_PAST). Dời giờ một buổi đã duyệt
+   *   thì buổi quay về "chờ duyệt" để admin duyệt lại.
+   */
+  async update(actor: Actor, id: string, dto: UpdateSessionDto) {
+    if (!isObjectIdString(id)) this.notFound();
+    const current = await this.model
+      .findById(id, {
+        classId: 1,
+        teacherId: 1,
+        status: 1,
+        startTime: 1,
+        endTime: 1,
+      })
+      .lean<{
+        classId?: unknown;
+        teacherId?: unknown;
+        status?: SessionStatus;
+        startTime: Date;
+        endTime: Date;
+      }>()
+      .exec();
+    if (!current) this.notFound();
+
     const updatePayload: any = { ...dto };
-    if (dto.status && approver) updatePayload.approvedBy = approver._id;
+    const timeChanged = !!(dto.startTime || dto.endTime);
+    const start = dto.startTime ? new Date(dto.startTime) : current.startTime;
+    const end = dto.endTime ? new Date(dto.endTime) : current.endTime;
+    if (timeChanged) this.assertRange(new Date(start), new Date(end));
+
+    if (actor.role === UserRole.Teacher) {
+      const canTeach = await this.authz.canTeachSession(actor, {
+        teacherId: current.teacherId,
+        classId: current.classId,
+      });
+      if (!canTeach) this.notFound();
+      const locked = ADMIN_ONLY_SESSION_FIELDS.filter(
+        (field) => dto[field] !== undefined,
+      );
+      if (locked.length > 0) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          code: SESSION_ERROR.FIELD_ADMIN_ONLY,
+          message: `Giáo viên không được đổi ${locked.join(', ')} của buổi học. Hãy liên hệ admin.`,
+          fields: locked,
+        });
+      }
+      if (timeChanged) {
+        this.assertNotPastForTeacher(actor, new Date(start));
+        if (current.status === SessionStatus.Approved) {
+          updatePayload.status = SessionStatus.Pending;
+          updatePayload.approvedBy = null;
+        }
+      }
+    } else if (dto.status) {
+      updatePayload.approvedBy = new Types.ObjectId(actor.id);
+    }
     if (dto.startTime) updatePayload.startTime = new Date(dto.startTime);
     if (dto.endTime) updatePayload.endTime = new Date(dto.endTime);
+    for (const field of ['classId', 'teacherId'] as const) {
+      const value = dto[field];
+      if (!value) continue;
+      if (!isObjectIdString(value)) {
+        throw new BadRequestException(`${field} không hợp lệ`);
+      }
+      updatePayload[field] = new Types.ObjectId(value);
+    }
 
     const updated = await withSlotConflict(() =>
       this.model.findByIdAndUpdate(id, updatePayload, { new: true }).exec(),
@@ -829,6 +1187,26 @@ export class SessionsService {
   async remove(id: string) {
     const res = await this.model.findByIdAndDelete(id).exec();
     if (!res) throw new NotFoundException('Session not found');
+  }
+
+  /** GET /sessions/:id: admin, GV của lớp/GV dạy thay, HS/PH thuộc lớp (HS/PH chỉ thấy tên). */
+  async findByIdForActor(actor: Actor, id: string) {
+    if (!isObjectIdString(id)) this.notFound();
+    const raw = await this.model
+      .findById(id, { classId: 1, teacherId: 1 })
+      .lean()
+      .exec();
+    if (!raw || !(await this.canViewSession(actor, raw))) this.notFound();
+    if (this.isStaff(actor)) return this.findById(id);
+
+    const session = await this.model
+      .findById(id)
+      .populate(LIMITED_CLASS_POPULATE)
+      .populate('teacherId', 'name')
+      .select('-createdBy -approvedBy -cancelledBy')
+      .exec();
+    if (!session) this.notFound();
+    return session;
   }
 
   async findById(id: string) {
