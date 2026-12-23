@@ -18,6 +18,7 @@ import {
   SendMessageDto,
   TypingDto,
 } from './dto/send-message.dto';
+import { MessageDocument } from './schemas/message.schema';
 import { UsersService } from '../users/users.service';
 import { User } from '../users/schemas/user.schema';
 import { isBlockedStatus } from '../auth/jwt.strategy';
@@ -253,19 +254,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     try {
       const message = await this.chatService.send(ctx.actor, dto);
-      const populated = await message.populate([
-        { path: 'senderId', select: 'name role' },
-        { path: 'receiverId', select: 'name role' },
-      ]);
-      const body = {
-        _id: populated._id,
-        senderId: populated.senderId,
-        receiverId: populated.receiverId,
-        content: populated.content,
-        createdAt:
-          (populated as unknown as { createdAt?: Date }).createdAt ??
-          new Date(),
-      };
+      const body = await this.messagePayload(message);
       this.server.to(userRoom(dto.receiverId)).emit('newMessage', body);
       client.emit('messageSent', body);
       return { success: true };
@@ -275,6 +264,47 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
       this.logger.error(`Lỗi gửi tin nhắn: ${(err as Error)?.message ?? err}`);
       return this.fail(CHAT_WS_ERROR.FAILED, 'Failed to send message');
+    }
+  }
+
+  /**
+   * Payload chung của newMessage / messageSent (nhánh socket và HTTP giống hệt nhau).
+   * Populate trên bản sao để không đổi tài liệu gốc (HTTP vẫn trả senderId dạng id).
+   */
+  private async messagePayload(message: MessageDocument) {
+    const populated = await message.$clone().populate([
+      { path: 'senderId', select: 'name role' },
+      { path: 'receiverId', select: 'name role' },
+    ]);
+    return {
+      _id: populated._id,
+      senderId: populated.senderId,
+      receiverId: populated.receiverId,
+      content: populated.content,
+      createdAt:
+        (populated as unknown as { createdAt?: Date }).createdAt ?? new Date(),
+    };
+  }
+
+  /**
+   * Nhánh HTTP (POST /chat/messages, app dùng khi socket rớt): phát newMessage tới
+   * người nhận và messageSent tới mọi socket của người gửi. Lỗi phát chỉ ghi log,
+   * không làm hỏng request vì tin đã lưu.
+   */
+  async emitSentViaHttp(message: MessageDocument): Promise<void> {
+    if (!this.server) return;
+    try {
+      const body = await this.messagePayload(message);
+      this.server
+        .to(userRoom(message.receiverId.toString()))
+        .emit('newMessage', body);
+      this.server
+        .to(userRoom(message.senderId.toString()))
+        .emit('messageSent', body);
+    } catch (err) {
+      this.logger.warn(
+        `Không phát được tin nhắn gửi qua HTTP: ${(err as Error)?.message ?? err}`,
+      );
     }
   }
 

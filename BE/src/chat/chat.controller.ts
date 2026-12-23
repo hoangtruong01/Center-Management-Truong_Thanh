@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { ChatService } from './chat.service';
+import { ChatGateway } from './chat.gateway';
 import { MarkAsReadDto, SendMessageDto } from './dto/send-message.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -18,12 +19,20 @@ const ALL_ROLES = [
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(...ALL_ROLES)
 export class ChatController {
-  constructor(private readonly chatService: ChatService) {}
+  constructor(
+    private readonly chatService: ChatService,
+    private readonly chatGateway: ChatGateway,
+  ) {}
 
-  /** Người nhận phải thuộc danh bạ (G5a-4). Không thì 404. */
+  /**
+   * Người nhận phải thuộc danh bạ (G5a-4). Không thì 404.
+   * Sau khi lưu, phát newMessage/messageSent qua socket như nhánh socket.
+   */
   @Post('messages')
-  send(@CurrentActor() actor: Actor, @Body() dto: SendMessageDto) {
-    return this.chatService.send(actor, dto);
+  async send(@CurrentActor() actor: Actor, @Body() dto: SendMessageDto) {
+    const message = await this.chatService.send(actor, dto);
+    await this.chatGateway.emitSentViaHttp(message);
+    return message;
   }
 
   @Get('messages')

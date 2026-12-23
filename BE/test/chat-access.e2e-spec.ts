@@ -412,6 +412,57 @@ describe('Chat access (e2e)', () => {
       await gateway.handleDisconnect(s as never);
     });
 
+    it('POST /chat/messages (socket rớt, gửi qua HTTP): phát newMessage cho người nhận, messageSent cho người gửi, cùng payload nhánh socket', async () => {
+      // Payload mẫu của nhánh socket để so dạng.
+      const s = await connect('s1');
+      emitted = [];
+      await gateway.handleMessage(
+        { receiverId: ids.teacherA, content: 'Qua socket' },
+        s as never,
+      );
+      const socketBody = ofEvent('newMessage')[0].payload;
+      await gateway.handleDisconnect(s as never);
+
+      emitted = [];
+      const res = await send('s1', 'teacherA', 'Qua HTTP').expect(201);
+      // Phản hồi HTTP giữ nguyên: senderId/receiverId là id, không bị populate.
+      expect(res.body.senderId).toBe(ids.s1);
+      expect(res.body.receiverId).toBe(ids.teacherA);
+
+      const toReceiver = ofEvent('newMessage');
+      const toSender = ofEvent('messageSent');
+      expect(toReceiver).toHaveLength(1);
+      expect(toSender).toHaveLength(1);
+      expect(toReceiver[0].rooms).toEqual([room('teacherA')]);
+      expect(toSender[0].rooms).toEqual([room('s1')]);
+
+      const body = toReceiver[0].payload;
+      expect(toSender[0].payload).toBe(body);
+      expect(Object.keys(body).sort()).toEqual(Object.keys(socketBody).sort());
+      expect(String(body._id)).toBe(res.body._id);
+      expect(body.content).toBe('Qua HTTP');
+      const plain = JSON.parse(JSON.stringify(body)) as Record<
+        string,
+        Record<string, string>
+      >;
+      expect(plain.senderId).toEqual({
+        _id: ids.s1,
+        name: 's1',
+        role: 'student',
+      });
+      expect(plain.receiverId).toEqual({
+        _id: ids.teacherA,
+        name: 'teacherA',
+        role: 'teacher',
+      });
+
+      // Gửi lỗi (ngoài danh bạ / dữ liệu sai) thì không phát gì.
+      emitted = [];
+      await send('s1', 'teacherB').expect(404);
+      await send('s1', 'teacherA', '   ').expect(400);
+      expect(emitted).toHaveLength(0);
+    });
+
     it('typing: chỉ tới người trong danh bạ', async () => {
       const s = await connect('s1');
       emitted = [];
