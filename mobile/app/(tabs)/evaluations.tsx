@@ -15,6 +15,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useUiStore } from "@/lib/stores/ui-store";
+import { formatDateVN } from "@/lib/format/date";
 import { useAuthStore } from "@/lib/stores";
 import {
   useFeedbackStore,
@@ -469,7 +470,7 @@ export default function EvaluationsScreen() {
         {activePeriods.length > 0 && (
           <Text style={styles.headerSubtitle}>
             Hạn:{" "}
-            {new Date(activePeriods[0].endDate).toLocaleDateString("vi-VN")}
+            {formatDateVN(activePeriods[0].endDate)}
           </Text>
         )}
       </LinearGradient>

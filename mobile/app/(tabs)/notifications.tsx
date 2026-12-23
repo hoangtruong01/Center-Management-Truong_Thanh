@@ -23,6 +23,7 @@ import {
 import { Swipeable } from "react-native-gesture-handler";
 import { Alert } from "react-native";
 import { friendlyError } from "@/lib/errors";
+import { DASH, toDate } from "@/lib/format/date";
 import {
   inAppRouteFor,
   openNotificationTarget,
@@ -78,7 +79,8 @@ const getNotificationConfig = (type: Notification["type"]) => {
 };
 
 const formatDate = (date: Date) => {
-  const d = new Date(date);
+  const d = toDate(date);
+  if (!d) return DASH;
   const now = new Date();
   const diff = now.getTime() - d.getTime();
   const minutes = Math.floor(diff / 60000);
@@ -93,7 +95,8 @@ const formatDate = (date: Date) => {
 };
 
 const formatFullDate = (date: Date) => {
-  const d = new Date(date);
+  const d = toDate(date);
+  if (!d) return DASH;
   return d.toLocaleDateString("vi-VN", {
     weekday: "long",
     year: "numeric",

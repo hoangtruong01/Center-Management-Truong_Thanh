@@ -18,11 +18,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore, useChatStore, Conversation, Message, ChatUser } from "@/lib/stores";
 import { LinearGradient } from "expo-linear-gradient";
 import ComposerNote from "@/components/chat/ComposerNote";
+import { DASH, toDate } from "@/lib/format/date";
 import { CHAT_MAX_LENGTH, validateChatText } from "@/lib/chat/send";
 
 // Format time for display
 const formatTime = (dateString: string) => {
-    const date = new Date(dateString);
+    const date = toDate(dateString);
+    if (!date) return DASH;
     const now = new Date();
     const diffMs = now.getTime() - date.getTime();
     const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));

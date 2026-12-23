@@ -40,4 +40,12 @@ test("unknown id (deleted branch, or list not loaded yet) is not shown as every 
   assert.equal(P.periodBranchLabel({ _id: "b1" }, BRANCHES), "Cơ sở Thủ Đức");
 });
 
+test("class card: no rating yet (server sends 0) → null, shown as 'Chưa có đánh giá'", () => {
+  assert.equal(P.classRating({ totalEvaluated: 0, averageRating: 0 }), null);
+  assert.equal(P.classRating({ averageRating: 4.2 }), null); // count missing
+  assert.equal(P.classRating({ totalEvaluated: 3, averageRating: null }), null);
+  assert.equal(P.classRating({ totalEvaluated: 3, averageRating: 4.3 }), 4.3);
+  assert.equal(P.NO_CLASS_RATING, "Chưa có đánh giá");
+});
+
 console.log(`${passed} passed`);

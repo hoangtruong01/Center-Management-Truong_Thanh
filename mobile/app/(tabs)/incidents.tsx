@@ -19,6 +19,7 @@ import { friendlyError } from "@/lib/errors";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import ComposerNote from "@/components/chat/ComposerNote";
+import { DASH, formatDateTimeVN, toDate } from "@/lib/format/date";
 import { CHAT_MAX_LENGTH, validateChatText } from "@/lib/chat/send";
 import {
   useAuthStore,
@@ -40,9 +41,8 @@ import type {
 // ============ SHARED HELPERS ============
 
 const formatTime = (dateString: any) => {
-  if (!dateString) return "";
-  const actualDate = typeof dateString === 'object' && dateString.$date ? dateString.$date : dateString;
-  const date = new Date(actualDate);
+  const date = toDate(dateString);
+  if (!date) return DASH;
   const now = new Date();
   const diffMs = now.getTime() - date.getTime();
   const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
@@ -117,16 +117,7 @@ const getIncidentTypeIcon = (type: IncidentType): string => {
   return option?.icon || "alert-circle";
 };
 
-const formatDate = (dateString: string) => {
-  const date = new Date(dateString);
-  return date.toLocaleDateString("vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-};
+const formatDate = formatDateTimeVN;
 
 // ============ CHAT DETAIL MODAL ============
 

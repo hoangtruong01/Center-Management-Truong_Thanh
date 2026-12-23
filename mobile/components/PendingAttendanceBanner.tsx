@@ -10,18 +10,19 @@ import {
   ViewStyle,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { DASH, toDate } from "@/lib/format/date";
 import {
   isWaiting,
   useOfflineAttendanceStore,
   PendingAttendance,
 } from "@/lib/offline/attendance-queue";
 
-const formatDay = (iso: string) =>
-  new Date(iso).toLocaleDateString("vi-VN", {
-    weekday: "short",
-    day: "2-digit",
-    month: "2-digit",
-  });
+const formatDay = (iso: string) => {
+  const d = toDate(iso);
+  return d
+    ? d.toLocaleDateString("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit" })
+    : DASH;
+};
 
 /**
  * Shows attendance saved on the phone that has not reached the server yet.

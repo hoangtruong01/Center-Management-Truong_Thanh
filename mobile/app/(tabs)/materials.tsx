@@ -25,6 +25,7 @@ import documentsApi, {
   documentErrorMessage,
   documentTarget,
 } from "@/lib/api/documents";
+import { formatDateVN } from "@/lib/format/date";
 import { openPrivateFile } from "@/lib/assignments/files";
 
 // Upload Modal Component
@@ -467,10 +468,7 @@ function MaterialsContent() {
     }
   };
 
-  const formatDate = (dateStr: string): string => {
-    const date = new Date(dateStr);
-    return date.toLocaleDateString("vi-VN");
-  };
+  const formatDate = formatDateVN;
 
   const filteredDocuments = documents.filter((doc) => {
     if (filter === "all") return true;

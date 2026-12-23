@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
+import { formatDateVN } from "@/lib/format/date";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useFinanceStore } from "@/lib/stores/finance-store";
@@ -587,7 +588,7 @@ export default function FinanceScreen() {
                 <Text style={styles.sectionTitle}>📅 Báo cáo lớp hàng tuần</Text>
                 <View style={styles.chartCard}>
                   <View style={styles.reportHeader}>
-                    <Text style={styles.reportDate}>Cập nhật: {new Date(weeklyClassReport.generatedAt).toLocaleDateString("vi-VN")}</Text>
+                    <Text style={styles.reportDate}>Cập nhật: {formatDateVN(weeklyClassReport.generatedAt)}</Text>
                     <View style={styles.reportBadge}>
                       <Text style={styles.reportBadgeText}>{weeklyClassReport.summary.totalClasses} Lớp</Text>
                     </View>
@@ -699,7 +700,7 @@ export default function FinanceScreen() {
                       <View style={styles.expenseInfo}>
                         <Text style={styles.expenseDesc} numberOfLines={2}>{expense.description}</Text>
                         <Text style={styles.expenseDate}>
-                          {new Date(expense.expenseDate).toLocaleDateString("vi-VN")}
+                          {formatDateVN(expense.expenseDate)}
                         </Text>
                       </View>
                       <View style={styles.expenseRight}>

@@ -14,7 +14,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
-import { periodBranchLabel } from "@/lib/feedback/periods";
+import {
+  classRating,
+  NO_CLASS_RATING,
+  NO_CLASS_TEACHER,
+  periodBranchLabel,
+} from "@/lib/feedback/periods";
+import { formatDateVN } from "@/lib/format/date";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore, useBranchesStore, useClassesStore } from "@/lib/stores";
@@ -59,14 +65,7 @@ interface ClassStatistic {
 }
 
 // Format date
-const formatDate = (dateString: string) => {
-  const date = new Date(dateString);
-  return date.toLocaleDateString("vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-};
+const formatDate = formatDateVN;
 
 // Get status config
 const getStatusConfig = (status: string) => {
@@ -486,7 +485,9 @@ export default function AdminEvaluationsScreen() {
             data={classStats}
             keyExtractor={(item) => item.classId}
             contentContainerStyle={styles.statsList}
-            renderItem={({ item }) => (
+            renderItem={({ item }) => {
+              const rating = classRating(item);
+              return (
               <View style={styles.classStatCard}>
                 <View style={styles.classStatHeader}>
                   <LinearGradient
@@ -508,17 +509,20 @@ export default function AdminEvaluationsScreen() {
 
                 <View style={styles.teachersList}>
                   <View style={styles.teacherStatRow}>
-                    <Text style={styles.teacherName}>{item.teacherName}</Text>
-                    <View style={styles.teacherRating}>
-                      {renderStars(item.averageRating)}
-                      <Text style={styles.ratingText}>
-                        {item.averageRating.toFixed(1)}
-                      </Text>
-                    </View>
+                    <Text style={styles.teacherName}>{item.teacherName || NO_CLASS_TEACHER}</Text>
+                    {rating === null ? (
+                      <Text style={styles.noRatingText}>{NO_CLASS_RATING}</Text>
+                    ) : (
+                      <View style={styles.teacherRating}>
+                        {renderStars(rating)}
+                        <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
+                      </View>
+                    )}
                   </View>
                 </View>
               </View>
-            )}
+              );
+            }}
           />
         )}
       </SafeAreaView>
@@ -858,6 +862,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: "#F59E0B",
+  },
+  noRatingText: {
+    fontSize: 13,
+    color: "#6B7280",
   },
 
   // Modal styles

@@ -14,6 +14,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useChildrenStore } from "@/lib/stores/children-store";
+import { formatDateVN } from "@/lib/format/date";
 import {
   gradingService,
   StudentGradeRecord,
@@ -232,7 +233,7 @@ export default function GradeDetailScreen() {
                         {f.gradedBy?.name || "Giáo viên"}
                       </Text>
                       <Text style={styles.commentDate}>
-                        {new Date(f.gradedAt).toLocaleDateString("vi-VN")}
+                        {formatDateVN(f.gradedAt)}
                       </Text>
                     </View>
                   </View>
