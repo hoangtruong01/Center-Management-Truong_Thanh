@@ -57,7 +57,7 @@ function AttendanceDetailModal({
             );
 
             // Mock app status check - in reality, check if parent has a registered FCM token or account
-            const hasApp = !!student.parentPhone; 
+            const hasApp = !!(student as { parentPhone?: string }).parentPhone;
 
             return {
               studentId: student._id,
@@ -221,7 +221,7 @@ export default function AttendanceManager() {
                     <p className="text-red-600 text-[11px] font-bold">Nghỉ {student.stats?.absent}/{student.stats?.total} buổi</p>
                   </div>
                 </div>
-                <Button size="icon" variant="ghost" className="text-emerald-600 hover:bg-emerald-50 rounded-full h-10 w-10">
+                <Button size="sm" variant="ghost" className="text-emerald-600 hover:bg-emerald-50 rounded-full h-10 w-10 p-0">
                   <Phone size={18} fill="currentColor" />
                 </Button>
               </div>
