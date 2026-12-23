@@ -45,7 +45,10 @@ export const FEEDBACK_ERROR = {
   INVALID_FILTER: 'FEEDBACK_INVALID_FILTER',
 } as const;
 
-/** Số đánh giá tối thiểu của 1 nhóm (lớp + đợt) thì GV mới thấy nhận xét (G5b-8). */
+/**
+ * Số đánh giá tối thiểu thì GV mới thấy nhận xét và các con số (trung bình, số lượt tốt) của
+ * 1 nhóm (lớp + đợt) hoặc của toàn bộ (G5b-8). Dưới ngưỡng thì 1–2 lượt dễ đoán ra người chấm.
+ */
 export const MIN_FEEDBACKS_FOR_COMMENTS = 3;
 
 type Criteria = {
@@ -462,7 +465,10 @@ export class FeedbackService {
           className: g.className,
           periodName: g.periodName,
           totalFeedbacks: g.items.length,
-          ...this.calculateAverageRatings(g.items),
+          ...(visible
+            ? this.calculateAverageRatings(g.items)
+            : { averageRating: null, averageCriteria: null }),
+          statsHidden: !visible,
           comments,
           commentsHidden: !visible,
         };
@@ -473,10 +479,16 @@ export class FeedbackService {
           (a.className ?? '').localeCompare(b.className ?? '', 'vi'),
       );
 
+    const overallVisible = rows.length >= MIN_FEEDBACKS_FOR_COMMENTS;
     return {
-      stats: this.calculateAverageRatings(rows),
+      stats: overallVisible
+        ? this.calculateAverageRatings(rows)
+        : { averageRating: null, averageCriteria: null },
+      statsHidden: !overallVisible,
       totalFeedbacks: rows.length,
-      goodRatings: rows.filter((f) => f.rating >= 4).length,
+      goodRatings: overallVisible
+        ? rows.filter((f) => f.rating >= 4).length
+        : null,
       minFeedbacksForComments: MIN_FEEDBACKS_FOR_COMMENTS,
       classes,
       // Giữ cho app cũ: chỉ còn nhận xét của nhóm đủ ngưỡng, không có rating/_id/createdAt.

@@ -360,12 +360,17 @@ describe('Feedback access (e2e)', () => {
 
   describe('GET /feedback/my-ratings (G5b-8, G5b-V2, quyết định c)', () => {
     type Ratings = {
+      stats: { averageRating: number | null; averageCriteria: unknown };
+      statsHidden: boolean;
       totalFeedbacks: number;
-      goodRatings: number;
+      goodRatings: number | null;
       classes: {
         className: string;
         periodName: string;
         totalFeedbacks: number;
+        averageRating: number | null;
+        averageCriteria: unknown;
+        statsHidden: boolean;
         comments: string[];
         commentsHidden: boolean;
       }[];
@@ -377,10 +382,18 @@ describe('Feedback access (e2e)', () => {
     const group = (r: Ratings, cls: string) =>
       r.classes.find((c) => c.className === cls);
 
-    it('Dưới 3 lượt: chỉ có số tổng hợp, ẩn nhận xét', async () => {
+    it('Nhóm dưới 3 lượt: chỉ có số lượt, ẩn điểm trung bình và nhận xét', async () => {
       const r = await myRatings('teacherA');
       const g1 = group(r, 'Lớp 1');
       expect(g1?.totalFeedbacks).toBe(2);
+      expect(g1?.averageRating).toBeNull();
+      expect(g1?.averageCriteria).toBeNull();
+      expect(g1?.statsHidden).toBe(true);
+      // Tổng của GV A đã đủ 4 lượt (lớp 1, 4, 5) nên số tổng vẫn hiện.
+      expect(r.totalFeedbacks).toBe(4);
+      expect(r.statsHidden).toBe(false);
+      expect(r.stats.averageRating).toBe(4);
+      expect(r.goodRatings).toBe(4);
       expect(g1?.commentsHidden).toBe(true);
       expect(g1?.comments).toEqual([]);
       expect(r.feedbacks).toEqual([]);
@@ -397,6 +410,8 @@ describe('Feedback access (e2e)', () => {
       const r = await myRatings('teacherA');
       const g1 = group(r, 'Lớp 1');
       expect(g1?.totalFeedbacks).toBe(3);
+      expect(g1?.averageRating).toBe(4.3);
+      expect(g1?.statsHidden).toBe(false);
       expect(g1?.commentsHidden).toBe(false);
       expect(g1?.comments).toEqual(['An', 'Bình', 'Zebra']);
       expect(r.feedbacks).toHaveLength(3);
@@ -410,9 +425,14 @@ describe('Feedback access (e2e)', () => {
       expect(JSON.stringify(r)).not.toMatch(/studentId|createdAt|"_id"/);
     });
 
-    it('Chỉ thấy đánh giá của mình; HS => 403', async () => {
+    it('Chỉ thấy đánh giá của mình; tổng dưới 3 lượt thì ẩn số; HS => 403', async () => {
       const r = await myRatings('teacherB');
       expect(r.totalFeedbacks).toBe(1);
+      // Tổng dưới 3 lượt: ẩn cả điểm trung bình, tiêu chí và số lượt tốt.
+      expect(r.statsHidden).toBe(true);
+      expect(r.stats).toEqual({ averageRating: null, averageCriteria: null });
+      expect(r.goodRatings).toBeNull();
+      expect(r.classes[0].averageRating).toBeNull();
       await http().get('/feedback/my-ratings').set(as('s1')).expect(403);
     });
   });
