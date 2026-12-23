@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
+import { periodBranchLabel } from "@/lib/feedback/periods";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore, useBranchesStore, useClassesStore } from "@/lib/stores";
@@ -555,10 +556,7 @@ export default function AdminEvaluationsScreen() {
           <View style={styles.periodsList}>
             {periods.map((period) => {
               const statusConfig = getStatusConfig(period.status);
-              const branchName =
-                typeof period.branchId === "object"
-                  ? period.branchId?.name
-                  : "Tất cả cơ sở";
+              const branchName = periodBranchLabel(period.branchId, branches);
 
               return (
                 <View key={period._id} style={styles.periodCard}>
