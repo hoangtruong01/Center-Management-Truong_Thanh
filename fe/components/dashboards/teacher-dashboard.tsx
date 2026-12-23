@@ -896,12 +896,11 @@ function SettingsModal({
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Form state
+  // GV chỉ tự sửa được họ tên, số điện thoại, ảnh (PATCH /users/me/profile).
+  // Trình độ và ghi chú do trung tâm cập nhật nên chỉ hiển thị.
   const [formData, setFormData] = useState({
     name: user.name,
     phone: user.phone || "",
-    qualification: user.qualification || "",
-    teacherNote: user.teacherNote || "",
   });
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -924,24 +923,13 @@ function SettingsModal({
   };
 
   const handleSave = async () => {
+    const name = formData.name.trim();
+    if (!name) {
+      toast.error("Vui lòng nhập họ và tên");
+      return;
+    }
     setIsLoading(true);
     try {
-      const userId = user._id || user.id;
-      if (!userId) {
-        toast.error("Không tìm thấy thông tin người dùng", {
-          position: "top-right",
-          autoClose: 3000,
-          hideProgressBar: false,
-          closeOnClick: true,
-          pauseOnHover: true,
-          draggable: true,
-          progress: undefined,
-          theme: "light",
-          transition: Bounce,
-        });
-        return;
-      }
-
       let avatarUrl = user.avatarUrl;
 
       if (selectedFile) {
@@ -954,12 +942,10 @@ function SettingsModal({
         }
       }
 
-      await api.patch(`/users/${userId}`, {
-        name: formData.name,
-        phone: formData.phone,
-        qualification: formData.qualification,
-        teacherNote: formData.teacherNote,
-        avatarUrl: avatarUrl,
+      await api.patch("/users/me/profile", {
+        name,
+        phone: formData.phone.trim(),
+        ...(avatarUrl ? { avatarUrl } : {}),
       });
 
       toast.success("Cập nhật thông tin thành công!", {
@@ -976,11 +962,15 @@ function SettingsModal({
       setIsEditing(false);
       window.location.reload();
     } catch (error: unknown) {
-      const err = error as {
-        response?: { data?: { message?: string } };
-        message?: string;
-      };
-      toast.error(err.response?.data?.message || "Cập nhật thất bại", {
+      // Hiện câu của BE (message có thể là chuỗi hoặc mảng lỗi validate).
+      const message = (error as { response?: { data?: { message?: unknown } } })
+        .response?.data?.message;
+      const text = Array.isArray(message)
+        ? message.filter((m) => typeof m === "string").join(". ")
+        : typeof message === "string"
+          ? message
+          : "";
+      toast.error(text || "Cập nhật thất bại", {
         position: "top-right",
         autoClose: 3000,
         hideProgressBar: false,
@@ -1163,19 +1153,9 @@ function SettingsModal({
               Trình độ chuyên môn
             </label>
             <input
-              className={`w-full rounded-lg border px-3 py-2.5 transition-all ${isEditing
-                ? "border-blue-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                : "border-gray-300"
-                }`}
-              value={
-                isEditing
-                  ? formData.qualification
-                  : user.qualification || "Chưa cập nhật"
-              }
-              onChange={(e) =>
-                handleInputChange("qualification", e.target.value)
-              }
-              readOnly={!isEditing}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 bg-gray-50 text-gray-500 cursor-not-allowed"
+              value={user.qualification || "Chưa cập nhật"}
+              readOnly
             />
           </div>
 
@@ -1183,18 +1163,13 @@ function SettingsModal({
             <label className="text-gray-700 font-medium">Ghi chú</label>
             <textarea
               rows={3}
-              className={`w-full rounded-lg border px-3 py-2.5 transition-all ${isEditing
-                ? "border-blue-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                : "border-gray-300"
-                }`}
-              value={
-                isEditing
-                  ? formData.teacherNote
-                  : user.teacherNote || "Chưa có ghi chú"
-              }
-              onChange={(e) => handleInputChange("teacherNote", e.target.value)}
-              readOnly={!isEditing}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 bg-gray-50 text-gray-500 cursor-not-allowed"
+              value={user.teacherNote || "Chưa có ghi chú"}
+              readOnly
             />
+            <p className="text-xs text-gray-500">
+              Liên hệ trung tâm để cập nhật trình độ / ghi chú
+            </p>
           </div>
 
           <div className="flex gap-3 pt-2">
@@ -1231,8 +1206,6 @@ function SettingsModal({
                     setFormData({
                       name: user.name,
                       phone: user.phone || "",
-                      qualification: user.qualification || "",
-                      teacherNote: user.teacherNote || "",
                     });
                   }}
                   variant="outline"
