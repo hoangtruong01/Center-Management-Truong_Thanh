@@ -15,7 +15,6 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useUiStore } from "@/lib/stores/ui-store";
-import { friendlyError } from "@/lib/errors";
 import { useAuthStore } from "@/lib/stores";
 import {
   useFeedbackStore,
@@ -23,6 +22,14 @@ import {
   CRITERIA_LABELS,
   EvaluationCriteria,
 } from "@/lib/stores/feedback-store";
+import {
+  countText,
+  feedbackErrorMessage,
+  groupTitle,
+  hiddenText,
+  highestCriteria,
+  ratingText,
+} from "@/lib/feedback/ratings";
 
 export default function EvaluationsScreen() {
   const { theme } = useUiStore();
@@ -119,10 +126,13 @@ export default function EvaluationsScreen() {
       Alert.alert("Thành công", "Đánh giá đã được gửi thành công!");
       setModalVisible(false);
     } catch (error: any) {
-      Alert.alert(
-        "Lỗi",
-        friendlyError(error, "Không thể gửi đánh giá"),
-      );
+      const known = feedbackErrorMessage(error);
+      Alert.alert("Chưa gửi được đánh giá", known.message);
+      if (known.reload) {
+        // Already rated, period closed, class left…: the list is out of date
+        setModalVisible(false);
+        fetchPendingEvaluations();
+      }
     } finally {
       setSubmitting(false);
     }
@@ -192,17 +202,11 @@ export default function EvaluationsScreen() {
 
   // Render for Teacher - show their ratings (like web)
   if (isTeacher) {
-    const avgRating = myRatings?.stats?.averageRating || 0;
-    const badge = getRatingBadge(avgRating);
-    const goodRatings =
-      myRatings?.feedbacks.filter((f) => f.rating >= 4).length || 0;
-    const commentCount =
-      myRatings?.feedbacks.filter((f) => f.comment).length || 0;
-    const highestCriteria = myRatings?.stats?.averageCriteria
-      ? Math.max(
-          ...Object.values(myRatings.stats.averageCriteria).filter(Boolean),
-        )
-      : 0;
+    // Below the threshold (3 ratings) the server hides averages: null → "—"
+    const avgRating = myRatings?.averageRating ?? null;
+    const badge = avgRating !== null ? getRatingBadge(avgRating) : null;
+    const minFeedbacks = myRatings?.minFeedbacks ?? 3;
+    const best = highestCriteria(myRatings?.averageCriteria ?? null);
 
     return (
       <ScrollView
@@ -243,31 +247,40 @@ export default function EvaluationsScreen() {
                 <Text
                   style={[
                     styles.bigRating,
-                    { color: getRatingColor(avgRating) },
+                    { color: avgRating !== null ? getRatingColor(avgRating) : "#9CA3AF" },
                   ]}
                 >
-                  {avgRating.toFixed(1)}
+                  {ratingText(avgRating)}
                 </Text>
-                <StarRating value={Math.round(avgRating)} disabled size={22} />
-                <View
-                  style={[
-                    styles.ratingBadge,
-                    { backgroundColor: badge.bgColor },
-                  ]}
-                >
-                  <Text
-                    style={[styles.ratingBadgeText, { color: badge.textColor }]}
-                  >
-                    {badge.label}
-                  </Text>
-                </View>
+                {avgRating !== null && badge && (
+                  <>
+                    <StarRating value={Math.round(avgRating)} disabled size={22} />
+                    <View
+                      style={[
+                        styles.ratingBadge,
+                        { backgroundColor: badge.bgColor },
+                      ]}
+                    >
+                      <Text
+                        style={[styles.ratingBadgeText, { color: badge.textColor }]}
+                      >
+                        {badge.label}
+                      </Text>
+                    </View>
+                  </>
+                )}
                 <Text style={[styles.totalFeedbackText, isDark && styles.textMuted]}>
                   Dựa trên {myRatings?.totalFeedbacks || 0} đánh giá
                 </Text>
+                {myRatings?.statsHidden && (
+                  <Text style={[styles.totalFeedbackText, isDark && styles.textMuted]}>
+                    {hiddenText(minFeedbacks)}
+                  </Text>
+                )}
               </View>
 
               {/* Criteria Progress Bars - like web */}
-              {myRatings?.stats?.averageCriteria && (
+              {myRatings?.averageCriteria && (
                 <View style={styles.criteriaProgressSection}>
                   <View style={styles.criteriaProgressHeader}>
                     <Ionicons
@@ -290,7 +303,7 @@ export default function EvaluationsScreen() {
                     >
                   ).map((key) => {
                     const value =
-                      myRatings.stats.averageCriteria![key] || 0;
+                      myRatings.averageCriteria![key] || 0;
                     const percentage = (value / 5) * 100;
                     return (
                       <View key={key} style={styles.criteriaProgressRow}>
@@ -349,7 +362,7 @@ export default function EvaluationsScreen() {
               <View style={[styles.quickStatCard, isDark && styles.cardDark]}>
                 <Ionicons name="star" size={28} color="#F59E0B" />
                 <Text style={[styles.quickStatValue, isDark && styles.textDark]}>
-                  {goodRatings}
+                  {countText(myRatings?.goodRatings)}
                 </Text>
                 <Text style={[styles.quickStatLabel, isDark && styles.textMuted]}>
                   Đánh giá tốt
@@ -358,7 +371,7 @@ export default function EvaluationsScreen() {
               <View style={[styles.quickStatCard, isDark && styles.cardDark]}>
                 <Ionicons name="chatbubble" size={28} color="#3B82F6" />
                 <Text style={[styles.quickStatValue, isDark && styles.textDark]}>
-                  {commentCount}
+                  {myRatings?.commentCount ?? 0}
                 </Text>
                 <Text style={[styles.quickStatLabel, isDark && styles.textMuted]}>
                   Có nhận xét
@@ -367,7 +380,7 @@ export default function EvaluationsScreen() {
               <View style={[styles.quickStatCard, isDark && styles.cardDark]}>
                 <Ionicons name="trending-up" size={28} color="#10B981" />
                 <Text style={[styles.quickStatValue, isDark && styles.textDark]}>
-                  {highestCriteria ? highestCriteria.toFixed(1) : "-"}
+                  {ratingText(best)}
                 </Text>
                 <Text style={[styles.quickStatLabel, isDark && styles.textMuted]}>
                   Điểm cao nhất
@@ -380,10 +393,10 @@ export default function EvaluationsScreen() {
               <View style={styles.feedbacksSectionHeader}>
                 <Ionicons name="chatbubbles" size={20} color="#3B82F6" />
                 <Text style={[styles.sectionTitle, isDark && styles.textDark]}>
-                  Nhận xét từ học sinh
+                  Theo lớp và đợt đánh giá
                 </Text>
               </View>
-              {myRatings?.feedbacks.filter((f) => f.comment).length === 0 ? (
+              {(myRatings?.groups.length ?? 0) === 0 ? (
                 <View style={styles.noCommentsState}>
                   <Ionicons name="happy-outline" size={40} color="#D1D5DB" />
                   <Text style={styles.noCommentsText}>
@@ -391,43 +404,47 @@ export default function EvaluationsScreen() {
                   </Text>
                 </View>
               ) : (
-                myRatings?.feedbacks
-                  .filter((f) => f.comment)
-                  .map((fb) => (
-                    <View
-                      key={fb._id}
-                      style={[
-                        styles.feedbackCard,
-                        isDark && styles.feedbackCardDark,
-                      ]}
-                    >
-                      <View style={styles.feedbackHeader}>
-                        <View style={styles.feedbackHeaderLeft}>
-                          <StarRating value={fb.rating} size={14} disabled />
-                          {fb.className && (
-                            <View style={styles.classNameBadge}>
-                              <Text style={styles.classNameBadgeText}>
-                                {fb.className}
-                              </Text>
-                            </View>
-                          )}
+                myRatings?.groups.map((g) => (
+                  <View
+                    key={g.key}
+                    style={[
+                      styles.feedbackCard,
+                      isDark && styles.feedbackCardDark,
+                    ]}
+                  >
+                    <View style={styles.feedbackHeader}>
+                      <View style={styles.feedbackHeaderLeft}>
+                        <View style={styles.classNameBadge}>
+                          <Text style={styles.classNameBadgeText}>
+                            {groupTitle(g)}
+                          </Text>
                         </View>
-                        <Text style={styles.feedbackDate}>
-                          {new Date(fb.createdAt).toLocaleDateString("vi-VN")}
-                        </Text>
                       </View>
-                      {fb.comment && (
-                        <Text
-                          style={[
-                            styles.feedbackComment,
-                            isDark && styles.textMuted,
-                          ]}
-                        >
-                          "{fb.comment}"
-                        </Text>
-                      )}
+                      <Text style={styles.feedbackDate}>
+                        {g.totalFeedbacks} đánh giá · {ratingText(g.averageRating)}
+                        {g.averageRating !== null ? "★" : ""}
+                      </Text>
                     </View>
-                  ))
+                    {g.statsHidden || g.commentsHidden ? (
+                      <Text style={[styles.feedbackComment, isDark && styles.textMuted]}>
+                        {hiddenText(minFeedbacks)}
+                      </Text>
+                    ) : g.comments.length === 0 ? (
+                      <Text style={[styles.feedbackComment, isDark && styles.textMuted]}>
+                        Chưa có nhận xét bằng lời.
+                      </Text>
+                    ) : (
+                      g.comments.map((comment, i) => (
+                        <Text
+                          key={`${g.key}-${i}`}
+                          style={[styles.feedbackComment, isDark && styles.textMuted]}
+                        >
+                          "{comment}"
+                        </Text>
+                      ))
+                    )}
+                  </View>
+                ))
               )}
             </View>
           </>

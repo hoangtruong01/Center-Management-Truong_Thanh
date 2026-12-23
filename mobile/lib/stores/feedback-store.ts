@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { api } from "../api";
+import { friendlyError } from "../errors";
+import { parseMyRatings, TeacherRatings } from "../feedback/ratings";
 
 // Types
 export interface EvaluationCriteria {
@@ -43,22 +45,8 @@ export interface ActivePeriod {
   branchName?: string;
 }
 
-export interface TeacherRating {
-  feedbacks: {
-    _id: string;
-    rating: number;
-    criteria?: EvaluationCriteria;
-    comment?: string;
-    className?: string;
-    periodName?: string;
-    createdAt: string;
-  }[];
-  stats: {
-    averageRating: number;
-    averageCriteria: EvaluationCriteria | null;
-  };
-  totalFeedbacks: number;
-}
+/** GET /feedback/my-ratings, per class + period (see lib/feedback/ratings.ts). */
+export type TeacherRating = TeacherRatings;
 
 // Labels for criteria in Vietnamese
 export const CRITERIA_LABELS: Record<keyof EvaluationCriteria, string> = {
@@ -113,12 +101,12 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
     try {
       const response = await api.get("/feedback/my-ratings");
       set({
-        myRatings: response.data,
+        myRatings: parseMyRatings(response.data),
         loading: false,
       });
     } catch (error: any) {
       set({
-        error: error.response?.data?.message || "Không thể tải đánh giá",
+        error: friendlyError(error, "Không thể tải đánh giá"),
         loading: false,
       });
     }
