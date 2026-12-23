@@ -1,45 +1,80 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
   Get,
+  Logger,
   Param,
   Patch,
   Post,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
-  BadRequestException,
-  Res,
-  NotFoundException,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
-  ApiOperation,
-  ApiTags,
-  ApiParam,
-  ApiConsumes,
   ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
 } from '@nestjs/swagger';
 import { diskStorage } from 'multer';
-import { extname, join } from 'path';
+import { randomBytes } from 'crypto';
 import { existsSync, mkdirSync } from 'fs';
-import { DocumentsService } from './documents.service';
+import { unlink } from 'fs/promises';
+import {
+  DocumentsService,
+  documentFileUrl,
+  documentsDir,
+} from './documents.service';
 import { CreateDocumentDto } from './dto/create-document.dto';
 import { UpdateDocumentDto } from './dto/update-document.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import type { UserDocument } from '../users/schemas/user.schema';
+import { CurrentActor, type Actor } from '../common/authz';
 
-// Ensure uploads directory exists
-const uploadsDir = join(process.cwd(), 'uploads', 'documents');
-if (!existsSync(uploadsDir)) {
-  mkdirSync(uploadsDir, { recursive: true });
+const ALL_ROLES = [
+  UserRole.Admin,
+  UserRole.Teacher,
+  UserRole.Student,
+  UserRole.Parent,
+];
+
+/** Loại file được nhận và đuôi file lưu trên đĩa (đuôi theo MIME, không lấy từ tên client gửi). */
+const DOCUMENT_MIME_EXT: Record<string, string> = {
+  'application/pdf': '.pdf',
+  'application/msword': '.doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+    '.docx',
+  'application/vnd.ms-excel': '.xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+  'application/vnd.ms-powerpoint': '.ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation':
+    '.pptx',
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/gif': '.gif',
+  'image/webp': '.webp',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'audio/mpeg': '.mp3',
+  'audio/wav': '.wav',
+  'text/plain': '.txt',
+  'application/zip': '.zip',
+  'application/x-rar-compressed': '.rar',
+};
+
+/** Tên gốc chỉ để hiển thị và đặt tên khi tải về: bỏ phần thư mục, cắt độ dài. */
+function cleanOriginalName(name: string | undefined): string {
+  const base = (name ?? '').split(/[/\\]/).pop()?.trim() ?? '';
+  return base.slice(0, 255) || 'document';
 }
 
 @ApiTags('Documents')
@@ -47,52 +82,38 @@ if (!existsSync(uploadsDir)) {
 @Controller('documents')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class DocumentsController {
-  constructor(private readonly documentsService: DocumentsService) { }
+  private readonly logger = new Logger(DocumentsController.name);
+
+  constructor(private readonly documentsService: DocumentsService) {}
 
   @Post('upload')
   @Roles(UserRole.Admin, UserRole.Teacher)
   @UseInterceptors(
     FileInterceptor('file', {
       storage: diskStorage({
-        destination: uploadsDir,
-        filename: (req, file, cb) => {
-          const uniqueSuffix =
-            Date.now() + '-' + Math.round(Math.random() * 1e9);
-          const ext = extname(file.originalname);
-          cb(null, `doc-${uniqueSuffix}${ext}`);
+        destination: (_req, _file, cb) => {
+          const dir = documentsDir();
+          if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+          cb(null, dir);
+        },
+        filename: (_req, file, cb) => {
+          const ext = DOCUMENT_MIME_EXT[file.mimetype] ?? '';
+          cb(null, `doc-${Date.now()}-${randomBytes(8).toString('hex')}${ext}`);
         },
       }),
       limits: {
-        fileSize: 50 * 1024 * 1024, // 50MB limit
+        fileSize: 50 * 1024 * 1024, // 50MB
       },
-      fileFilter: (req, file, cb) => {
-        // Allow common document types
-        const allowedMimes = [
-          'application/pdf',
-          'application/msword',
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-          'application/vnd.ms-excel',
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          'application/vnd.ms-powerpoint',
-          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-          'image/jpeg',
-          'image/png',
-          'image/gif',
-          'image/webp',
-          'video/mp4',
-          'video/webm',
-          'audio/mpeg',
-          'audio/wav',
-          'text/plain',
-          'application/zip',
-          'application/x-rar-compressed',
-        ];
-        console.log('Checking file upload:', file.originalname, file.mimetype);
-        if (allowedMimes.includes(file.mimetype)) {
+      fileFilter: (_req, file, cb) => {
+        if (DOCUMENT_MIME_EXT[file.mimetype]) {
           cb(null, true);
         } else {
-          console.error('File rejected (MIME):', file.mimetype);
-          cb(new BadRequestException('Loại file không được hỗ trợ: ' + file.mimetype), false);
+          cb(
+            new BadRequestException(
+              'Loại file không được hỗ trợ: ' + file.mimetype,
+            ),
+            false,
+          );
         }
       },
     }),
@@ -113,64 +134,48 @@ export class DocumentsController {
     },
   })
   async uploadDocument(
-    @CurrentUser() user: UserDocument,
+    @CurrentActor() actor: Actor,
     @UploadedFile() file: Express.Multer.File,
     @Body() dto: CreateDocumentDto,
   ) {
     if (!file) {
       throw new BadRequestException('Vui lòng chọn file để upload');
     }
-
-    // Parse classIds if it comes as JSON string from FormData
-    let classIds: string[] | undefined = undefined;
-
-    if (dto.classIds) {
-      if (typeof dto.classIds === 'string') {
-        try {
-          const parsed = JSON.parse(dto.classIds);
-          classIds = Array.isArray(parsed) ? parsed : undefined;
-        } catch (e) {
-          console.warn('Failed to parse classIds JSON:', dto.classIds);
-          // If parsing fails, treat as undefined (will use teacher's classes)
-        }
-      } else if (Array.isArray(dto.classIds)) {
-        classIds = dto.classIds;
-      }
+    try {
+      // Link do server sinh; bỏ qua fileUrl client gửi kèm.
+      return await this.documentsService.create(
+        actor,
+        { ...dto, fileUrl: undefined },
+        {
+          fileUrl: documentFileUrl(file.filename),
+          originalFileName: cleanOriginalName(file.originalname),
+        },
+      );
+    } catch (err) {
+      // Không giữ file mồ côi khi bị từ chối (sai lớp, sai chi nhánh...).
+      await unlink(file.path).catch(() =>
+        this.logger.warn(
+          `Không xoá được file tải lên bị từ chối: ${file.filename}`,
+        ),
+      );
+      throw err;
     }
-
-    console.log('Upload document request:', {
-      fileName: file.originalname,
-      size: file.size,
-      classIds,
-      visibility: dto.visibility,
-    });
-
-    // Generate file URL
-    const fileUrl = `/uploads/documents/${file.filename}`;
-
-    return this.documentsService.create(user, {
-      ...dto,
-      classIds,
-      fileUrl,
-      originalFileName: file.originalname,
-    });
   }
 
   @Post()
   @Roles(UserRole.Admin, UserRole.Teacher)
-  @ApiOperation({ summary: 'Tạo tài liệu mới với URL (Giáo viên/Admin)' })
-  create(@CurrentUser() user: UserDocument, @Body() dto: CreateDocumentDto) {
-    if (!dto.fileUrl) {
-      throw new BadRequestException('Vui lòng cung cấp URL file');
-    }
-    return this.documentsService.create(user, dto);
+  @ApiOperation({
+    summary: 'Tạo tài liệu dạng link ngoài http/https (Giáo viên/Admin)',
+  })
+  create(@CurrentActor() actor: Actor, @Body() dto: CreateDocumentDto) {
+    return this.documentsService.create(actor, dto);
   }
 
   @Get('my')
   @Roles(UserRole.Admin, UserRole.Teacher)
   @ApiOperation({ summary: 'Lấy tài liệu của giáo viên đang đăng nhập' })
-  findMyDocuments(@CurrentUser() user: UserDocument) {
-    return this.documentsService.findByTeacher(user._id.toString());
+  findMyDocuments(@CurrentActor() actor: Actor) {
+    return this.documentsService.findMine(actor);
   }
 
   @Get('for-student')
@@ -178,22 +183,23 @@ export class DocumentsController {
   @ApiOperation({
     summary: 'Lấy tài liệu cho học sinh (community + class của học sinh)',
   })
-  findForStudent(@CurrentUser() user: UserDocument) {
-    return this.documentsService.findForStudent(user._id.toString());
+  findForStudent(@CurrentActor() actor: Actor) {
+    return this.documentsService.findForStudent(actor);
   }
 
   @Get('community')
-  @ApiOperation({ summary: 'Lấy tất cả tài liệu cộng đồng (public)' })
+  @Roles(...ALL_ROLES)
+  @ApiOperation({ summary: 'Lấy tất cả tài liệu cộng đồng' })
   findCommunity() {
     return this.documentsService.findCommunity();
   }
 
   @Get('class/:classId')
   @Roles(UserRole.Admin, UserRole.Teacher)
-  @ApiOperation({ summary: 'Lấy tài liệu theo lớp' })
+  @ApiOperation({ summary: 'Lấy tài liệu theo lớp (admin hoặc GV dạy lớp)' })
   @ApiParam({ name: 'classId', description: 'ID của lớp học' })
-  findByClass(@Param('classId') classId: string) {
-    return this.documentsService.findByClass(classId);
+  findByClass(@CurrentActor() actor: Actor, @Param('classId') classId: string) {
+    return this.documentsService.findByClass(actor, classId);
   }
 
   @Get('teacher/:teacherId')
@@ -205,10 +211,11 @@ export class DocumentsController {
   }
 
   @Get(':id')
+  @Roles(...ALL_ROLES)
   @ApiOperation({ summary: 'Lấy chi tiết tài liệu' })
   @ApiParam({ name: 'id', description: 'ID của tài liệu' })
-  findOne(@Param('id') id: string) {
-    return this.documentsService.findOne(id);
+  findOne(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.documentsService.findOne(actor, id);
   }
 
   @Patch(':id')
@@ -216,58 +223,54 @@ export class DocumentsController {
   @ApiOperation({ summary: 'Cập nhật tài liệu' })
   @ApiParam({ name: 'id', description: 'ID của tài liệu' })
   update(
+    @CurrentActor() actor: Actor,
     @Param('id') id: string,
     @Body() dto: UpdateDocumentDto,
-    @CurrentUser() user: UserDocument,
   ) {
-    return this.documentsService.update(id, dto, user);
+    return this.documentsService.update(actor, id, dto);
   }
 
   @Patch(':id/share-community')
   @Roles(UserRole.Admin, UserRole.Teacher)
   @ApiOperation({ summary: 'Chia sẻ tài liệu ra cộng đồng' })
   @ApiParam({ name: 'id', description: 'ID của tài liệu' })
-  shareToCommunity(@Param('id') id: string, @CurrentUser() user: UserDocument) {
-    return this.documentsService.shareToCommuity(id, user);
+  shareToCommunity(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.documentsService.shareToCommunity(actor, id);
   }
 
   @Patch(':id/restrict-class')
   @Roles(UserRole.Admin, UserRole.Teacher)
   @ApiOperation({ summary: 'Giới hạn tài liệu chỉ cho lớp học' })
   @ApiParam({ name: 'id', description: 'ID của tài liệu' })
-  restrictToClass(@Param('id') id: string, @CurrentUser() user: UserDocument) {
-    return this.documentsService.restrictToClass(id, user);
+  restrictToClass(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.documentsService.restrictToClass(actor, id);
   }
 
   @Patch(':id/download')
+  @Roles(...ALL_ROLES)
   @ApiOperation({ summary: 'Tăng số lượt tải xuống' })
   @ApiParam({ name: 'id', description: 'ID của tài liệu' })
-  incrementDownload(@Param('id') id: string) {
-    return this.documentsService.incrementDownload(id);
+  incrementDownload(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.documentsService.incrementDownload(actor, id);
   }
 
+  /** Tải file qua header Authorization (không nhận token trên URL). */
   @Get(':id/file')
+  @Roles(...ALL_ROLES)
   @ApiOperation({ summary: 'Tải xuống file tài liệu' })
   @ApiParam({ name: 'id', description: 'ID của tài liệu' })
-  async downloadFile(@Param('id') id: string, @Res() res: Response) {
-    const document = await this.documentsService.findOne(id);
-
-    // Increment download count
-    await this.documentsService.incrementDownload(id);
-
-    const filename = document.fileUrl?.split('/').pop() || '';
-    const filePath = join(process.cwd(), 'uploads', 'documents', filename);
-
-    // Check if file exists
-    if (!existsSync(filePath)) {
-      throw new NotFoundException('File không tồn tại trên hệ thống');
-    }
-
-    // Server file with attachment disposition to force download
-    res.download(filePath, document.originalFileName || 'document', (err) => {
-      if (err) {
-        console.error('Download error:', err);
-      }
+  async downloadFile(
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ) {
+    const { path, downloadName } = await this.documentsService.openFile(
+      actor,
+      id,
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.download(path, downloadName, (err) => {
+      if (err) this.logger.warn(`Lỗi gửi file tài liệu ${id}: ${err.message}`);
     });
   }
 
@@ -275,7 +278,7 @@ export class DocumentsController {
   @Roles(UserRole.Admin, UserRole.Teacher)
   @ApiOperation({ summary: 'Xóa tài liệu' })
   @ApiParam({ name: 'id', description: 'ID của tài liệu' })
-  remove(@Param('id') id: string, @CurrentUser() user: UserDocument) {
-    return this.documentsService.remove(id, user);
+  remove(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.documentsService.remove(actor, id);
   }
 }
