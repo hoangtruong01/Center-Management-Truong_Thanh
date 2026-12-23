@@ -13,6 +13,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { UserRole } from '../common/enums/role.enum';
 import { SUBJECT_LIST } from '../common/enums/subject.enum';
+import { emailMatcher, normalizeEmail } from '../common/email-match';
 import {
   AccessPolicyService,
   NOT_FOUND_MESSAGE,
@@ -153,6 +154,9 @@ export class UsersService {
 
     // Controller sinh mật khẩu tạm khi admin không nhập; tới đây phải luôn có mật khẩu.
     if (!dto.password) throw new BadRequestException('Thiếu mật khẩu');
+    if (dto.childEmail !== undefined) {
+      dto = { ...dto, childEmail: normalizeEmail(dto.childEmail) as string };
+    }
     const passwordHash = await bcrypt.hash(dto.password, 10);
 
     // Tính ngày hết hạn (5 năm sau)
@@ -219,22 +223,21 @@ export class UsersService {
     return this.userModel.findOne({ email }).exec();
   }
 
+  /**
+   * Phụ huynh của 1 học sinh: CHỈ theo childrenIds + childEmail (chính sách SEC-04).
+   * Không ghép theo SĐT (PH tự đổi được SĐT => nhận thông báo của HS khác).
+   * childEmail cũ có thể khác hoa thường / thừa khoảng trắng => so không phân biệt.
+   */
   async findParentsForStudent(student: {
     studentId: string;
     email?: string;
-    parentPhone?: string;
   }): Promise<User[]> {
-    const orConditions: any[] = [{ childrenIds: { $in: [student.studentId] } }];
-
+    const orConditions: Record<string, unknown>[] = [
+      { childrenIds: { $in: [student.studentId] } },
+    ];
     if (student.email) {
-      orConditions.push({ childEmail: student.email.toLowerCase().trim() });
+      orConditions.push({ childEmail: emailMatcher(student.email) });
     }
-
-    if (student.parentPhone) {
-      orConditions.push({ phone: student.parentPhone });
-    }
-
-    if (orConditions.length === 0) return [];
 
     return this.userModel
       .find({
@@ -251,12 +254,15 @@ export class UsersService {
    */
   async findByEmails(emails: string[]): Promise<UserDocument[]> {
     return this.userModel
-      .find({ childEmail: { $in: emails } })
+      .find({ childEmail: { $in: emails.map(emailMatcher) } })
       .select('_id name role email')
       .exec();
   }
 
   async update(id: string, dto: UpdateUserDto): Promise<User> {
+    if (dto.childEmail !== undefined) {
+      dto.childEmail = normalizeEmail(dto.childEmail) as string;
+    }
     if (dto.password) {
       const passwordHash = await bcrypt.hash(dto.password, 10);
       (dto as any).passwordHash = passwordHash;

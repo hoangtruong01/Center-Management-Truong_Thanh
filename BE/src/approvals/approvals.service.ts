@@ -245,7 +245,6 @@ export class ApprovalsService {
     const parentUsers = await this.usersService.findParentsForStudent({
       studentId,
       email: student.email,
-      parentPhone: student.parentPhone,
     });
 
     const studentName =

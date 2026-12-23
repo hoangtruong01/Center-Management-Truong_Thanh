@@ -14,6 +14,7 @@ import {
   isObjectIdString,
   toIdString,
 } from '../common/authz';
+import { emailMatcher } from '../common/email-match';
 
 /** Chỉ 3 trường cho danh bạ chat (G5a-1): không email, không passwordHash. */
 export type ChatUserSummary = {
@@ -79,7 +80,7 @@ export class ChatService {
                   $or: [
                     { childrenIds: { $in: idVariantsOf(studentIds) } },
                     ...(emails.length > 0
-                      ? [{ childEmail: { $in: emails } }]
+                      ? [{ childEmail: { $in: emails.map(emailMatcher) } }]
                       : []),
                   ],
                 },

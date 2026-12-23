@@ -13,6 +13,7 @@ import {
 import { Transform } from 'class-transformer';
 import { UserRole } from '../../common/enums/role.enum';
 import { IsAllowedAvatarUrl } from '../../common/security/avatar-url';
+import { normalizeEmail } from '../../common/email-match';
 import { UserStatus } from '../../common/enums/user-status.enum';
 import { Gender, ScholarshipType } from '../schemas/user.schema';
 
@@ -66,7 +67,8 @@ export class CreateUserDto {
   @IsOptional()
   mustChangePassword?: boolean;
 
-  // Email con (dành cho phụ huynh)
+  // Email con (dành cho phụ huynh). Lưu dạng chuẩn: bỏ khoảng trắng, chữ thường.
+  @Transform(({ value }) => normalizeEmail(value))
   @IsOptional()
   @IsString()
   childEmail?: string;
