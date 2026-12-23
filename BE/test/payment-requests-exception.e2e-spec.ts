@@ -157,6 +157,23 @@ describe('Payment requests: từ chối ngoại lệ (e2e)', () => {
     expect(res.body.code).toBe('NOT_FOUND');
   });
 
+  it('POST /payment-requests/class: classId sai định dạng => 400 (không phải 500)', async () => {
+    const res = await http()
+      .post('/payment-requests/class')
+      .set(as('admin'))
+      .send({ classId: 'abc', title: 'Học phí', amount: 100_000 })
+      .expect(400);
+    expect(JSON.stringify(res.body.message)).toContain('classId');
+  });
+
+  it('POST /payment-requests/class: classId đúng định dạng nhưng không có lớp => 404', async () => {
+    await http()
+      .post('/payment-requests/class')
+      .set(as('admin'))
+      .send({ classId: new Types.ObjectId().toString(), title: 'Học phí', amount: 100_000 })
+      .expect(404);
+  });
+
   it('id đúng định dạng nhưng không có => 404', async () => {
     await reject(new Types.ObjectId().toString()).expect(404);
   });

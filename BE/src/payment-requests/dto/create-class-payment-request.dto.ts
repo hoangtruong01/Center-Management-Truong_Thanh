@@ -5,13 +5,14 @@ import {
   IsOptional,
   IsDateString,
   IsIn,
+  IsMongoId,
   Min,
   Max,
 } from 'class-validator';
 
 export class CreateClassPaymentRequestDto {
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   classId: string;
 
   @IsNotEmpty()
