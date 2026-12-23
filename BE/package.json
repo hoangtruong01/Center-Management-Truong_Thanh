@@ -22,6 +22,7 @@
     "db:normalize-refs": "node dist/scripts/normalize-refs.js",
     "documents:orphans": "node dist/scripts/document-orphans.js",
     "sessions:approve-admin": "node dist/scripts/approve-admin-sessions.js",
+    "submissions:orphans": "node dist/scripts/submission-orphans.js",
     "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\" --fix",
     "test": "jest",
     "test:watch": "jest --watch",

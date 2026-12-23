@@ -215,6 +215,35 @@ describe('Submissions: tải file bài nộp (e2e)', () => {
       const res = await upload('student3', a, pdf('f10.pdf')).expect(400);
       expect(res.body.message).toMatch(/10 file chưa nộp/);
     });
+
+    it('upload bị từ chối ở bất kỳ bước nào không để lại file trên đĩa', async () => {
+      const full = nextAssignment();
+      for (let i = 0; i < 10; i++) await upload('student3', full, pdf(`g${i}.pdf`)).expect(201);
+      const before = readdirSync(storageDir).sort();
+
+      await upload('teacherA', a1[0], pdf()).expect(403);
+      await upload('student1', a2, pdf()).expect(404);
+      await upload('student1', 'abc', pdf()).expect(400);
+      await upload('student1', a1[0], {
+        buf: Buffer.from('MZ\x90\x00'),
+        name: 'virus.exe',
+        type: 'application/octet-stream',
+      }).expect(400);
+      await upload('student1', a1[0], { buf: PNG, name: 'bai.pdf', type: 'application/pdf' }).expect(400);
+      const big = Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)]);
+      expect(
+        (await upload('student1', a1[0], { buf: big, name: 'lon.pdf', type: 'application/pdf' })).status,
+      ).toBe(413);
+      await http()
+        .post('/submissions/upload')
+        .set(as('student1'))
+        .field('assignmentId', a1[0])
+        .attach('files', PDF, { filename: 'a.pdf', contentType: 'application/pdf' })
+        .expect(400);
+      await upload('student3', full, pdf('g10.pdf')).expect(400);
+
+      expect(readdirSync(storageDir).sort()).toEqual(before);
+    });
   });
 
   describe('nộp bài kèm file và quyền tải file', () => {
