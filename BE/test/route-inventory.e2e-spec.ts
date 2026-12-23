@@ -25,8 +25,6 @@ import { ANY_ROLE_KEY } from '../src/common/decorators/any-role.decorator';
 const KNOWN_UNMARKED: string[] = [
   // Chủ: tab BE (xem BE/docs/sec-04-phan-quyen.md). Đánh dấu xong route nào thì xoá dòng đó.
   'GET /assessments',
-  'GET /assignments/:id',
-  'GET /assignments/class/:classId',
   'GET /attendance',
   'GET /attendance/session/:sessionId',
   'GET /attendance/statistics',

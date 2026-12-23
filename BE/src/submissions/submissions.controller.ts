@@ -13,9 +13,10 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import type { UserDocument } from '../users/schemas/user.schema';
+import { CurrentActor, type Actor } from '../common/authz';
 
+// Kiểm theo bản ghi nằm trong SubmissionsService (SEC-04):
+// HS chỉ bài của mình, PH chỉ bài của con, GV chỉ bài của lớp mình dạy, admin tất cả.
 @ApiTags('Submissions')
 @ApiBearerAuth()
 @Controller('submissions')
@@ -25,39 +26,45 @@ export class SubmissionsController {
 
   @Post()
   @Roles(UserRole.Student)
-  @ApiOperation({ summary: 'Học sinh nộp bài' })
-  create(@CurrentUser() user: UserDocument, @Body() dto: CreateSubmissionDto) {
-    return this.submissionsService.create(user, dto);
+  @ApiOperation({ summary: 'Học sinh nộp bài (chỉ bài tập của lớp mình học)' })
+  create(@CurrentActor() actor: Actor, @Body() dto: CreateSubmissionDto) {
+    return this.submissionsService.create(actor, dto);
   }
 
   @Get('assignment/:assignmentId')
   @Roles(UserRole.Admin, UserRole.Teacher)
-  @ApiOperation({ summary: 'Xem danh sách nộp bài theo assignment (Giáo viên)' })
-  findByAssignment(@Param('assignmentId') assignmentId: string) {
-    return this.submissionsService.findByAssignment(assignmentId);
+  @ApiOperation({ summary: 'Danh sách nộp bài theo bài tập (admin, giáo viên của lớp)' })
+  findByAssignment(
+    @CurrentActor() actor: Actor,
+    @Param('assignmentId') assignmentId: string,
+  ) {
+    return this.submissionsService.findByAssignment(actor, assignmentId);
   }
 
-  // 3 route dưới chưa có client nào gọi và nhận id tuỳ ý, chưa kiểm học sinh/phụ huynh
-  // có quyền với bản ghi đó không. Tạm chỉ mở cho admin/giáo viên; khi làm màn cho
-  // học sinh/phụ huynh thì thêm kiểm theo bản ghi (AccessPolicyService) rồi mới mở rộng.
   @Get('student/:studentId')
-  @Roles(UserRole.Admin, UserRole.Teacher)
+  @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Student, UserRole.Parent)
   @ApiOperation({ summary: 'Lịch sử nộp bài của học sinh' })
-  findByStudent(@Param('studentId') studentId: string) {
-    return this.submissionsService.findByStudent(studentId);
+  findByStudent(
+    @CurrentActor() actor: Actor,
+    @Param('studentId') studentId: string,
+  ) {
+    return this.submissionsService.findByStudent(actor, studentId);
   }
 
   @Get('student/:studentId/stats')
-  @Roles(UserRole.Admin, UserRole.Teacher)
+  @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Student, UserRole.Parent)
   @ApiOperation({ summary: 'Thống kê nộp bài của học sinh (cho leaderboard)' })
-  getStudentStats(@Param('studentId') studentId: string) {
-    return this.submissionsService.getStudentStats(studentId);
+  getStudentStats(
+    @CurrentActor() actor: Actor,
+    @Param('studentId') studentId: string,
+  ) {
+    return this.submissionsService.getStudentStats(actor, studentId);
   }
 
   @Get(':id')
-  @Roles(UserRole.Admin, UserRole.Teacher)
+  @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Student, UserRole.Parent)
   @ApiOperation({ summary: 'Chi tiết submission' })
-  findOne(@Param('id') id: string) {
-    return this.submissionsService.findOne(id);
+  findOne(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.submissionsService.findOne(actor, id);
   }
 }
