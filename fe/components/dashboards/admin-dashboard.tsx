@@ -45,6 +45,12 @@ import UsersTab from "@/components/admin/tabs/UsersTab";
 import ClassesTab from "@/components/admin/tabs/ClassesTab";
 import FinanceTab from "@/components/admin/tabs/FinanceTab";
 import PayrollTab from "@/components/admin/tabs/PayrollTab";
+
+/**
+ * Tạm ẩn tab Lương: web gọi GET /admin/finance/payroll nhưng backend chưa có API tính lương
+ * theo block (chỉ có báo chi lương / giáo viên xác nhận). Bật lại khi API được duyệt và làm xong.
+ */
+const PAYROLL_TAB_ENABLED = false;
 import BranchesTab from "@/components/admin/tabs/BranchesTab";
 import LeaderboardTab from "@/components/admin/tabs/LeaderboardTab";
 import PaymentsTab from "@/components/admin/tabs/PaymentsTab";
@@ -2778,12 +2784,14 @@ export default function AdminDashboard({
             >
               💰 Tài chính
             </TabsTrigger>
+            {PAYROLL_TAB_ENABLED && (
             <TabsTrigger
               value="payroll"
               className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-lg data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-md transition-all"
             >
               💵 Lương (70/30)
             </TabsTrigger>
+            )}
             <TabsTrigger
               value="branches"
               className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
@@ -2943,6 +2951,7 @@ export default function AdminDashboard({
             />
           </TabsContent>
 
+          {PAYROLL_TAB_ENABLED && (
           <TabsContent value="payroll" className="mt-6">
             <PayrollTab
               selectedBranch={selectedBranch}
@@ -2955,6 +2964,7 @@ export default function AdminDashboard({
               clearError={clearFinanceError}
             />
           </TabsContent>
+          )}
 
           <TabsContent value="branches" className="mt-6">
             <BranchesTab

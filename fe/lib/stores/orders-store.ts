@@ -42,7 +42,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
   fetchMyOrders: async () => {
     set({ isLoading: true, error: null });
     try {
-      const response = await api.get("/orders/my");
+      const response = await api.get("/orders/me");
       set({ orders: response.data, isLoading: false });
     } catch (error: any) {
       const message = error.response?.data?.message || "Lỗi tải đơn hàng";
@@ -53,7 +53,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
   createOrder: async (classIds: string[]) => {
     set({ isLoading: true, error: null });
     try {
-      const response = await api.post("/orders/create", { classIds });
+      const response = await api.post("/orders", { classIds });
       const newOrder = response.data;
       set((state) => ({
         orders: [newOrder, ...state.orders],
