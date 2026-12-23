@@ -1,7 +1,14 @@
 "use client";
+import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import api from "@/lib/api";
+import { translateErrorMessage, useAuthStore } from "@/lib/stores/auth-store";
+import TempPasswordNotice from "@/components/pages/temp-password-notice";
+
+/** Trường tối thiểu để cấp lại mật khẩu cho 1 tài khoản. */
+type ResettableUser = { _id?: string; name?: string; email?: string };
 
 interface UsersTabProps {
   isAdmin: boolean;
@@ -50,6 +57,49 @@ export default function UsersTab({
   usersLoading,
   setSelectedUserDetail,
 }: UsersTabProps) {
+  // SEC-03 (3.1): admin cấp lại mật khẩu tạm cho 1 tài khoản (không áp cho chính mình).
+  const currentUserId = useAuthStore((s) => s.user?._id);
+  const [resetTarget, setResetTarget] = useState<ResettableUser | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
+  const [resetResult, setResetResult] = useState<{ name?: string; email?: string; password: string } | null>(null);
+
+  const canResetPassword = (user: ResettableUser) => isAdmin && !!user?._id && user._id !== currentUserId;
+
+  const openReset = (user: ResettableUser) => {
+    setResetError(null);
+    setResetTarget(user);
+  };
+
+  const closeReset = () => {
+    if (resetting) return;
+    setResetTarget(null);
+    setResetError(null);
+  };
+
+  const confirmReset = async () => {
+    if (!resetTarget) return;
+    setResetting(true);
+    setResetError(null);
+    try {
+      const res = await api.post(`/users/${resetTarget._id}/reset-password`);
+      setResetResult({ name: resetTarget.name, email: resetTarget.email, password: res.data.tempPassword });
+      setResetTarget(null);
+    } catch (err) {
+      setResetError(translateErrorMessage(err, "Không cấp lại được mật khẩu. Vui lòng thử lại"));
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  const rowProps = {
+    isAdmin,
+    getBranchName,
+    onDetail: setSelectedUserDetail,
+    canResetPassword,
+    onResetPassword: openReset,
+  };
+
   return (
     <div className="mt-6">
       <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
@@ -243,7 +293,7 @@ export default function UsersTab({
                   <div className="text-center py-8 text-gray-500">Chưa có dữ liệu</div>
                 ) : (
                   apiStudents.map((s) => (
-                    <UserRow key={s._id} user={s} isAdmin={isAdmin} getBranchName={getBranchName} onDetail={setSelectedUserDetail} />
+                    <UserRow key={s._id} user={s} {...rowProps} />
                   ))
                 ))}
               {activeAccountTab === "parents" &&
@@ -251,7 +301,7 @@ export default function UsersTab({
                   <div className="text-center py-8 text-gray-500">Chưa có dữ liệu</div>
                 ) : (
                   apiParents.map((p) => (
-                    <UserRow key={p._id} user={p} isAdmin={isAdmin} getBranchName={getBranchName} onDetail={setSelectedUserDetail} />
+                    <UserRow key={p._id} user={p} {...rowProps} />
                   ))
                 ))}
               {activeAccountTab === "teachers" &&
@@ -259,18 +309,68 @@ export default function UsersTab({
                   <div className="text-center py-8 text-gray-500">Chưa có dữ liệu</div>
                 ) : (
                   apiTeachers.map((t) => (
-                    <UserRow key={t._id} user={t} isAdmin={isAdmin} getBranchName={getBranchName} onDetail={setSelectedUserDetail} />
+                    <UserRow key={t._id} user={t} {...rowProps} />
                   ))
                 ))}
             </>
           )}
         </div>
       </Card>
+
+      {resetTarget && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onClick={closeReset}>
+          <Card className="w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="reset-password-title">
+            <h2 id="reset-password-title" className="text-xl font-bold text-gray-900">
+              Cấp lại mật khẩu
+            </h2>
+            <p className="text-sm text-gray-700">
+              Cấp mật khẩu tạm mới cho <span className="font-semibold">{resetTarget.name || resetTarget.email}</span>? Mật khẩu hiện tại sẽ hết dùng được.
+            </p>
+            {resetError && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{resetError}</p>}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={closeReset} disabled={resetting}>
+                Huỷ
+              </Button>
+              <Button type="button" className="bg-blue-600 hover:bg-blue-700" onClick={confirmReset} disabled={resetting}>
+                {resetting ? "Đang cấp..." : "Cấp lại"}
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {resetResult && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <Card className="w-full max-w-md p-6">
+            <TempPasswordNotice
+              title="Đã cấp lại mật khẩu"
+              name={resetResult.name}
+              email={resetResult.email}
+              password={resetResult.password}
+              onDone={() => setResetResult(null)}
+            />
+          </Card>
+        </div>
+      )}
     </div>
   );
 }
 
-function UserRow({ user, isAdmin, getBranchName, onDetail }: { user: any; isAdmin: boolean; getBranchName: any; onDetail: any }) {
+function UserRow({
+  user,
+  isAdmin,
+  getBranchName,
+  onDetail,
+  canResetPassword,
+  onResetPassword,
+}: {
+  user: any;
+  isAdmin: boolean;
+  getBranchName: any;
+  onDetail: any;
+  canResetPassword: (user: ResettableUser) => boolean;
+  onResetPassword: (user: ResettableUser) => void;
+}) {
   const isTeacher = user.role === "teacher";
   const isStudent = user.role === "student";
   const isParent = user.role === "parent";
@@ -298,9 +398,16 @@ function UserRow({ user, isAdmin, getBranchName, onDetail }: { user: any; isAdmi
       </div>
       <div className="text-right">
         <p className="text-[10px] text-gray-500">{user.createdAt ? new Date(user.createdAt).toLocaleDateString("vi-VN") : ""}</p>
-        <Button variant="outline" size="sm" className="mt-2 rounded-lg text-xs h-8" onClick={() => onDetail(user)}>
-          Chi tiết
-        </Button>
+        <div className="mt-2 flex justify-end gap-2">
+          {canResetPassword(user) && (
+            <Button variant="outline" size="sm" className="rounded-lg text-xs h-8" onClick={() => onResetPassword(user)}>
+              Cấp lại mật khẩu
+            </Button>
+          )}
+          <Button variant="outline" size="sm" className="rounded-lg text-xs h-8" onClick={() => onDetail(user)}>
+            Chi tiết
+          </Button>
+        </div>
       </div>
     </div>
   );

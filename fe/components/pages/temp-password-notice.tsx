@@ -11,6 +11,8 @@ export const IMPORT_FILE_PASSWORD_WARNING =
   "File có mật khẩu tạm, xoá sau khi đã giao cho người dùng.";
 
 interface TempPasswordNoticeProps {
+  /** Mặc định "Đã tạo tài khoản"; đặt lại mật khẩu dùng tiêu đề riêng. */
+  title?: string;
   name?: string;
   email?: string;
   password: string;
@@ -22,6 +24,7 @@ interface TempPasswordNoticeProps {
  * muốn cấp lại thì admin đặt lại mật khẩu.
  */
 export default function TempPasswordNotice({
+  title = "Đã tạo tài khoản",
   name,
   email,
   password,
@@ -51,7 +54,7 @@ export default function TempPasswordNotice({
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-xl font-bold text-gray-900">Đã tạo tài khoản</h2>
+        <h2 className="text-xl font-bold text-gray-900">{title}</h2>
         {(name || email) && (
           <p className="text-sm text-gray-600 mt-1">
             {name}
