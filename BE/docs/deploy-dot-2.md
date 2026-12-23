@@ -86,7 +86,7 @@ Từ Đợt 2, web và app mobile mới tự yêu cầu máy chủ gửi cảnh 
 | C4 | Xác nhận index chống trùng đánh giá | mongosh: `db.feedbacks.getIndexes().filter(i => i.name === "uniq_submitted_feedback")` | Có 1 kết quả |
 | C5 | (Nên làm khi database có dữ liệu cũ) Ghi ngày vào lớp cho học sinh đang có trong lớp | `npm run classes:backfill-enrollments -- --fix-auto-absent` (chạy thử), đọc `reports/class-enrollments-*.json`, rồi `npm run classes:backfill-enrollments -- --fix-auto-absent --apply --confirm <tên db>` | Chạy thử lại lần nữa thì báo 0 dòng cần ghi, 0 bản cần gỡ |
 | C6 | (Tuỳ chọn, chỉ khi database có dữ liệu cũ) Duyệt các buổi học do admin tạo trước đây đang ở trạng thái chờ | `npm run sessions:approve-admin` (chạy thử), đọc kết quả, rồi `npm run sessions:approve-admin -- --apply --confirm <tên db>` | Học sinh và phụ huynh thấy lại các buổi đó |
-| C7 | (Tuỳ chọn) Liệt kê file tài liệu mồ côi, xem mục 2.1 | `npm run documents:orphans -- --out ./reports/document-orphans.json` | Có báo cáo, script không xoá gì |
+| C7 | (Tuỳ chọn) Liệt kê file tài liệu và file bài nộp mồ côi, xem mục 2.1 | `npm run documents:orphans -- --out ./reports/document-orphans.json` và `npm run submissions:orphans -- --out ./reports/submission-orphans.json` | Có 2 báo cáo, script không xoá gì |
 | C8 | Kiểm tra sau triển khai (mục 3) | | |
 
 Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, với `.env` của đúng môi trường đó. Lệnh nào có `--apply` thì **chủ dự án tự chạy** sau khi đã đọc kết quả chạy thử.
@@ -101,7 +101,12 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
    - **"mồ côi"**: file không có tài liệu nào trỏ tới. Thường do upload bị từ chối trước bản sửa kiểm tra file, hoặc server dừng giữa lúc ghi file và lúc lưu dữ liệu.
    - **"app KHÔNG đọc thư mục này"**: thư mục cũ, không còn được dùng sau khi đã đặt `DOCUMENT_FILES_DIR`.
    - **"Document trỏ tới file không còn trên đĩa"**: tải về sẽ báo không tìm thấy. Nhờ giáo viên tải lại, hoặc xoá tài liệu đó.
-2. Muốn xoá: sao lưu thư mục tài liệu trước. Chỉ xoá tay các file có tên trong báo cáo vừa chạy, và chỉ file đã cũ hơn vài giờ (để không xoá file của upload đang chạy dở). Xong thì chạy lại script để đối chiếu.
+2. Báo cáo file bài nộp có 4 nhóm:
+   - **A, file trên đĩa không có bản ghi:** rác, có thể xoá theo cách ở bước 3.
+   - **B, bản ghi mà file đã mất:** tải về sẽ báo không tìm thấy. Thường do Render xoá ổ đĩa khi deploy lại.
+   - **C, file chờ nộp bị bỏ dở:** học sinh tải lên nhưng không bấm nộp quá 30 ngày, hoặc bài tập hay tài khoản đã bị xoá.
+   - **D, bài nộp dở dang:** bài nộp đã trỏ tới file nhưng bản ghi file chưa gắn vào bài. **Không xoá.** Gửi cho dev để gắn lại.
+3. Muốn xoá: sao lưu thư mục tài liệu trước. Chỉ xoá tay các file có tên trong báo cáo vừa chạy, và chỉ file đã cũ hơn vài giờ (để không xoá file của upload đang chạy dở). Xong thì chạy lại script để đối chiếu.
 
 **Vì sao C6:** trước Đợt 2, buổi học do admin tạo có thể còn ở trạng thái "chờ duyệt". Buổi chờ duyệt thì học sinh và phụ huynh không thấy, và hệ thống không tự ghi vắng. Lệnh mặc định chỉ chạy thử, và chỉ xét buổi trong tương lai. Muốn xét cả buổi đã qua thì thêm `--include-past`. Database mới thì bỏ qua bước này.
 
