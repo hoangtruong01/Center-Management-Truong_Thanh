@@ -74,6 +74,14 @@ export class CheckConflictDto {
   @IsOptional()
   @IsMongoId()
   excludeSessionId?: string;
+
+  /**
+   * Lớp của buổi đang tạo/duyệt. Có thì kiểm thêm HS của lớp trùng lịch lớp khác
+   * (trường studentConflicts); không có thì response giữ nguyên như trước.
+   */
+  @IsOptional()
+  @IsMongoId()
+  classId?: string;
 }
 
 export class BulkSessionItemDto {

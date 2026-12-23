@@ -182,7 +182,7 @@ describe('Cảnh báo vắng + tỉ lệ chuyên cần theo lớp (e2e)', () => 
 
     // A1 (GV A, chi nhánh 1): 5 buổi trong 30 ngày + 1 buổi cũ 40 ngày trước.
     await mkClass('A1', 'teacherA', branch1, ['s1', 's2', 's3', 's4']);
-    const a1 = [];
+    const a1: Types.ObjectId[] = [];
     for (const d of [10, 8, 6, 4, 2]) a1.push(await mkSession('A1', d));
     const a1Old = await mkSession('A1', 40);
     // s1: P A E A A -> chuỗi 3 (buổi có phép bỏ qua, không cắt), vắng 3/5 = 60%.
@@ -202,7 +202,7 @@ describe('Cảnh báo vắng + tỉ lệ chuyên cần theo lớp (e2e)', () => 
     // A2 (GV A, chi nhánh 1): 11 buổi. s5 vào lớp sau buổi đầu -> 10 buổi, vắng 2 = 20%
     // (đúng ngưỡng). s6 đủ 11 buổi, vắng 2 = 18.2% -> không cảnh báo.
     await mkClass('A2', 'teacherA', branch1, ['s5', 's6']);
-    const a2 = [];
+    const a2: Types.ObjectId[] = [];
     for (let d = 25; d >= 5; d -= 2) a2.push(await mkSession('A2', d));
     await classModel.updateOne(
       { _id: ids.A2, 'enrollments.studentId': new Types.ObjectId(ids.s5) },

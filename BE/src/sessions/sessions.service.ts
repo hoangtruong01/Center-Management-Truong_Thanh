@@ -42,6 +42,10 @@ import {
 } from '../common/authz';
 import { findClassRecipients } from '../notifications/student-parent-recipients';
 import {
+  ClassForEnrollment,
+  loadEnrollmentMarks,
+} from '../classes/enrollment-dates';
+import {
   addDaysToDateKey,
   formatVnDate,
   normalizeTimeKey,
@@ -78,6 +82,28 @@ const SCHEDULE_LINK = '/(tabs)/schedule';
 /** Màn "Yêu cầu học bù" của GV trên app. */
 const MAKEUP_REQUESTS_LINK = '/makeup';
 const MY_REQUESTS_LIMIT = 100;
+/** check-conflict: số buổi trùng tối đa trả về cho mỗi HS (chỉ admin nhận chi tiết). */
+const STUDENT_CONFLICT_SESSIONS_MAX = 5;
+
+/** studentConflicts trong POST /sessions/check-conflict (chỉ có khi gửi classId). */
+type StudentConflictsResult = {
+  /** Số HS bị trùng (không phải số buổi). */
+  total: number;
+  items: Array<{
+    studentId: string;
+    studentName: string;
+    /** Chỉ admin có key này. */
+    sessions?: Array<{
+      sessionId: string;
+      classId: string;
+      className: string;
+      teacherName: string | null;
+      startTime: Date;
+      endTime: Date;
+      status: SessionStatus.Approved | SessionStatus.Pending;
+    }>;
+  }>;
+};
 
 export const sessionNotificationKey = {
   /** Mỗi người nhận 1 lần cho mỗi giờ bắt đầu: dời giờ rồi duyệt lại thì báo lại. */
@@ -888,14 +914,65 @@ export class SessionsService {
     return sessions;
   }
 
-  // Kiểm tra xung đột lịch của giáo viên. GV chỉ kiểm lịch của chính mình (G2-12).
+  /**
+   * Kiểm tra xung đột lịch. GV chỉ kiểm lịch của chính mình (G2-12).
+   * - hasConflict / conflicts: CHỈ lịch giáo viên (giữ nguyên nghĩa cho app cũ).
+   * - studentConflicts: chỉ có khi gửi classId; HS của lớp đó trùng lịch lớp khác.
+   *   Chỉ để cảnh báo, không chặn tạo/duyệt buổi.
+   * Admin gửi classId mà không có teacherId (lớp chưa gán GV) thì bỏ qua phần GV.
+   */
   async checkConflict(actor: Actor, dto: CheckConflictDto) {
-    const { startTime, endTime, excludeSessionId } = dto;
+    const { startTime, endTime, excludeSessionId, classId } = dto;
     const teacherId =
       actor.role === UserRole.Teacher ? actor.id : dto.teacherId;
-    if (!teacherId) {
+    if (!teacherId && !classId) {
       throw new BadRequestException('Cần chọn giáo viên để kiểm tra lịch');
     }
+
+    // Kiểm phạm vi lớp trước: GV gửi lớp ngoài phạm vi thì 404 cho cả request.
+    const classDoc = classId ? await this.conflictScopeClass(actor, classId) : null;
+
+    const teacherPart = teacherId
+      ? await this.teacherConflicts(teacherId, startTime, endTime, excludeSessionId)
+      : { hasConflict: false, conflicts: [] as SessionDocument[] };
+
+    if (!classDoc) return teacherPart;
+    return {
+      ...teacherPart,
+      studentConflicts: await this.studentConflicts(
+        actor,
+        classDoc,
+        new Date(startTime),
+        new Date(endTime),
+        excludeSessionId,
+      ),
+    };
+  }
+
+  /** Lớp trong phạm vi của actor (+enrollments); ngoài phạm vi hoặc không có thì 404. */
+  private async conflictScopeClass(actor: Actor, classId: string) {
+    const scope = await this.authz.classScopeFilter(actor);
+    const classDoc = await this.classModel
+      .findOne({ _id: new Types.ObjectId(classId), ...scope })
+      .select('_id name studentIds +enrollments')
+      .lean()
+      .exec();
+    if (!classDoc) {
+      throw new NotFoundException({
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        message: NOT_FOUND_MESSAGE,
+      });
+    }
+    return classDoc;
+  }
+
+  private async teacherConflicts(
+    teacherId: string,
+    startTime: string,
+    endTime: string,
+    excludeSessionId?: string,
+  ) {
 
     // Lớp của giáo viên (khớp cả teacherId lưu dạng chuỗi)
     const classes = await this.classModel
@@ -932,6 +1009,149 @@ export class SessionsService {
       hasConflict: conflicts.length > 0,
       conflicts,
     };
+  }
+
+  /**
+   * HS của lớp X có buổi của lớp khác (đã duyệt hoặc chờ duyệt) giao giờ [start, end).
+   * - Chỉ HS đang trong cả X và lớp kia (studentIds hiện tại).
+   * - Buổi lớp kia chỉ tính nếu bắt đầu từ mốc HS vào lớp đó; buổi mới chỉ tính nếu
+   *   bắt đầu từ mốc HS vào X. Chỉ để cảnh báo nên mốc suy từ createdAt cũng dùng; ở đây
+   *   không đọc lần duyệt chuyển lớp, mốc có thể sớm hơn thực tế (cảnh báo thừa, không sót).
+   * - Admin nhận chi tiết buổi trùng (tối đa STUDENT_CONFLICT_SESSIONS_MAX mỗi HS);
+   *   GV chỉ nhận studentId, studentName (không có key sessions).
+   * Số truy vấn cố định, không tăng theo sĩ số.
+   */
+  private async studentConflicts(
+    actor: Actor,
+    classDoc: {
+      _id: Types.ObjectId;
+      studentIds?: unknown[];
+      enrollments?: ClassForEnrollment['enrollments'];
+    },
+    start: Date,
+    end: Date,
+    excludeSessionId?: string,
+  ): Promise<StudentConflictsResult> {
+    const empty: StudentConflictsResult = { total: 0, items: [] };
+    const classKey = classDoc._id.toString();
+    const studentIds = [
+      ...new Set((classDoc.studentIds ?? []).map((id) => String(id))),
+    ].filter(isObjectIdString);
+    if (studentIds.length === 0) return empty;
+    const studentSet = new Set(studentIds);
+    const studentOids = studentIds.map((id) => new Types.ObjectId(id));
+
+    const otherClasses = await this.classModel
+      .find({ _id: { $ne: classDoc._id }, studentIds: { $in: studentOids } })
+      .select('_id name teacherId studentIds +enrollments')
+      .lean()
+      .exec();
+    if (otherClasses.length === 0) return empty;
+
+    const sessionFilter: Record<string, unknown> = {
+      classId: { $in: otherClasses.map((c) => c._id) },
+      status: { $in: [SessionStatus.Approved, SessionStatus.Pending] },
+      startTime: { $lt: end },
+      endTime: { $gt: start },
+    };
+    if (excludeSessionId) {
+      sessionFilter._id = { $ne: new Types.ObjectId(excludeSessionId) };
+    }
+    const overlapping = await this.model
+      .find(sessionFilter)
+      .select('_id classId teacherId startTime endTime status')
+      .sort({ startTime: 1 })
+      .lean()
+      .exec();
+    if (overlapping.length === 0) return empty;
+
+    // Mốc vào lớp, chỉ cho HS của X (bớt việc suy mốc cho HS khác của lớp kia).
+    const onlyX = (ids?: unknown[]) =>
+      (ids ?? []).filter((id) => studentSet.has(String(id)));
+    const marks = await loadEnrollmentMarks(
+      [
+        { ...classDoc, studentIds: onlyX(classDoc.studentIds) },
+        ...otherClasses.map((c) => ({ ...c, studentIds: onlyX(c.studentIds) })),
+      ],
+      {
+        userCreatedAt: async (ids) => {
+          const users = await this.userModel
+            .find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } })
+            .select('createdAt')
+            .lean<Array<{ _id: Types.ObjectId; createdAt?: Date }>>()
+            .exec();
+          const map = new Map<string, Date>();
+          for (const u of users) {
+            if (u.createdAt) map.set(u._id.toString(), u.createdAt);
+          }
+          return map;
+        },
+        transferApprovals: () => Promise.resolve([]),
+      },
+    );
+    const inClassAt = (cid: string, sid: string, at: Date) => {
+      const mark = marks.get(cid)?.get(sid);
+      return !!mark && at.getTime() >= mark.at.getTime();
+    };
+
+    const classById = new Map(otherClasses.map((c) => [c._id.toString(), c]));
+    const hits = new Map<string, typeof overlapping>();
+    for (const s of overlapping) {
+      const cls = classById.get(String(s.classId));
+      if (!cls) continue;
+      const cid = cls._id.toString();
+      for (const raw of cls.studentIds ?? []) {
+        const sid = String(raw);
+        if (!studentSet.has(sid)) continue;
+        if (!inClassAt(classKey, sid, start)) continue;
+        if (!inClassAt(cid, sid, s.startTime)) continue;
+        const list = hits.get(sid) ?? [];
+        if (!list.some((x) => x._id.equals(s._id))) list.push(s);
+        hits.set(sid, list);
+      }
+    }
+    if (hits.size === 0) return empty;
+
+    const isAdmin = this.authz.isAdmin(actor);
+    const teacherIdOf = (s: (typeof overlapping)[number]) =>
+      s.teacherId ?? classById.get(String(s.classId))?.teacherId;
+    const nameIds = [
+      ...hits.keys(),
+      ...(isAdmin
+        ? [...hits.values()].flat().map((s) => teacherIdOf(s))
+        : []),
+    ]
+      .map((id) => (id ? String(id) : ''))
+      .filter(isObjectIdString);
+    const people = await this.userModel
+      .find({ _id: { $in: [...new Set(nameIds)].map((id) => new Types.ObjectId(id)) } })
+      .select('name')
+      .lean()
+      .exec();
+    const nameOf = new Map(people.map((u) => [u._id.toString(), u.name ?? '']));
+
+    const items = [...hits.entries()].map(([sid, list]) => {
+      const base = { studentId: sid, studentName: nameOf.get(sid) ?? '' };
+      if (!isAdmin) return base;
+      return {
+        ...base,
+        sessions: list.slice(0, STUDENT_CONFLICT_SESSIONS_MAX).map((s) => {
+          const cls = classById.get(String(s.classId));
+          const tid = teacherIdOf(s);
+          return {
+            sessionId: s._id.toString(),
+            classId: cls?._id.toString() ?? String(s.classId),
+            className: cls?.name ?? '',
+            teacherName: tid ? (nameOf.get(String(tid)) ?? null) : null,
+            startTime: s.startTime,
+            endTime: s.endTime,
+            status: s.status as SessionStatus.Approved | SessionStatus.Pending,
+          };
+        }),
+      };
+    });
+    items.sort((a, b) => a.studentName.localeCompare(b.studentName, 'vi'));
+    return { total: items.length, items };
   }
 
   // Tự động tạo sessions từ schedule của class
