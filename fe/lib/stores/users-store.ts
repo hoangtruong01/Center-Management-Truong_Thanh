@@ -80,7 +80,7 @@ interface UpdateUserData {
   password?: string;
   role?: UserRole;
   branchId?: string;
-  status?: "active" | "pending" | "inactive";
+  status?: "active" | "pending" | "locked";
   avatarUrl?: string;
   dateOfBirth?: string;
   // Thông tin giáo viên

@@ -159,7 +159,7 @@ export interface User {
   branchId?: string;
   avatarUrl?: string;
   dateOfBirth?: string;
-  status: "active" | "pending" | "inactive";
+  status: "active" | "pending" | "locked";
   mustChangePassword?: boolean;
   createdAt?: string;
   updatedAt?: string;

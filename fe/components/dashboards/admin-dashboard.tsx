@@ -125,6 +125,16 @@ interface BranchOption {
   status?: "active" | "inactive";
 }
 
+// Trạng thái tài khoản: khớp UserStatus của BE (pending | active | locked)
+const USER_STATUS_OPTIONS = [
+  { value: "active", label: "Đang hoạt động", color: "bg-green-100 text-green-700" },
+  { value: "locked", label: "Đã khoá", color: "bg-red-100 text-red-700" },
+  { value: "pending", label: "Chờ duyệt", color: "bg-yellow-100 text-yellow-700" },
+] as const;
+
+const findUserStatus = (status?: string) =>
+  USER_STATUS_OPTIONS.find((option) => option.value === status);
+
 // Modal chi tiết tài khoản
 interface UserDetail {
   _id: string;
@@ -225,18 +235,11 @@ function UserDetailModal({
     }
   };
 
-  const getStatusLabel = (status?: string) => {
-    switch (status) {
-      case "active":
-        return { label: "Hoạt động", color: "bg-green-100 text-green-700" };
-      case "pending":
-        return { label: "Chờ duyệt", color: "bg-yellow-100 text-yellow-700" };
-      case "inactive":
-        return { label: "Ngừng hoạt động", color: "bg-red-100 text-red-700" };
-      default:
-        return { label: "Không xác định", color: "bg-gray-100 text-gray-700" };
-    }
-  };
+  const getStatusLabel = (status?: string) =>
+    findUserStatus(status) ?? {
+      label: "Không rõ",
+      color: "bg-gray-100 text-gray-700",
+    };
 
   const roleInfo = getRoleLabel(user.role);
   const statusInfo = getStatusLabel(user.status);
@@ -611,7 +614,8 @@ function EditUserModal({
     branchId: user.branchId || "",
     dateOfBirth: user.dateOfBirth ? user.dateOfBirth.split("T")[0] : "",
     gender: user.gender || "",
-    status: user.status || "active",
+    // Trạng thái lạ hoặc trống → "" (Không rõ) và không gửi lên BE
+    status: (findUserStatus(user.status)?.value ?? "") as string,
     // Student fields
     parentName: user.parentName || "",
     parentPhone: user.parentPhone || "",
@@ -669,7 +673,7 @@ function EditUserModal({
       name: formData.name.trim(),
       phone: formData.phone.trim() || undefined,
       branchId: formData.branchId || undefined,
-      status: formData.status,
+      status: formData.status || undefined,
     };
 
     // Không update email vì email là unique identifier
@@ -853,9 +857,16 @@ function EditUserModal({
               }
               className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              <option value="active">Hoạt động</option>
-              <option value="pending">Chờ duyệt</option>
-              <option value="inactive">Ngừng hoạt động</option>
+              {formData.status === "" && (
+                <option value="" disabled>
+                  Không rõ
+                </option>
+              )}
+              {USER_STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
           </div>
 
