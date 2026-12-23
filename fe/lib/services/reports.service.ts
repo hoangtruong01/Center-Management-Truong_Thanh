@@ -4,12 +4,7 @@
  * để lấy câu báo lỗi.
  */
 import api from "@/lib/api";
-
-function filenameFromDisposition(header: unknown): string | null {
-  if (typeof header !== "string") return null;
-  const m = /filename="?([^";]+)"?/i.exec(header);
-  return m ? m[1] : null;
-}
+import { filenameFromDisposition } from "@/lib/content-disposition";
 
 async function blobErrorMessage(err: unknown, fallback: string): Promise<string> {
   const e = err as { response?: { status?: number; data?: unknown } };

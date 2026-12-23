@@ -1,6 +1,7 @@
 // API service for teacher assignments and grading
 
 import { apiRequest } from '@/lib/api';
+import type { SubmissionFileInfo } from '@/lib/services/submission-files';
 
 export interface Assignment {
   _id: string;
@@ -36,6 +37,8 @@ export interface Submission {
   fileUrl?: string;
   /** Link http(s) hoặc "/submissions/files/<id>" (riêng tư, mở bằng openSubmissionFile). */
   fileUrls?: string[];
+  /** Tên thật, loại, dung lượng của từng file (cùng thứ tự fileUrls). */
+  files?: SubmissionFileInfo[];
   content?: string;
   submittedAt: string;
   status: 'submitted' | 'late';

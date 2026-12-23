@@ -7,6 +7,10 @@ import { Assignment, AssignmentSchema } from './schemas/assignment.schema';
 import { ClassEntity, ClassSchema } from '../classes/schemas/class.schema';
 import { Submission, SubmissionSchema } from '../submissions/schemas/submission.schema';
 import { Grade, GradeSchema } from '../grades/schemas/grade.schema';
+import {
+  SubmissionFile,
+  SubmissionFileSchema,
+} from '../submissions/schemas/submission-file.schema';
 
 @Module({
   imports: [
@@ -15,6 +19,7 @@ import { Grade, GradeSchema } from '../grades/schemas/grade.schema';
       { name: ClassEntity.name, schema: ClassSchema },
       { name: Submission.name, schema: SubmissionSchema },
       { name: Grade.name, schema: GradeSchema },
+      { name: SubmissionFile.name, schema: SubmissionFileSchema },
     ]),
   ],
   controllers: [AssignmentsController],

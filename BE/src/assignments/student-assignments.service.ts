@@ -14,6 +14,15 @@ import {
   submissionFiles,
 } from '../submissions/schemas/submission.schema';
 import { Grade, GradeDocument } from '../grades/schemas/grade.schema';
+import {
+  SubmissionFile,
+  SubmissionFileDocument,
+} from '../submissions/schemas/submission-file.schema';
+import {
+  SubmissionFileInfo,
+  describeFiles,
+  loadUploadedFileInfos,
+} from '../submissions/submission-file-info';
 import { UserRole } from '../common/enums/role.enum';
 import {
   AccessPolicyService,
@@ -53,6 +62,7 @@ export interface StudentAssignmentItem {
     status: SubmissionStatus;
     content?: string;
     fileUrls: string[];
+    files: SubmissionFileInfo[];
   } | null;
   grade: {
     score: number;
@@ -98,6 +108,8 @@ export class StudentAssignmentsService {
     private readonly submissionModel: Model<SubmissionDocument>,
     @InjectModel(Grade.name)
     private readonly gradeModel: Model<GradeDocument>,
+    @InjectModel(SubmissionFile.name)
+    private readonly fileModel: Model<SubmissionFileDocument>,
     private readonly authz: AccessPolicyService,
   ) {}
 
@@ -167,7 +179,7 @@ export class StudentAssignmentsService {
       if (id) classIds.add(id);
     }
 
-    const [classRows, grades] = await Promise.all([
+    const [classRows, grades, uploaded] = await Promise.all([
       this.classModel
         .find({ _id: { $in: idVariantsOf(classIds) } }, { name: 1 })
         .lean<{ _id: Types.ObjectId; name?: string }[]>()
@@ -177,6 +189,10 @@ export class StudentAssignmentsService {
         .sort({ gradedAt: -1 })
         .lean<(Grade & { _id: Types.ObjectId })[]>()
         .exec(),
+      loadUploadedFileInfos(
+        this.fileModel,
+        submissions.flatMap((s) => submissionFiles(s)),
+      ),
     ]);
 
     const classNames = new Map(classRows.map((c) => [c._id.toString(), c.name || 'Lớp học']));
@@ -233,6 +249,7 @@ export class StudentAssignmentsService {
               status: sub.status,
               content: sub.content || undefined,
               fileUrls: submissionFiles(sub),
+              files: describeFiles(submissionFiles(sub), uploaded),
             }
           : null,
         grade: grade

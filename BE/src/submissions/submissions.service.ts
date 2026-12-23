@@ -10,6 +10,7 @@ import {
   SubmissionDocument,
   SubmissionStatus,
   SUBMISSION_MAX_FILES,
+  submissionFiles,
 } from './schemas/submission.schema';
 import {
   SubmissionFile,
@@ -18,9 +19,16 @@ import {
 } from './schemas/submission-file.schema';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 import { Grade, GradeDocument } from '../grades/schemas/grade.schema';
+import {
+  SubmissionFileInfo,
+  describeFiles,
+  loadUploadedFileInfos,
+} from './submission-file-info';
 
 /** Bài nộp trả về client, kèm điểm và nhận xét (null khi chưa chấm). */
 export type SubmissionView = Record<string, unknown> & {
+  /** Tên thật, loại, dung lượng của từng file trong fileUrls (cùng thứ tự). */
+  files: SubmissionFileInfo[];
   score: number | null;
   maxScore: number | null;
   feedback: string | null;
@@ -228,12 +236,15 @@ export class SubmissionsService {
         .exec();
     }
 
-    // 6. Populate và trả về
-    return this.submissionModel
+    // 6. Populate và trả về (cùng dạng với GET: có files, score...)
+    const saved = await this.submissionModel
       .findById(submission._id)
       .populate('assignmentId', 'title dueDate maxScore type')
       .populate('studentId', 'name email')
       .exec();
+    if (!saved) this.notFound();
+    const [view] = await this.withGrades([saved]);
+    return view;
   }
 
   /**
@@ -296,9 +307,14 @@ export class SubmissionsService {
       const key = keyOf(g.studentId, g.assignmentId);
       if (!latest.has(key)) latest.set(key, g);
     }
+    const uploaded = await loadUploadedFileInfos(
+      this.fileModel,
+      docs.flatMap((d) => submissionFiles(d)),
+    );
 
     return docs.map((d) => {
       const json = d.toJSON() as unknown as SubmissionView;
+      json.files = describeFiles(submissionFiles(d), uploaded);
       const g = latest.get(keyOf(d.studentId, d.assignmentId));
       const assignmentMax = (d.assignmentId as unknown as { maxScore?: number } | null)?.maxScore;
       if (g) {

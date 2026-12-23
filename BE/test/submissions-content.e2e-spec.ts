@@ -98,6 +98,7 @@ describe('Submissions: nội dung chữ và nhiều file (e2e)', () => {
     const res = await submit({ assignmentId: nextAssignment(), content: '  Bài làm: 2 + 2 = 4  ' }).expect(201);
     expect(res.body.content).toBe('Bài làm: 2 + 2 = 4');
     expect(res.body.fileUrls).toEqual([]);
+    expect(res.body.files).toEqual([]);
     expect(res.body.fileUrl).toBeUndefined();
   });
 
@@ -109,6 +110,15 @@ describe('Submissions: nội dung chữ và nhiều file (e2e)', () => {
     }).expect(201);
     expect(res.body.fileUrls).toEqual([FILE(1), FILE(2), FILE(3)]);
     expect(res.body.fileUrl).toBe(FILE(1));
+    // Link ngoài: tên theo phần cuối URL, loại đoán theo đuôi, không có dung lượng
+    expect(res.body.files).toEqual(
+      [1, 2, 3].map((n) => ({
+        fileUrl: FILE(n),
+        fileName: `bai-${n}.pdf`,
+        mimeType: 'application/pdf',
+        size: null,
+      })),
+    );
   });
 
   it('client cũ gửi fileUrl vẫn nộp được, response có fileUrls', async () => {

@@ -5,6 +5,15 @@
  * - Link ngoài (Cloudinary cũ, http/https) mở thẳng.
  */
 import api from "@/lib/api";
+import { filenameFromDisposition } from "@/lib/content-disposition";
+
+/** files[] trong bài nộp (BE): tên thật, loại, dung lượng của từng file. */
+export interface SubmissionFileInfo {
+  fileUrl: string;
+  fileName: string;
+  mimeType: string | null;
+  size: number | null;
+}
 
 const PRIVATE_FILE = /^\/submissions\/files\/[a-f0-9]{24}$/i;
 
@@ -54,9 +63,17 @@ async function errorMessage(err: unknown): Promise<string> {
   return "Không mở được file, vui lòng thử lại";
 }
 
+/** "1,2 MB", "350 KB". */
+export function formatFileSize(bytes: number | null | undefined): string | null {
+  if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0) return null;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
+}
+
 /**
  * Mở file. Phải gọi trực tiếp trong sự kiện click: tab mới được mở trước khi tải
  * để trình duyệt không chặn popup.
+ * Tên file khi tải về: tên gốc từ Content-Disposition; không đọc được thì `${baseName}.<đuôi>`.
  */
 export async function openSubmissionFile(url: string, baseName = "bai-nop"): Promise<void> {
   if (!isPrivateSubmissionFile(url)) {
@@ -80,7 +97,9 @@ export async function openSubmissionFile(url: string, baseName = "bai-nop"): Pro
     tab?.close();
     const a = document.createElement("a");
     a.href = objectUrl;
-    a.download = `${baseName}.${EXT_BY_TYPE[type] ?? "bin"}`;
+    a.download =
+      filenameFromDisposition(res.headers?.["content-disposition"]) ??
+      `${baseName}.${EXT_BY_TYPE[type] ?? "bin"}`;
     document.body.appendChild(a);
     a.click();
     a.remove();

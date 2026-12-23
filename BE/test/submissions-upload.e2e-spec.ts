@@ -281,6 +281,21 @@ describe('Submissions: tải file bài nộp (e2e)', () => {
         .expect(201);
       expect(res.body.fileUrls).toEqual([fileUrl]);
       expect(res.body.fileUrl).toBe(fileUrl);
+      const expected = {
+        fileUrl,
+        fileName: 'Bài tập về nhà.pdf',
+        mimeType: 'application/pdf',
+        size: PDF.length,
+      };
+      expect(res.body.files).toEqual([expected]);
+      // GET chi tiết (GV) và danh sách của HS trả cùng files
+      const one = await http().get(`/submissions/${res.body._id}`).set(as('teacherA')).expect(200);
+      expect(one.body.files).toEqual([expected]);
+      const mine = await http().get('/assignments/my').set(as('student1')).expect(200);
+      const item = (mine.body.items as { submission: { _id: string; files: unknown[] } | null }[]).find(
+        (i) => i.submission?._id === res.body._id,
+      );
+      expect(item?.submission?.files).toEqual([expected]);
     });
 
     it('đã nộp: HS, PH của con, GV lớp, admin tải được; người ngoài 404', async () => {
