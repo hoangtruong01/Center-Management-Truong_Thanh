@@ -212,4 +212,5 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
   - Mobile: thông báo "thiết bị cũ sẽ bị đăng xuất" sau khi có thu hồi phiên (SEC-03 3.2).
   - BE-16: quy tắc chia lương.
   - Biên lai học phí cho phụ huynh.
-- e2e: 1 lỗi có sẵn ở accounts ("teacher should not list users").
+- e2e: toàn bộ xanh (786/786 tại 3467af9).
+- `POST /notifications/notify-makeup` (body không có DTO) chỉ còn app mobile cũ gọi. Xoá khi không còn ai dùng app cũ.
