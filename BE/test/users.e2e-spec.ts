@@ -218,13 +218,12 @@ describe('Users API (e2e)', () => {
       });
     });
 
-    it('teacher should be able to list users', async () => {
-      const res = await request(app.getHttpServer())
+    // SEC-04 (a): danh sách user chỉ dành cho admin.
+    it('teacher should not list users', async () => {
+      await request(app.getHttpServer())
         .get('/users')
         .set('Authorization', `Bearer ${teacherToken}`)
-        .expect(200);
-
-      expect(Array.isArray(res.body)).toBe(true);
+        .expect(403);
     });
 
     it('student should not list users', async () => {

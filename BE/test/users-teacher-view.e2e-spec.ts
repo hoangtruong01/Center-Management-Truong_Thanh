@@ -1,6 +1,7 @@
 /**
- * SEC-04 (d): giáo viên gọi GET /users và GET /users/:id chỉ nhận trường tối thiểu
- * của người cùng chi nhánh. GV không có chi nhánh không thấy ai. Admin không đổi.
+ * SEC-04: giáo viên không gọi được GET /users (danh sách, bước a); GET /users/:id người khác
+ * chỉ nhận trường tối thiểu của người cùng chi nhánh (bước d). GV không có chi nhánh không
+ * thấy ai. Admin không đổi.
  */
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -128,61 +129,45 @@ describe('GET /users cho giáo viên: chỉ trường tối thiểu (e2e)', () =
       expect({ f, v: u[f] }).toEqual({ f, v: undefined });
   };
 
-  it('GV có chi nhánh: chỉ thấy người cùng chi nhánh, không có trường nhạy cảm', async () => {
-    const res = await http().get('/users').set(as('teacherA')).expect(200);
-    const names = res.body.map((u: { name: string }) => u.name).sort();
-    expect(names).toEqual(['parentA', 'studentA', 'teacherA']);
-    res.body.forEach(expectMinimal);
+  it('SEC-04 (a): GV gọi GET /users (danh sách) => 403 với mọi tham số', async () => {
+    for (const who of ['teacherA', 'teacherNoBranch']) {
+      for (const q of ['', '?role=parent', `?branchId=${branchB}`]) {
+        await http().get(`/users${q}`).set(as(who)).expect(403);
+      }
+    }
+  });
 
-    const student = res.body.find(
-      (u: { name: string }) => u.name === 'studentA',
-    );
-    expect(student).toEqual({
+  it('GV không có chi nhánh: GET /users/:id người khác => 404', async () => {
+    await http()
+      .get(`/users/${ids.studentA}`)
+      .set(as('teacherNoBranch'))
+      .expect(404);
+  });
+
+  it('GV GET /users/:id phụ huynh / học sinh cùng chi nhánh: đúng các trường tối thiểu', async () => {
+    const parent = await http()
+      .get(`/users/${ids.parentA}`)
+      .set(as('teacherA'))
+      .expect(200);
+    expect(parent.body).toEqual({
+      _id: ids.parentA,
+      name: 'parentA',
+      role: UserRole.Parent,
+      branchId: branchA,
+      parentCode: 'PH0001',
+      childEmail: 'studenta@view.test',
+    });
+    const student = await http()
+      .get(`/users/${ids.studentA}`)
+      .set(as('teacherA'))
+      .expect(200);
+    expect(student.body).toEqual({
       _id: ids.studentA,
       name: 'studentA',
       role: UserRole.Student,
       branchId: branchA,
       studentCode: 'HS0001',
     });
-  });
-
-  it('GV lọc role=parent: có childEmail để ghép phụ huynh khi gửi thông báo điểm danh', async () => {
-    const res = await http()
-      .get('/users?role=parent')
-      .set(as('teacherA'))
-      .expect(200);
-    expect(res.body).toEqual([
-      {
-        _id: ids.parentA,
-        name: 'parentA',
-        role: UserRole.Parent,
-        branchId: branchA,
-        parentCode: 'PH0001',
-        childEmail: 'studenta@view.test',
-      },
-    ]);
-  });
-
-  it('GV truyền branchId chi nhánh khác: bị bỏ qua, vẫn chỉ chi nhánh mình', async () => {
-    const res = await http()
-      .get(`/users?branchId=${branchB}`)
-      .set(as('teacherA'))
-      .expect(200);
-    expect(res.body.some((u: { name: string }) => u.name === 'studentB')).toBe(
-      false,
-    );
-  });
-
-  it('GV không có chi nhánh: GET /users => [] (trước đây thấy cả hệ thống)', async () => {
-    const res = await http()
-      .get('/users')
-      .set(as('teacherNoBranch'))
-      .expect(200);
-    expect(res.body).toEqual([]);
-    await http()
-      .get(`/users/${ids.studentA}`)
-      .set(as('teacherNoBranch'))
-      .expect(404);
   });
 
   it('GV GET /users/:id: cùng chi nhánh => tối thiểu; khác chi nhánh / id sai / không tồn tại => 404', async () => {

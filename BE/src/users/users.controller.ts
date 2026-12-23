@@ -21,7 +21,6 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { UserRole } from '../common/enums/role.enum';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { User } from './schemas/user.schema';
 import type { UserDocument } from './schemas/user.schema';
 import { generateTempPassword } from '../common/security/temp-password';
 import { NOT_FOUND_MESSAGE, isObjectIdString, sameId } from '../common/authz';
@@ -75,29 +74,17 @@ export class UsersController {
     return { userId: id, tempPassword, mustChangePassword: true };
   }
 
+  // SEC-04 (a): danh sách user chỉ dành cho admin. Web/mobile của GV không còn gọi
+  // (thông báo điểm danh cho PH đã chuyển sang BE). GV xem 1 người qua GET /users/:id.
   @Get()
-  @Roles(UserRole.Admin, UserRole.Teacher)
-  async findAll(
-    @CurrentUser() currentUser: User,
+  @Roles(UserRole.Admin)
+  findAll(
     @Query('role') role?: UserRole,
     @Query('status') status?: string,
     @Query('branchId') branchId?: string,
     @Query('subject') subject?: string,
   ) {
-    if (currentUser.role === UserRole.Admin) {
-      return this.usersService.findAll({ role, status, branchId, subject });
-    }
-    // SEC-04 (d): giáo viên chỉ thấy người cùng chi nhánh, và chỉ trường tối thiểu.
-    // Không có chi nhánh thì không thấy ai (trước đây bỏ lọc => thấy cả hệ thống).
-    const ownBranchId = currentUser.branchId;
-    if (!ownBranchId) return [];
-    const users = await this.usersService.findAll({
-      role,
-      status,
-      branchId: String(ownBranchId),
-      subject,
-    });
-    return users.map(toTeacherUserView);
+    return this.usersService.findAll({ role, status, branchId, subject });
   }
 
   // Lấy danh sách môn học có sẵn
