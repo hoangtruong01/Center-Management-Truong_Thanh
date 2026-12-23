@@ -77,11 +77,39 @@ export function asciiSlug(input: string): string {
   );
 }
 
+/** "YYYY-MM-DD" của hôm nay theo giờ máy. */
+export function todayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate(),
+  ).padStart(2, "0")}`;
+}
+
+export type TuitionDebtStatus = "all" | "unpaid" | "overdue" | "paid";
+
+export interface TuitionDebtParams {
+  branchId?: string;
+  classId?: string;
+  status?: TuitionDebtStatus;
+  /** YYYY-MM-DD */
+  dueFrom?: string;
+  /** YYYY-MM-DD, tính cả ngày này */
+  dueTo?: string;
+}
+
 export const reportsService = {
   attendance: (classId: string, month: string, className: string) =>
     downloadReport(
       "/reports/attendance.xlsx",
       { classId, month },
       `diem-danh_${asciiSlug(className)}_${month}.xlsx`,
+    ),
+
+  /** Công nợ học phí (chỉ admin). branchName chỉ dùng đặt tên file dự phòng. */
+  tuitionDebt: (params: TuitionDebtParams, branchName?: string) =>
+    downloadReport(
+      "/reports/tuition-debt.xlsx",
+      { ...params },
+      `cong-no-hoc-phi_${branchName ? asciiSlug(branchName) : "tat-ca-co-so"}_${todayKey()}.xlsx`,
     ),
 };

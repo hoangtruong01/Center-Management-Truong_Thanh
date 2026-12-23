@@ -19,6 +19,7 @@ import {
   Trash2,
   Search,
   X,
+  FileSpreadsheet,
 } from "lucide-react";
 import api from "@/lib/api";
 import { notify } from "@/lib/notify";
@@ -29,6 +30,7 @@ import ReconciliationTab, {
   useReconciliation,
 } from "@/components/admin/payments/reconciliation-tab";
 import CancelCashDialog from "@/components/admin/payments/cancel-cash-dialog";
+import ExportTuitionDebtDialog from "@/components/reports/export-tuition-debt-dialog";
 import { PaymentApiError } from "@/lib/payment-config";
 
 interface ClassInfo {
@@ -139,6 +141,7 @@ export default function AdminPaymentRequestsPage() {
   // === Filter state ===
   const [filterBranch, setFilterBranch] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [showExportDebt, setShowExportDebt] = useState(false);
 
   const [viewingRequest, setViewingRequest] = useState<string | null>(null);
   const [studentsData, setStudentsData] = useState<StudentsData | null>(null);
@@ -688,8 +691,30 @@ export default function AdminPaymentRequestsPage() {
                 </button>
               )}
             </div>
+            <Button
+              variant="outline"
+              onClick={() => setShowExportDebt(true)}
+              className="border-emerald-600 text-emerald-700 hover:bg-emerald-50"
+            >
+              <FileSpreadsheet className="w-4 h-4 mr-2" />
+              Xuất công nợ
+            </Button>
           </div>
         </Card>
+
+        {showExportDebt && (
+          <ExportTuitionDebtDialog
+            branches={branches.map((b) => ({ _id: b._id, name: b.name }))}
+            classes={classes.map((c) => ({
+              _id: c._id,
+              name: c.name,
+              branchId: getBranchId(c),
+            }))}
+            // Bộ lọc cơ sở của trang lưu theo tên, đổi ra mã để điền sẵn.
+            defaultBranchId={branches.find((b) => b.name === filterBranch)?._id}
+            onClose={() => setShowExportDebt(false)}
+          />
+        )}
 
         {/* Tab: Requests */}
         {activeTab === "requests" && (

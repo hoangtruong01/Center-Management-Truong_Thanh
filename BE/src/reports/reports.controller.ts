@@ -7,6 +7,8 @@ import { UserRole } from '../common/enums/role.enum';
 import { CurrentActor, type Actor } from '../common/authz';
 import { AttendanceReportService } from './attendance-report.service';
 import { AttendanceReportQueryDto } from './dto/attendance-report.dto';
+import { TuitionDebtReportService } from './tuition-debt-report.service';
+import { TuitionDebtReportQueryDto } from './dto/tuition-debt-report.dto';
 import { XLSX_MIME } from './excel.util';
 
 /**
@@ -18,7 +20,24 @@ import { XLSX_MIME } from './excel.util';
 @Controller('reports')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class ReportsController {
-  constructor(private readonly attendanceReport: AttendanceReportService) {}
+  constructor(
+    private readonly attendanceReport: AttendanceReportService,
+    private readonly tuitionDebtReport: TuitionDebtReportService,
+  ) {}
+
+  @Get('tuition-debt.xlsx')
+  @Roles(UserRole.Admin)
+  @ApiProduces(XLSX_MIME)
+  @ApiOperation({
+    summary:
+      'Công nợ học phí: sheet Tổng hợp theo lớp/cơ sở và sheet Chi tiết từng khoản (chỉ admin)',
+  })
+  tuitionDebt(
+    @CurrentActor() actor: Actor,
+    @Query() query: TuitionDebtReportQueryDto,
+  ) {
+    return this.tuitionDebtReport.export(actor, query);
+  }
 
   @Get('attendance.xlsx')
   @Roles(UserRole.Admin, UserRole.Teacher)

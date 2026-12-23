@@ -8,8 +8,17 @@ import {
   Attendance,
   AttendanceSchema,
 } from '../attendance/schemas/attendance.schema';
+import {
+  StudentPaymentRequest,
+  StudentPaymentRequestSchema,
+} from '../payment-requests/schemas/student-payment-request.schema';
+import {
+  ClassPaymentRequest,
+  ClassPaymentRequestSchema,
+} from '../payment-requests/schemas/class-payment-request.schema';
 import { ReportsController } from './reports.controller';
 import { AttendanceReportService } from './attendance-report.service';
+import { TuitionDebtReportService } from './tuition-debt-report.service';
 
 /**
  * Báo cáo Excel. Chỉ đăng ký schema để đọc, không import module nghiệp vụ khác
@@ -24,9 +33,11 @@ import { AttendanceReportService } from './attendance-report.service';
       { name: User.name, schema: UserSchema },
       { name: Session.name, schema: SessionSchema },
       { name: Attendance.name, schema: AttendanceSchema },
+      { name: StudentPaymentRequest.name, schema: StudentPaymentRequestSchema },
+      { name: ClassPaymentRequest.name, schema: ClassPaymentRequestSchema },
     ]),
   ],
   controllers: [ReportsController],
-  providers: [AttendanceReportService],
+  providers: [AttendanceReportService, TuitionDebtReportService],
 })
 export class ReportsModule {}
