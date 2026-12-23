@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import api from "../api";
 import { friendlyError } from "@/lib/errors";
+import { expenseBody } from "@/lib/finance/expense";
 
 export interface FinanceDashboard {
   branchId: string;
@@ -242,7 +243,8 @@ export const useFinanceStore = create<FinanceState>((set) => ({
   createExpense: async (data) => {
     set({ isLoading: true, error: null });
     try {
-      await api.post("/admin/finance/expenses", data);
+      // expenseDate only when it is a valid day (empty → left out, server uses today)
+      await api.post("/admin/finance/expenses", expenseBody(data));
       set({ isLoading: false });
     } catch (error: any) {
       set({

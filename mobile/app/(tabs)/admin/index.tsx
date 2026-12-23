@@ -28,6 +28,8 @@ import {
 } from "@/lib/stores";
 import { router } from "expo-router";
 import { ADMIN_PAYROLL_ENABLED } from "@/lib/finance/flags";
+import { checkExpenseDate } from "@/lib/finance/expense";
+import ExpenseDateField from "@/components/finance/ExpenseDateField";
 import {
   fetchAdminOverview,
   countText,
@@ -261,13 +263,18 @@ export default function AdminDashboardScreen() {
       setExpenseError("Vui lòng nhập nội dung chi phí");
       return;
     }
+    const date = checkExpenseDate(expenseDate);
+    if (!date.ok) {
+      setExpenseError(date.message);
+      return;
+    }
     setExpenseSubmitting(true);
     try {
       await createExpense({
         branchId: selectedFinanceBranch,
         amount: numAmount,
         description: expenseDesc.trim(),
-        expenseDate: expenseDate,
+        expenseDate: date.value,
       });
       await fetchFinanceDashboard(selectedFinanceBranch, selectedFinanceYear);
       setExpenseAmount("");
@@ -860,12 +867,10 @@ export default function AdminDashboardScreen() {
 
               <View style={styles.expenseField}>
                 <Text style={styles.expenseLabel}>Ngày chi</Text>
-                <TextInput
-                  style={styles.expenseInput}
+                <ExpenseDateField
                   value={expenseDate}
-                  onChangeText={setExpenseDate}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor="#9CA3AF"
+                  onChange={setExpenseDate}
+                  inputStyle={styles.expenseInput}
                 />
               </View>
 

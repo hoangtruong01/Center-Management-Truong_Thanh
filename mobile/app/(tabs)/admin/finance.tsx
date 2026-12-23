@@ -20,6 +20,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useFinanceStore } from "@/lib/stores/finance-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
+import { checkExpenseDate } from "@/lib/finance/expense";
+import ExpenseDateField from "@/components/finance/ExpenseDateField";
 
 const { width } = Dimensions.get("window");
 
@@ -72,9 +74,14 @@ function ExpenseModal({
       setError("Vui lòng nhập nội dung chi phí");
       return;
     }
+    const date = checkExpenseDate(expenseDate);
+    if (!date.ok) {
+      setError(date.message);
+      return;
+    }
     setIsSubmitting(true);
     try {
-      await onSubmit({ amount: numAmount, description: description.trim(), expenseDate });
+      await onSubmit({ amount: numAmount, description: description.trim(), expenseDate: date.value ?? "" });
       setAmount("");
       setDescription("");
       setExpenseDate(toLocalDateString());
@@ -136,12 +143,10 @@ function ExpenseModal({
           {/* Date */}
           <View style={modalStyles.field}>
             <Text style={modalStyles.label}>Ngày chi</Text>
-            <TextInput
-              style={modalStyles.input}
+            <ExpenseDateField
               value={expenseDate}
-              onChangeText={setExpenseDate}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor="#9CA3AF"
+              onChange={setExpenseDate}
+              inputStyle={modalStyles.input}
             />
           </View>
 
