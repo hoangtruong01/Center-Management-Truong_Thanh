@@ -236,7 +236,7 @@ function GradeDetailModal({
   // Calculate average
   const total = grades.reduce((acc, g) => acc + g.score, 0);
   const max = grades.reduce((acc, g) => acc + g.maxScore, 0);
-  const average = max > 0 ? ((total / max) * 10).toFixed(1) : "N/A";
+  const average = max > 0 ? ((total / max) * 10).toFixed(1) : "—";
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-3">
@@ -1459,7 +1459,7 @@ export default function StudentDashboard({
                     0,
                   ) / dashboardData.recentGrades.length
                 ).toFixed(1)
-              : "N/A",
+              : "—",
           note:
             dashboardData.recentGrades.length > 0
               ? "Đạt kết quả"
@@ -2251,7 +2251,7 @@ export default function StudentDashboard({
                             📍 {slot.room || "123"}
                           </div>
                           <div className="text-sm text-gray-900 font-bold">
-                            {slot.time || "N/A"}
+                            {slot.time || "—"}
                           </div>
                           {slot.teacher && (
                             <div className="text-xs text-gray-600">

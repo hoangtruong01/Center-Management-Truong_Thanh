@@ -927,7 +927,7 @@ export default function AdminPaymentRequestsPage() {
                         {payment.studentId?.name || "Học sinh"}
                       </p>
                       <p className="text-sm text-gray-500">
-                        MSHS: {payment.studentId?.studentCode || "N/A"}
+                        MSHS: {payment.studentId?.studentCode || "—"}
                       </p>
                       <p className="text-xs text-gray-400">
                         {new Date(payment.createdAt).toLocaleString("vi-VN")}
@@ -1007,7 +1007,7 @@ export default function AdminPaymentRequestsPage() {
                       </td>
                       <td className="px-4 py-3">
                         <p className="font-medium text-gray-900">
-                          {p.studentId?.name || "N/A"}
+                          {p.studentId?.name || "—"}
                         </p>
                         <p className="text-xs text-gray-500">
                           {p.studentId?.email}

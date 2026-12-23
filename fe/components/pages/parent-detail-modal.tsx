@@ -115,7 +115,7 @@ export default function ParentDetailModal({
                 <p className="font-medium text-gray-900">
                   {parent.createdAt
                     ? new Date(parent.createdAt).toLocaleDateString("vi-VN")
-                    : "N/A"}
+                    : "—"}
                 </p>
               </div>
             </div>

@@ -286,7 +286,7 @@ function UserRow({ user, isAdmin, getBranchName, onDetail }: { user: any; isAdmi
           <p className="font-bold text-gray-900">{user.name}</p>
           <p className="text-xs text-gray-500">{user.email}</p>
           <p className="text-xs text-gray-400">
-            {user.phone || "N/A"} • {isStudent ? "MSHS" : isTeacher ? "MSGV" : "MSPH"}: {user.studentCode || user.teacherCode || user.parentCode || user._id?.slice(-6)}
+            {user.phone || "—"} • {isStudent ? "MSHS" : isTeacher ? "MSGV" : "MSPH"}: {user.studentCode || user.teacherCode || user.parentCode || user._id?.slice(-6)}
           </p>
           {isStudent && user.hasScholarship && (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-medium mt-1">

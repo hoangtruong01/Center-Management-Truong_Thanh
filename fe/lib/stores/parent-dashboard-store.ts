@@ -339,7 +339,7 @@ export const useParentDashboardStore = create<
 
       const tuitionStatus = tuitionRaw.map((t: any) => ({
         _id: t._id,
-        className: t.class?.name || "N/A",
+        className: t.class?.name || "—",
         amount: t.amount,
         period: t.period,
         dueDate: t.dueDate,
@@ -354,7 +354,7 @@ export const useParentDashboardStore = create<
             name: c.name,
             description: c.description,
             subject: c.subject,
-            teacherName: c.teacherId?.name || c.teacher?.name || "N/A",
+            teacherName: c.teacherId?.name || c.teacher?.name || "—",
             teacherId: c.teacherId?._id || c.teacher?._id || c.teacherId,
             schedule: c.schedule || [],
             studentCount: c.studentIds?.length || 0,

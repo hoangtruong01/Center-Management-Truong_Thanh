@@ -140,7 +140,7 @@ export const useStudentDashboardStore = create<
       const recentGrades = assessmentsRaw.map((a: any) => ({
         _id: a._id,
         title: a.title,
-        className: a.class?.name || "N/A",
+        className: a.class?.name || "—",
         score: a.score,
         maxScore: a.maxScore,
         percentage: (a.score / a.maxScore) * 100,
@@ -163,7 +163,7 @@ export const useStudentDashboardStore = create<
 
       const tuitionStatus = tuitionRaw.map((t: any) => ({
         _id: t._id,
-        className: t.class?.name || "N/A",
+        className: t.class?.name || "—",
         amount: t.amount,
         period: t.period,
         dueDate: t.dueDate,

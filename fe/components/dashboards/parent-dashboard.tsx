@@ -620,7 +620,7 @@ function DetailModal({
                     courses.reduce((acc, c) => acc + parseFloat(c.score), 0) /
                     courses.length
                   ).toFixed(1)
-                  : "N/A"}
+                  : "—"}
               </p>
             </Card>
             <Card className="p-3 bg-green-50 border-green-100">
@@ -1127,7 +1127,7 @@ export default function ParentDashboard({
               dashboardData.recentGrades.length /
               10
             ).toFixed(1)
-            : "N/A",
+            : "—",
         note: "Kết quả học tập",
         icon: "⭐",
         color: "from-emerald-500 to-emerald-600",

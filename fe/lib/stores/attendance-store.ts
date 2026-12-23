@@ -47,7 +47,6 @@ interface AttendanceActions {
   fetchAttendance: (params?: FetchAttendanceParams) => Promise<void>;
   markAttendance: (data: MarkAttendanceData) => Promise<void>;
   markTimetableAttendance: (data: MarkTimetableAttendanceData) => Promise<void>;
-  updateAttendance: (id: string, data: UpdateAttendanceData) => Promise<void>;
   fetchHighRiskStudents: () => Promise<void>;
   fetchStatistics: (params: FetchStatisticsParams) => Promise<void>;
   clearError: () => void;
@@ -79,11 +78,6 @@ interface MarkTimetableAttendanceData {
   date: string;
   records: TimetableAttendanceRecord[];
   note?: string;
-}
-
-interface UpdateAttendanceData {
-  status?: "present" | "absent" | "late" | "excused";
-  notes?: string;
 }
 
 interface FetchStatisticsParams {
@@ -158,24 +152,6 @@ export const useAttendanceStore = create<AttendanceState & AttendanceActions>(
         return response.data;
       } catch (error: any) {
         const message = error.response?.data?.message || "Lỗi khi điểm danh";
-        set({ isLoading: false, error: message });
-        throw new Error(message);
-      }
-    },
-
-    updateAttendance: async (id: string, data: UpdateAttendanceData) => {
-      set({ isLoading: true, error: null });
-      try {
-        const response = await api.patch(`/attendance/${id}`, data);
-        const updatedRecord = { ...response.data, id: response.data._id };
-
-        set((state) => ({
-          records: state.records.map((r) => (r._id === id ? updatedRecord : r)),
-          isLoading: false,
-        }));
-      } catch (error: any) {
-        const message =
-          error.response?.data?.message || "Lỗi khi cập nhật điểm danh";
         set({ isLoading: false, error: message });
         throw new Error(message);
       }

@@ -227,8 +227,8 @@ function StudentDetailModal({
 
     return {
       average: average.toFixed(1),
-      midterm: midterm ? midterm.score : "N/A",
-      final: final ? final.score : "N/A",
+      midterm: midterm ? midterm.score : "—",
+      final: final ? final.score : "—",
     };
   }, [grades]);
 
@@ -282,7 +282,7 @@ function StudentDetailModal({
               <p className="text-sm text-gray-900">
                 {grades.length > 0
                   ? new Date(grades[0].gradedAt).toLocaleDateString("vi-VN")
-                  : "N/A"}
+                  : "—"}
               </p>
             </Card>
           </div>

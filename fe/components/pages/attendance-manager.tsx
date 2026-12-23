@@ -30,6 +30,8 @@ interface StudentAttendance {
   parentPhone?: string;
   /** null: chưa có bản ghi điểm danh cho ngày này. */
   status: AttendanceStatus | null;
+  /** Vắng do hệ thống tự ghi khi buổi kết thúc mà chưa điểm danh (source "auto"), không do GV đánh. */
+  autoAbsent: boolean;
   totalAbsences: number;
   totalSessions: number;
   checkInTime?: string;
@@ -84,9 +86,10 @@ function AttendanceDetailModal({
             return {
               studentId: student._id,
               studentName: student.name,
-              studentCode: (student as any).studentCode || "N/A",
+              studentCode: (student as any).studentCode || "—",
               parentPhone: (student as any).parentPhone,
               status: toStatus(record?.status),
+              autoAbsent: record?.status === "absent" && record?.source === "auto",
               totalAbsences: stats.absent,
               totalSessions: stats.total,
               checkInTime: record?.createdAt ? new Date(record.createdAt).toLocaleTimeString("vi-VN") : undefined,
@@ -172,7 +175,7 @@ function AttendanceDetailModal({
                         </Button>
                       )}
                       <div className={`px-4 py-1.5 rounded-xl text-sm font-bold shadow-xs ${view.pill}`}>
-                        {view.label}
+                        {student.autoAbsent ? "Vắng (tự động)" : view.label}
                       </div>
                     </div>
                   </div>
@@ -342,7 +345,7 @@ export default function AttendanceManager() {
                   
                   <div className="flex-1 text-center lg:text-left">
                     <h3 className="text-xl font-black text-gray-900 group-hover:text-emerald-600 transition-colors">{cls.name}</h3>
-                    <p className="text-sm text-gray-500 font-medium">GV: {(cls as any).teacher?.name || "Chưa phân công"} • Cơ sở: {(cls as any).branch?.name || "N/A"}</p>
+                    <p className="text-sm text-gray-500 font-medium">GV: {(cls as any).teacher?.name || "Chưa phân công"} • Cơ sở: {(cls as any).branch?.name || "—"}</p>
                     
                     <div
                       className="mt-3 w-full max-w-sm mx-auto lg:mx-0"

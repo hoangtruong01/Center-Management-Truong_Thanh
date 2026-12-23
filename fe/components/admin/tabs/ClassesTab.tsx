@@ -178,7 +178,7 @@ function ClassRow({
         <div className="w-12 h-12 rounded-xl bg-linear-to-br from-blue-500 to-indigo-500 flex items-center justify-center text-white text-xl shadow-md">📖</div>
         <div className="text-sm">
           <p className="font-bold text-gray-900">{course.name}</p>
-          <p className="text-xs text-gray-500 font-medium">GV: {course.teacher?.name || "N/A"}</p>
+          <p className="text-xs text-gray-500 font-medium">GV: {course.teacher?.name || "—"}</p>
           {course.branch && <p className="text-[10px] text-blue-500">Chi nhánh: {course.branch.name}</p>}
         </div>
       </div>
