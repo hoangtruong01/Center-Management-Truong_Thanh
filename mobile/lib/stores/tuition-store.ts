@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { friendlyError } from "@/lib/errors";
 
 export interface TuitionRecord {
   _id: string;
@@ -68,7 +69,7 @@ export const useTuitionStore = create<TuitionState>((set) => ({
       });
     } catch (error: any) {
       const message =
-        error.response?.data?.message || "Lỗi khi tải danh sách học phí";
+        friendlyError(error, "Lỗi khi tải danh sách học phí");
       set({ isLoading: false, error: message });
     }
   },
@@ -86,7 +87,7 @@ export const useTuitionStore = create<TuitionState>((set) => ({
         isLoading: false,
       });
     } catch (error: any) {
-      const message = error.response?.data?.message || "Lỗi khi tải học phí";
+      const message = friendlyError(error, "Lỗi khi tải học phí");
       set({ isLoading: false, error: message });
     }
   },
@@ -105,7 +106,7 @@ export const useTuitionStore = create<TuitionState>((set) => ({
       });
     } catch (error: any) {
       const message =
-        error.response?.data?.message || "Lỗi khi tải học phí con";
+        friendlyError(error, "Lỗi khi tải học phí con");
       set({ isLoading: false, error: message });
     }
   },

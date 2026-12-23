@@ -90,7 +90,7 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
     } catch (error: any) {
       set({
         error:
-          error.response?.data?.message || "Không thể tải danh sách đánh giá",
+          friendlyError(error, "Không thể tải danh sách đánh giá"),
         loading: false,
       });
     }
@@ -120,7 +120,7 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
       await get().fetchPendingEvaluations();
     } catch (error: any) {
       set({
-        error: error.response?.data?.message || "Không thể gửi đánh giá",
+        error: friendlyError(error, "Không thể gửi đánh giá"),
         loading: false,
       });
       throw error;

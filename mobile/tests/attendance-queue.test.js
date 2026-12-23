@@ -32,6 +32,7 @@ const Q = load("lib/offline/attendance-queue.ts", {
     isNetworkError: (e) => !!e && !e.response,
   },
   "@/lib/api-compat": { postWithCompat: (ep, body, post) => post(ep, body) },
+  "@/lib/errors": load("lib/errors.ts", {}),
   "@/lib/services/notification.service": {
     notificationService: { notifyAttendance: async (p) => { notified.push(p.studentId); } },
   },
@@ -106,7 +107,16 @@ const test = async (name, fn) => {
 
   await test("online 404 / 400 messages", () => {
     assert.ok(Q.attendanceErrorMessage(err(404, "Không tìm thấy dữ liệu")).startsWith("Bạn không có quyền"));
-    assert.equal(Q.attendanceErrorMessage(err(400, ["note must be shorter than or equal to 2000 characters"])), "note must be shorter than or equal to 2000 characters");
+    // English class-validator text → the Vietnamese fallback, never shown as is
+    assert.equal(Q.attendanceErrorMessage(err(400, ["note must be shorter than or equal to 2000 characters"])), "Máy chủ từ chối lưu điểm danh.");
+  });
+
+  await test("serverMessage: first Vietnamese message; English or missing → fallback (no axios text)", () => {
+    assert.equal(Q.serverMessage(err(400, ["Ghi chú tối đa 2000 ký tự", "Lớp không hợp lệ"])), "Ghi chú tối đa 2000 ký tự");
+    assert.equal(Q.serverMessage(err(400, "  Lớp đã đóng  ")), "Lớp đã đóng");
+    assert.equal(Q.serverMessage(err(403, "Forbidden resource"), "Không lưu được"), "Không lưu được");
+    const axiosLike = Object.assign(new Error("Request failed with status code 400"), { response: { status: 400, data: {} } });
+    assert.equal(Q.serverMessage(axiosLike), "Máy chủ từ chối lưu điểm danh.");
   });
 
   console.log(`${passed} passed`);

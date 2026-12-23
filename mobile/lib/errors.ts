@@ -31,6 +31,20 @@ export const serverText = (error: any): string | null => {
   return parts.length ? parts.join("\n") : null;
 };
 
+/**
+ * The server's first message (validation errors come as string[]), kept only
+ * when written for users in Vietnamese. English texts (class-validator
+ * "x must be …", "Forbidden resource", "Request failed with status code …")
+ * give null so the caller shows its own message.
+ */
+export const firstServerText = (error: any): string | null => {
+  const m = error?.response?.data?.message;
+  const first = (Array.isArray(m) ? m : [m]).find(
+    (t): t is string => typeof t === "string" && t.trim() !== "",
+  );
+  return isUserFacing(first) ? first.trim() : null;
+};
+
 /** Machine-readable error code sent by the backend (e.g. "ALREADY_SUBMITTED"). */
 export const errorCode = (error: any): string | null => {
   const code = error?.response?.data?.code;

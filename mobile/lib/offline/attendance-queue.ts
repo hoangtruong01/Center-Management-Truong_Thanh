@@ -2,6 +2,7 @@ import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api, { isMustChangePassword, isNetworkError } from "@/lib/api";
 import { postWithCompat } from "@/lib/api-compat";
+import { firstServerText } from "@/lib/errors";
 import { notificationService } from "@/lib/services/notification.service";
 
 /**
@@ -122,13 +123,13 @@ const postAttendance = async (item: SubmitAttendancePayload): Promise<string[]> 
   return Array.isArray(skipped) ? skipped.map(String) : [];
 };
 
-/** Always a string: ValidationPipe errors come as string[] (Alert needs a string). */
-export const serverMessage = (error: any): string => {
-  const m = error?.response?.data?.message;
-  if (Array.isArray(m) && m.length) return m.map(String).join("\n");
-  if (typeof m === "string" && m) return m;
-  return error?.message || "Máy chủ từ chối lưu";
-};
+/**
+ * Always a Vietnamese string: the server's first message when written in
+ * Vietnamese (ValidationPipe sends string[]), else `fallback`. Never the
+ * English axios text "Request failed with status code …".
+ */
+export const serverMessage = (error: any, fallback = "Máy chủ từ chối lưu điểm danh."): string =>
+  firstServerText(error) ?? fallback;
 
 /**
  * Worth retrying later: network failures, 5xx, 408 (timeout at a proxy) and

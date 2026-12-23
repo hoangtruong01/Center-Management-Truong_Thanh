@@ -89,7 +89,7 @@ export default function ChangePasswordScreen() {
       } else if ((e?.response?.status ?? 0) >= 500) {
         setError("Máy chủ đang gặp sự cố. Vui lòng thử lại sau ít phút.");
       } else {
-        setError(serverMessage(e));
+        setError(serverMessage(e, "Chưa đổi được mật khẩu. Vui lòng thử lại."));
       }
     }
   };

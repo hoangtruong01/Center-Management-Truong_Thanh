@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { friendlyError } from "@/lib/errors";
 
 // Incident types
 export type IncidentType =
@@ -145,7 +146,7 @@ export const useIncidentsStore = create<IncidentsState>((set, get) => ({
       });
     } catch (error: any) {
       const message =
-        error.response?.data?.message || "Lỗi tải danh sách sự cố";
+        friendlyError(error, "Lỗi tải danh sách sự cố");
       set({ isLoading: false, error: message });
     }
   },
@@ -159,7 +160,7 @@ export const useIncidentsStore = create<IncidentsState>((set, get) => ({
         isLoading: false,
       });
     } catch (error: any) {
-      const message = error.response?.data?.message || "Lỗi tải sự cố của bạn";
+      const message = friendlyError(error, "Lỗi tải sự cố của bạn");
       set({ isLoading: false, error: message });
     }
   },
@@ -172,7 +173,7 @@ export const useIncidentsStore = create<IncidentsState>((set, get) => ({
       return incident;
     } catch (error: any) {
       throw new Error(
-        error.response?.data?.message || "Lỗi tải chi tiết sự cố",
+        friendlyError(error, "Lỗi tải chi tiết sự cố"),
       );
     }
   },
@@ -193,7 +194,7 @@ export const useIncidentsStore = create<IncidentsState>((set, get) => ({
 
       return newIncident;
     } catch (error: any) {
-      const message = error.response?.data?.message || "Lỗi tạo báo cáo sự cố";
+      const message = friendlyError(error, "Lỗi tạo báo cáo sự cố");
       set({ isLoading: false, error: message });
       throw new Error(message);
     }
@@ -219,7 +220,7 @@ export const useIncidentsStore = create<IncidentsState>((set, get) => ({
         isLoading: false,
       }));
     } catch (error: any) {
-      const message = error.response?.data?.message || "Lỗi cập nhật sự cố";
+      const message = friendlyError(error, "Lỗi cập nhật sự cố");
       set({ isLoading: false, error: message });
       throw new Error(message);
     }

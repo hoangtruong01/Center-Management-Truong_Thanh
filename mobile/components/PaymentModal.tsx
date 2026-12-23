@@ -21,6 +21,7 @@ import {
 } from "@/lib/stores/payments-store";
 import { StudentPaymentRequest } from "@/lib/stores/payment-requests-store";
 import { usePendingPaymentsStore } from "@/lib/payments/pending-payments";
+import { friendlyError } from "@/lib/errors";
 
 // ==========================================================================
 // Types
@@ -368,7 +369,7 @@ export default function PaymentModal({
         );
       }
     } catch (err: any) {
-      const message: string = err?.message || "Có lỗi xảy ra khi tạo giao dịch";
+      const message = friendlyError(err, "Có lỗi xảy ra khi tạo giao dịch");
       if (message.toLowerCase().includes("đã được thanh toán")) {
         // Paid meanwhile (other device / other parent): refresh the list.
         Alert.alert("Khoản phí đã được thanh toán", "Khoản phí này đã được thanh toán trước đó. Danh sách sẽ được cập nhật.", [
@@ -413,7 +414,7 @@ export default function PaymentModal({
         ]);
       }
     } catch (err: any) {
-      Alert.alert("Lỗi", err.message);
+      Alert.alert("Lỗi", friendlyError(err, "Chưa xác nhận được giao dịch. Vui lòng thử lại."));
       setStep("select");
     }
   };

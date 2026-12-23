@@ -32,5 +32,20 @@ for (const [name, err, want] of cases) {
   if (!ok) fail++;
   console.log((ok ? "PASS " : "FAIL ") + name + (ok ? "" : ` -> ${JSON.stringify(got)}`));
 }
+// firstServerText: first message only, Vietnamese only
+const firstCases = [
+  ["array → first vi", { response: { status: 400, data: { message: ["Tên không được trống", "Email không hợp lệ"] } } }, "Tên không được trống"],
+  ["class-validator en", { response: { status: 400, data: { message: ["newPassword must be longer than or equal to 6 characters"] } } }, null],
+  ["english string", { response: { status: 403, data: { message: "Forbidden resource" } } }, null],
+  ["trimmed vi string", { response: { status: 400, data: { message: "  Lớp đã đóng " } } }, "Lớp đã đóng"],
+  ["no message (axios text only)", Object.assign(new Error("Request failed with status code 400"), { response: { status: 400, data: {} } }), null],
+  ["empty first, vi second", { response: { status: 400, data: { message: ["", "Ngày không hợp lệ"] } } }, "Ngày không hợp lệ"],
+];
+for (const [name, err, want] of firstCases) {
+  const got = E.firstServerText(err);
+  const ok = got === want;
+  if (!ok) fail++;
+  console.log((ok ? "PASS " : "FAIL ") + "firstServerText: " + name + (ok ? "" : ` -> ${JSON.stringify(got)}`));
+}
 console.log(fail ? `${fail} FAILED` : "ALL PASSED");
 process.exit(fail ? 1 : 0);
