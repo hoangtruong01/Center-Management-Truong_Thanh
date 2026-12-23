@@ -40,7 +40,29 @@ export function periodStatusConfig(status: unknown): { label: string; color: str
   return PERIOD_STATUS[status as PeriodStatus] ?? UNKNOWN_STATUS;
 }
 
-type BranchRef ={ _id?: string; name?: string } | string | null | undefined;
+/**
+ * Body for POST /feedback/periods (create) and PATCH /feedback/periods/:id (edit).
+ * Edit with an emptied description sends "" so the server clears it
+ * (UpdateEvaluationPeriodDto accepts ""; leaving the key out kept the old text).
+ * Create leaves an empty description out. No branch = every branch (as before).
+ */
+export function periodBody(
+  form: { name: string; description: string; startDate: Date; endDate: Date; branchId?: string },
+  isEdit: boolean,
+): Record<string, unknown> {
+  const description = (form.description ?? "").trim();
+  const body: Record<string, unknown> = {
+    name: (form.name ?? "").trim(),
+    startDate: form.startDate.toISOString(),
+    endDate: form.endDate.toISOString(),
+  };
+  if (description) body.description = description;
+  else if (isEdit) body.description = "";
+  if (form.branchId) body.branchId = form.branchId;
+  return body;
+}
+
+type BranchRef = { _id?: string; name?: string } | string | null | undefined;
 
 export function periodBranchLabel(
   branchId: BranchRef,
