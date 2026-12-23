@@ -3,8 +3,16 @@ import { AppModule } from './app.module';
 import { Connection } from 'mongoose';
 import { getConnectionToken } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
+import {
+  assertNotProduction,
+  describeSeedPassword,
+  resolveSeedPassword,
+} from './scripts/seed-safety';
 
 async function seed() {
+  // Dữ liệu demo (chi nhánh, tài khoản @example.com): không bao giờ chạy trên production.
+  assertNotProduction('npm run seed');
+  const seedPassword = resolveSeedPassword('SEED_PASSWORD');
   const app = await NestFactory.createApplicationContext(AppModule);
 
   // Get MongoDB connection
@@ -68,7 +76,7 @@ async function seed() {
   const branchId = branches[0]._id.toString();
 
   // Create demo users
-  const passwordHash = await bcrypt.hash('123456', 10);
+  const passwordHash = await bcrypt.hash(seedPassword.password, 10);
 
   const demoUsers = [
     {
@@ -272,7 +280,8 @@ async function seed() {
   }
 
   console.log('\n🎉 Seed completed!');
-  console.log('\n📝 Demo accounts (password: 123456):');
+  console.log('\n📝 Demo accounts (chỉ tài khoản mới tạo ở lần chạy này):');
+  console.log(`  ${describeSeedPassword(seedPassword, 'SEED_PASSWORD')}`);
   console.log('  - admin@example.com');
   console.log('  - student@example.com');
   console.log('  - teacher@example.com');

@@ -3,6 +3,12 @@ import { AppModule } from './app.module';
 import { Connection } from 'mongoose';
 import { getConnectionToken } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
+import {
+  assertNotProduction,
+  confirmArg,
+  describeSeedPassword,
+  resolveSeedPassword,
+} from './scripts/seed-safety';
 
 /**
  * =====================================================
@@ -174,10 +180,21 @@ export const ROLE_PERMISSIONS = {
 };
 
 async function seedFresh() {
+  // Script này XOÁ toàn bộ users/branches/classes/sessions: không chạy trên production
+  // và phải gõ đúng tên database: npm run seed:fresh -- --confirm <tên database>
+  assertNotProduction('npm run seed:fresh');
+  const seedPassword = resolveSeedPassword('SEED_PASSWORD');
   const app = await NestFactory.createApplicationContext(AppModule);
 
   // Get MongoDB connection
   const connection = app.get<Connection>(getConnectionToken());
+  const dbName = connection.db?.databaseName;
+  if (confirmArg() !== dbName) {
+    await app.close();
+    throw new Error(
+      `seed:fresh xoá dữ liệu, cần xác nhận tên database: npm run seed:fresh -- --confirm ${dbName}`,
+    );
+  }
 
   // Get collections
   const UserModel = connection.collection('users');
@@ -231,7 +248,7 @@ async function seedFresh() {
   console.log(`✅ Created ${branches.length} branches\n`);
 
   const branchId = branches[0]._id.toString();
-  const passwordHash = await bcrypt.hash('123456', 10);
+  const passwordHash = await bcrypt.hash(seedPassword.password, 10);
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 5 * 365 * 24 * 60 * 60 * 1000); // 5 năm
 
@@ -542,7 +559,8 @@ async function seedFresh() {
   console.log(`  - Lớp học: ${classes.length}`);
   console.log(`  - Buổi học: ${sessions.length}`);
 
-  console.log('\n📝 TÀI KHOẢN DEMO (mật khẩu: 123456):');
+  console.log('\n📝 TÀI KHOẢN DEMO:');
+  console.log(`   ${describeSeedPassword(seedPassword, 'SEED_PASSWORD')}`);
   console.log('─'.repeat(60));
 
   console.log('\n🔴 ADMIN:');

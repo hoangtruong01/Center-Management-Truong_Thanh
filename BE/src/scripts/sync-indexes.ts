@@ -1,8 +1,9 @@
 /**
  * Tạo index MongoDB theo schema, dùng khi production tắt autoIndex (MONGO_AUTO_INDEX=false).
  *
- *   npm run db:indexes             # kiểm tra trùng rồi tạo index còn thiếu
- *   npm run db:indexes -- --check  # chỉ liệt kê index còn thiếu, không tạo
+ *   npm run db:indexes                     # 4 model đổi index ở Đợt 1 (Session, Attendance, Notification, Payment)
+ *   npm run db:indexes -- --all            # MỌI model (dùng cho database mới, còn trống)
+ *   npm run db:indexes -- --check [--all]  # chỉ liệt kê index còn thiếu, không tạo
  *
  * Chạy SAU `npm run attendance:dedupe -- --apply ...`. Nếu dữ liệu còn trùng, script dừng
  * trước khi tạo index và báo rõ collection/khoá nào còn trùng (không tạo lỗi âm thầm).
@@ -10,6 +11,7 @@
  */
 import * as dotenv from 'dotenv';
 import mongoose, { Connection, Model, PipelineStage, Schema } from 'mongoose';
+import { MODEL_REGISTRY } from './model-registry';
 import {
   SessionSchema,
   SESSION_SLOT_INDEX_NAME,
@@ -99,12 +101,25 @@ export interface SyncResult {
   error?: string;
 }
 
+/**
+ * Danh sách model cần đồng bộ index. `all`: thêm mọi model còn lại trong MODEL_REGISTRY
+ * (không có bước kiểm tra trùng riêng; nếu trùng, createIndexes báo lỗi cho model đó).
+ */
+export function indexTargets(all: boolean): Target[] {
+  if (!all) return INDEX_TARGETS;
+  const known = new Set(INDEX_TARGETS.map((t) => t.modelName));
+  const rest = MODEL_REGISTRY.filter((m) => !known.has(m.name)).map(
+    (m): Target => ({ modelName: m.name, schema: m.schema, uniqueChecks: [] }),
+  );
+  return [...INDEX_TARGETS, ...rest];
+}
+
 export async function syncIndexes(
   connection: Connection,
-  options: { checkOnly: boolean },
+  options: { checkOnly: boolean; all?: boolean },
 ): Promise<SyncResult[]> {
   const results: SyncResult[] = [];
-  for (const target of INDEX_TARGETS) {
+  for (const target of indexTargets(options.all === true)) {
     const model: Model<unknown> =
       (connection.models[target.modelName] as Model<unknown>) ??
       connection.model(target.modelName, target.schema);
@@ -154,14 +169,15 @@ async function main() {
     process.exit(1);
   }
   const checkOnly = process.argv.includes('--check');
+  const all = process.argv.includes('--all');
   const connection = await mongoose
     .createConnection(uri, { autoIndex: false })
     .asPromise();
   try {
     console.log(
-      `Database: ${connection.db?.databaseName} | ${checkOnly ? 'CHỈ KIỂM TRA' : 'TẠO INDEX'}`,
+      `Database: ${connection.db?.databaseName} | ${checkOnly ? 'CHỈ KIỂM TRA' : 'TẠO INDEX'} | ${all ? 'mọi model' : 'model Đợt 1'}`,
     );
-    const results = await syncIndexes(connection, { checkOnly });
+    const results = await syncIndexes(connection, { checkOnly, all });
     let failed = false;
     for (const r of results) {
       if (r.duplicates.length > 0) {
