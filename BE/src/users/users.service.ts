@@ -13,6 +13,15 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { UserRole } from '../common/enums/role.enum';
 import { SUBJECT_LIST } from '../common/enums/subject.enum';
 
+/** Lỗi E11000 trên mã HS/GV/PH (không phải email/SĐT). */
+function isDuplicateUserCode(err: unknown): boolean {
+  const e = err as { code?: number; keyPattern?: Record<string, unknown> };
+  if (e?.code !== 11000 || !e.keyPattern) return false;
+  return ['studentCode', 'teacherCode', 'parentCode'].some(
+    (k) => k in e.keyPattern!,
+  );
+}
+
 interface FindAllFilters {
   role?: string;
   status?: string;
@@ -28,7 +37,7 @@ export class UsersService {
   private async generateUserCode(
     role: UserRole,
     childEmail?: string,
-  ): Promise<string> {
+  ): Promise<string | undefined> {
     if (role === UserRole.Student) {
       // Tìm mã số học sinh cao nhất hiện có
       const lastStudent = await this.userModel
@@ -73,16 +82,18 @@ export class UsersService {
       return `GV${nextNumber.toString().padStart(4, '0')}`;
     }
 
-    if (role === UserRole.Parent && childEmail) {
+    if (role === UserRole.Parent) {
+      // Không có email con thì không đặt mã (trước đây đặt "" => phụ huynh thứ 2 lỗi 500 E11000).
+      if (!childEmail) return undefined;
       // Tìm học sinh theo email để lấy mã
       const student = await this.userModel.findOne({
         email: childEmail.toLowerCase().trim(),
         role: UserRole.Student,
       });
       if (student && student.studentCode) {
-        // Lấy số từ mã học sinh (HS0001 -> 0001)
+        // Lấy số từ mã học sinh (HS0001 -> 0001). Bố/mẹ thứ 2 của cùng con: PH0001-2, PH0001-3...
         const studentNumber = student.studentCode.replace('HS', '');
-        return `PH${studentNumber}`;
+        return this.uniqueParentCode(`PH${studentNumber}`);
       }
       // Nếu không tìm thấy học sinh, tìm mã phụ huynh cao nhất
       const lastParent = await this.userModel
@@ -100,12 +111,24 @@ export class UsersService {
           lastParent.parentCode.replace('PH', ''),
           10,
         );
-        nextNumber = currentNumber + 1;
+        if (Number.isFinite(currentNumber)) nextNumber = currentNumber + 1;
       }
-      return `PH${nextNumber.toString().padStart(4, '0')}`;
+      return this.uniqueParentCode(
+        `PH${nextNumber.toString().padStart(4, '0')}`,
+      );
     }
 
-    return '';
+    return undefined;
+  }
+
+  /** Trả `base` nếu chưa ai dùng, nếu không thì `base-2`, `base-3`... Mã cũ giữ nguyên. */
+  private async uniqueParentCode(base: string): Promise<string> {
+    for (let n = 1; n <= 100; n++) {
+      const code = n === 1 ? base : `${base}-${n}`;
+      const taken = await this.userModel.exists({ parentCode: code });
+      if (!taken) return code;
+    }
+    throw new ConflictException('Không sinh được mã phụ huynh');
   }
 
   async create(dto: CreateUserDto): Promise<User> {
@@ -122,29 +145,35 @@ export class UsersService {
     if (!dto.password) throw new BadRequestException('Thiếu mật khẩu');
     const passwordHash = await bcrypt.hash(dto.password, 10);
 
-    // Tạo mã số theo role
-    const userCode = await this.generateUserCode(
-      dto.role || UserRole.Student,
-      dto.childEmail,
-    );
-
     // Tính ngày hết hạn (5 năm sau)
     const expiresAt = new Date();
     expiresAt.setFullYear(expiresAt.getFullYear() + 5);
 
-    const userData: any = { ...dto, passwordHash, expiresAt };
-
-    // Gán mã số theo role
-    if (dto.role === UserRole.Student) {
-      userData.studentCode = userCode;
-    } else if (dto.role === UserRole.Teacher) {
-      userData.teacherCode = userCode;
-    } else if (dto.role === UserRole.Parent) {
-      userData.parentCode = userCode;
+    // Hai yêu cầu tạo cùng lúc có thể sinh trùng mã: thử lại với mã mới thay vì lỗi 500.
+    for (let attempt = 1; ; attempt++) {
+      const userData: any = { ...dto, passwordHash, expiresAt };
+      // Tạo mã số theo role
+      const userCode = await this.generateUserCode(
+        dto.role || UserRole.Student,
+        dto.childEmail,
+      );
+      // Gán mã số theo role (không có mã thì bỏ trống, không dùng "")
+      if (userCode) {
+        if (dto.role === UserRole.Student) {
+          userData.studentCode = userCode;
+        } else if (dto.role === UserRole.Teacher) {
+          userData.teacherCode = userCode;
+        } else if (dto.role === UserRole.Parent) {
+          userData.parentCode = userCode;
+        }
+      }
+      try {
+        return await new this.userModel(userData).save();
+      } catch (err) {
+        if (attempt < 3 && isDuplicateUserCode(err)) continue;
+        throw err;
+      }
     }
-
-    const created = new this.userModel(userData);
-    return created.save();
   }
 
   findAll(filters?: FindAllFilters): Promise<User[]> {
