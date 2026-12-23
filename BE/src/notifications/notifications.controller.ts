@@ -14,6 +14,7 @@ import { CreateNotificationDto } from './dto/create-notification.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
+import { AnyRole } from '../common/decorators/any-role.decorator';
 import { UserRole } from '../common/enums/role.enum';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { UserDocument } from '../users/schemas/user.schema';
@@ -27,8 +28,11 @@ export class NotificationsController {
 
   @Post()
   @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Parent, UserRole.Student)
-  create(@Body() dto: CreateNotificationDto) {
-    return this.notificationsService.create(dto);
+  create(
+    @Body() dto: CreateNotificationDto,
+    @CurrentUser() user: UserDocument,
+  ) {
+    return this.notificationsService.createFromRequest(dto, user);
   }
 
   @Post('notify-admin')
@@ -43,27 +47,34 @@ export class NotificationsController {
     return this.notificationsService.notifyMakeUpClass(dto);
   }
 
+  // Các route dưới đây mở cho mọi vai trò; quyền theo bản ghi (chỉ chủ thông báo,
+  // thông báo chung chỉ admin xoá) kiểm trong NotificationsService.
   @Get()
+  @AnyRole()
   list(@CurrentUser() user: UserDocument) {
     return this.notificationsService.listForUser(user);
   }
 
   @Patch(':id/read')
-  markRead(@Param('id') id: string) {
-    return this.notificationsService.markRead(id);
+  @AnyRole()
+  markRead(@Param('id') id: string, @CurrentUser() user: UserDocument) {
+    return this.notificationsService.markRead(id, user);
   }
 
   @Patch('read-all')
+  @AnyRole()
   markAllRead(@CurrentUser() user: UserDocument) {
     return this.notificationsService.markAllRead(user);
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.notificationsService.remove(id);
+  @AnyRole()
+  remove(@Param('id') id: string, @CurrentUser() user: UserDocument) {
+    return this.notificationsService.remove(id, user);
   }
 
   @Delete()
+  @AnyRole()
   removeAll(@CurrentUser() user: UserDocument) {
     return this.notificationsService.removeAll(user);
   }

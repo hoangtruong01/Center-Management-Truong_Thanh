@@ -17,16 +17,36 @@ import { UserStatus } from '../src/common/enums/user-status.enum';
 describe('Notifications API (e2e)', () => {
   let app: INestApplication;
   let mongo: MongoMemoryServer;
+  let notifModel: mongoose.Model<NotificationDocument>;
+
   let adminToken: string;
   let teacherToken: string;
   let studentToken: string;
+  let student2Token: string;
+  let parentToken: string;
+
+  let adminId: string;
+  let teacherId: string;
   let studentId: string;
-  let notificationId: string;
+  let student2Id: string;
+  let parentId: string;
+
+  const server = () => app.getHttpServer();
+  const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+  const login = async (email: string) => {
+    const res = await request(server())
+      .post('/auth/login')
+      .send({ email, password: 'Test123!' });
+    return res.body.accessToken as string;
+  };
+
+  const seedNotif = (data: Partial<Notification>) =>
+    notifModel.create({ title: 'T', body: 'B', read: false, ...data });
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
-    const uri = mongo.getUri();
-    process.env.MONGODB_URI = uri;
+    process.env.MONGODB_URI = mongo.getUri();
     process.env.JWT_SECRET = 'test-secret';
     process.env.REFRESH_JWT_SECRET = 'test-refresh';
     process.env.JWT_EXPIRES_IN = '15m';
@@ -40,53 +60,37 @@ describe('Notifications API (e2e)', () => {
     app.useGlobalPipes(new ValidationPipe());
     await app.init();
 
-    // Seed test users
-    const userModel = app.get<typeof mongoose.Model<UserDocument>>(
+    const userModel = app.get<mongoose.Model<UserDocument>>(
       getModelToken(User.name),
     );
+    notifModel = app.get<mongoose.Model<NotificationDocument>>(
+      getModelToken(Notification.name),
+    );
 
-    const password = 'Test123!';
+    const passwordHash = await bcrypt.hash('Test123!', 10);
+    const mk = (name: string, email: string, role: UserRole) => ({
+      name,
+      email,
+      passwordHash,
+      role,
+      status: UserStatus.Active,
+    });
     const users = await userModel.create([
-      {
-        name: 'Admin User',
-        email: 'admin@notif-test.com',
-        passwordHash: await bcrypt.hash(password, 10),
-        role: UserRole.Admin,
-        status: UserStatus.Active,
-      },
-      {
-        name: 'Teacher User',
-        email: 'teacher@notif-test.com',
-        passwordHash: await bcrypt.hash(password, 10),
-        role: UserRole.Teacher,
-        status: UserStatus.Active,
-      },
-      {
-        name: 'Student User',
-        email: 'student@notif-test.com',
-        passwordHash: await bcrypt.hash(password, 10),
-        role: UserRole.Student,
-        status: UserStatus.Active,
-      },
+      mk('Admin User', 'admin@notif-test.com', UserRole.Admin),
+      mk('Teacher User', 'teacher@notif-test.com', UserRole.Teacher),
+      mk('Student User', 'student@notif-test.com', UserRole.Student),
+      mk('Student Two', 'student2@notif-test.com', UserRole.Student),
+      mk('Parent User', 'parent@notif-test.com', UserRole.Parent),
     ]);
+    [adminId, teacherId, studentId, student2Id, parentId] = users.map((u) =>
+      u._id.toString(),
+    );
 
-    studentId = users[2]._id.toString();
-
-    // Login and get tokens
-    const adminLogin = await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ email: 'admin@notif-test.com', password: 'Test123!' });
-    adminToken = adminLogin.body.accessToken;
-
-    const teacherLogin = await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ email: 'teacher@notif-test.com', password: 'Test123!' });
-    teacherToken = teacherLogin.body.accessToken;
-
-    const studentLogin = await request(app.getHttpServer())
-      .post('/auth/login')
-      .send({ email: 'student@notif-test.com', password: 'Test123!' });
-    studentToken = studentLogin.body.accessToken;
+    adminToken = await login('admin@notif-test.com');
+    teacherToken = await login('teacher@notif-test.com');
+    studentToken = await login('student@notif-test.com');
+    student2Token = await login('student2@notif-test.com');
+    parentToken = await login('parent@notif-test.com');
   });
 
   afterAll(async () => {
@@ -95,96 +99,271 @@ describe('Notifications API (e2e)', () => {
   });
 
   describe('POST /notifications', () => {
-    it('should create notification for specific user as admin', async () => {
-      const res = await request(app.getHttpServer())
+    it('admin gửi cho 1 người', async () => {
+      const res = await request(server())
         .post('/notifications')
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({
-          title: 'Thông báo cá nhân',
-          body: 'Nội dung thông báo cá nhân',
-          userId: studentId,
-          type: 'homework',
-        })
+        .set(auth(adminToken))
+        .send({ title: 'Cá nhân', body: 'Nội dung', userId: studentId })
         .expect(201);
-
-      expect(res.body.title).toBe('Thông báo cá nhân');
       expect(res.body.userId).toBe(studentId);
-      notificationId = res.body._id;
     });
 
-    it('should create broadcast notification (no userId)', async () => {
-      const res = await request(app.getHttpServer())
+    it('admin gửi thông báo chung (không userId)', async () => {
+      const res = await request(server())
         .post('/notifications')
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({
-          title: 'Thông báo chung',
-          body: 'Nội dung thông báo chung cho tất cả',
-          type: 'announcement',
-        })
+        .set(auth(adminToken))
+        .send({ title: 'Thông báo chung', body: 'Cho tất cả' })
         .expect(201);
-
-      expect(res.body.title).toBe('Thông báo chung');
       expect(res.body.userId).toBeUndefined();
     });
 
-    it('should create notification as teacher', async () => {
-      const res = await request(app.getHttpServer())
+    it('userId không phải ObjectId bị 400', async () => {
+      await request(server())
         .post('/notifications')
-        .set('Authorization', `Bearer ${teacherToken}`)
-        .send({
-          title: 'Nhắc nhở học sinh',
-          body: 'Hạn nộp bài sắp đến',
-          userId: studentId,
-          type: 'homework',
-        })
-        .expect(201);
-
-      expect(res.body.title).toBe('Nhắc nhở học sinh');
+        .set(auth(adminToken))
+        .send({ title: 'x', body: 'y', userId: 'not-an-id' })
+        .expect(400);
     });
 
-    it('should reject notification creation for students', async () => {
-      await request(app.getHttpServer())
+    it('giáo viên gửi cho học sinh và phụ huynh được', async () => {
+      await request(server())
         .post('/notifications')
-        .set('Authorization', `Bearer ${studentToken}`)
-        .send({
-          title: 'Test',
-          body: 'Test body',
-        })
+        .set(auth(teacherToken))
+        .send({ title: 'Nhắc HS', body: 'Hạn nộp bài', userId: studentId })
+        .expect(201);
+      await request(server())
+        .post('/notifications')
+        .set(auth(teacherToken))
+        .send({ title: 'Nhắc PH', body: 'Điểm danh', userId: parentId })
+        .expect(201);
+    });
+
+    it('giáo viên không có userId bị 400, không tạo thông báo chung', async () => {
+      const before = await notifModel.countDocuments({ userId: null });
+      await request(server())
+        .post('/notifications')
+        .set(auth(teacherToken))
+        .send({ title: 'Chung', body: 'Không được' })
+        .expect(400);
+      expect(await notifModel.countDocuments({ userId: null })).toBe(before);
+    });
+
+    it('giáo viên gửi cho admin, giáo viên hoặc id không tồn tại bị 403', async () => {
+      for (const userId of [
+        adminId,
+        teacherId,
+        new mongoose.Types.ObjectId().toString(),
+      ]) {
+        await request(server())
+          .post('/notifications')
+          .set(auth(teacherToken))
+          .send({ title: 'x', body: 'y', userId })
+          .expect(403);
+      }
+    });
+
+    it('học sinh gửi không userId: BE gán cho chính học sinh, không thành thông báo chung', async () => {
+      const before = await notifModel.countDocuments({ userId: null });
+      const res = await request(server())
+        .post('/notifications')
+        .set(auth(studentToken))
+        .send({ title: 'Đã thanh toán', body: 'Bạn đã thanh toán thành công' })
+        .expect(201);
+      expect(res.body.userId).toBe(studentId);
+      expect(await notifModel.countDocuments({ userId: null })).toBe(before);
+    });
+
+    it('phụ huynh gửi không userId cũng bị gán cho chính họ', async () => {
+      const res = await request(server())
+        .post('/notifications')
+        .set(auth(parentToken))
+        .send({ title: 'Đã thanh toán', body: 'OK' })
+        .expect(201);
+      expect(res.body.userId).toBe(parentId);
+    });
+
+    it('học sinh gửi cho chính mình bằng userId được', async () => {
+      const res = await request(server())
+        .post('/notifications')
+        .set(auth(studentToken))
+        .send({ title: 'Tự nhắc', body: 'OK', userId: studentId })
+        .expect(201);
+      expect(res.body.userId).toBe(studentId);
+    });
+
+    it('học sinh/phụ huynh gửi cho người khác bị 403', async () => {
+      await request(server())
+        .post('/notifications')
+        .set(auth(studentToken))
+        .send({ title: 'x', body: 'y', userId: student2Id })
+        .expect(403);
+      await request(server())
+        .post('/notifications')
+        .set(auth(parentToken))
+        .send({ title: 'x', body: 'y', userId: adminId })
         .expect(403);
     });
   });
 
   describe('GET /notifications', () => {
-    it('admin should see all notifications', async () => {
-      const res = await request(app.getHttpServer())
+    it('học sinh thấy thông báo của mình và thông báo chung, không thấy của người khác', async () => {
+      const other = await seedNotif({
+        userId: new mongoose.Types.ObjectId(student2Id),
+      });
+      const res = await request(server())
         .get('/notifications')
-        .set('Authorization', `Bearer ${adminToken}`)
+        .set(auth(studentToken))
         .expect(200);
-
-      expect(Array.isArray(res.body)).toBe(true);
-      expect(res.body.length).toBeGreaterThanOrEqual(3);
-    });
-
-    it('student should see their notifications', async () => {
-      const res = await request(app.getHttpServer())
-        .get('/notifications')
-        .set('Authorization', `Bearer ${studentToken}`)
-        .expect(200);
-
-      expect(Array.isArray(res.body)).toBe(true);
-    });
-
-    it('should get notifications for different types', async () => {
-      const res = await request(app.getHttpServer())
-        .get('/notifications')
-        .set('Authorization', `Bearer ${adminToken}`)
-        .expect(200);
-
-      expect(Array.isArray(res.body)).toBe(true);
-      // Just verify we get results back, type filtering is not implemented in controller
+      const ids = (res.body as { _id: string; userId?: string }[]).map(
+        (n) => n._id,
+      );
+      expect(ids).not.toContain(other._id.toString());
+      for (const n of res.body as { userId?: string }[]) {
+        expect([undefined, null, studentId]).toContain(n.userId);
+      }
     });
   });
 
-  // Note: GET /notifications/:id and DELETE /notifications/:id endpoints don't exist
-  // Only PATCH /notifications/:id/read exists
+  describe('PATCH /notifications/:id/read', () => {
+    it('chủ thông báo đánh dấu đã đọc được', async () => {
+      const own = await seedNotif({
+        userId: new mongoose.Types.ObjectId(studentId),
+      });
+      const res = await request(server())
+        .patch(`/notifications/${own._id}/read`)
+        .set(auth(studentToken))
+        .expect(200);
+      expect(res.body.read).toBe(true);
+    });
+
+    it('đánh dấu thông báo của người khác trả 404 và không đổi dữ liệu', async () => {
+      const other = await seedNotif({
+        userId: new mongoose.Types.ObjectId(student2Id),
+      });
+      await request(server())
+        .patch(`/notifications/${other._id}/read`)
+        .set(auth(studentToken))
+        .expect(404);
+      // admin cũng không đánh dấu hộ thông báo riêng của người khác
+      await request(server())
+        .patch(`/notifications/${other._id}/read`)
+        .set(auth(adminToken))
+        .expect(404);
+      const after = await notifModel.findById(other._id).lean();
+      expect(after?.read).toBe(false);
+    });
+
+    it('đánh dấu thông báo chung không đổi cờ read dùng chung', async () => {
+      const broadcast = await seedNotif({});
+      await request(server())
+        .patch(`/notifications/${broadcast._id}/read`)
+        .set(auth(studentToken))
+        .expect(200);
+      const after = await notifModel.findById(broadcast._id).lean();
+      expect(after?.read).toBe(false);
+    });
+
+    it('id sai định dạng trả 404', async () => {
+      await request(server())
+        .patch('/notifications/abc/read')
+        .set(auth(studentToken))
+        .expect(404);
+    });
+  });
+
+  describe('PATCH /notifications/read-all', () => {
+    it('chỉ đổi thông báo riêng của người gọi', async () => {
+      const mine = await seedNotif({
+        userId: new mongoose.Types.ObjectId(student2Id),
+      });
+      const others = await seedNotif({
+        userId: new mongoose.Types.ObjectId(studentId),
+      });
+      const broadcast = await seedNotif({});
+      await request(server())
+        .patch('/notifications/read-all')
+        .set(auth(student2Token))
+        .expect(200);
+      expect((await notifModel.findById(mine._id).lean())?.read).toBe(true);
+      expect((await notifModel.findById(others._id).lean())?.read).toBe(false);
+      expect((await notifModel.findById(broadcast._id).lean())?.read).toBe(
+        false,
+      );
+    });
+  });
+
+  describe('DELETE /notifications/:id', () => {
+    it('chủ thông báo xoá được', async () => {
+      const own = await seedNotif({
+        userId: new mongoose.Types.ObjectId(studentId),
+      });
+      await request(server())
+        .delete(`/notifications/${own._id}`)
+        .set(auth(studentToken))
+        .expect(200);
+      expect(await notifModel.findById(own._id)).toBeNull();
+    });
+
+    it('xoá thông báo của người khác trả 404 và vẫn còn', async () => {
+      const other = await seedNotif({
+        userId: new mongoose.Types.ObjectId(student2Id),
+      });
+      await request(server())
+        .delete(`/notifications/${other._id}`)
+        .set(auth(studentToken))
+        .expect(404);
+      await request(server())
+        .delete(`/notifications/${other._id}`)
+        .set(auth(adminToken))
+        .expect(404);
+      expect(await notifModel.findById(other._id)).not.toBeNull();
+    });
+
+    it('không phải admin xoá thông báo chung bị 403', async () => {
+      const broadcast = await seedNotif({});
+      for (const token of [studentToken, parentToken, teacherToken]) {
+        await request(server())
+          .delete(`/notifications/${broadcast._id}`)
+          .set(auth(token))
+          .expect(403);
+      }
+      expect(await notifModel.findById(broadcast._id)).not.toBeNull();
+    });
+
+    it('admin xoá thông báo chung được', async () => {
+      const broadcast = await seedNotif({});
+      await request(server())
+        .delete(`/notifications/${broadcast._id}`)
+        .set(auth(adminToken))
+        .expect(200);
+      expect(await notifModel.findById(broadcast._id)).toBeNull();
+    });
+  });
+
+  describe('DELETE /notifications', () => {
+    it('chỉ xoá thông báo riêng của người gọi, giữ thông báo chung và của người khác', async () => {
+      const mine = await seedNotif({
+        userId: new mongoose.Types.ObjectId(parentId),
+      });
+      const others = await seedNotif({
+        userId: new mongoose.Types.ObjectId(studentId),
+      });
+      const broadcast = await seedNotif({});
+      await request(server())
+        .delete('/notifications')
+        .set(auth(parentToken))
+        .expect(200);
+      expect(await notifModel.findById(mine._id)).toBeNull();
+      expect(await notifModel.findById(others._id)).not.toBeNull();
+      expect(await notifModel.findById(broadcast._id)).not.toBeNull();
+    });
+  });
+
+  it('chưa đăng nhập bị 401', async () => {
+    await request(server()).get('/notifications').expect(401);
+    await request(server())
+      .post('/notifications')
+      .send({ title: 'x', body: 'y' })
+      .expect(401);
+  });
 });

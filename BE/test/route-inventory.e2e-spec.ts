@@ -24,8 +24,6 @@ import { ANY_ROLE_KEY } from '../src/common/decorators/any-role.decorator';
  */
 const KNOWN_UNMARKED: string[] = [
   // Chủ: tab BE (xem BE/docs/sec-04-phan-quyen.md). Đánh dấu xong route nào thì xoá dòng đó.
-  'DELETE /notifications',
-  'DELETE /notifications/:id',
   'GET /assessments',
   'GET /assignments/:id',
   'GET /assignments/class/:classId',
@@ -48,7 +46,6 @@ const KNOWN_UNMARKED: string[] = [
   'GET /grades/student/:studentId/class/:classId',
   'GET /grades/student/:studentId/class/:classId/rank',
   'GET /grades/student/:studentId/stats',
-  'GET /notifications',
   'GET /payment-requests/:id',
   'GET /sessions',
   'GET /sessions/:id',
@@ -61,8 +58,6 @@ const KNOWN_UNMARKED: string[] = [
   'GET /submissions/student/:studentId/stats',
   'GET /tuition',
   'PATCH /documents/:id/download',
-  'PATCH /notifications/:id/read',
-  'PATCH /notifications/read-all',
   'POST /chat/mark-as-read',
   'POST /chat/messages',
   'POST /chat/test-message',

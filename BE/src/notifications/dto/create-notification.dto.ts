@@ -11,9 +11,10 @@ export class CreateNotificationDto {
   @IsString()
   type?: string;
 
+  /** Người nhận. Bỏ trống = thông báo chung (chỉ admin; học sinh/phụ huynh bị gán = chính họ). */
   @IsOptional()
-  @IsString()
-  userId?: string; // if omitted, broadcast
+  @IsMongoId()
+  userId?: string;
 
   /** Học sinh mà thông báo nói tới, để app phụ huynh lọc theo con. */
   @IsOptional()

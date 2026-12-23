@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -75,6 +80,56 @@ export class NotificationsService {
     return !!found;
   }
 
+  /**
+   * Tạo thông báo theo yêu cầu từ client, áp luật theo vai trò người gửi:
+   * - Admin: gửi cho 1 người hoặc gửi chung (không userId).
+   * - Giáo viên: bắt buộc có userId, người nhận phải là học sinh hoặc phụ huynh.
+   * - Học sinh/phụ huynh: chỉ gửi cho chính mình; thiếu userId thì gán = chính họ
+   *   (trước đây thiếu userId bị hiểu là gửi cho toàn hệ thống).
+   */
+  async createFromRequest(dto: CreateNotificationDto, sender: UserDocument) {
+    const senderId = sender._id.toString();
+
+    switch (sender.role) {
+      case UserRole.Admin:
+        return this.create(dto);
+
+      case UserRole.Teacher: {
+        if (!dto.userId) {
+          throw new BadRequestException(
+            'Giáo viên phải chọn người nhận thông báo',
+          );
+        }
+        const target = await this.userModel
+          .findById(dto.userId)
+          .select('role')
+          .lean()
+          .exec();
+        if (
+          !target ||
+          (target.role !== UserRole.Student && target.role !== UserRole.Parent)
+        ) {
+          throw new ForbiddenException(
+            'Giáo viên chỉ gửi thông báo cho học sinh hoặc phụ huynh',
+          );
+        }
+        return this.create(dto);
+      }
+
+      case UserRole.Student:
+      case UserRole.Parent:
+        if (dto.userId && dto.userId !== senderId) {
+          throw new ForbiddenException(
+            'Bạn chỉ có thể tạo thông báo cho chính mình',
+          );
+        }
+        return this.create({ ...dto, userId: senderId });
+
+      default:
+        throw new ForbiddenException('Không có quyền tạo thông báo');
+    }
+  }
+
   listForUser(user: UserDocument) {
     return this.model
       .find({ $or: [{ userId: user._id }, { userId: null }] })
@@ -82,31 +137,54 @@ export class NotificationsService {
       .exec();
   }
 
-  async markRead(id: string) {
-    const updated = await this.model
-      .findByIdAndUpdate(id, { read: true }, { new: true })
-      .exec();
-    if (!updated) throw new NotFoundException('Thông báo không tồn tại');
-    return updated;
+  /**
+   * Tìm thông báo mà người dùng nhìn thấy được (của riêng họ hoặc thông báo chung).
+   * Thông báo của người khác trả 404 như không tồn tại, để không lộ id hợp lệ.
+   */
+  private async findVisible(id: string, user: UserDocument) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new NotFoundException('Thông báo không tồn tại');
+    }
+    const doc = await this.model.findById(id).exec();
+    if (!doc) throw new NotFoundException('Thông báo không tồn tại');
+    if (doc.userId && !doc.userId.equals(user._id)) {
+      throw new NotFoundException('Thông báo không tồn tại');
+    }
+    return doc;
+  }
+
+  async markRead(id: string, user: UserDocument) {
+    const doc = await this.findVisible(id, user);
+    // Thông báo chung dùng chung 1 cờ read: không cho 1 người đánh dấu thay cả hệ thống.
+    // Trạng thái đã đọc riêng từng người cho thông báo chung cần đổi schema (backlog).
+    if (!doc.userId) return doc;
+    if (!doc.read) {
+      doc.read = true;
+      await doc.save();
+    }
+    return doc;
   }
 
   async markAllRead(user: UserDocument) {
-    // Đánh dấu tất cả thông báo của user là đã đọc
-    const filter = { $or: [{ userId: user._id }, { userId: null }] };
-
-    await this.model.updateMany(filter, { read: true }).exec();
+    // Chỉ thông báo riêng của người gọi; thông báo chung không bị đổi cờ cho người khác.
+    await this.model
+      .updateMany({ userId: user._id, read: false }, { read: true })
+      .exec();
     return { message: 'Đã đánh dấu tất cả thông báo là đã đọc' };
   }
 
-  async remove(id: string) {
-    const deleted = await this.model.findByIdAndDelete(id).exec();
-    if (!deleted) throw new NotFoundException('Thông báo không tồn tại');
+  async remove(id: string, user: UserDocument) {
+    const doc = await this.findVisible(id, user);
+    if (!doc.userId && user.role !== UserRole.Admin) {
+      throw new ForbiddenException('Chỉ admin được xoá thông báo chung');
+    }
+    await doc.deleteOne();
     return { message: 'Xóa thông báo thành công' };
   }
 
   async removeAll(user: UserDocument) {
-    const filter = { $or: [{ userId: user._id }, { userId: null }] };
-    await this.model.deleteMany(filter).exec();
+    // Chỉ xoá thông báo riêng của người gọi, không đụng thông báo chung.
+    await this.model.deleteMany({ userId: user._id }).exec();
     return { message: 'Xóa tất cả thông báo thành công' };
   }
 
