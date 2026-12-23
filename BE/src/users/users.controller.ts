@@ -4,6 +4,8 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  Header,
+  NotFoundException,
   Param,
   Patch,
   Post,
@@ -21,6 +23,8 @@ import { UserRole } from '../common/enums/role.enum';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { User } from './schemas/user.schema';
 import type { UserDocument } from './schemas/user.schema';
+import { generateTempPassword } from '../common/security/temp-password';
+import { NOT_FOUND_MESSAGE, isObjectIdString } from '../common/authz';
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -31,11 +35,16 @@ export class UsersController {
 
   @Post()
   @Roles(UserRole.Admin)
+  @Header('Cache-Control', 'no-store')
   async create(@Body() dto: CreateUserDto) {
-    // SEC-07: tài khoản do admin tạo (mật khẩu do admin đặt/mặc định) luôn phải
-    // đổi mật khẩu ở lần đăng nhập đầu. Ghi đè giá trị client gửi, không cho tắt.
+    // SEC-03 (3.1): admin không nhập mật khẩu thì sinh mật khẩu tạm ngẫu nhiên, trả về
+    // đúng 1 lần trong phản hồi (tempPassword). Admin tự nhập thì không trả lại.
+    const tempPassword = dto.password ? undefined : generateTempPassword();
+    // SEC-07: tài khoản do admin tạo luôn phải đổi mật khẩu ở lần đăng nhập đầu.
+    // Ghi đè giá trị client gửi, không cho tắt.
     const created = await this.usersService.create({
       ...dto,
+      password: dto.password ?? tempPassword!,
       mustChangePassword: true,
     });
     // Không trả passwordHash ra ngoài (các route đọc khác đều đã select('-passwordHash')).
@@ -43,7 +52,25 @@ export class UsersController {
       created as unknown as { toObject?: () => Record<string, unknown> }
     ).toObject?.() ?? { ...(created as unknown as Record<string, unknown>) };
     delete plain.passwordHash;
-    return plain;
+    return tempPassword ? { ...plain, tempPassword } : plain;
+  }
+
+  /**
+   * SEC-03 (3.1): admin đặt lại mật khẩu bằng mật khẩu tạm ngẫu nhiên (trả 1 lần).
+   * Người dùng phải đổi mật khẩu ở lần đăng nhập kế tiếp. id sai / không có => 404.
+   */
+  @Post(':id/reset-password')
+  @Roles(UserRole.Admin)
+  @Header('Cache-Control', 'no-store')
+  async resetPassword(@Param('id') id: string) {
+    if (!isObjectIdString(id)) throw new NotFoundException(NOT_FOUND_MESSAGE);
+    const tempPassword = generateTempPassword();
+    const updated = await this.usersService.update(id, {
+      password: tempPassword,
+      mustChangePassword: true,
+    });
+    if (!updated) throw new NotFoundException(NOT_FOUND_MESSAGE);
+    return { userId: id, tempPassword, mustChangePassword: true };
   }
 
   @Get()

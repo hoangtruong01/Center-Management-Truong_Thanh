@@ -5,6 +5,7 @@ import { ClassesService } from '../classes/classes.service';
 import { BranchesService } from '../branches/branches.service';
 import { UserRole } from '../common/enums/role.enum';
 import { UserStatus } from '../common/enums/user-status.enum';
+import { generateTempPassword } from '../common/security/temp-password';
 import {
   ImportUsersDto,
   ImportResult,
@@ -12,7 +13,6 @@ import {
 } from './dto/import-users.dto';
 
 // Mật khẩu mặc định cho tài khoản mới
-export const DEFAULT_PASSWORD = '123456789';
 
 @Injectable()
 export class ImportsService {
@@ -22,9 +22,10 @@ export class ImportsService {
     private readonly branchesService: BranchesService,
   ) {}
 
-  // Trả về mật khẩu mặc định
+  // SEC-03 (3.1): mỗi tài khoản import có mật khẩu tạm ngẫu nhiên riêng (không dùng
+  // mật khẩu chung). Chỉ trả trong báo cáo import, không ghi log.
   private generateTempPassword(): string {
-    return DEFAULT_PASSWORD;
+    return generateTempPassword();
   }
 
   // Đọc file Excel/CSV và trả về array of objects

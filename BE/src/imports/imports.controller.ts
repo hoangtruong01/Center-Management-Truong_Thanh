@@ -9,6 +9,7 @@ import {
   UploadedFile,
   Res,
   BadRequestException,
+  Header,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
@@ -64,6 +65,8 @@ export class ImportsController {
 
   @Post('users')
   @Roles(UserRole.Admin)
+  // Báo cáo import có mật khẩu tạm (SEC-03 3.1): không cho cache.
+  @Header('Cache-Control', 'no-store')
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: 5 * 1024 * 1024 }, // 5MB max

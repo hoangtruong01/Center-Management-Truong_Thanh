@@ -29,8 +29,14 @@ export class CreateUserDto {
   @IsString()
   branchId?: string;
 
+  /**
+   * Không gửi: admin tạo tài khoản thì BE sinh mật khẩu tạm ngẫu nhiên và trả về
+   * 1 lần (tempPassword). Các luồng tự đăng ký luôn gửi mật khẩu.
+   */
+  @IsOptional()
+  @IsString()
   @MinLength(6)
-  password: string;
+  password?: string;
 
   @IsOptional()
   @IsEnum(UserRole)

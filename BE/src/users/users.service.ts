@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
   ConflictException,
@@ -117,6 +118,8 @@ export class UsersService {
       throw new ConflictException('User already exists');
     }
 
+    // Controller sinh mật khẩu tạm khi admin không nhập; tới đây phải luôn có mật khẩu.
+    if (!dto.password) throw new BadRequestException('Thiếu mật khẩu');
     const passwordHash = await bcrypt.hash(dto.password, 10);
 
     // Tạo mã số theo role
