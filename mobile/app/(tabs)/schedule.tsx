@@ -41,6 +41,7 @@ import { styles } from "@/components/schedule/styles";
 import StudentScheduleView from "@/components/schedule/StudentScheduleView";
 import TeacherScheduleView from "@/components/schedule/TeacherScheduleView";
 import BranchPickerModal from "@/components/schedule/BranchPickerModal";
+import ClassDetailModal from "@/components/schedule/ClassDetailModal";
 import {
   useOfflineAttendanceStore,
   serverMessage,
@@ -1970,220 +1971,15 @@ export default function ScheduleScreen() {
         />
 
         {/* Class Detail Modal */}
-        <Modal
+        <ClassDetailModal
           visible={showClassDetailModal}
-          transparent
-          animationType="slide"
-          onRequestClose={() => setShowClassDetailModal(false)}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.classDetailModal}>
-              <View style={styles.modalHeader}>
-                <Text style={styles.modalTitle}>
-                  {selectedScheduleItem?.isIrregular
-                    ? "Chi tiết buổi học"
-                    : "Chi tiết lớp học"}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => setShowClassDetailModal(false)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Đóng"
-                >
-                  <Ionicons name="close" size={24} color="#6B7280" />
-                </TouchableOpacity>
-              </View>
-              {selectedScheduleItem?.isIrregular ? (
-                <ScrollView style={styles.classDetailContent}>
-                  {/* Session type badge */}
-                  <View style={styles.classDetailSection}>
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 8,
-                        marginBottom: 6,
-                      }}
-                    >
-                      <View
-                        style={{
-                          paddingHorizontal: 10,
-                          paddingVertical: 4,
-                          borderRadius: 20,
-                          backgroundColor:
-                            selectedScheduleItem.sessionType === "exam"
-                              ? "#FEE2E2"
-                              : "#D1FAE5",
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: 12,
-                            fontWeight: "600",
-                            color:
-                              selectedScheduleItem.sessionType === "exam"
-                                ? "#EF4444"
-                                : "#10B981",
-                          }}
-                        >
-                          {selectedScheduleItem.sessionType === "exam"
-                            ? "Kiểm tra"
-                            : "Học bù"}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text style={styles.classDetailName}>
-                      {selectedScheduleItem.sessionTitle ||
-                        selectedScheduleItem.className}
-                    </Text>
-                    {selectedScheduleItem.className &&
-                      selectedScheduleItem.sessionTitle && (
-                        <Text style={styles.classDetailSubject}>
-                          Lớp: {selectedScheduleItem.className}
-                        </Text>
-                      )}
-                    {selectedScheduleItem.subject && (
-                      <Text
-                        style={[styles.classDetailSubject, { marginTop: 2 }]}
-                      >
-                        {selectedScheduleItem.subject}
-                      </Text>
-                    )}
-                  </View>
-
-                  <View style={styles.classDetailSection}>
-                    <Text style={styles.sectionTitle}>Thời gian</Text>
-                    <View style={styles.infoRow}>
-                      <Ionicons name="time" size={16} color="#6B7280" />
-                      <Text style={styles.infoText}>
-                        {selectedScheduleItem.startTime} –{" "}
-                        {selectedScheduleItem.endTime}
-                      </Text>
-                    </View>
-                    {selectedScheduleItem.room && (
-                      <View style={styles.infoRow}>
-                        <Ionicons name="location" size={16} color="#6B7280" />
-                        <Text style={styles.infoText}>
-                          Phòng: {selectedScheduleItem.room}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-
-                  <View style={styles.classDetailSection}>
-                    <Text style={styles.sectionTitle}>
-                      Giảng viên & Chi nhánh
-                    </Text>
-                    {selectedScheduleItem.teacherName ? (
-                      <View style={styles.infoRow}>
-                        <Ionicons name="person" size={16} color="#6B7280" />
-                        <Text style={styles.infoText}>
-                          GV: {selectedScheduleItem.teacherName}
-                        </Text>
-                      </View>
-                    ) : null}
-                    {selectedScheduleItem.branchName ? (
-                      <View style={styles.infoRow}>
-                        <Ionicons name="business" size={16} color="#6B7280" />
-                        <Text style={styles.infoText}>
-                          Chi nhánh: {selectedScheduleItem.branchName}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  {isAdmin && selectedScheduleItem?.sessionId ? (
-                    <TouchableOpacity
-                      style={[
-                        styles.deleteSessionButton,
-                        isDeletingSession && styles.deleteSessionButtonDisabled,
-                      ]}
-                      onPress={handleDeleteIrregularSession}
-                      disabled={isDeletingSession}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={18}
-                        color="#FFFFFF"
-                      />
-                      <Text style={styles.deleteSessionButtonText}>
-                        {isDeletingSession
-                          ? "Đang xóa..."
-                          : "Xóa buổi học bất thường"}
-                      </Text>
-                    </TouchableOpacity>
-                  ) : null}
-                </ScrollView>
-              ) : selectedClassDetail ? (
-                <ScrollView style={styles.classDetailContent}>
-                  <View style={styles.classDetailSection}>
-                    <Text style={styles.classDetailName}>
-                      {selectedClassDetail.name}
-                    </Text>
-                    <Text style={styles.classDetailSubject}>
-                      {selectedClassDetail.subject || "Chưa xác định"}
-                    </Text>
-                  </View>
-
-                  <View style={styles.classDetailSection}>
-                    <Text style={styles.sectionTitle}>Thông tin giảng dạy</Text>
-                    <View style={styles.infoRow}>
-                      <Ionicons name="person" size={16} color="#6B7280" />
-                      <Text style={styles.infoText}>
-                        GV: {selectedClassDetail.teacherName}
-                      </Text>
-                    </View>
-                    {selectedClassDetail.branchName && (
-                      <View style={styles.infoRow}>
-                        <Ionicons name="business" size={16} color="#6B7280" />
-                        <Text style={styles.infoText}>
-                          Chi nhánh: {selectedClassDetail.branchName}
-                        </Text>
-                      </View>
-                    )}
-                    <View style={styles.infoRow}>
-                      <Ionicons name="people" size={16} color="#6B7280" />
-                      <Text style={styles.infoText}>
-                        Sĩ số: {selectedClassDetail.studentIds?.length || 0} học
-                        sinh
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.classDetailSection}>
-                    <Text style={styles.sectionTitle}>Lịch học cố định</Text>
-                    {selectedClassDetail.schedule &&
-                    selectedClassDetail.schedule.length > 0 ? (
-                      selectedClassDetail.schedule.map(
-                        (sch: any, idx: number) => (
-                          <View key={idx} style={styles.scheduleItem}>
-                            <View style={styles.scheduleDay}>
-                              <Text style={styles.scheduleDayText}>
-                                {fullDaysOfWeek[sch.dayOfWeek]}
-                              </Text>
-                            </View>
-                            <Text style={styles.scheduleTime}>
-                              {sch.startTime} - {sch.endTime}
-                            </Text>
-                            {sch.room && (
-                              <Text style={styles.scheduleRoom}>
-                                Phòng: {sch.room}
-                              </Text>
-                            )}
-                          </View>
-                        ),
-                      )
-                    ) : (
-                      <Text style={styles.noScheduleText}>
-                        Chưa có lịch học
-                      </Text>
-                    )}
-                  </View>
-                </ScrollView>
-              ) : null}
-            </View>
-          </View>
-        </Modal>
+          onClose={() => setShowClassDetailModal(false)}
+          item={selectedScheduleItem}
+          classDetail={selectedClassDetail}
+          isAdmin={isAdmin}
+          deleting={isDeletingSession}
+          onDeleteSession={handleDeleteIrregularSession}
+        />
 
         {/* FAB - Add Irregular Session */}
         <TouchableOpacity
