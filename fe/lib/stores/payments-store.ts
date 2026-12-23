@@ -1,8 +1,10 @@
 import { create } from "zustand";
 import api from "../api";
+import { PaymentApiError } from "@/lib/payment-config";
 
 interface ApiErrorShape {
   response?: {
+    status?: number;
     data?: {
       message?: string;
     };
@@ -17,12 +19,7 @@ export interface Payment {
   amount: number;
   method: "PAYOS" | "CASH" | "SCHOLARSHIP" | "FAKE";
   status:
-    | "init"
-    | "pending"
-    | "success"
-    | "failed"
-    | "cancelled"
-    | "pending_cash";
+    "init" | "pending" | "success" | "failed" | "cancelled" | "pending_cash";
   vnpTxnRef?: string;
   paidAt?: string;
   createdAt: string;
@@ -100,11 +97,13 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
       set({ isLoading: false });
       return response.data;
     } catch (error: unknown) {
+      const res = (error as ApiErrorShape).response;
+      // ValidationPipe có thể trả mảng câu lỗi.
+      const raw = res?.data?.message as string | string[] | undefined;
       const message =
-        (error as ApiErrorShape).response?.data?.message ||
-        "Lỗi tạo thanh toán";
+        (Array.isArray(raw) ? raw.join(", ") : raw) || "Lỗi tạo thanh toán";
       set({ isLoading: false, error: message });
-      throw new Error(message);
+      throw new PaymentApiError(message, res?.status);
     }
   },
 

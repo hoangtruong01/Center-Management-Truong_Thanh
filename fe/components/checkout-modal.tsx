@@ -15,6 +15,7 @@ import {
 import { useOrdersStore, Order } from "@/lib/stores/orders-store";
 import { usePaymentsStore } from "@/lib/stores/payments-store";
 import { notify } from "@/lib/notify";
+import { ENABLE_FAKE_PAYMENT } from "@/lib/payment-config";
 
 interface ClassInfo {
   _id: string;
@@ -46,7 +47,7 @@ export default function CheckoutModal({
 }: CheckoutModalProps) {
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [step, setStep] = useState<"select" | "payment" | "processing">(
-    "select"
+    "select",
   );
   const [paymentMethod, setPaymentMethod] = useState<
     "PAYOS" | "CASH" | "FAKE" | null
@@ -55,10 +56,7 @@ export default function CheckoutModal({
   const [currentOrder, setCurrentOrder] = useState<Order | null>(null);
 
   const { createOrder, isLoading: orderLoading } = useOrdersStore();
-  const {
-    createPayment,
-    isLoading: paymentLoading,
-  } = usePaymentsStore();
+  const { createPayment, isLoading: paymentLoading } = usePaymentsStore();
 
   const isLoading = orderLoading || paymentLoading;
 
@@ -75,7 +73,7 @@ export default function CheckoutModal({
 
   // Calculate pricing
   const selectedClasses = classes.filter((c) =>
-    selectedClassIds.includes(c._id)
+    selectedClassIds.includes(c._id),
   );
   const baseAmount = selectedClasses.reduce((sum, c) => sum + c.fee, 0);
   const scholarshipPercent = student.hasScholarship
@@ -88,7 +86,7 @@ export default function CheckoutModal({
     setSelectedClassIds((prev) =>
       prev.includes(classId)
         ? prev.filter((id) => id !== classId)
-        : [...prev, classId]
+        : [...prev, classId],
     );
   };
 
@@ -121,9 +119,10 @@ export default function CheckoutModal({
       }
 
       setStep("payment");
-    } catch (err: any) {
-      setError(err.message);
-      notify.error(err.message);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Có lỗi xảy ra";
+      setError(msg);
+      notify.error(msg);
     }
   };
 
@@ -139,7 +138,7 @@ export default function CheckoutModal({
       const response = await createPayment({
         requestIds: currentOrder.requestIds || [],
         method,
-        studentId: currentOrder.studentId
+        studentId: currentOrder.studentId,
       });
 
       if (method === "PAYOS") {
@@ -156,14 +155,15 @@ export default function CheckoutModal({
         }
       } else {
         notify.success(
-          "Đã tạo yêu cầu thanh toán tiền mặt.\nVui lòng đến quầy thu ngân để thanh toán."
+          "Đã tạo yêu cầu thanh toán tiền mặt.\nVui lòng đến quầy thu ngân để thanh toán.",
         );
         onSuccess?.(currentOrder);
         onClose();
       }
-    } catch (err: any) {
-      setError(err.message);
-      notify.error(err.message);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Có lỗi xảy ra";
+      setError(msg);
+      notify.error(msg);
       setStep("payment");
     }
   };
@@ -224,10 +224,11 @@ export default function CheckoutModal({
                   {classes.map((cls) => (
                     <label
                       key={cls._id}
-                      className={`flex items-center justify-between p-4 rounded-lg border-2 cursor-pointer transition-all ${selectedClassIds.includes(cls._id)
-                        ? "border-blue-500 bg-blue-50"
-                        : "border-gray-200 hover:border-gray-300"
-                        }`}
+                      className={`flex items-center justify-between p-4 rounded-lg border-2 cursor-pointer transition-all ${
+                        selectedClassIds.includes(cls._id)
+                          ? "border-blue-500 bg-blue-50"
+                          : "border-gray-200 hover:border-gray-300"
+                      }`}
                     >
                       <div className="flex items-center gap-3">
                         <input
@@ -281,7 +282,9 @@ export default function CheckoutModal({
                 <hr />
 
                 <div className="flex justify-between text-lg">
-                  <span className="font-bold text-gray-900">Tổng thanh toán:</span>
+                  <span className="font-bold text-gray-900">
+                    Tổng thanh toán:
+                  </span>
                   <span className="font-bold text-blue-600">
                     {finalAmount.toLocaleString("vi-VN")} đ
                   </span>
@@ -334,10 +337,11 @@ export default function CheckoutModal({
 
                 {/* VNPay */}
                 <label
-                  className={`flex items-center gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all ${paymentMethod === "PAYOS"
-                    ? "border-blue-500 bg-blue-50"
-                    : "border-gray-200 hover:border-gray-300"
-                    }`}
+                  className={`flex items-center gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    paymentMethod === "PAYOS"
+                      ? "border-blue-500 bg-blue-50"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
                 >
                   <input
                     type="radio"
@@ -350,48 +354,50 @@ export default function CheckoutModal({
                     <CreditCard className="w-6 h-6 text-red-600" />
                   </div>
                   <div>
-                    <p className="font-medium text-gray-900">
-                      PayOS
-                    </p>
+                    <p className="font-medium text-gray-900">PayOS</p>
                     <p className="text-sm text-gray-500">
                       Thanh toán online (QR Code)
                     </p>
                   </div>
                 </label>
 
-                {/* Fake PayOS */}
-                <label
-                  className={`flex items-center gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all ${paymentMethod === "FAKE"
-                    ? "border-purple-500 bg-purple-50"
-                    : "border-gray-200 hover:border-gray-300"
+                {/* Thanh toán giả: chỉ hiện khi bật NEXT_PUBLIC_ENABLE_FAKE_PAYMENT */}
+                {ENABLE_FAKE_PAYMENT && (
+                  <label
+                    className={`flex items-center gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                      paymentMethod === "FAKE"
+                        ? "border-purple-500 bg-purple-50"
+                        : "border-gray-200 hover:border-gray-300"
                     }`}
-                >
-                  <input
-                    type="radio"
-                    name="payment"
-                    checked={paymentMethod === "FAKE"}
-                    onChange={() => setPaymentMethod("FAKE")}
-                    className="w-5 h-5 text-purple-600"
-                  />
-                  <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                    <Laptop className="w-6 h-6 text-purple-600" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-gray-900">
-                      Thanh toán Online
-                    </p>
-                    <p className="text-sm text-gray-500">
-                      PayOS / Credit Card
-                    </p>
-                  </div>
-                </label>
+                  >
+                    <input
+                      type="radio"
+                      name="payment"
+                      checked={paymentMethod === "FAKE"}
+                      onChange={() => setPaymentMethod("FAKE")}
+                      className="w-5 h-5 text-purple-600"
+                    />
+                    <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
+                      <Laptop className="w-6 h-6 text-purple-600" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-gray-900">
+                        Thanh toán Online
+                      </p>
+                      <p className="text-sm text-gray-500">
+                        PayOS / Credit Card
+                      </p>
+                    </div>
+                  </label>
+                )}
 
                 {/* Cash */}
                 <label
-                  className={`flex items-center gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all ${paymentMethod === "CASH"
-                    ? "border-green-500 bg-green-50"
-                    : "border-gray-200 hover:border-gray-300"
-                    }`}
+                  className={`flex items-center gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                    paymentMethod === "CASH"
+                      ? "border-green-500 bg-green-50"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
                 >
                   <input
                     type="radio"
@@ -424,12 +430,13 @@ export default function CheckoutModal({
                 <Button
                   onClick={handlePayment}
                   disabled={!paymentMethod || isLoading}
-                  className={`flex-1 ${paymentMethod === "PAYOS"
-                    ? "bg-red-600 hover:bg-red-700"
-                    : paymentMethod === "FAKE"
-                      ? "bg-purple-600 hover:bg-purple-700"
-                      : "bg-green-600 hover:bg-green-700"
-                    }`}
+                  className={`flex-1 ${
+                    paymentMethod === "PAYOS"
+                      ? "bg-red-600 hover:bg-red-700"
+                      : paymentMethod === "FAKE"
+                        ? "bg-purple-600 hover:bg-purple-700"
+                        : "bg-green-600 hover:bg-green-700"
+                  }`}
                 >
                   {isLoading ? (
                     <>

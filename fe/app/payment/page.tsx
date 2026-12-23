@@ -25,6 +25,10 @@ import {
   Laptop,
 } from "lucide-react";
 import { notify } from "@/lib/notify";
+import {
+  ENABLE_FAKE_PAYMENT,
+  needsRefreshAfterPaymentError,
+} from "@/lib/payment-config";
 
 interface ApiErrorShape {
   message?: string;
@@ -180,6 +184,18 @@ export default function PaymentPage() {
         "Thanh toán thất bại. Vui lòng thử lại.";
       setError(message);
       notify.error(message);
+      // 409 (còn tiền mặt chờ xác nhận) / 400 "đã được thanh toán": trạng thái khoản phí
+      // trên màn đã cũ, tải lại để không bấm thanh toán lần nữa.
+      if (needsRefreshAfterPaymentError(err)) {
+        if (user?.role === "student") {
+          fetchMyRequests();
+        } else {
+          fetchChildrenRequests();
+        }
+        fetchMyPayments();
+        setSelectedIds([]);
+        setStep("select");
+      }
     }
   };
 
@@ -523,24 +539,26 @@ export default function PaymentPage() {
                     </div>
                   </button>
 
-                  {/* FAKE PAYOS */}
-                  <button
-                    onClick={() => handlePayment("FAKE")}
-                    disabled={isLoading}
-                    className="flex items-center gap-4 p-4 rounded-xl border-2 border-gray-200 hover:border-purple-500 hover:bg-purple-50 transition-all"
-                  >
-                    <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                      <Laptop className="w-6 h-6 text-purple-600" />
-                    </div>
-                    <div className="text-left">
-                      <p className="font-medium text-gray-900">
-                        Thanh toán Online (Demo)
-                      </p>
-                      <p className="text-sm text-gray-500">
-                        Mô phỏng PayOS / Credit Card
-                      </p>
-                    </div>
-                  </button>
+                  {/* Thanh toán giả: chỉ hiện khi bật NEXT_PUBLIC_ENABLE_FAKE_PAYMENT */}
+                  {ENABLE_FAKE_PAYMENT && (
+                    <button
+                      onClick={() => handlePayment("FAKE")}
+                      disabled={isLoading}
+                      className="flex items-center gap-4 p-4 rounded-xl border-2 border-gray-200 hover:border-purple-500 hover:bg-purple-50 transition-all"
+                    >
+                      <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
+                        <Laptop className="w-6 h-6 text-purple-600" />
+                      </div>
+                      <div className="text-left">
+                        <p className="font-medium text-gray-900">
+                          Thanh toán Online (Demo)
+                        </p>
+                        <p className="text-sm text-gray-500">
+                          Mô phỏng PayOS / Credit Card
+                        </p>
+                      </div>
+                    </button>
+                  )}
 
                   <button
                     onClick={() => handlePayment("CASH")}

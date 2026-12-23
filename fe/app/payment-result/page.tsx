@@ -1,145 +1,147 @@
 "use client";
 
-import { Suspense, useEffect, useState, useRef } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { CheckCircle, Clock, Loader2, RefreshCw, XCircle } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import api from "@/lib/api";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
 import { usePaymentsStore } from "@/lib/stores/payments-store";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { CheckCircle, XCircle, Loader2 } from "lucide-react";
-import Link from "next/link";
-import api from "@/lib/api";
-import { notificationService } from "@/lib/services/notificationService.service";
+
+/**
+ * Trang PayOS trả về sau khi thanh toán (qua backend /payments/payos/return).
+ *
+ * KHÔNG tin tham số `success` / `message` trên URL (ai cũng sửa được): luôn hỏi
+ * GET /payments/:id để lấy trạng thái thật. Thông báo cho học sinh / phụ huynh / admin
+ * do backend gửi khi nhận webhook, trang này không tự gửi.
+ */
+
+type PaymentStatus =
+  "init" | "pending" | "success" | "failed" | "cancelled" | "pending_cash";
+
+interface PaymentView {
+  _id: string;
+  amount: number;
+  status: PaymentStatus;
+  method?: string;
+  failReason?: string;
+  needsReconciliation?: boolean;
+}
+
+type ViewState =
+  | { kind: "loading" }
+  | { kind: "no-id" }
+  | { kind: "not-logged-in" }
+  | { kind: "not-found" }
+  | { kind: "error" }
+  | { kind: "payment"; payment: PaymentView };
+
+/** Số lần tự kiểm tra lại khi giao dịch còn đang xử lý (mỗi lần cách nhau 3 giây). */
+const AUTO_RECHECK_LIMIT = 5;
+const AUTO_RECHECK_MS = 3000;
+
+const formatMoney = (n: number) =>
+  `${new Intl.NumberFormat("vi-VN").format(n)}đ`;
+
+function isProcessing(status: PaymentStatus) {
+  return status === "init" || status === "pending";
+}
 
 function PaymentResultContent() {
   const searchParams = useSearchParams();
-  const { user } = useAuthStore();
+  const paymentId = searchParams.get("paymentId");
+  const { user, isAuthenticated } = useAuthStore();
   const { fetchMyRequests, fetchChildrenRequests } = usePaymentRequestsStore();
   const { fetchMyPayments } = usePaymentsStore();
 
-  const [isRefreshing, setIsRefreshing] = useState(true);
-  const notificationSent = useRef(false);
+  const [state, setState] = useState<ViewState>({ kind: "loading" });
+  const [isChecking, setIsChecking] = useState(false);
+  const autoChecks = useRef(0);
+  const listsRefreshed = useRef(false);
 
-  const success = searchParams.get("success") === "true";
-  const paymentId = searchParams.get("paymentId");
-  const message = searchParams.get("message");
+  const refreshLists = useCallback(() => {
+    if (listsRefreshed.current) return;
+    listsRefreshed.current = true;
+    const role = user?.role;
+    const tasks: Promise<unknown>[] = [fetchMyPayments()];
+    if (role === "student") tasks.push(fetchMyRequests());
+    if (role === "parent") tasks.push(fetchChildrenRequests());
+    Promise.allSettled(tasks).catch(() => undefined);
+  }, [user?.role, fetchMyPayments, fetchMyRequests, fetchChildrenRequests]);
 
-  // Refresh data when page loads to remove paid requests from list
-  useEffect(() => {
-    const refreshData = async () => {
-      try {
-        if (user?.role === "student") {
-          await fetchMyRequests();
-        } else if (user?.role === "parent") {
-          await fetchChildrenRequests();
-        }
-        await fetchMyPayments();
-      } catch (error) {
-        console.error("Error refreshing payment data:", error);
-      } finally {
-        setIsRefreshing(false);
-      }
-    };
-
-    refreshData();
-  }, [user, fetchMyRequests, fetchChildrenRequests, fetchMyPayments]);
-
-  // Send notification about payment result
-  useEffect(() => {
-    if (notificationSent.current || !user || !searchParams.has("success"))
+  const check = useCallback(async () => {
+    if (!paymentId) {
+      setState({ kind: "no-id" });
       return;
-
-    notificationSent.current = true;
-    const statusText = success ? "thành công" : "thất bại";
-    const userId = user._id || user.id;
-
-    if (userId) {
-      api
-        .post("/notifications", {
-          userId: userId,
-          title: `Thanh toán ${statusText}`,
-          body: `Giao dịch thanh toán học phí của bạn đã ${statusText}.${paymentId ? ` Mã GD: ${paymentId}` : ""}`,
-          type: success ? "success" : "error",
-        })
-        .catch((err) =>
-          console.error("Error sending payment notification:", err),
-        );
-
-      if (success) {
-        notificationService
-          .notifyAdmin({
-            title: `[Thanh toán học phí] Thành công`,
-            body: `Người đóng: ${user.name} (${user.role})\nMã GD: ${paymentId}\nKết quả: Thanh toán thành công`,
-            type: "success",
-          })
-          .catch((err) =>
-            console.error("Error notifying admin about payment:", err),
-          );
-      }
     }
-  }, [user, success, paymentId, searchParams]);
+    if (!isAuthenticated) {
+      setState({ kind: "not-logged-in" });
+      return;
+    }
+    setIsChecking(true);
+    try {
+      const { data } = await api.get<PaymentView>(
+        `/payments/${encodeURIComponent(paymentId)}`,
+      );
+      setState({ kind: "payment", payment: data });
+      if (!isProcessing(data.status)) refreshLists();
+    } catch (error: unknown) {
+      const status = (error as { response?: { status?: number } })?.response
+        ?.status;
+      setState({ kind: status === 404 ? "not-found" : "error" });
+    } finally {
+      setIsChecking(false);
+    }
+  }, [paymentId, isAuthenticated, refreshLists]);
 
-  if (isRefreshing) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-        <Card className="max-w-md w-full p-8 text-center">
-          <Loader2 className="w-16 h-16 mx-auto mb-4 animate-spin text-blue-600" />
-          <h2 className="text-xl font-semibold mb-2">Đang cập nhật...</h2>
-          <p className="text-gray-600">Vui lòng đợi trong giây lát</p>
-        </Card>
-      </div>
-    );
-  }
+  // Lần kiểm tra đầu tiên. Gọi qua setTimeout để không setState đồng bộ trong effect.
+  useEffect(() => {
+    const t = setTimeout(() => void check(), 0);
+    return () => clearTimeout(t);
+  }, [check]);
+
+  // Giao dịch còn đang xử lý (webhook PayOS chưa tới): tự kiểm tra lại vài lần.
+  useEffect(() => {
+    if (state.kind !== "payment" || !isProcessing(state.payment.status)) return;
+    if (autoChecks.current >= AUTO_RECHECK_LIMIT) return;
+    const t = setTimeout(() => {
+      autoChecks.current += 1;
+      void check();
+    }, AUTO_RECHECK_MS);
+    return () => clearTimeout(t);
+  }, [state, check]);
+
+  if (state.kind === "loading") return <PaymentResultFallback />;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
       <Card className="max-w-md w-full p-8 text-center">
-        {/* Status Icon */}
-        <div className="mb-6">
-          {success ? (
-            <div className="w-20 h-20 mx-auto rounded-full bg-green-100 flex items-center justify-center">
-              <CheckCircle className="w-12 h-12 text-green-600" />
-            </div>
-          ) : (
-            <div className="w-20 h-20 mx-auto rounded-full bg-red-100 flex items-center justify-center">
-              <XCircle className="w-12 h-12 text-red-600" />
-            </div>
+        <ResultBody state={state} />
+
+        <div className="space-y-3 mt-6">
+          {(state.kind === "error" ||
+            (state.kind === "payment" &&
+              isProcessing(state.payment.status))) && (
+            <Button
+              onClick={() => void check()}
+              disabled={isChecking}
+              variant="outline"
+              className="w-full"
+            >
+              <RefreshCw
+                className={`w-4 h-4 mr-2 ${isChecking ? "animate-spin" : ""}`}
+              />
+              {isChecking ? "Đang kiểm tra..." : "Kiểm tra lại"}
+            </Button>
           )}
-        </div>
-
-        {/* Title */}
-        <h1
-          className={`text-2xl font-bold mb-2 ${
-            success ? "text-green-600" : "text-red-600"
-          }`}
-        >
-          {success ? "Thanh toán thành công!" : "Thanh toán thất bại"}
-        </h1>
-
-        {/* Message */}
-        <p className="text-gray-600 mb-6">
-          {message
-            ? decodeURIComponent(message)
-            : success
-              ? "Giao dịch của bạn đã được xử lý thành công."
-              : "Đã có lỗi xảy ra trong quá trình thanh toán."}
-        </p>
-
-        {paymentId && (
-          <p className="text-sm text-gray-400 mb-6">
-            Mã giao dịch: {paymentId}
-          </p>
-        )}
-
-        {/* Actions */}
-        <div className="space-y-3">
           <Link href="/payment" className="block">
             <Button className="w-full bg-blue-600 hover:bg-blue-700">
               Quay lại trang thanh toán
             </Button>
           </Link>
-
           <Link href="/" className="block">
             <Button variant="outline" className="w-full">
               Về trang chủ
@@ -149,6 +151,136 @@ function PaymentResultContent() {
       </Card>
     </div>
   );
+}
+
+function StatusIcon({ tone }: { tone: "ok" | "fail" | "wait" }) {
+  const styles = {
+    ok: "bg-green-100 text-green-600",
+    fail: "bg-red-100 text-red-600",
+    wait: "bg-amber-100 text-amber-600",
+  }[tone];
+  const Icon = tone === "ok" ? CheckCircle : tone === "fail" ? XCircle : Clock;
+  return (
+    <div
+      className={`w-20 h-20 mx-auto mb-6 rounded-full flex items-center justify-center ${styles}`}
+    >
+      <Icon className="w-12 h-12" />
+    </div>
+  );
+}
+
+function ResultBody({
+  state,
+}: {
+  state: Exclude<ViewState, { kind: "loading" }>;
+}) {
+  switch (state.kind) {
+    case "no-id":
+    case "not-found":
+      return (
+        <>
+          <StatusIcon tone="fail" />
+          <h1 className="text-2xl font-bold mb-2 text-gray-900">
+            Không tìm thấy giao dịch
+          </h1>
+          <p className="text-gray-600">
+            Vui lòng xem lại lịch sử thanh toán trong tài khoản của bạn.
+          </p>
+        </>
+      );
+    case "not-logged-in":
+      return (
+        <>
+          <StatusIcon tone="wait" />
+          <h1 className="text-2xl font-bold mb-2 text-gray-900">
+            Cần đăng nhập để xem kết quả
+          </h1>
+          <p className="text-gray-600">
+            Giao dịch vẫn được ghi nhận. Đăng nhập rồi xem lịch sử thanh toán.
+          </p>
+        </>
+      );
+    case "error":
+      return (
+        <>
+          <StatusIcon tone="wait" />
+          <h1 className="text-2xl font-bold mb-2 text-gray-900">
+            Chưa lấy được kết quả
+          </h1>
+          <p className="text-gray-600">
+            Kết nối bị gián đoạn. Bấm &quot;Kiểm tra lại&quot; sau ít giây.
+          </p>
+        </>
+      );
+    case "payment": {
+      const { payment } = state;
+      const amount = (
+        <p className="text-sm text-gray-500 mt-4">
+          Số tiền: {formatMoney(payment.amount)}
+        </p>
+      );
+      if (payment.status === "success") {
+        return (
+          <>
+            <StatusIcon tone="ok" />
+            <h1 className="text-2xl font-bold mb-2 text-green-600">
+              Thanh toán thành công
+            </h1>
+            <p className="text-gray-600">
+              {payment.needsReconciliation
+                ? "Trung tâm đã nhận tiền và đang đối soát giao dịch này. Bạn không cần thanh toán lại."
+                : "Khoản phí đã được ghi nhận."}
+            </p>
+            {amount}
+          </>
+        );
+      }
+      if (payment.status === "pending_cash") {
+        return (
+          <>
+            <StatusIcon tone="wait" />
+            <h1 className="text-2xl font-bold mb-2 text-amber-600">
+              Chờ xác nhận tiền mặt
+            </h1>
+            <p className="text-gray-600">
+              Khoản phí sẽ được ghi nhận khi trung tâm xác nhận đã nhận tiền.
+            </p>
+            {amount}
+          </>
+        );
+      }
+      if (isProcessing(payment.status)) {
+        return (
+          <>
+            <StatusIcon tone="wait" />
+            <h1 className="text-2xl font-bold mb-2 text-amber-600">
+              Giao dịch đang được xử lý
+            </h1>
+            <p className="text-gray-600">
+              Nếu bạn đã chuyển tiền, đừng thanh toán lại. Trạng thái sẽ cập
+              nhật trong ít phút.
+            </p>
+            {amount}
+          </>
+        );
+      }
+      return (
+        <>
+          <StatusIcon tone="fail" />
+          <h1 className="text-2xl font-bold mb-2 text-red-600">
+            {payment.status === "cancelled"
+              ? "Đã huỷ thanh toán"
+              : "Thanh toán không thành công"}
+          </h1>
+          <p className="text-gray-600">
+            {payment.failReason ||
+              "Khoản phí chưa được thanh toán. Bạn có thể thử lại."}
+          </p>
+          {amount}
+        </>
+      );
+    }
+  }
 }
 
 function PaymentResultFallback() {
