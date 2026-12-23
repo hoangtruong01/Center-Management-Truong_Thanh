@@ -25,6 +25,11 @@ import {
   REGRADE_ENABLED,
 } from "@/lib/assignments/api";
 import {
+  MSG_SCORE_REQUIRED,
+  parseScore,
+  scoreError as scoreErrorFor,
+} from "@/lib/assignments/score";
+import {
   COLORS,
   LoadingState,
   MessageState,
@@ -32,11 +37,6 @@ import {
   styles as ui,
 } from "@/components/assignments/ui";
 
-const parseScore = (text: string) => {
-  const normalized = text.trim().replace(",", ".");
-  if (!/^\d+(\.\d+)?$/.test(normalized)) return NaN;
-  return Number(normalized);
-};
 
 export default function GradeSubmissionScreen() {
   const { submissionId, assignmentId } = useLocalSearchParams<{
@@ -118,14 +118,8 @@ export default function GradeSubmissionScreen() {
   const regrading = submission.graded && editing;
   const showForm = !submission.graded || regrading;
   const score = parseScore(scoreText);
-  const scoreError =
-    scoreText.trim() === ""
-      ? null
-      : Number.isNaN(score)
-        ? "Điểm phải là số, ví dụ 8 hoặc 8,5."
-        : score > max
-          ? `Điểm không được lớn hơn ${formatScore(max)}.`
-          : null;
+  // Same rules as the server: number, ≤ 2 decimals, 0 … maxScore.
+  const scoreError = scoreErrorFor(scoreText, max);
 
   const goTo = (id: string) =>
     router.replace(`/assignments/grade/${id}?assignmentId=${assignment._id}`);
@@ -135,7 +129,7 @@ export default function GradeSubmissionScreen() {
 
   const save = async () => {
     if (scoreText.trim() === "" || scoreError) {
-      Alert.alert("Chưa lưu được", scoreError || "Vui lòng nhập điểm.");
+      Alert.alert("Chưa lưu được", scoreError || MSG_SCORE_REQUIRED);
       return;
     }
     setSaving(true);
