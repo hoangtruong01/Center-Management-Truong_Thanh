@@ -177,6 +177,11 @@ export default function LoginScreen() {
       }
 
       setFormError(null);
+      // Default password (imported / admin-created account): change it first.
+      if (useAuthStore.getState().mustChangePassword) {
+        router.replace("/change-password");
+        return;
+      }
       // Admin goes directly to admin dashboard, others to home
       if (userData.role === "admin") {
         router.replace("/(tabs)/admin");

@@ -29,7 +29,9 @@ export function announcePaymentResult(
 export function usePendingPaymentsCheck() {
   const userId = useAuthStore((s) => s.user?._id);
   const role = useAuthStore((s) => s.user?.role);
-  const canPay = role === "parent" || role === "student";
+  // Not while the account must change its default password (server says 403).
+  const mustChangePassword = useAuthStore((s) => s.mustChangePassword);
+  const canPay = (role === "parent" || role === "student") && !mustChangePassword;
 
   useEffect(() => {
     if (!userId || !canPay) return;

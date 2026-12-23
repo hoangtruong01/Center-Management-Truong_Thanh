@@ -19,7 +19,8 @@ import {
 import { ActivityIndicator } from "react-native";
 
 export default function TabsLayout() {
-  const { isAuthenticated, user, isLoading } = useAuthStore();
+  const { isAuthenticated, user, isLoading, mustChangePassword } =
+    useAuthStore();
   const { theme } = useUiStore();
   const { unreadCount } = useNotificationsStore();
   const { myRequests, childrenRequests } = usePaymentRequestsStore();
@@ -39,6 +40,11 @@ export default function TabsLayout() {
 
   if (!isAuthenticated) {
     return <Redirect href="/(auth)/login" />;
+  }
+
+  // Default password: the server refuses everything until it is changed.
+  if (mustChangePassword) {
+    return <Redirect href="/change-password" />;
   }
 
   if (isLoading || !user) {

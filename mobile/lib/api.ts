@@ -62,6 +62,8 @@ api.interceptors.request.use(
 type SessionListeners = {
   onTokensRefreshed?: (accessToken: string, refreshToken: string) => void;
   onSessionExpired?: () => void;
+  /** Server refused the request until the default password is changed. */
+  onMustChangePassword?: () => void;
 };
 let sessionListeners: SessionListeners = {};
 export const setSessionListeners = (listeners: SessionListeners) => {
@@ -72,6 +74,17 @@ export const setSessionListeners = (listeners: SessionListeners) => {
 const AUTH_ENDPOINTS = ["/auth/login", "/auth/refresh"];
 const isAuthEndpoint = (url?: string) =>
   !!url && AUTH_ENDPOINTS.some((p) => url.includes(p));
+
+/**
+ * 403 sent for accounts still on a default password (imported / created by
+ * an admin): every route except POST /auth/change-password is refused. The
+ * session is valid, so this must not log the user out, and data queued on
+ * the phone must be kept for after the change.
+ */
+export const MUST_CHANGE_PASSWORD = "MUST_CHANGE_PASSWORD";
+export const isMustChangePassword = (error: any) =>
+  error?.response?.status === 403 &&
+  error?.response?.data?.code === MUST_CHANGE_PASSWORD;
 
 /** True when the request never reached the server (offline, DNS, timeout). */
 export const isNetworkError = (error: any) =>
@@ -136,6 +149,11 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+
+    if (isMustChangePassword(error)) {
+      sessionListeners.onMustChangePassword?.();
+      return Promise.reject(error);
+    }
 
     // If 401 and not already retrying, try to refresh token
     if (

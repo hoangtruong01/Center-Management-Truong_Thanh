@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import api, { isNetworkError } from "@/lib/api";
+import api, { isMustChangePassword, isNetworkError } from "@/lib/api";
 import { postWithCompat } from "@/lib/api-compat";
 import { notificationService } from "@/lib/services/notification.service";
 
@@ -105,7 +105,15 @@ export const serverMessage = (error: any): string => {
  */
 const isRetryable = (error: any) => {
   const status = error?.response?.status ?? 0;
-  return isNetworkError(error) || status >= 500 || status === 408 || status === 429;
+  return (
+    isNetworkError(error) ||
+    status >= 500 ||
+    status === 408 ||
+    status === 429 ||
+    // account must change its default password first: the data is fine,
+    // send it after the change
+    isMustChangePassword(error)
+  );
 };
 
 interface OfflineAttendanceState {

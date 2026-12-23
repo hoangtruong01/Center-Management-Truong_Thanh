@@ -17,7 +17,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useAuthStore, getUserDisplayName } from "@/lib/stores";
 import { useUiStore } from "@/lib/stores/ui-store";
-import api from "@/lib/api";
+import api, { isNetworkError } from "@/lib/api";
+import { serverMessage } from "@/lib/offline/attendance-queue";
 import * as ImagePicker from "expo-image-picker";
 
 const CLOUDINARY_CLOUD_NAME = "dtwbakrv7";
@@ -213,9 +214,17 @@ export default function ProfileScreen() {
         confirmPassword: "",
       });
     } catch (error: any) {
+      // Server answers 400 with a Vietnamese message ("Mật khẩu hiện tại
+      // không đúng", "Mật khẩu mới phải khác…") or a list of validation
+      // messages; never pass an array to Alert.
+      const status = error?.response?.status ?? 0;
       Alert.alert(
-        "Lỗi",
-        error.response?.data?.message || "Không thể đổi mật khẩu",
+        "Chưa đổi được mật khẩu",
+        isNetworkError(error)
+          ? "Không kết nối được máy chủ. Vui lòng kiểm tra mạng rồi thử lại."
+          : status >= 500
+            ? "Máy chủ đang gặp sự cố. Vui lòng thử lại sau ít phút."
+            : serverMessage(error),
       );
     } finally {
       setIsUpdating(false);

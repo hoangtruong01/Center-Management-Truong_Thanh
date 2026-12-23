@@ -3,7 +3,8 @@ import { useAuthStore } from "@/lib/stores";
 import { ActivityIndicator, View } from "react-native";
 
 export default function Index() {
-  const { isAuthenticated, isLoading, user } = useAuthStore();
+  const { isAuthenticated, isLoading, user, mustChangePassword } =
+    useAuthStore();
 
   if (isLoading) {
     return (
@@ -14,6 +15,7 @@ export default function Index() {
   }
 
   if (isAuthenticated) {
+    if (mustChangePassword) return <Redirect href="/change-password" />;
     if (user?.role === "admin") {
       return <Redirect href="/(tabs)/admin" />;
     }

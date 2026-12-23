@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import api, { isNetworkError } from "@/lib/api";
+import api, { isMustChangePassword, isNetworkError } from "@/lib/api";
 
 /**
  * PayOS payments opened in the browser and not yet confirmed.
@@ -43,6 +43,14 @@ export async function fetchPaymentStatus(paymentId: string): Promise<PaymentChec
     return { kind: "pending" };
   } catch (error: any) {
     const code = error?.response?.status;
+    // Not "not ours": the account must change its password first. Keep
+    // tracking the payment and check it again afterwards.
+    if (isMustChangePassword(error)) {
+      return {
+        kind: "error",
+        message: "Vui lòng đặt mật khẩu mới để xem kết quả giao dịch.",
+      };
+    }
     if (code === 404 || code === 403) return { kind: "not_found" };
     if (isNetworkError(error)) {
       return {

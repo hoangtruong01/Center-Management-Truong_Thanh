@@ -19,7 +19,10 @@ export function useAttendanceSync() {
     (s) => s.items.filter((i) => !i.failedMessage).length,
   );
 
-  const canMarkAttendance = role === "teacher" || role === "admin";
+  // Not while the account must change its default password (server says 403).
+  const mustChangePassword = useAuthStore((s) => s.mustChangePassword);
+  const canMarkAttendance =
+    (role === "teacher" || role === "admin") && !mustChangePassword;
 
   useEffect(() => {
     if (!userId || !canMarkAttendance) return;

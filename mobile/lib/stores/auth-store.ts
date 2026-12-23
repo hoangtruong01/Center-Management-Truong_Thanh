@@ -118,10 +118,17 @@ interface AuthState {
   isLoading: boolean;
   error: string | null;
   isAuthenticated: boolean;
+  /**
+   * Account still on a default password: the server refuses everything but
+   * POST /auth/change-password, so the app shows app/change-password.
+   */
+  mustChangePassword: boolean;
 
   // Actions
   login: (email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
+  /** Mark the forced change as done (after POST /auth/change-password). */
+  completePasswordChange: () => Promise<void>;
   loadAuthFromStorage: () => Promise<void>;
   updateUser: (user: User) => void;
   setError: (error: string | null) => void;
@@ -137,12 +144,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isLoading: true,
   error: null,
   isAuthenticated: false,
+  mustChangePassword: false,
 
   login: async (email: string, password: string) => {
     set({ isLoading: true, error: null });
     try {
       const response = await api.post("/auth/login", { email, password });
       const { accessToken, refreshToken, user } = response.data;
+      const mustChangePassword = response.data?.mustChangePassword === true;
 
       const authData = {
         state: {
@@ -150,6 +159,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           accessToken,
           refreshToken,
           isAuthenticated: true,
+          mustChangePassword,
         },
       };
       await setAuthData(authData);
@@ -159,6 +169,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         accessToken,
         refreshToken,
         isAuthenticated: true,
+        mustChangePassword,
         isLoading: false,
       });
 
@@ -185,8 +196,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       accessToken: null,
       refreshToken: null,
       isAuthenticated: false,
+      mustChangePassword: false,
       error: null,
     });
+  },
+
+  completePasswordChange: async () => {
+    set({ mustChangePassword: false });
+    const authData = await getAuthData();
+    if (authData?.state) {
+      await setAuthData({
+        state: { ...authData.state, mustChangePassword: false },
+      });
+    }
   },
 
   loadAuthFromStorage: async () => {
@@ -199,6 +221,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           accessToken: authData.state.accessToken,
           refreshToken: authData.state.refreshToken,
           isAuthenticated: authData.state.isAuthenticated,
+          mustChangePassword: authData.state.mustChangePassword === true,
           isLoading: false,
         });
       } else {
@@ -242,6 +265,7 @@ setSessionListeners({
       accessToken: null,
       refreshToken: null,
       isAuthenticated: false,
+      mustChangePassword: false,
       error: "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại",
     });
     // (tabs)/_layout's <Redirect> only fires while the tabs are focused; on
@@ -250,6 +274,19 @@ setSessionListeners({
       router.replace("/(auth)/login");
     } catch (e) {
       console.warn("[auth] redirect to login failed", e);
+    }
+  },
+  onMustChangePassword: () => {
+    const { isAuthenticated, mustChangePassword } = useAuthStore.getState();
+    // Several requests fail at once: navigate only on the first one.
+    if (!isAuthenticated || mustChangePassword) return;
+    // Not written to storage: a token refresh may be writing it at the same
+    // time, and after a restart the server answers 403 again anyway.
+    useAuthStore.setState({ mustChangePassword: true });
+    try {
+      router.replace("/change-password");
+    } catch (e) {
+      console.warn("[auth] redirect to change-password failed", e);
     }
   },
 });
