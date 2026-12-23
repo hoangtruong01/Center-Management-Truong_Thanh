@@ -17,8 +17,14 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import type { UserDocument } from '../users/schemas/user.schema';
+import { CurrentActor, type Actor } from '../common/authz';
+
+const ALL_ROLES = [
+  UserRole.Admin,
+  UserRole.Teacher,
+  UserRole.Student,
+  UserRole.Parent,
+];
 
 @ApiTags('Attendance')
 @ApiBearerAuth()
@@ -29,61 +35,80 @@ export class AttendanceController {
 
   @Post()
   @Roles(UserRole.Admin, UserRole.Teacher)
-  mark(@CurrentUser() user: UserDocument, @Body() dto: CreateAttendanceDto) {
-    return this.attendanceService.mark(user, dto);
+  mark(@CurrentActor() actor: Actor, @Body() dto: CreateAttendanceDto) {
+    return this.attendanceService.mark(actor, dto);
   }
 
-  // New endpoint for timetable-based attendance
+  // Điểm danh theo thời khoá biểu (web + hàng đợi offline của mobile)
   @Post('timetable')
   @Roles(UserRole.Admin, UserRole.Teacher)
   markFromTimetable(
-    @CurrentUser() user: UserDocument,
+    @CurrentActor() actor: Actor,
     @Body() dto: TimetableAttendanceDto,
   ) {
-    return this.attendanceService.markFromTimetable(user, dto);
+    return this.attendanceService.markFromTimetable(actor, dto);
   }
 
   @Get()
+  @Roles(...ALL_ROLES)
   list(
+    @CurrentActor() actor: Actor,
     @Query('sessionId') sessionId?: string,
     @Query('studentId') studentId?: string,
   ) {
-    if (sessionId) return this.attendanceService.listBySession(sessionId);
-    if (studentId) return this.attendanceService.listByStudent(studentId);
+    if (sessionId) {
+      return this.attendanceService.listBySessionForActor(actor, sessionId);
+    }
+    if (studentId || actor.role === UserRole.Student) {
+      return this.attendanceService.listByStudentForActor(actor, studentId);
+    }
     return [];
   }
 
   @Get('session/:sessionId')
-  getBySession(@Param('sessionId') sessionId: string) {
-    return this.attendanceService.listBySession(sessionId);
+  @Roles(...ALL_ROLES)
+  getBySession(
+    @CurrentActor() actor: Actor,
+    @Param('sessionId') sessionId: string,
+  ) {
+    return this.attendanceService.listBySessionForActor(actor, sessionId);
   }
 
   @Get('by-class-date')
   @Roles(UserRole.Admin, UserRole.Teacher)
   getByClassAndDate(
+    @CurrentActor() actor: Actor,
     @Query('classId') classId: string,
     @Query('date') date: string,
   ) {
-    return this.attendanceService.getByClassAndDate(classId, date);
+    return this.attendanceService.getByClassAndDate(actor, classId, date);
   }
 
   @Get('statistics')
-  getStatistics(@Query('studentId') studentId: string) {
-    return this.attendanceService.getStatistics(studentId);
+  @Roles(...ALL_ROLES)
+  getStatistics(
+    @CurrentActor() actor: Actor,
+    @Query('studentId') studentId?: string,
+  ) {
+    return this.attendanceService.getStatisticsForActor(actor, studentId);
   }
 
   @Get('streak')
-  getStreak(@Query('studentId') studentId: string) {
-    return this.attendanceService.getStreak(studentId);
+  @Roles(...ALL_ROLES)
+  getStreak(
+    @CurrentActor() actor: Actor,
+    @Query('studentId') studentId?: string,
+  ) {
+    return this.attendanceService.getStreakForActor(actor, studentId);
   }
 
   @Patch(':id')
   @Roles(UserRole.Admin, UserRole.Teacher)
   update(
-    @CurrentUser() user: UserDocument,
+    @CurrentActor() actor: Actor,
     @Param('id') id: string,
     @Body() dto: UpdateAttendanceDto,
   ) {
-    return this.attendanceService.update(user, id, dto);
+    return this.attendanceService.update(actor, id, dto);
   }
 }

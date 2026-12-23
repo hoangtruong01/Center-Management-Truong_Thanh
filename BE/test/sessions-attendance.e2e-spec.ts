@@ -390,6 +390,25 @@ describe('Sessions & Attendance API (e2e)', () => {
           status: UserStatus.Active,
         });
 
+        // Học sinh chưa thuộc lớp: không được điểm danh (404).
+        await request(app.getHttpServer())
+          .post('/attendance')
+          .set('Authorization', `Bearer ${teacherToken}`)
+          .send({
+            sessionId: sessionId,
+            studentId: newStudent._id.toString(),
+            status: 'late',
+          })
+          .expect(404);
+
+        const classModel = app.get<typeof mongoose.Model<ClassDocument>>(
+          getModelToken(ClassEntity.name),
+        );
+        await classModel.updateOne(
+          { _id: classId },
+          { $addToSet: { studentIds: newStudent._id } },
+        );
+
         const res = await request(app.getHttpServer())
           .post('/attendance')
           .set('Authorization', `Bearer ${teacherToken}`)

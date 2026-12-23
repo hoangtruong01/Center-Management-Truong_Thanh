@@ -34,6 +34,13 @@ import {
 } from '../utils/vn-time';
 import { isDuplicateKeyError } from '../utils/mongo-errors';
 import { runWithJobLock } from '../utils/job-lock';
+import {
+  AccessPolicyService,
+  Actor,
+  NOT_FOUND_MESSAGE,
+  isObjectIdString,
+  toIdString,
+} from '../common/authz';
 
 type MarkInput = { studentId: string; status: AttendanceStatus };
 
@@ -53,6 +60,7 @@ type ClassLike = {
   _id: Types.ObjectId;
   name: string;
   teacherId?: Types.ObjectId;
+  studentIds?: unknown[];
   schedule?: ClassEntity['schedule'];
 };
 
@@ -100,7 +108,83 @@ export class AttendanceService {
     private readonly notificationsService: NotificationsService,
     @InjectConnection()
     private readonly connection: Connection,
+    private readonly authz: AccessPolicyService,
   ) {}
+
+  // ==================== KIỂM QUYỀN (SEC-04 / BE-02) ====================
+
+  private notFound(): never {
+    throw new NotFoundException(NOT_FOUND_MESSAGE);
+  }
+
+  /** Admin, hoặc GV của lớp / GV được gán dạy thay buổi đó. */
+  private async assertCanMarkSession(
+    actor: Actor,
+    session: { teacherId?: unknown; classId?: unknown },
+  ): Promise<void> {
+    if (this.authz.isAdmin(actor)) return;
+    const ok = await this.authz.canTeachSession(actor, {
+      teacherId: session.teacherId,
+      classId: session.classId,
+    });
+    if (!ok) this.notFound();
+  }
+
+  /** Người xem được cả buổi: admin, GV của lớp/dạy thay, HS/PH thuộc lớp. */
+  private async canViewSession(
+    actor: Actor,
+    session: { teacherId?: unknown; classId?: unknown },
+  ): Promise<boolean> {
+    if (this.authz.isAdmin(actor)) return true;
+    if (actor.role === UserRole.Teacher) {
+      return this.authz.canTeachSession(actor, {
+        teacherId: session.teacherId,
+        classId: session.classId,
+      });
+    }
+    const classId = toIdString(session.classId);
+    return !!classId && this.authz.isClassMember(actor, classId);
+  }
+
+  /** HS: chỉ mình; PH: chỉ các con; GV/admin: null (không giới hạn). */
+  private async ownStudentIds(actor: Actor): Promise<Set<string> | null> {
+    if (actor.role === UserRole.Student) return new Set([actor.id]);
+    if (actor.role === UserRole.Parent) {
+      return new Set(await this.authz.getChildIds(actor));
+    }
+    return null;
+  }
+
+  /**
+   * Học sinh được hỏi: không truyền thì HS lấy của mình; người gọi phải xem được HS đó.
+   * Trả kèm bộ lọc buổi cho GV (chỉ buổi thuộc lớp mình dạy hoặc dạy thay).
+   */
+  private async resolveStudentScope(
+    actor: Actor,
+    studentId?: string,
+  ): Promise<{ studentId: string; sessionIds: Types.ObjectId[] | null }> {
+    const target =
+      studentId || (actor.role === UserRole.Student ? actor.id : undefined);
+    if (!target || !isObjectIdString(target)) this.notFound();
+    await this.authz.assertCanViewStudent(actor, target);
+    if (actor.role !== UserRole.Teacher) {
+      return { studentId: target, sessionIds: null };
+    }
+    const taught = [...(await this.authz.getTaughtClassIds(actor))].map(
+      (id) => new Types.ObjectId(id),
+    );
+    const sessions = await this.sessionModel
+      .find({
+        $or: [
+          { classId: { $in: taught } },
+          { teacherId: new Types.ObjectId(actor.id) },
+        ],
+      })
+      .select('_id')
+      .lean()
+      .exec();
+    return { studentId: target, sessionIds: sessions.map((s) => s._id) };
+  }
 
   /**
    * Gửi thông báo vắng/muộn cho phụ huynh ngay khi giáo viên điểm danh.
@@ -113,12 +197,25 @@ export class AttendanceService {
 
   // ==================== GHI ĐIỂM DANH ====================
 
-  async mark(user: UserDocument, dto: CreateAttendanceDto) {
+  async mark(actor: Actor, dto: CreateAttendanceDto) {
+    if (!isObjectIdString(dto.sessionId) || !isObjectIdString(dto.studentId)) {
+      this.notFound();
+    }
     const session = await this.sessionModel.findById(dto.sessionId).exec();
-    if (!session) throw new NotFoundException('Session not found');
+    if (!session || !session.classId) this.notFound();
+    await this.assertCanMarkSession(actor, session);
+    if (
+      !(await this.authz.isStudentInClass(
+        dto.studentId,
+        toIdString(session.classId)!,
+        actor,
+      ))
+    ) {
+      this.notFound();
+    }
 
     const [record] = await this.applyManualMarks(
-      user,
+      actor,
       session,
       [{ studentId: dto.studentId, status: dto.status }],
       dto.note,
@@ -126,9 +223,14 @@ export class AttendanceService {
     return record;
   }
 
-  async update(user: UserDocument, id: string, dto: UpdateAttendanceDto) {
+  async update(actor: Actor, id: string, dto: UpdateAttendanceDto) {
+    if (!isObjectIdString(id)) this.notFound();
     const existing = await this.model.findById(id).exec();
-    if (!existing) throw new NotFoundException('Attendance not found');
+    if (!existing) this.notFound();
+
+    const session = await this.sessionModel.findById(existing.sessionId).exec();
+    if (!session || !session.classId) this.notFound();
+    await this.assertCanMarkSession(actor, session);
 
     // Chỉ cho sửa trạng thái/ghi chú. Đổi sessionId/studentId của bản ghi có sẵn
     // sẽ phá ràng buộc 1 học sinh - 1 bản ghi mỗi buổi.
@@ -138,11 +240,8 @@ export class AttendanceService {
       return existing.save();
     }
 
-    const session = await this.sessionModel.findById(existing.sessionId).exec();
-    if (!session) throw new NotFoundException('Session not found');
-
     const [record] = await this.applyManualMarks(
-      user,
+      actor,
       session,
       [{ studentId: existing.studentId.toString(), status: dto.status }],
       dto.note,
@@ -156,21 +255,59 @@ export class AttendanceService {
    * mỗi học sinh 1 bản ghi và không gửi thông báo trùng.
    * Không trả 4xx khi startTime không khớp: tự đoán buổi và gắn cờ needsReview nếu mơ hồ.
    */
-  async markFromTimetable(user: UserDocument, dto: TimetableAttendanceDto) {
+  async markFromTimetable(actor: Actor, dto: TimetableAttendanceDto) {
+    if (!isObjectIdString(dto.classId)) this.notFound();
     const classDoc = await this.classModel
       .findById(dto.classId)
-      .select('_id name teacherId schedule')
+      .select('_id name teacherId studentIds schedule')
       .lean<ClassLike>()
       .exec();
-    if (!classDoc) throw new NotFoundException('Class not found');
+    if (!classDoc) this.notFound();
+
+    const dateKey = vnDateKey(dto.date);
+    // GV của lớp được tạo buổi theo TKB. GV dạy thay chỉ điểm danh được
+    // buổi đã có trong ngày và được gán cho chính mình (không tự tạo buổi).
+    const teachesClass = await this.authz.canTeachClass(actor, {
+      _id: classDoc._id,
+      teacherId: classDoc.teacherId,
+      studentIds: classDoc.studentIds,
+    });
+    if (!teachesClass) {
+      if (actor.role !== UserRole.Teacher) this.notFound();
+      const { start, end } = vnDayRange(dateKey);
+      const assigned = await this.sessionModel.exists({
+        classId: classDoc._id,
+        teacherId: new Types.ObjectId(actor.id),
+        startTime: { $gte: start, $lte: end },
+        status: { $ne: SessionStatus.Cancelled },
+      });
+      if (!assigned) this.notFound();
+    }
+
+    // Học sinh không thuộc lớp: bỏ qua và báo lại, không từ chối cả lô
+    // (hàng đợi offline của mobile coi 4xx là bị từ chối và bỏ dữ liệu).
+    const members = new Set(
+      (classDoc.studentIds ?? [])
+        .map((s) => toIdString(s))
+        .filter((s): s is string => !!s),
+    );
+    const accepted = dto.records.filter((r) => members.has(r.studentId));
+    const skippedStudentIds = [
+      ...new Set(
+        dto.records
+          .filter((r) => !members.has(r.studentId))
+          .map((r) => r.studentId),
+      ),
+    ];
 
     const requestedSlot = normalizeTimeKey(dto.startTime);
     const resolved = await this.resolveTimetableSession(
       classDoc,
-      vnDateKey(dto.date),
+      dateKey,
       requestedSlot,
-      user,
+      actor,
     );
+    await this.assertCanMarkSession(actor, resolved.session);
 
     let session = resolved.session;
     if (resolved.needsReview) {
@@ -190,9 +327,9 @@ export class AttendanceService {
     }
 
     const attendanceRecords = await this.applyManualMarks(
-      user,
+      actor,
       session,
-      dto.records,
+      accepted,
       dto.note,
     );
 
@@ -203,6 +340,7 @@ export class AttendanceService {
       startTime: vnTimeKey(session.startTime),
       matchedBy: resolved.matchedBy,
       needsReview: resolved.needsReview,
+      skippedStudentIds,
     };
   }
 
@@ -216,7 +354,7 @@ export class AttendanceService {
     classDoc: ClassLike,
     dateKey: string,
     requestedSlot: string | null,
-    user: UserDocument,
+    actor: Actor,
   ): Promise<{
     session: SessionDocument;
     matchedBy: TimetableMatchedBy;
@@ -285,7 +423,7 @@ export class AttendanceService {
       classDoc,
       dateKey,
       slot,
-      user,
+      actor,
     );
 
     if (requestedSlot) {
@@ -347,7 +485,7 @@ export class AttendanceService {
     classDoc: ClassLike,
     dateKey: string,
     slot: ScheduleSlot,
-    user: UserDocument,
+    actor: Actor,
   ): Promise<SessionDocument> {
     const startTime = vnDateTime(dateKey, slot.startTime);
     const endTime =
@@ -377,7 +515,7 @@ export class AttendanceService {
                 teacherId: classDoc.teacherId,
                 room: slot.room,
                 note: 'Buổi học theo thời khóa biểu',
-                createdBy: user._id,
+                createdBy: new Types.ObjectId(actor.id),
               },
             },
             { upsert: true, new: true },
@@ -399,7 +537,7 @@ export class AttendanceService {
    * cho các học sinh có trạng thái thực sự thay đổi.
    */
   private async applyManualMarks(
-    user: UserDocument,
+    actor: Actor,
     session: SessionLike,
     records: MarkInput[],
     note?: string,
@@ -429,7 +567,7 @@ export class AttendanceService {
           update: {
             $set: {
               status: byStudent.get(studentId.toString())!,
-              markedBy: user._id as Types.ObjectId,
+              markedBy: new Types.ObjectId(actor.id),
               source: AttendanceSource.Manual,
               ...(note !== undefined ? { note } : {}),
             },
@@ -603,23 +741,39 @@ export class AttendanceService {
 
   // ==================== ĐỌC DỮ LIỆU ====================
 
-  async listBySession(sessionId: string) {
+  /** Điểm danh của một buổi. HS/PH chỉ thấy bản ghi của mình/của con. */
+  async listBySessionForActor(actor: Actor, sessionId: string) {
+    if (!isObjectIdString(sessionId)) this.notFound();
     const session = await this.sessionModel.findById(sessionId).exec();
-    if (session) {
-      await this.ensureAutoAbsentForSessions([session]);
+    if (!session || !(await this.canViewSession(actor, session))) {
+      this.notFound();
     }
+    await this.ensureAutoAbsentForSessions([session]);
 
+    const own = await this.ownStudentIds(actor);
+    const filter: Record<string, unknown> = { sessionId: session._id };
+    if (own) {
+      filter.studentId = {
+        $in: [...own].map((id) => new Types.ObjectId(id)),
+      };
+    }
     return this.model
-      .find({ sessionId })
-      .populate('studentId', 'name email')
+      .find(filter)
+      .populate('studentId', own ? 'name' : 'name email')
       .exec();
   }
 
-  async listByStudent(studentId: string) {
-    await this.ensureAutoAbsentForStudent(studentId);
+  /** Điểm danh của một học sinh. GV chỉ thấy các buổi thuộc lớp mình dạy/dạy thay. */
+  async listByStudentForActor(actor: Actor, studentId?: string) {
+    const scope = await this.resolveStudentScope(actor, studentId);
+    await this.ensureAutoAbsentForStudent(scope.studentId);
 
+    const filter: Record<string, unknown> = {
+      studentId: new Types.ObjectId(scope.studentId),
+    };
+    if (scope.sessionIds) filter.sessionId = { $in: scope.sessionIds };
     return this.model
-      .find({ studentId: new Types.ObjectId(studentId) })
+      .find(filter)
       .populate({
         path: 'sessionId',
         select: 'startTime endTime classId status',
@@ -633,17 +787,24 @@ export class AttendanceService {
   }
 
   // Get attendance by class and date (ngày theo giờ VN)
-  async getByClassAndDate(classId: string, dateStr: string) {
+  // GV của lớp thấy mọi buổi; GV dạy thay chỉ thấy buổi được gán cho mình.
+  async getByClassAndDate(actor: Actor, classId: string, dateStr: string) {
+    if (!isObjectIdString(classId)) this.notFound();
     const { start, end } = vnDayRange(dateStr);
 
-    const sessions = await this.sessionModel
-      .find({
-        classId: new Types.ObjectId(classId),
-        startTime: { $gte: start, $lte: end },
-      })
-      .exec();
+    const filter: Record<string, unknown> = {
+      classId: new Types.ObjectId(classId),
+      startTime: { $gte: start, $lte: end },
+    };
+    if (!(await this.authz.canTeachClass(actor, classId))) {
+      if (actor.role !== UserRole.Teacher) this.notFound();
+      filter.teacherId = new Types.ObjectId(actor.id);
+    }
+
+    const sessions = await this.sessionModel.find(filter).exec();
 
     if (sessions.length === 0) {
+      if (filter.teacherId) this.notFound();
       return [];
     }
 
@@ -662,22 +823,20 @@ export class AttendanceService {
 
   private async ensureAutoAbsentForStudent(studentId: string) {
     const studentObjectId = new Types.ObjectId(studentId);
-    const classes = await this.classModel
-      .find({ studentIds: studentObjectId })
-      .select('_id')
-      .exec();
-
-    if (classes.length === 0) {
+    // getEnrolledClassIds bắt được cả lớp lưu studentIds dạng chuỗi (dữ liệu cũ).
+    const enrolled = await this.authz.getEnrolledClassIds(studentId);
+    if (enrolled.size === 0) {
       return;
     }
 
-    const classIds = classes.map((c) => c._id);
+    const classIds = [...enrolled].map((id) => new Types.ObjectId(id));
     const now = new Date();
     const sessions = await this.sessionModel
       .find({
         classId: { $in: classIds },
         endTime: { $lte: now },
-        status: { $ne: SessionStatus.Cancelled },
+        // Chỉ buổi đã duyệt mới tự đánh vắng (buổi GV tạo còn chờ duyệt thì không).
+        status: SessionStatus.Approved,
       })
       .select('_id classId endTime status')
       .exec();
@@ -706,7 +865,7 @@ export class AttendanceService {
     const eligibleSessions = sessions.filter(
       (session) =>
         !!session.classId &&
-        session.status !== SessionStatus.Cancelled &&
+        session.status === SessionStatus.Approved &&
         new Date(session.endTime).getTime() <= now.getTime(),
     );
 
@@ -897,12 +1056,33 @@ export class AttendanceService {
 
   // ==================== THỐNG KÊ ====================
 
-  // Get statistics for a student
-  async getStatistics(studentId: string) {
+  async getStatisticsForActor(actor: Actor, studentId?: string) {
+    const scope = await this.resolveStudentScope(actor, studentId);
+    return this.getStatistics(scope.studentId, scope.sessionIds);
+  }
+
+  async getStreakForActor(actor: Actor, studentId?: string) {
+    const scope = await this.resolveStudentScope(actor, studentId);
+    return this.getStreak(scope.studentId, scope.sessionIds);
+  }
+
+  private studentRecordFilter(
+    studentId: string,
+    sessionIds?: Types.ObjectId[] | null,
+  ): Record<string, unknown> {
+    const filter: Record<string, unknown> = {
+      studentId: new Types.ObjectId(studentId),
+    };
+    if (sessionIds) filter.sessionId = { $in: sessionIds };
+    return filter;
+  }
+
+  // Get statistics for a student (sessionIds: giới hạn theo buổi, dùng cho GV)
+  async getStatistics(studentId: string, sessionIds?: Types.ObjectId[] | null) {
     await this.ensureAutoAbsentForStudent(studentId);
 
     const records = await this.model
-      .find({ studentId: new Types.ObjectId(studentId) })
+      .find(this.studentRecordFilter(studentId, sessionIds))
       .exec();
 
     const present = records.filter((r) => r.status === 'present').length;
@@ -915,11 +1095,11 @@ export class AttendanceService {
   }
 
   // Get attendance streak for a student
-  async getStreak(studentId: string) {
+  async getStreak(studentId: string, sessionIds?: Types.ObjectId[] | null) {
     await this.ensureAutoAbsentForStudent(studentId);
 
     const records = await this.model
-      .find({ studentId: new Types.ObjectId(studentId) })
+      .find(this.studentRecordFilter(studentId, sessionIds))
       .populate('sessionId', 'startTime')
       .sort({ createdAt: -1 })
       .exec();

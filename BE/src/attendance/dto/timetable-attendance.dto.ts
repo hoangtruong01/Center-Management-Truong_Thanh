@@ -4,6 +4,8 @@ import {
   IsString,
   IsDateString,
   IsArray,
+  ArrayMaxSize,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -25,12 +27,14 @@ export class TimetableAttendanceDto {
   date: string;
 
   @IsArray()
+  @ArrayMaxSize(500)
   @ValidateNested({ each: true })
   @Type(() => StudentAttendanceRecord)
   records: StudentAttendanceRecord[];
 
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   note?: string;
 
   /**
