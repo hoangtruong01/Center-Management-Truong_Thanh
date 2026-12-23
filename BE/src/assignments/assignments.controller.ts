@@ -22,7 +22,7 @@ import { UserRole } from '../common/enums/role.enum';
 import { CurrentActor, type Actor } from '../common/authz';
 
 // Kiểm theo bản ghi nằm trong AssignmentsService (SEC-04): xem chỉ người thuộc lớp,
-// tạo/sửa/xoá chỉ admin hoặc giáo viên của lớp.
+// tạo/sửa/xoá chỉ admin hoặc giáo viên đang dạy lớp. Mã lỗi: assignment-errors.ts.
 @ApiTags('Assignments')
 @ApiBearerAuth()
 @Controller('assignments')
@@ -35,9 +35,12 @@ export class AssignmentsController {
 
   @Get()
   @Roles(UserRole.Admin, UserRole.Teacher)
-  @ApiOperation({ summary: 'Lấy danh sách bài tập của giáo viên' })
+  @ApiOperation({
+    summary:
+      'Danh sách bài tập để quản lý (giáo viên: bài của mọi lớp đang dạy; admin: bài admin tạo)',
+  })
   findMyAssignments(@CurrentActor() actor: Actor) {
-    return this.assignmentsService.findByTeacher(actor.id);
+    return this.assignmentsService.findForManager(actor);
   }
 
   @Post()

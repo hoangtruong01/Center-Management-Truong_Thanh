@@ -36,8 +36,8 @@ describe('Thông báo bài tập (e2e)', () => {
 
   const http = () => request(app.getHttpServer());
   const as = (who: string) => ({ Authorization: `Bearer ${tokens[who]}` });
-  // 10:30 UTC = 17:30 giờ Việt Nam
-  const DUE = '2026-12-25T10:30:00.000Z';
+  // 10:30 UTC = 17:30 giờ Việt Nam. Năm xa để hạn nộp luôn ở tương lai (POST chặn hạn quá khứ).
+  const DUE = '2099-12-25T10:30:00.000Z';
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();

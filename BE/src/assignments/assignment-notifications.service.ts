@@ -15,6 +15,9 @@ export const assignmentNotificationKey = {
   /** Mỗi người nhận 1 lần cho mỗi học sinh (phụ huynh 2 con cùng lớp nhận 2 thông báo). */
   newAssignment: (assignmentId: string, studentId: string) =>
     `assignment:new:${assignmentId}:${studentId}`,
+  /** Đổi hạn nộp: mỗi hạn mới 1 lần cho mỗi học sinh (đổi lại hạn cũ vẫn báo vì khác lần trước). */
+  dueChanged: (assignmentId: string, dueDate: Date, studentId: string) =>
+    `assignment:due:${assignmentId}:${dueDate.toISOString()}:${studentId}`,
   /** Lần chấm đầu: grade:<submissionId>. Chấm lại: thêm thời điểm chấm. */
   graded: (submissionId: string, regradedAt?: Date) =>
     regradedAt
@@ -116,6 +119,15 @@ export class AssignmentNotificationsService {
     return created;
   }
 
+  /** Học sinh của lớp kèm phụ huynh. */
+  private async classRecipients(classId: string): Promise<Recipient[]> {
+    const cls = await this.classModel.findById(classId).select('studentIds').lean().exec();
+    const studentIds = (cls?.studentIds ?? [])
+      .map((id) => toIdString(id))
+      .filter((id): id is string => !!id && Types.ObjectId.isValid(id));
+    return this.recipientsFor([...new Set(studentIds)]);
+  }
+
   /** Bài tập mới: báo học sinh trong lớp và phụ huynh của các em. */
   async notifyNewAssignment(assignment: {
     _id: unknown;
@@ -127,11 +139,7 @@ export class AssignmentNotificationsService {
       const assignmentId = toIdString(assignment._id);
       const classId = toIdString(assignment.classId);
       if (!assignmentId || !classId) return 0;
-      const cls = await this.classModel.findById(classId).select('studentIds').lean().exec();
-      const studentIds = (cls?.studentIds ?? [])
-        .map((id) => toIdString(id))
-        .filter((id): id is string => !!id && Types.ObjectId.isValid(id));
-      const recipients = await this.recipientsFor([...new Set(studentIds)]);
+      const recipients = await this.classRecipients(classId);
       return await this.sendAll(
         recipients,
         {
@@ -144,6 +152,35 @@ export class AssignmentNotificationsService {
       );
     } catch (error) {
       this.logger.warn(`Không gửi được thông báo bài tập mới: ${(error as Error).message}`);
+      return 0;
+    }
+  }
+
+  /** Đổi hạn nộp: báo học sinh trong lớp và phụ huynh. Không ghi điểm trong nội dung. */
+  async notifyDueDateChanged(assignment: {
+    _id: unknown;
+    title: string;
+    classId: unknown;
+    dueDate: Date | string;
+  }): Promise<number> {
+    try {
+      const assignmentId = toIdString(assignment._id);
+      const classId = toIdString(assignment.classId);
+      if (!assignmentId || !classId) return 0;
+      const due = new Date(assignment.dueDate);
+      const recipients = await this.classRecipients(classId);
+      return await this.sendAll(
+        recipients,
+        {
+          title: 'Đổi hạn nộp bài',
+          body: `${assignment.title}: hạn nộp mới ${formatVnDueDate(due)}`,
+          type: 'assignment',
+          link: assignmentLink(assignmentId),
+        },
+        (r) => assignmentNotificationKey.dueChanged(assignmentId, due, r.studentId),
+      );
+    } catch (error) {
+      this.logger.warn(`Không gửi được thông báo đổi hạn nộp: ${(error as Error).message}`);
       return 0;
     }
   }

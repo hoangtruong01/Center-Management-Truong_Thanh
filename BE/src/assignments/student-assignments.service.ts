@@ -32,13 +32,10 @@ import {
   toIdString,
 } from '../common/authz';
 import { vnDateKey } from '../utils/vn-time';
+import { ASSIGNMENT_ERROR } from './assignment-errors';
 
-/** Mã lỗi cố định của GET /assignments/my: app dựa vào mã, không dựa vào câu chữ. */
-export const ASSIGNMENT_ERROR = {
-  NO_LINKED_CHILD: 'NO_LINKED_CHILD',
-  CHILD_REQUIRED: 'CHILD_REQUIRED',
-  STUDENT_REQUIRED: 'STUDENT_REQUIRED',
-} as const;
+/** Mã lỗi cố định (GET /assignments/my và giao/sửa/xoá bài): xem assignment-errors.ts. */
+export { ASSIGNMENT_ERROR };
 
 export type StudentAssignmentState =
   | 'open'
