@@ -35,6 +35,11 @@ import {
 } from "@/lib/services/grading.service";
 import ChildSelector from "@/components/ChildSelector";
 import PushPromptCard from "@/components/push/PushPromptCard";
+import {
+  fetchAttendanceStreak,
+  streakLine,
+  type AttendanceStreak,
+} from "@/lib/attendance/streak";
 
 const { width } = Dimensions.get("window");
 
@@ -535,6 +540,35 @@ export default function HomeScreen() {
     Record<string, StudentRankInfo>
   >({});
 
+  // Real attendance streak (student: self, parent: selected child).
+  // Hidden when it can't be loaded — never a made-up number.
+  const [streak, setStreak] = useState<AttendanceStreak | null>(null);
+  const streakRequestSeq = useRef(0);
+  const streakStudentId =
+    role === "student" ? user?._id : role === "parent" ? selectedChild?._id : undefined;
+  const fetchStreak = useCallback(async () => {
+    const requestId = ++streakRequestSeq.current;
+    if (!streakStudentId) {
+      setStreak(null);
+      return;
+    }
+    try {
+      const data = await fetchAttendanceStreak(
+        role === "parent" ? streakStudentId : undefined,
+      );
+      if (requestId === streakRequestSeq.current) setStreak(data);
+    } catch {
+      if (requestId === streakRequestSeq.current) setStreak(null);
+    }
+  }, [role, streakStudentId]);
+
+  useEffect(() => {
+    setStreak(null); // other child/account: don't show the previous number
+    fetchStreak();
+  }, [fetchStreak]);
+
+  const streakText = streakLine(streak);
+
   // Fetch children for parent (multi-child support)
   const fetchChildrenData = useCallback(async () => {
     if (role === "parent" && user?._id) {
@@ -709,7 +743,7 @@ export default function HomeScreen() {
   }, [selectedChild?._id]);
 
   const onRefresh = async () => {
-    await loadData();
+    await Promise.all([loadData(), fetchStreak()]);
   };
 
   // Calculate pending payments
@@ -848,8 +882,8 @@ export default function HomeScreen() {
           </ScrollView>
         </View>
 
-        {/* Streak Card - Gamification Element (Student only) */}
-        {role === "student" && (
+        {/* Attendance streak (student / parent's child), real data only */}
+        {(role === "student" || role === "parent") && streakText && (
           <>
             <View style={styles.section}>
               <View style={styles.streakCard}>
@@ -860,8 +894,10 @@ export default function HomeScreen() {
                   <View style={styles.streakContent}>
                     <Text style={styles.streakIcon}>🔥</Text>
                     <View style={styles.streakInfo}>
-                      <Text style={styles.streakTitle}>Chuỗi điểm danh</Text>
-                      <Text style={styles.streakValue}>12 ngày liên tục</Text>
+                      <Text style={styles.streakTitle}>
+                        {role === "parent" ? "Chuỗi điểm danh của con" : "Chuỗi điểm danh"}
+                      </Text>
+                      <Text style={styles.streakValue}>{streakText}</Text>
                     </View>
                     <View style={styles.streakBadge}>
                       <Ionicons name="flame" size={16} color="#D97706" />

@@ -7,10 +7,14 @@ export interface Notification {
   _id: string;
   title: string;
   content: string;
-  type: "info" | "warning" | "success" | "error";
+  /** "assignment": new homework; "grade": homework graded. */
+  type: "info" | "warning" | "success" | "error" | "assignment" | "grade";
   userId: string | null;
   /** Set when the notification is about one student (e.g. a parent's child). */
   studentId: string | null;
+  /** Optional in-app path to open, e.g. "/assignments/<id>". Always pass
+   *  through routeForPush before navigating. */
+  link: string | null;
   /** General notification for everyone (no userId). Only admins may delete it. */
   isBroadcast: boolean;
   isRead: boolean;
@@ -52,6 +56,7 @@ const mapNotification = (n: any): Notification => {
     _id: String(n._id),
     userId: ownerId,
     studentId: toId(n.studentId),
+    link: typeof n.link === "string" && n.link.trim() ? n.link.trim() : null,
     isBroadcast: !ownerId,
     // Backend uses 'read', frontend uses 'isRead'. Since BE-18 it is the
     // caller's own read state, general notifications included.

@@ -23,6 +23,10 @@ import {
 import { Swipeable } from "react-native-gesture-handler";
 import { Alert } from "react-native";
 import { friendlyError } from "@/lib/errors";
+import {
+  inAppRouteFor,
+  openNotificationTarget,
+} from "@/lib/notifications/open-target";
 
 const { width } = Dimensions.get("window");
 
@@ -48,6 +52,20 @@ const getNotificationConfig = (type: Notification["type"]) => {
         colors: ["#EF4444", "#DC2626"],
         bgColor: "#FEE2E2",
         label: "Lỗi",
+      };
+    case "assignment":
+      return {
+        icon: "document-text" as const,
+        colors: ["#8B5CF6", "#7C3AED"],
+        bgColor: "#EDE9FE",
+        label: "Bài tập mới",
+      };
+    case "grade":
+      return {
+        icon: "ribbon" as const,
+        colors: ["#0EA5E9", "#0284C7"],
+        bgColor: "#E0F2FE",
+        label: "Đã chấm điểm",
       };
     default:
       return {
@@ -171,6 +189,13 @@ export default function NotificationsScreen() {
   const handleNotificationPress = (notification: Notification) => {
     if (!notification.isRead) {
       markAsRead(notification._id);
+    }
+    // Has an in-app link (e.g. "/assignments/<id>"): open it, switching the
+    // parent to that child first. Unsafe/unknown links show the detail instead.
+    const route = inAppRouteFor(notification.link);
+    if (route) {
+      openNotificationTarget({ studentId: notification.studentId, route });
+      return;
     }
     setSelectedNotification(notification);
     setIsDetailVisible(true);

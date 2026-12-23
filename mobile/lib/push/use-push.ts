@@ -1,11 +1,10 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
-import { router } from "expo-router";
 import * as Notifications from "expo-notifications";
 import { create } from "zustand";
 import { useAuthStore } from "@/lib/stores/auth-store";
-import { useChildrenStore } from "@/lib/stores/children-store";
 import { useNotificationsStore } from "@/lib/stores/notifications-store";
+import { openNotificationTarget } from "@/lib/notifications/open-target";
 import {
   getPushPermission,
   getPushPreference,
@@ -17,7 +16,6 @@ import {
   PushPermission,
   registerPushToken,
   requestPushPermission,
-  routeForPush,
   setPushPreference,
   snoozePrompt,
   unregisterPushToken,
@@ -134,27 +132,13 @@ async function openFromPush(response: Notifications.NotificationResponse) {
   }
 
   const data = (response.notification.request.content.data || {}) as PushData;
-  const { user } = useAuthStore.getState();
-
-  // Parent: switch to the child the notification is about
-  if (user?.role === "parent" && data.studentId) {
-    const store = useChildrenStore.getState();
-    if (store.children.length === 0) await store.fetchChildren(user._id).catch(() => {});
-    const child = useChildrenStore
-      .getState()
-      .children.find((c) => String(c._id) === String(data.studentId));
-    if (child) useChildrenStore.getState().setSelectedChild(child);
-  }
 
   if (data.notificationId) {
     useNotificationsStore.getState().markAsRead(String(data.notificationId)).catch(() => {});
   }
 
-  try {
-    router.push(routeForPush(data) as any);
-  } catch {
-    router.push("/notifications" as any);
-  }
+  // Parent: switch to the child the notification is about, then open the route
+  await openNotificationTarget({ studentId: data.studentId, route: data.route });
 }
 
 /**
