@@ -318,6 +318,70 @@ describe('Users API (e2e)', () => {
       expect(res.body.status).toBe(newStatus);
     });
 
+    it('admin resetting another user password forces change on next login (SEC-07b)', async () => {
+      const userModel = app.get<typeof mongoose.Model<UserDocument>>(
+        getModelToken(User.name),
+      );
+      const target = await userModel.create({
+        name: 'Reset Target',
+        email: 'reset.target@test.com',
+        passwordHash: await bcrypt.hash('Old123!', 10),
+        role: UserRole.Student,
+        status: UserStatus.Active,
+        mustChangePassword: false,
+      });
+      const targetId = target._id.toString();
+
+      // Sửa thông tin thường, không đổi mật khẩu: cờ giữ nguyên false
+      await request(app.getHttpServer())
+        .patch(`/users/${targetId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ name: 'Reset Target 2' })
+        .expect(200);
+      let saved = (await userModel.findById(targetId).lean()) as {
+        mustChangePassword?: boolean;
+      } | null;
+      expect(saved?.mustChangePassword).toBe(false);
+
+      // Đặt mật khẩu mới, kể cả khi gửi kèm mustChangePassword:false
+      const res = await request(app.getHttpServer())
+        .patch(`/users/${targetId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ password: 'Reset123!', mustChangePassword: false })
+        .expect(200);
+      expect(res.body.passwordHash).toBeUndefined();
+      saved = (await userModel.findById(targetId).lean()) as {
+        mustChangePassword?: boolean;
+      } | null;
+      expect(saved?.mustChangePassword).toBe(true);
+
+      const login = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: 'reset.target@test.com', password: 'Reset123!' })
+        .expect(201);
+      expect(login.body.mustChangePassword).toBe(true);
+    });
+
+    it('admin changing own password via PATCH keeps flag unchanged (SEC-07b)', async () => {
+      const userModel = app.get<typeof mongoose.Model<UserDocument>>(
+        getModelToken(User.name),
+      );
+      const admin = (await userModel
+        .findOne({ email: 'admin@users-test.com' })
+        .lean()) as { _id: { toString(): string } } | null;
+      const adminId = admin!._id.toString();
+
+      await request(app.getHttpServer())
+        .patch(`/users/${adminId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ password: 'Test123!' })
+        .expect(200);
+      const saved = (await userModel.findById(adminId).lean()) as {
+        mustChangePassword?: boolean;
+      } | null;
+      expect(saved?.mustChangePassword).not.toBe(true);
+    });
+
     it('teacher should not update users', async () => {
       await request(app.getHttpServer())
         .patch(`/users/${userId}`)

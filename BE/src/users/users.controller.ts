@@ -154,7 +154,17 @@ export class UsersController {
 
   @Patch(':id')
   @Roles(UserRole.Admin)
-  update(@Param('id') id: string, @Body() dto: UpdateUserDto) {
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() currentUser: UserDocument,
+  ) {
+    // SEC-07b: admin đặt mật khẩu mới cho người khác thì người đó phải đổi lại
+    // ở lần đăng nhập kế tiếp (admin biết mật khẩu này). Ghi đè giá trị client gửi.
+    // Admin sửa chính mình thì giữ nguyên như cũ.
+    if (dto.password && currentUser._id.toString() !== id) {
+      return this.usersService.update(id, { ...dto, mustChangePassword: true });
+    }
     return this.usersService.update(id, dto);
   }
 
