@@ -1,0 +1,124 @@
+# Runbook triển khai Đợt 2 (backend + web + mobile)
+
+Làm **sau** runbook Đợt 1 (`deploy-dot-1.md`). Nếu Đợt 1 chưa triển khai thì làm Đợt 1 trước, rồi làm tiếp file này. Làm lần lượt từ trên xuống, xong bước nào thì đánh dấu bước đó.
+
+Những gì Đợt 2 thay đổi:
+- **Phân quyền:** kiểm quyền theo lớp và học sinh cho lớp, buổi học, điểm danh, điểm, nhận xét định kỳ, tài liệu và đánh giá giáo viên.
+- **Thông báo:** realtime, push, thông báo bài tập.
+- **Bài tập:** nộp bài có file đính kèm.
+- **Báo cáo Excel:** điểm danh, công nợ, bảng điểm.
+- **Lịch học:** buổi do giáo viên tạo phải chờ duyệt.
+- **Tài liệu:** đóng truy cập công khai `/uploads`.
+
+---
+
+## 1. Trước ngày triển khai
+
+### 1.1 Biến môi trường mới trên Render
+
+| Biến | Giá trị | Ghi chú |
+|---|---|---|
+| `DOCUMENT_FILES_DIR` | bỏ trống, hoặc đường dẫn ổ đĩa gắn thêm (ví dụ `/var/data/documents`) | Nơi lưu file tài liệu. Mặc định là `uploads/documents` trong thư mục backend. |
+| `SUBMISSION_FILES_DIR` | bỏ trống, hoặc ví dụ `/var/data/submissions` | Nơi lưu file bài nộp (đã có ở Đợt 1). |
+| `EXPO_ACCESS_TOKEN` | bỏ trống, hoặc token dự án Expo | Chỉ cần khi bật "Enhanced Security for Push Notifications". |
+
+> Render **xoá ổ đĩa sau mỗi lần deploy**. Nếu không gắn Persistent Disk và trỏ 2 biến trên vào đó, file tài liệu và file bài nộp sẽ mất khi deploy lại. Muốn giữ file lâu dài thì cần chọn dịch vụ lưu trữ đám mây (backlog STORAGE-01).
+
+### 1.2 Proxy / nginx (nếu có)
+
+- [ ] Nếu trước backend có nginx hoặc proxy phục vụ thẳng thư mục `/uploads`, **tắt** phần đó. Từ Đợt 2, file tài liệu chỉ tải qua `GET /documents/:id/file`, có kiểm quyền. Render mặc định không có proxy kiểu này.
+
+### 1.3 Kiểm tra đánh giá giáo viên bị trùng (chỉ đọc)
+
+Đợt 2 thêm index chống nộp trùng `uniq_submitted_feedback`. Nếu database đang có bản ghi trùng thì index không tạo được. Database mới, còn trống, thì bỏ qua bước này.
+
+Chạy bằng `mongosh` trên đúng database. Lệnh chỉ đọc và không in thông tin học sinh:
+
+```js
+db.feedbacks.aggregate([
+  { $match: { status: "submitted", classId: { $exists: true }, evaluationPeriodId: { $exists: true } } },
+  { $group: { _id: { s: "$studentId", t: "$teacherId", c: "$classId", p: "$evaluationPeriodId" }, n: { $sum: 1 } } },
+  { $match: { n: { $gt: 1 } } },
+  { $count: "duplicateGroups" }
+])
+```
+
+- Kết quả **rỗng**: không có trùng, làm tiếp bình thường.
+- Có số: chạy lệnh sau để lấy `_id` các bản ghi trùng, rồi gửi cho dev. **Không tự xoá.**
+
+```js
+db.feedbacks.aggregate([
+  { $match: { status: "submitted", classId: { $exists: true }, evaluationPeriodId: { $exists: true } } },
+  { $group: { _id: { s: "$studentId", t: "$teacherId", c: "$classId", p: "$evaluationPeriodId" }, n: { $sum: 1 }, ids: { $push: "$_id" } } },
+  { $match: { n: { $gt: 1 } } },
+  { $project: { _id: 0, n: 1, ids: 1 } }
+])
+```
+
+---
+
+## 2. Ngày triển khai
+
+| # | Việc | Lệnh | Thành công khi |
+|---|---|---|---|
+| C1 | Deploy backend + web | Đưa nhánh lên `main` (CD tự deploy) | Render **Live**, Vercel build xanh |
+| C2 | **Tạo index mới (bắt buộc)** | `npm run db:indexes -- --all` | Mọi dòng ✓, không có ✖ |
+| C3 | Kiểm tra lại index | `npm run db:indexes -- --check --all` | Mọi dòng `đủ index` |
+| C4 | Xác nhận index chống trùng đánh giá | mongosh: `db.feedbacks.getIndexes().filter(i => i.name === "uniq_submitted_feedback")` | Có 1 kết quả |
+| C5 | (Tuỳ chọn, chỉ khi database có dữ liệu cũ) Duyệt các buổi học do admin tạo trước đây đang ở trạng thái chờ | `npm run sessions:approve-admin` (chạy thử), đọc kết quả, rồi `npm run sessions:approve-admin -- --apply --confirm <tên db>` | Học sinh và phụ huynh thấy lại các buổi đó |
+| C6 | Kiểm tra sau triển khai (mục 3) | | |
+
+**Vì sao C5:** trước Đợt 2, buổi học do admin tạo có thể còn ở trạng thái "chờ duyệt". Buổi chờ duyệt thì học sinh và phụ huynh không thấy, và hệ thống không tự ghi vắng. Lệnh mặc định chỉ chạy thử, và chỉ xét buổi trong tương lai. Muốn xét cả buổi đã qua thì thêm `--include-past`. Database mới thì bỏ qua bước này.
+
+---
+
+## 3. Kiểm tra sau triển khai
+
+- [ ] **Tài liệu.** Học sinh tải được tài liệu của lớp mình. Mở thẳng `<BACKEND_URL>/uploads/documents/<tên file>` thì **không** tải được.
+- [ ] **Bài tập.** Giáo viên giao bài, học sinh nhận thông báo "Bài tập mới". Học sinh nộp bài có file. Giáo viên chấm điểm, học sinh nhận thông báo "đã chấm" (không ghi điểm).
+- [ ] **Buổi học.** Giáo viên tạo buổi thì buổi ở trạng thái chờ duyệt. Admin duyệt xong, giáo viên nhận thông báo.
+- [ ] **Báo cáo Excel.** Admin xuất được 3 báo cáo: điểm danh, công nợ học phí, bảng điểm. Trong file không có số điện thoại hay email.
+- [ ] **Đánh giá giáo viên.** Màn "Đánh giá về tôi" trên web chỉ hiện số tổng hợp. Lớp dưới 3 lượt đánh giá thì hiện "—" và dòng "Cần ít nhất 3 đánh giá".
+- [ ] **Log Render.** Không có lỗi `E11000` lúc khởi động.
+
+---
+
+## 4. Thay đổi người dùng sẽ thấy (cần báo trước)
+
+| Thay đổi | Ai thấy |
+|---|---|
+| Tỉ lệ chuyên cần tính **đi muộn là có mặt**. Tỉ lệ có thể tăng, thứ hạng chuyên cần có thể đổi. | Học sinh, phụ huynh, giáo viên, admin |
+| Giáo viên không còn thấy điểm và thời điểm của từng lượt đánh giá. Nhận xét chỉ hiện khi lớp có từ 3 lượt trở lên. | Giáo viên |
+| Buổi học do giáo viên tạo phải chờ admin duyệt. | Giáo viên, admin |
+| Tài khoản do admin tạo, hoặc vừa được admin đặt lại mật khẩu, phải đổi mật khẩu ở lần đăng nhập đầu. | Mọi người |
+| Học sinh và phụ huynh chỉ thấy tối đa 20 dòng trên bảng xếp hạng, trong cơ sở của mình. | Học sinh, phụ huynh |
+| Tab "Lương" của admin tạm ẩn cho tới khi chốt quy tắc chia lương. | Admin |
+
+---
+
+## 5. App mobile cũ và mới
+
+- Bản app mới cần **build EAS mới**. Muốn có push thật thì làm thêm trước khi build: `eas init`, tải khoá FCM (Android) và APNs (iOS) lên EAS.
+- App **cũ** + backend **mới**:
+  - **Màn "Đánh giá về tôi" của giáo viên** sẽ hiện 0 sao và "Invalid Date" trên từng nhận xét. Nguyên nhân: backend không còn trả điểm và ngày của từng lượt. Phần còn lại vẫn chạy. Hết lỗi khi giáo viên cập nhật app.
+  - **Tải tài liệu** trên app cũ vốn đã lỗi từ trước (app gửi mã đăng nhập trên đường dẫn, backend chưa từng nhận cách này). App mới đã sửa.
+  - **Giáo viên đăng tài liệu** trên app cũ vốn đã lỗi từ trước (app gửi sai địa chỉ). App mới đã sửa.
+- Nên yêu cầu giáo viên cập nhật app ngay sau khi phát hành.
+
+---
+
+## Ghi chú nội bộ (cho dev)
+
+- Index mới của Đợt 2:
+  - `feedbacks.uniq_submitted_feedback`: unique, partial theo `status=submitted`.
+  - `feedbacks (teacherId, status)`.
+  - Index của push tokens và notifications (`readBy`, `dedupeKey`): `db:indexes -- --all` tự tạo.
+- Backlog còn mở:
+  - STORAGE-01: lưu trữ đám mây.
+  - SEC-05: file mồ côi khi validation từ chối body upload, và chưa kiểm magic bytes.
+  - BE-16: quy tắc chia lương.
+  - API cảnh báo vắng kéo dài.
+  - Tỉ lệ chuyên cần tổng hợp theo lớp.
+  - Cảnh báo trùng lịch học sinh khi tạo buổi bù.
+  - Biên lai học phí cho phụ huynh.
+- e2e: 1 lỗi có sẵn ở accounts ("teacher should not list users").
