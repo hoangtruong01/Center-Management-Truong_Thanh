@@ -1,0 +1,199 @@
+// lib/makeup/requests.ts: teacher asks for a make-up session (draft (4)).
+// Run from mobile/: npm run test:unit  (TZ is pinned to Vietnam below)
+process.env.TZ = "Asia/Ho_Chi_Minh";
+const fs = require("fs");
+const path = require("path");
+const assert = require("assert");
+const ROOT = path.join(__dirname, "..");
+const ts = require(path.join(ROOT, "node_modules", "typescript"));
+
+const load = (file, stubs) => {
+  const js = ts.transpileModule(fs.readFileSync(path.join(ROOT, file), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
+  }).outputText;
+  const mod = { exports: {} };
+  new Function("require", "module", "exports", js)((n) => stubs[n] ?? require(n), mod, mod.exports);
+  return mod.exports;
+};
+
+const calls = [];
+const routes = {};
+const reply = (method, url, body) => {
+  calls.push([method, url, body]);
+  const r = routes[`${method} ${url}`];
+  if (r instanceof Error || (r && r.response)) return Promise.reject(r);
+  if (typeof r === "function") return Promise.resolve({ data: r(body) });
+  if (r === undefined) return Promise.reject({ response: { status: 404, data: {} } });
+  return Promise.resolve({ data: r });
+};
+const fakeApi = {
+  get: (u, o) => reply("GET", u, o),
+  post: (u, b) => reply("POST", u, b),
+  patch: (u, b) => reply("PATCH", u, b),
+};
+const E = load("lib/errors.ts", {});
+const SE = load("lib/schedule/session-errors.ts", { "@/lib/errors": E });
+const M = load("lib/makeup/requests.ts", {
+  "@/lib/api": { __esModule: true, default: fakeApi },
+  "@/lib/errors": E,
+  "@/lib/schedule/session-errors": SE,
+});
+
+let passed = 0;
+const test = async (name, fn) => {
+  try { await fn(); passed++; console.log("ok  ", name); }
+  catch (e) { console.log("FAIL", name, "\n   ", e.message); process.exitCode = 1; }
+};
+
+const ME = "t1";
+const NOW = new Date("2026-12-23T10:00:00+07:00"); // Wednesday
+const CLS = { _id: "c1", name: "Toán 9A", schedule: [{ dayOfWeek: 4, startTime: "17:30", endTime: "19:00" }, { dayOfWeek: 6, startTime: "08:00", endTime: "10:00" }] };
+const httpError = (status, code) => ({ response: { status, data: code ? { code } : {} } });
+
+(async () => {
+  await test("status: pending / approved / refused / withdrawn / cancelled after approval", () => {
+    assert.equal(M.requestStatusOf({ status: "pending" }), "pending");
+    assert.equal(M.requestStatusOf({ status: "approved" }), "approved");
+    assert.equal(M.requestStatusOf({ status: "cancelled", createdBy: ME, cancelledBy: "admin" }), "rejected");
+    assert.equal(M.requestStatusOf({ status: "cancelled", createdBy: { _id: ME }, cancelledBy: ME }), "withdrawn");
+    assert.equal(M.requestStatusOf({ status: "cancelled", createdBy: ME, cancelledBy: "admin", approvedAt: "2026-12-20" }), "cancelled");
+    assert.deepEqual(["pending", "approved", "rejected", "withdrawn", "cancelled"].map(M.tabOf), ["pending", "approved", "closed", "closed", "closed"]);
+  });
+
+  await test("my requests: only make-up sessions I created, newest first, refusal reason kept", () => {
+    const list = M.pickMyRequests([
+      { _id: "a", type: "makeup", status: "pending", createdBy: ME, classId: { _id: "c1", name: "Toán 9A" }, startTime: "2026-12-27T11:00:00Z", endTime: "2026-12-27T12:30:00Z", note: "GV ốm" },
+      { _id: "b", type: "makeup", status: "cancelled", createdBy: ME, cancelledBy: "adm", cancelReason: " Trùng phòng ", classId: "c2", startTime: "2026-12-29T11:00:00Z", endTime: "2026-12-29T12:30:00Z" },
+      { _id: "c", type: "makeup", status: "approved", createdBy: "admin", startTime: "2026-12-30T11:00:00Z", endTime: "2026-12-30T12:00:00Z" },
+      { _id: "d", type: "regular", status: "approved", createdBy: ME, startTime: "2026-12-31T11:00:00Z", endTime: "2026-12-31T12:00:00Z" },
+    ], ME);
+    assert.deepEqual(list.map((r) => r._id), ["b", "a"]);
+    assert.equal(list[0].status, "rejected");
+    assert.equal(list[0].cancelReason, "Trùng phòng");
+    assert.equal(list[0].className, "Lớp học");
+    assert.equal(list[1].className, "Toán 9A");
+  });
+
+  await test("defaults: tomorrow, the class's usual slot for that weekday, else 18:00 + 90'", () => {
+    const d = M.emptyDraft(CLS, NOW);
+    assert.equal(d.date.getDate(), 24); // Thursday
+    assert.deepEqual([d.start, d.end], ["17:30", "19:00"]);
+    const fri = M.emptyDraft(CLS, NOW, new Date("2026-12-25T12:00:00+07:00"));
+    assert.deepEqual([fri.start, fri.end], ["17:30", "19:00"], "no lesson on Friday → first lesson of the class");
+    const none = M.emptyDraft(undefined, NOW);
+    assert.deepEqual([none.classId, none.start, none.end], ["", "18:00", "19:30"]);
+    const past = M.emptyDraft(CLS, NOW, new Date("2026-12-20T12:00:00+07:00"));
+    assert.equal(past.date.getDate(), 24, "a past day from the schedule falls back to tomorrow");
+  });
+
+  await test("validation: class, time order, not in the past, reason ≥ 5 characters", () => {
+    const ok = { ...M.emptyDraft(CLS, NOW), reason: "GV nghỉ ốm" };
+    assert.deepEqual(M.validateDraft(ok, NOW), {});
+    const e = M.validateDraft({ ...ok, classId: "", end: "17:00", reason: " abc " }, NOW);
+    assert.equal(e.classId, "Vui lòng chọn lớp");
+    assert.equal(e.time, "Giờ kết thúc phải sau giờ bắt đầu");
+    assert.match(e.reason, /tối thiểu 5 ký tự/);
+    const past = { ...ok, date: new Date("2026-12-23T12:00:00+07:00"), start: "09:00", end: "10:00" };
+    assert.equal(M.validateDraft(past, NOW).time, "Không chọn thời điểm đã qua");
+  });
+
+  await test("create body: makeup type, title, ISO times; missed session in the note until BE takes the id", () => {
+    const d = { ...M.emptyDraft(CLS, NOW), reason: "  GV nghỉ ốm ", room: " P.201 ", originalSessionId: "s9", originalLabel: "T5 18/12 17:30" };
+    const body = M.createPayload(d, "Toán 9A", false);
+    assert.deepEqual(body, {
+      classId: "c1",
+      type: "makeup",
+      title: "Học bù · Toán 9A",
+      startTime: "2026-12-24T10:30:00.000Z",
+      endTime: "2026-12-24T12:00:00.000Z",
+      note: "Bù cho buổi T5 18/12 17:30. GV nghỉ ốm",
+      room: "P.201",
+    });
+    const withId = M.createPayload(d, "Toán 9A", true);
+    assert.equal(withId.originalSessionId, "s9");
+    assert.equal(withId.note, "GV nghỉ ốm");
+    assert.equal(M.reasonOf(body.note), "GV nghỉ ốm");
+  });
+
+  await test("change time of a pending request: only changed fields; resend keeps class, room, reason", () => {
+    const r = M.normalizeRequest({ _id: "a", type: "makeup", status: "pending", classId: { _id: "c1", name: "Toán 9A" }, startTime: "2026-12-27T10:30:00Z", endTime: "2026-12-27T12:00:00Z", room: "P.1", note: "Bù cho buổi T5 18/12 17:30. GV ốm" });
+    const d = M.draftFromRequest(r);
+    assert.equal(M.updatePayload(d, r), null);
+    assert.equal(M.isDirty(d, M.draftFromRequest(r)), false);
+    assert.deepEqual(M.updatePayload({ ...d, start: "18:00", end: "19:30" }, r), {
+      startTime: "2026-12-27T11:00:00.000Z",
+      endTime: "2026-12-27T12:30:00.000Z",
+    });
+    const again = M.resendDraft(r, CLS, NOW);
+    assert.deepEqual([again.classId, again.room, again.reason, again.originalSessionId], ["c1", "P.1", "GV ốm", ""]);
+  });
+
+  await test("missed sessions: cancelled or over, last 30 days, newest first, no make-ups", () => {
+    const list = M.missedSessions([
+      { _id: "old", startTime: "2026-11-01T10:30:00Z", status: "approved" },
+      { _id: "past", startTime: "2026-12-18T10:30:00Z", status: "approved" },
+      { _id: "cancelledFuture", startTime: "2026-12-26T10:30:00Z", status: "cancelled" },
+      { _id: "future", startTime: "2026-12-26T01:00:00Z", status: "approved" },
+      { _id: "mk", type: "makeup", startTime: "2026-12-19T10:30:00Z", status: "approved" },
+    ], NOW);
+    assert.deepEqual(list.map((m) => m._id), ["cancelledFuture", "past"]);
+    assert.equal(list[1].label, "T6 18/12 17:30");
+    assert.equal(list[0].cancelled, true);
+  });
+
+  await test("conflict check sends the slot (and the request itself is excluded when editing)", async () => {
+    calls.length = 0;
+    routes["POST /sessions/check-conflict"] = { hasConflict: true, conflicts: [{ classId: { name: "Toán 8B" }, startTime: "2026-12-24T10:30:00Z", endTime: "2026-12-24T12:00:00Z" }] };
+    const d = M.emptyDraft(CLS, NOW);
+    const list = await M.checkConflicts(d, "a1");
+    assert.deepEqual(calls[0][2], { startTime: "2026-12-24T10:30:00.000Z", endTime: "2026-12-24T12:00:00.000Z", excludeSessionId: "a1" });
+    assert.equal(M.conflictText(list), "Trùng lịch dạy của bạn: Toán 8B 17:30–19:00");
+  });
+
+  await test("errors → Vietnamese, field to highlight, leave on 404", () => {
+    assert.deepEqual(M.requestErrorMessage(httpError(409), "f"), { message: "Lớp đã có buổi học vào giờ này", leave: false, field: "time" });
+    assert.equal(M.requestErrorMessage(httpError(400, "SESSION_IN_PAST"), "f").message, "Không tạo hoặc dời buổi học vào thời điểm đã qua.");
+    assert.equal(M.requestErrorMessage(httpError(400, "SESSION_INVALID_ORIGINAL"), "f").field, "original");
+    assert.equal(M.requestErrorMessage(httpError(404), "f").leave, true);
+    assert.equal(M.requestErrorMessage({ message: "Network Error" }, "Chưa gửi được yêu cầu, thử lại").message, "Chưa gửi được yêu cầu, thử lại");
+  });
+
+  await test("list: /sessions/my-requests when available, else the teacher's schedule filtered", async () => {
+    calls.length = 0;
+    delete routes["GET /sessions/my-requests"];
+    routes["GET /sessions/schedule"] = [{ _id: "x", type: "makeup", status: "pending", createdBy: ME, startTime: "2026-12-27T10:30:00Z", endTime: "2026-12-27T12:00:00Z" }];
+    let list = await M.fetchMyRequests(ME, NOW);
+    assert.deepEqual(calls.map((c) => c[1]), ["/sessions/my-requests", "/sessions/schedule"]);
+    assert.equal(calls[1][2].params.teacherId, ME);
+    assert.equal(list[0]._id, "x");
+
+    calls.length = 0;
+    routes["GET /sessions/my-requests"] = [{ _id: "y", type: "makeup", status: "approved", createdBy: ME, startTime: "2026-12-28T10:30:00Z", endTime: "2026-12-28T12:00:00Z" }];
+    list = await M.fetchMyRequests(ME, NOW);
+    assert.deepEqual(calls.map((c) => c[1]), ["/sessions/my-requests"]);
+    assert.equal(list[0].status, "approved");
+
+    routes["GET /sessions/my-requests"] = httpError(500);
+    await assert.rejects(M.fetchMyRequests(ME, NOW));
+  });
+
+  await test("create / change / withdraw hit the agreed routes", async () => {
+    calls.length = 0;
+    routes["POST /sessions"] = (b) => ({ _id: "n", ...b, status: "pending", createdBy: ME });
+    routes["PATCH /sessions/n"] = (b) => ({ _id: "n", type: "makeup", startTime: "2026-12-27T10:30:00Z", endTime: "2026-12-27T12:00:00Z", status: b.status || "pending", cancelledBy: ME, createdBy: ME });
+    const created = await M.createRequest({ classId: "c1", type: "makeup", startTime: "2026-12-27T10:30:00Z", endTime: "2026-12-27T12:00:00Z" });
+    assert.equal(created.status, "pending");
+    await M.updateRequest("n", { room: "P.2" });
+    await M.withdrawRequest("n");
+    assert.deepEqual(calls.map((c) => `${c[0]} ${c[1]}`), ["POST /sessions", "PATCH /sessions/n", "PATCH /sessions/n"]);
+    assert.deepEqual(calls[2][2], { status: "cancelled" });
+  });
+
+  await test("flags stay off until BE ships (original id, withdraw)", () => {
+    assert.equal(M.ORIGINAL_SESSION_ENABLED, false);
+    assert.equal(M.WITHDRAW_ENABLED, false);
+  });
+
+  console.log(`${passed} passed`);
+  if (process.exitCode) console.log("Some tests FAILED");
+})();

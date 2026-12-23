@@ -465,6 +465,14 @@ const getQuickActions = (
         onPress: () => router.push("/(tabs)/schedule"),
       },
       {
+        icon: "refresh-circle" as const,
+        label: "Buổi bù",
+        subtitle: "Yêu cầu học bù",
+        colors: ["#F97316", "#EA580C"],
+        badge: 0,
+        onPress: () => router.push("/makeup" as any),
+      },
+      {
         icon: "school" as const,
         label: "Lớp học",
         subtitle: "Quản lý lớp",
