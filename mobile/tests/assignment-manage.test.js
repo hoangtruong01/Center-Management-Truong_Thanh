@@ -189,6 +189,15 @@ const httpError = (status, code) => ({ response: { status, data: code ? { code }
     assert.deepEqual(await M.fetchTeachableClasses(), [{ _id: "c9", name: "Toán 8" }]);
   });
 
+  await test("who gave the assignment is kept (teacher list shows colleagues' too)", () => {
+    const base = { _id: "x", classId: "c1", dueDate: NOW.toISOString(), maxScore: 10 };
+    const byObj = A.normalizeAssignment({ ...base, createdBy: { _id: "t2", name: "Cô Lan" } });
+    assert.equal(byObj.createdById, "t2");
+    assert.equal(byObj.teacherName, "Cô Lan");
+    assert.equal(A.normalizeAssignment({ ...base, createdBy: "t3" }).createdById, "t3");
+    assert.equal(A.normalizeAssignment(base).createdById, undefined);
+  });
+
   await test("flash message is shown once", () => {
     M.setFlash("Đã giao bài cho lớp Toán 9A");
     assert.equal(M.takeFlash(), "Đã giao bài cho lớp Toán 9A");

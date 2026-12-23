@@ -31,6 +31,8 @@ export interface Assignment {
   maxScore: number;
   attachments: string[];
   teacherName?: string;
+  /** Who gave the assignment (GET /assignments of a teacher also lists colleagues'). */
+  createdById?: string;
 }
 
 export interface Submission {
@@ -79,6 +81,7 @@ export const normalizeAssignment = (a: any): Assignment => ({
   teacherName:
     (typeof a.createdBy === "object" && (a.createdBy?.name || a.createdBy?.fullName)) ||
     undefined,
+  createdById: a.createdBy ? idOf(a.createdBy) || undefined : undefined,
 });
 
 export const normalizeSubmission = (s: any): Submission => {

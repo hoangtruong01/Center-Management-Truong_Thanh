@@ -415,7 +415,7 @@ function TeacherAssignments() {
           ListEmptyComponent={
             <MessageState
               icon="document-text-outline"
-              title="Chưa có bài tập nào"
+              title="Chưa có bài tập nào cho các lớp bạn dạy"
               text="Bấm “Giao bài” để giao bài đầu tiên cho lớp."
               actionLabel="Giao bài"
               onAction={() => router.push("/assignments/form" as any)}
@@ -429,6 +429,9 @@ function TeacherAssignments() {
 
 function TeacherRow({ row }: { row: TeacherAssignmentRow }) {
   const { assignment } = row;
+  const myId = useAuthStore((s) => s.user?._id);
+  const byColleague =
+    !!assignment.createdById && !!myId && assignment.createdById !== String(myId);
   const counts =
     row.submitted === undefined
       ? "Chưa tải được số bài nộp"
@@ -445,6 +448,9 @@ function TeacherRow({ row }: { row: TeacherAssignmentRow }) {
       </View>
       <Text style={local.cardTitle}>{assignment.title}</Text>
       <Text style={local.cardMeta}>Hạn: {formatDue(assignment.dueDate)}</Text>
+      {byColleague && (
+        <Text style={local.cardMeta}>Giao bởi {assignment.teacherName || "giáo viên khác"}</Text>
+      )}
       <Text style={local.counts}>{counts}</Text>
     </TouchableOpacity>
   );
