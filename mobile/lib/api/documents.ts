@@ -130,6 +130,11 @@ export function documentErrorMessage(error: any): string | null {
     const code = error?.response?.data?.code;
     if (code === 'DOCUMENT_INVALID_CLASS_IDS') return 'Danh sách lớp không hợp lệ. Vui lòng chọn lại lớp.';
     if (code === 'DOCUMENT_URL_REQUIRED') return 'Vui lòng chọn file hoặc nhập link tài liệu.';
+    // BE SEC-05: file checked on upload
+    if (code === 'DOCUMENT_FILE_REQUIRED') return 'Vui lòng chọn file.';
+    if (code === 'DOCUMENT_FILE_TYPE_UNSUPPORTED') return 'Loại file không được hỗ trợ.';
+    if (code === 'DOCUMENT_FILE_CONTENT_MISMATCH')
+        return 'Nội dung file không khớp với loại file (file có thể bị hỏng hoặc bị đổi đuôi).';
     if (status === 404) return 'Có lớp bạn không dạy trong danh sách đã chọn. Vui lòng chọn lại lớp.';
     if (status === 403) return 'Bạn không có quyền đăng tài liệu cho chi nhánh này.';
     if (status === 413) return 'File quá lớn. Tối đa 50 MB.';

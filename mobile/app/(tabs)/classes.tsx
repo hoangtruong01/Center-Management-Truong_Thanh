@@ -18,6 +18,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
+import { DASH } from "@/lib/format/date";
+import { classFillPercent, classSizeText, hasClassLimit, plainNumber } from "@/lib/format/numbers";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -452,18 +454,20 @@ export default function ClassesScreen() {
               <Ionicons name="people-outline" size={14} color="#10B981" />
             </View>
             <Text style={styles.detailText}>
-              {item.studentIds?.length || 0}/{item.maxStudents} học sinh
+              {classSizeText(item.studentIds?.length, item.maxStudents)} học sinh
             </Text>
-            <View style={styles.progressBarBg}>
-              <View
-                style={[
-                  styles.progressBar,
-                  {
-                    width: `${((item.studentIds?.length || 0) / item.maxStudents) * 100}%`,
-                  },
-                ]}
-              />
-            </View>
+            {hasClassLimit(item.maxStudents) && (
+              <View style={styles.progressBarBg}>
+                <View
+                  style={[
+                    styles.progressBar,
+                    {
+                      width: `${classFillPercent(item.studentIds?.length, item.maxStudents)}%`,
+                    },
+                  ]}
+                />
+              </View>
+            )}
           </View>
 
           <View style={styles.detailRow}>
@@ -471,7 +475,7 @@ export default function ClassesScreen() {
               <Ionicons name="cash-outline" size={14} color="#F59E0B" />
             </View>
             <Text style={styles.detailText}>
-              {new Intl.NumberFormat("vi-VN").format(item.tuitionFee)} VNĐ/tháng
+              {plainNumber(item.tuitionFee) ? `${plainNumber(item.tuitionFee)} VNĐ/tháng` : DASH}
             </Text>
           </View>
         </View>
@@ -1275,8 +1279,7 @@ export default function ClassesScreen() {
                       />
                       <Text style={styles.infoLabel}>Sĩ số</Text>
                       <Text style={styles.infoValue}>
-                        {selectedClass.studentIds?.length || 0}/
-                        {selectedClass.maxStudents}
+                        {classSizeText(selectedClass.studentIds?.length, selectedClass.maxStudents)}
                       </Text>
                     </View>
                     <View style={styles.infoCard}>

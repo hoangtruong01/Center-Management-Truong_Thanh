@@ -1,0 +1,39 @@
+/**
+ * Numbers shown to users when data may be missing: "—" instead of 0, NaN or
+ * "12/ học sinh". Pure module (Intl only) so it can be unit-tested in Node.
+ */
+import { DASH } from "./date";
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/** The class has a size limit worth showing. */
+export const hasClassLimit = (max: unknown): max is number => isNum(max) && max > 0;
+
+/** "12/30" when the class has a limit, else "12". */
+export function classSizeText(count: unknown, max: unknown): string {
+  const n = isNum(count) && count > 0 ? Math.floor(count) : 0;
+  return hasClassLimit(max) ? `${n}/${max}` : `${n}`;
+}
+
+/** Width of the fill bar, 0–100; 0 when the class has no limit. */
+export function classFillPercent(count: unknown, max: unknown): number {
+  if (!hasClassLimit(max)) return 0;
+  const n = isNum(count) && count > 0 ? count : 0;
+  return Math.min(100, Math.round((n / max) * 100));
+}
+
+/** "1.500.000 ₫"; missing / not a number → "—". */
+export function moneyText(amount: unknown): string {
+  if (!isNum(amount)) return DASH;
+  return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(amount);
+}
+
+/** "1.500.000"; missing / not a number → null (caller decides what to show). */
+export function plainNumber(amount: unknown): string | null {
+  return isNum(amount) ? new Intl.NumberFormat("vi-VN").format(amount) : null;
+}
+
+/** Fixed decimals ("8.5"), or "—" when missing. */
+export function fixedOrDash(value: unknown, digits: number): string {
+  return isNum(value) ? value.toFixed(digits) : DASH;
+}

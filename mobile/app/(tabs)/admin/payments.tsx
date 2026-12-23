@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
+import { moneyText } from "@/lib/format/numbers";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/lib/api";
@@ -157,14 +158,6 @@ export default function AdminPaymentsScreen() {
     }
   };
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat("vi-VN", {
-      style: "currency",
-      currency: "VND",
-      maximumFractionDigits: 0,
-    }).format(amount);
-  };
-
   const formatCompactCurrency = (amount: number) => {
     if (amount >= 1000000000) {
       return `${(amount / 1000000000).toFixed(1)} Tỷ`;
@@ -204,7 +197,7 @@ export default function AdminPaymentsScreen() {
           </View>
           <View style={styles.cardHeaderInfo}>
             <Text style={styles.paymentAmount}>
-              {formatCurrency(payment.amount || 0)}
+              {moneyText(payment.amount)}
             </Text>
             <Text style={styles.paymentType}>
               {payment.method || "Thanh toán học phí"}
@@ -366,7 +359,7 @@ export default function AdminPaymentsScreen() {
             <ScrollView style={styles.modalContent}>
               <View style={styles.paymentHeader}>
                 <Text style={styles.modalAmount}>
-                  {formatCurrency(selectedPayment.amount || 0)}
+                  {moneyText(selectedPayment.amount)}
                 </Text>
                 <View
                   style={[

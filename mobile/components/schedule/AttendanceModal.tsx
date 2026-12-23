@@ -12,6 +12,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { fullDaysOfWeek } from "@/lib/schedule/constants";
 import { ATTENDANCE_NOTE_MAX } from "@/lib/offline/attendance-queue";
+import { autoAbsentLabel } from "@/lib/attendance/auto";
 
 /**
  * Teacher attendance sheet of the schedule screen. Moved out of
@@ -28,6 +29,8 @@ export interface AttendanceRecordRow {
   name: string;
   email: string;
   status: AttendanceStatus | null;
+  /** The server's automatic absence (not marked by a teacher yet). */
+  auto?: boolean;
 }
 
 interface Props {
@@ -58,7 +61,9 @@ export default function AttendanceModal({
   onSave,
   saving,
 }: Props) {
-  const renderRow = ({ item: record }: { item: AttendanceRecordRow }) => (
+  const renderRow = ({ item: record }: { item: AttendanceRecordRow }) => {
+    const autoLabel = autoAbsentLabel(record);
+    return (
     <View style={styles.attendanceRow}>
       <View style={styles.attendanceStudentInfo}>
         <LinearGradient
@@ -71,7 +76,13 @@ export default function AttendanceModal({
         </LinearGradient>
         <View style={styles.attendanceStudentDetails}>
           <Text style={styles.attendanceStudentName}>{record.name}</Text>
-          <Text style={styles.attendanceStudentEmail}>{record.email}</Text>
+          {autoLabel ? (
+            <View style={styles.autoAbsentPill} accessibilityLabel={`${record.name}: ${autoLabel}, chưa được giáo viên điểm danh`}>
+              <Text style={styles.autoAbsentText}>{autoLabel}</Text>
+            </View>
+          ) : (
+            <Text style={styles.attendanceStudentEmail}>{record.email}</Text>
+          )}
         </View>
       </View>
       <View style={styles.attendanceButtons}>
@@ -134,7 +145,8 @@ export default function AttendanceModal({
         </TouchableOpacity>
       </View>
     </View>
-  );
+    );
+  };
 
   const unmarkedCount = records.filter((r) => !r.status).length;
 
@@ -439,6 +451,19 @@ const styles = StyleSheet.create({
   attendanceStudentEmail: {
     fontSize: 12,
     color: "#6B7280",
+  },
+  autoAbsentPill: {
+    alignSelf: "flex-start",
+    marginTop: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 6,
+    backgroundColor: "#FEF3C7",
+  },
+  autoAbsentText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#B45309",
   },
   attendanceButtons: {
     flexDirection: "row",

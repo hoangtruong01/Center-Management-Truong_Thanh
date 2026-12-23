@@ -32,6 +32,7 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import { Platform } from "react-native";
 import { subjects } from "@/lib/constants/subjects";
+import { isAutoRecord } from "@/lib/attendance/auto";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
 import PendingAttendanceBanner from "@/components/PendingAttendanceBanner";
@@ -99,6 +100,8 @@ export default function ScheduleScreen() {
       name: string;
       email: string;
       status: "present" | "absent" | "late" | "excused" | null;
+      /** The server's automatic absence (display only, never sent). */
+      auto?: boolean;
     }[]
   >([]);
   const [attendanceNote, setAttendanceNote] = useState("");
@@ -1148,7 +1151,12 @@ export default function ScheduleScreen() {
                 r.studentId?._id === row.studentId,
             );
             if (existingRecord) {
-              return { ...row, status: existingRecord.status };
+              return {
+                ...row,
+                status: existingRecord.status,
+                // Absence filled in by the server: labelled so the teacher can check it
+                auto: isAutoRecord(existingRecord),
+              };
             }
             return row;
           }),
@@ -1169,7 +1177,7 @@ export default function ScheduleScreen() {
           const queued = pending.records.find(
             (r) => r.studentId === row.studentId,
           );
-          return queued ? { ...row, status: queued.status } : row;
+          return queued ? { ...row, status: queued.status, auto: false } : row;
         }),
       );
       if (pending.note) setAttendanceNote(pending.note);
@@ -1184,7 +1192,8 @@ export default function ScheduleScreen() {
     status: "present" | "absent" | "late" | "excused" | null,
   ) => {
     setAttendanceRecords((prev) =>
-      prev.map((r) => (r.studentId === studentId ? { ...r, status } : r)),
+      // Chosen by the teacher: no longer the server's automatic absence
+      prev.map((r) => (r.studentId === studentId ? { ...r, status, auto: false } : r)),
     );
   };
 

@@ -10,6 +10,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { DASH } from "@/lib/format/date";
+import { fixedOrDash } from "@/lib/format/numbers";
 import { useState, useEffect, useCallback } from "react";
 import {
   useAuthStore,
@@ -321,7 +323,7 @@ export default function LeaderboardScreen() {
             <View style={styles.summaryItem}>
               <Ionicons name="people" size={20} color="#3B82F6" />
               <Text style={styles.summaryValue}>
-                {leaderboard.summary.totalStudents}
+                {leaderboard.summary.totalStudents ?? DASH}
               </Text>
               <Text style={styles.summaryLabel}>Học sinh</Text>
             </View>
@@ -329,7 +331,7 @@ export default function LeaderboardScreen() {
             <View style={styles.summaryItem}>
               <Ionicons name="school" size={20} color="#F59E0B" />
               <Text style={styles.summaryValue}>
-                {leaderboard.summary.averageScore?.toFixed(1) || "0"}
+                {fixedOrDash(leaderboard.summary.averageScore, 1)}
               </Text>
               <Text style={styles.summaryLabel}>TB điểm</Text>
             </View>
@@ -337,7 +339,9 @@ export default function LeaderboardScreen() {
             <View style={styles.summaryItem}>
               <Ionicons name="calendar" size={20} color="#10B981" />
               <Text style={styles.summaryValue}>
-                {leaderboard.summary.averageAttendanceRate?.toFixed(0) || "0"}%
+                {typeof leaderboard.summary.averageAttendanceRate === "number"
+                  ? `${leaderboard.summary.averageAttendanceRate.toFixed(0)}%`
+                  : DASH}
               </Text>
               <Text style={styles.summaryLabel}>Chuyên cần</Text>
             </View>
@@ -500,7 +504,7 @@ export default function LeaderboardScreen() {
                 <Text style={styles.myRankText}>#{myCurrentRank}</Text>
               </View>
               <Text style={styles.myRankTotal}>
-                / {myRank?.totalStudents || 0} học sinh
+                / {myRank?.totalStudents || DASH} học sinh
               </Text>
             </View>
           </View>

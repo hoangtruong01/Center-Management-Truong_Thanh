@@ -158,6 +158,16 @@ const httpError = (status) => ({ response: { status, data: {} } });
     assert.equal(C.appendUnique(list, { ...m, _id: "m2" }).length, 2);
   });
 
+  await test("BE 055e525: HTTP send also emits messageSent → event + reload keep one copy", () => {
+    const m = { _id: "m9", senderId: { _id: "me" }, receiverId: { _id: "u2" }, content: "hi" };
+    // messageSent from the HTTP path lands first, then the conversation reload brings the same _id
+    let list = C.appendUnique([], m);
+    list = C.appendUnique(list, { ...m, isRead: false });
+    assert.equal(list.length, 1);
+    // ...and the event landing after the reload is not added again either
+    assert.equal(C.appendUnique([{ ...m }], m).length, 1);
+  });
+
   await test("saved copy: to the receiver, same text, recent", () => {
     const since = new Date("2026-12-24T10:00:00Z").getTime();
     const list = [

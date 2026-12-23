@@ -422,7 +422,10 @@ function MaterialsContent() {
     setOpeningId(doc._id);
     try {
       if (target.kind === "link") {
-        await Linking.openURL(target.url);
+        await Linking.openURL(target.url).catch(() => {
+          // RN's own English text ("Could not open URL …") is not for users
+          throw new Error("Không mở được link tài liệu. Kiểm tra máy đã có trình duyệt rồi thử lại.");
+        });
         documentsApi.incrementDownload(doc._id).catch(() => {});
       } else {
         await openPrivateFile(target.path, {
@@ -438,7 +441,8 @@ function MaterialsContent() {
     } catch (err: any) {
       Alert.alert(
         "Không mở được tài liệu",
-        typeof err?.message === "string" && err.message ? err.message : "Không thể tải file",
+        // Keeps our Vietnamese messages; any English text → the fallback
+        friendlyError(err, "Không mở được tài liệu. Vui lòng thử lại."),
       );
     } finally {
       setOpeningId(null);

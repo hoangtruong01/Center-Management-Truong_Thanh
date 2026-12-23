@@ -98,6 +98,10 @@ const reset = () => { downloads.length = 0; fsOps.length = 0; intents.length = 0
     const err = (status, code) => ({ response: { status, data: code ? { code } : {} } });
     assert.match(D.documentErrorMessage(err(400, "DOCUMENT_INVALID_CLASS_IDS")), /Danh sách lớp không hợp lệ/);
     assert.match(D.documentErrorMessage(err(400, "DOCUMENT_URL_REQUIRED")), /chọn file hoặc nhập link/);
+    // BE SEC-05 (191cef3): upload file checks
+    assert.equal(D.documentErrorMessage(err(400, "DOCUMENT_FILE_REQUIRED")), "Vui lòng chọn file.");
+    assert.equal(D.documentErrorMessage(err(400, "DOCUMENT_FILE_TYPE_UNSUPPORTED")), "Loại file không được hỗ trợ.");
+    assert.match(D.documentErrorMessage(err(400, "DOCUMENT_FILE_CONTENT_MISMATCH")), /không khớp với loại file/);
     assert.match(D.documentErrorMessage(err(404)), /lớp bạn không dạy/);
     assert.match(D.documentErrorMessage(err(403)), /chi nhánh/);
     assert.match(D.documentErrorMessage(err(413)), /50 MB/);

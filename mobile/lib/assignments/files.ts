@@ -295,8 +295,13 @@ export async function openPrivateFile(path: string, options: PrivateFileOptions)
     .toLowerCase();
 
   const target = `${folder}${name}`;
-  await FileSystem.deleteAsync(target, { idempotent: true });
-  await FileSystem.moveAsync({ from: temp, to: target });
+  try {
+    await FileSystem.deleteAsync(target, { idempotent: true });
+    await FileSystem.moveAsync({ from: temp, to: target });
+  } catch {
+    await FileSystem.deleteAsync(temp, { idempotent: true }).catch(() => {});
+    throw new Error(MSG_SAVE_FAILED);
+  }
 
   if (options.inlineImages && VIEWABLE_IMAGES.has(mimeType)) return { kind: "image", uri: target, name };
 
@@ -318,8 +323,16 @@ async function openLocalFile(uri: string, mimeType: string) {
       // No app for this type: offer the share sheet below.
     }
   }
-  if (!(await Sharing.isAvailableAsync())) {
-    throw new Error("Máy chưa có ứng dụng mở được loại tệp này.");
+  if (!(await Sharing.isAvailableAsync().catch(() => false))) {
+    throw new Error(MSG_NO_APP);
   }
-  await Sharing.shareAsync(uri, { mimeType });
+  try {
+    await Sharing.shareAsync(uri, { mimeType });
+  } catch {
+    throw new Error(MSG_NO_APP);
+  }
 }
+
+/** Phone storage full or unwritable while saving a downloaded file. */
+export const MSG_SAVE_FAILED = "Không lưu được tệp vào máy. Kiểm tra bộ nhớ trống rồi thử lại.";
+export const MSG_NO_APP = "Máy chưa có ứng dụng mở được loại tệp này.";
