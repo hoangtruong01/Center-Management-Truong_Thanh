@@ -59,23 +59,6 @@ export const notificationService = {
       throw error;
     }
   },
-  notifyMakeUpClass: async (dto: {
-    classId: string;
-    className: string;
-    subject: string;
-    date: string;
-    startTime: string;
-    endTime: string;
-    room?: string;
-  }) => {
-    try {
-      const response = await api.post("/notifications/notify-makeup", dto);
-      return response.data;
-    } catch (error) {
-      console.error("Lỗi thông báo học bù:", error);
-      throw error;
-    }
-  },
   notifyAttendance: async (params: {
     studentId: string;
     studentName: string;

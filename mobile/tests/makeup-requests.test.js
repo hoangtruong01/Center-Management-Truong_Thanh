@@ -189,9 +189,57 @@ const httpError = (status, code) => ({ response: { status, data: code ? { code }
     assert.deepEqual(calls[2][2], { status: "cancelled" });
   });
 
-  await test("flags stay off until BE ships (original id, withdraw)", () => {
-    assert.equal(M.ORIGINAL_SESSION_ENABLED, false);
-    assert.equal(M.WITHDRAW_ENABLED, false);
+  await test("flags on since BE 0cc56d3; default payload sends originalSessionId, note has no prefix", () => {
+    assert.equal(M.ORIGINAL_SESSION_ENABLED, true);
+    assert.equal(M.WITHDRAW_ENABLED, true);
+    const d = { ...M.emptyDraft(CLS, NOW), reason: "GV ốm, xin bù", originalSessionId: "o1", originalLabel: "T5 18/12 17:30" };
+    const body = M.createPayload(d, "Toán 9A");
+    assert.equal(body.originalSessionId, "o1");
+    assert.equal(body.note, "GV ốm, xin bù");
+  });
+
+  await test("my-requests shape (ids as strings): refused vs withdrawn vs cancelled after approval", () => {
+    // As BE returns it: classId populated, createdBy / cancelledBy plain ids
+    const base = { _id: "r1", type: "makeup", classId: { _id: "c1", name: "Toán 9A" }, createdBy: "665f00000000000000000001", startTime: "2026-12-27T10:30:00Z", endTime: "2026-12-27T12:00:00Z" };
+    const list = [
+      { ...base, _id: "a", status: "cancelled", cancelledBy: "665f00000000000000000001" },
+      { ...base, _id: "b", status: "cancelled", cancelledBy: "665f0000000000000000aaaa", cancelReason: " Hết phòng " },
+      { ...base, _id: "c", status: "cancelled", cancelledBy: "665f0000000000000000aaaa", approvedAt: "2026-12-20T03:00:00Z" },
+      { ...base, _id: "d", type: "exam", status: "pending" },
+    ];
+    const mine = M.pickMyRequests(list, "665f00000000000000000001");
+    assert.deepEqual(mine.map((r) => [r._id, r.status]).sort(), [["a", "withdrawn"], ["b", "rejected"], ["c", "cancelled"]]);
+    assert.equal(mine.find((r) => r._id === "b").cancelReason, "Hết phòng");
+    assert.equal(mine[0].className, "Toán 9A");
+  });
+
+  await test("detail: read from my-requests (keeps cancelledBy), else /sessions/:id", async () => {
+    calls.length = 0;
+    routes["GET /sessions/my-requests"] = [{ _id: "w", type: "makeup", status: "cancelled", createdBy: ME, cancelledBy: ME, startTime: "2026-12-27T10:30:00Z", endTime: "2026-12-27T12:00:00Z" }];
+    routes["GET /sessions/w"] = { _id: "w", type: "makeup", status: "cancelled", startTime: "2026-12-27T10:30:00Z", endTime: "2026-12-27T12:00:00Z" };
+    let r = await M.fetchRequest("w");
+    assert.equal(r.status, "withdrawn");
+    assert.deepEqual(calls.map((c) => c[1]), ["/sessions/my-requests"]);
+
+    calls.length = 0;
+    routes["GET /sessions/old"] = { _id: "old", type: "makeup", status: "pending", startTime: "2026-12-27T10:30:00Z", endTime: "2026-12-27T12:00:00Z" };
+    r = await M.fetchRequest("old");
+    assert.equal(r.status, "pending");
+    assert.deepEqual(calls.map((c) => c[1]), ["/sessions/my-requests", "/sessions/old"]);
+
+    delete routes["GET /sessions/my-requests"]; // older server: 404
+    calls.length = 0;
+    r = await M.fetchRequest("old");
+    assert.deepEqual(calls.map((c) => c[1]), ["/sessions/my-requests", "/sessions/old"]);
+
+    routes["GET /sessions/my-requests"] = httpError(500);
+    await assert.rejects(M.fetchRequest("old"));
+  });
+
+  await test("withdraw refused after the centre acted (403 FIELD_ADMIN_ONLY)", () => {
+    const e = M.requestErrorMessage(httpError(403, "SESSION_FIELD_ADMIN_ONLY"), "x");
+    assert.equal(e.leave, false);
+    assert.match(e.message, /không rút được/);
   });
 
   console.log(`${passed} passed`);

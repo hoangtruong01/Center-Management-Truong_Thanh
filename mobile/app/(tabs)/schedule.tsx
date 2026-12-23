@@ -31,10 +31,9 @@ import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
 import { Platform } from "react-native";
-import { subjects, getSubjectLabel } from "@/lib/constants/subjects";
+import { subjects } from "@/lib/constants/subjects";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
-import { notificationService } from "@/lib/services/notification.service";
 import PendingAttendanceBanner from "@/components/PendingAttendanceBanner";
 import AttendanceModal from "@/components/schedule/AttendanceModal";
 import { styles } from "@/components/schedule/styles";
@@ -1543,23 +1542,8 @@ export default function ScheduleScreen() {
         note: sessionForm.note || undefined,
       } as any);
 
-      // Notify if it's a makeup class
-      if (sessionForm.type === "makeup" && sessionForm.classId) {
-        const cls = classes.find((c) => c._id === sessionForm.classId);
-        notificationService
-          .notifyMakeUpClass({
-            classId: sessionForm.classId,
-            className: cls?.name || "Lớp học",
-            subject: getSubjectLabel(sessionForm.subject),
-            date: sessionForm.date.toLocaleDateString("vi-VN"),
-            startTime: sessionForm.startTime,
-            endTime: sessionForm.endTime,
-            room: sessionForm.room || "Chưa xác định",
-          })
-          .catch((err) =>
-            console.error("Failed to notify make-up class:", err),
-          );
-      }
+      // Students and parents are told by the server once a make-up session
+      // is approved (or created approved by an admin): no client call here.
 
       // Message follows the status the server gave the new session
       if (String(created?.status || "").toLowerCase() === "pending") {

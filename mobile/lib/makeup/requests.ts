@@ -10,17 +10,18 @@ import { sessionErrorMessage } from "@/lib/schedule/session-errors";
  * (status "approved") or refuses it (status "cancelled" + cancelReason).
  * Students and parents only see it once approved.
  *
- * Agreed with BE (turned on here when BE ships):
+ * Server support (BE 0cc56d3):
  * - ORIGINAL_SESSION_ENABLED: POST accepts originalSessionId (same class,
  *   cancelled or past, else 400 SESSION_INVALID_ORIGINAL). Off: the session
  *   being made up is written at the start of the note.
  * - WITHDRAW_ENABLED: the teacher may PATCH status "cancelled" on a pending
  *   request of their own.
- * - GET /sessions/my-requests: used when the server has it (404 → the
- *   teacher's schedule, filtered).
+ * - GET /sessions/my-requests: the teacher's own requests, with createdBy and
+ *   cancelledBy as ids (404 on an older server → the teacher's schedule, filtered).
+ * - The server tells students and parents once a make-up session is approved.
  */
-export const ORIGINAL_SESSION_ENABLED = false;
-export const WITHDRAW_ENABLED = false;
+export const ORIGINAL_SESSION_ENABLED = true;
+export const WITHDRAW_ENABLED = true;
 
 export const REASON_MIN = 5;
 export const REASON_MAX = 500;
@@ -383,7 +384,7 @@ export function requestErrorMessage(error: any, fallback: string): RequestError 
   if (status === 409) return { message: MSG_SLOT_TAKEN, leave: false, field: "time" };
   if (status === 404) return { message: "Bạn không còn dạy lớp này, hoặc yêu cầu không còn.", leave: true };
   if (status === 403 && code === "SESSION_FIELD_ADMIN_ONLY")
-    return { message: "Yêu cầu này không còn rút được. Vui lòng liên hệ trung tâm.", leave: false };
+    return { message: "Trung tâm vừa xử lý yêu cầu này nên không rút được nữa.", leave: false };
   if (!error?.response) return { message: fallback, leave: false };
   return { message: friendlyError(error, fallback), leave: false };
 }
@@ -418,7 +419,25 @@ export async function fetchMyRequests(userId: string, now = new Date()): Promise
   return pickMyRequests(res.data, userId);
 }
 
+/** The request with `id` in a my-requests list, if it is there. */
+export function findInMyRequests(list: any, id: string): MakeupRequest | null {
+  const raw = (Array.isArray(list) ? list : []).find((s) => s && String(s._id) === String(id));
+  return raw ? normalizeRequest(raw) : null;
+}
+
+/**
+ * GET /sessions/:id leaves out createdBy and cancelledBy, so a request the
+ * teacher withdrew would read as refused. Look it up in my-requests first;
+ * fall back to /sessions/:id (older server, or past the newest 100).
+ */
 export async function fetchRequest(id: string): Promise<MakeupRequest> {
+  try {
+    const res = await api.get("/sessions/my-requests");
+    const found = findInMyRequests(res.data, id);
+    if (found) return found;
+  } catch (e: any) {
+    if (e?.response?.status !== 404) throw e;
+  }
   const res = await api.get(`/sessions/${id}`);
   return normalizeRequest(res.data);
 }
