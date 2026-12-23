@@ -68,6 +68,8 @@ db.feedbacks.aggregate([
 | C5 | (Tuỳ chọn, chỉ khi database có dữ liệu cũ) Duyệt các buổi học do admin tạo trước đây đang ở trạng thái chờ | `npm run sessions:approve-admin` (chạy thử), đọc kết quả, rồi `npm run sessions:approve-admin -- --apply --confirm <tên db>` | Học sinh và phụ huynh thấy lại các buổi đó |
 | C6 | Kiểm tra sau triển khai (mục 3) | | |
 
+**Lượt quét điểm danh đầu tiên sau deploy** (tự chạy trong vòng 15 phút) sẽ ghi "vắng tự động" cho học sinh chưa được điểm danh ở các buổi đã duyệt, đã kết thúc trong 30 ngày qua. Lượt bù này không gửi thông báo nào. Trước Đợt 2, hệ thống chỉ ghi những bản này khi có người mở xem. Vì vậy báo cáo điểm danh của 30 ngày đó có thể tăng số "vắng tự động". Số mới khớp với những gì người dùng đã thấy trên app.
+
 **Vì sao C5:** trước Đợt 2, buổi học do admin tạo có thể còn ở trạng thái "chờ duyệt". Buổi chờ duyệt thì học sinh và phụ huynh không thấy, và hệ thống không tự ghi vắng. Lệnh mặc định chỉ chạy thử, và chỉ xét buổi trong tương lai. Muốn xét cả buổi đã qua thì thêm `--include-past`. Database mới thì bỏ qua bước này.
 
 ---
