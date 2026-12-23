@@ -1,4 +1,10 @@
-import { IsDateString, IsEnum, IsOptional, IsString } from 'class-validator';
+import {
+  IsDateString,
+  IsEnum,
+  IsMongoId,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 
 export enum SessionStatus {
   Pending = 'pending',
@@ -46,4 +52,12 @@ export class CreateSessionDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  /**
+   * Buổi gốc mà buổi này học bù. Phải cùng lớp và đã huỷ hoặc đã qua,
+   * không thì 400 SESSION_INVALID_ORIGINAL. Gửi kèm mà không có type thì type = "makeup".
+   */
+  @IsOptional()
+  @IsMongoId()
+  originalSessionId?: string;
 }

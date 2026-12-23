@@ -25,6 +25,7 @@ import {
   GenerateSessionsDto,
   CheckConflictDto,
   BulkCreateSessionsDto,
+  MyRequestsQueryDto,
 } from './dto/schedule-query.dto';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
@@ -34,10 +35,12 @@ import {
   AccessPolicyService,
   Actor,
   NOT_FOUND_MESSAGE,
+  idVariants,
   isObjectIdString,
   sameId,
   toIdString,
 } from '../common/authz';
+import { findClassRecipients } from '../notifications/student-parent-recipients';
 import {
   addDaysToDateKey,
   formatVnDate,
@@ -66,7 +69,21 @@ export const SESSION_ERROR = {
   FIELD_ADMIN_ONLY: 'SESSION_FIELD_ADMIN_ONLY',
   /** Gửi cancelReason mà không đổi status sang "cancelled". 400 */
   REASON_WITHOUT_CANCEL: 'SESSION_REASON_WITHOUT_CANCEL',
+  /** originalSessionId không cùng lớp, hoặc buổi gốc chưa huỷ và chưa qua. 400 */
+  INVALID_ORIGINAL: 'SESSION_INVALID_ORIGINAL',
 } as const;
+
+/** Màn lịch học trên app (HS/PH xem buổi bù). */
+const SCHEDULE_LINK = '/(tabs)/schedule';
+/** Màn "Yêu cầu học bù" của GV trên app. */
+const MAKEUP_REQUESTS_LINK = '/makeup';
+const MY_REQUESTS_LIMIT = 100;
+
+export const sessionNotificationKey = {
+  /** Mỗi người nhận 1 lần cho mỗi giờ bắt đầu: dời giờ rồi duyệt lại thì báo lại. */
+  makeupApproved: (sessionId: string, startTime: Date, recipientKey: string) =>
+    `session:makeup:${sessionId}:${startTime.toISOString()}:${recipientKey}`,
+};
 
 /** Trường của buổi học chỉ admin được đổi. */
 const ADMIN_ONLY_SESSION_FIELDS = [
@@ -199,6 +216,37 @@ export class SessionsService {
         message: 'Giáo viên không tạo hoặc dời buổi học vào thời điểm đã qua',
       });
     }
+  }
+
+  /**
+   * Buổi gốc của buổi bù: phải tồn tại, cùng lớp với buổi bù, và đã huỷ hoặc đã bắt đầu.
+   * Sai thì 400 SESSION_INVALID_ORIGINAL (không phân biệt "không có" với "khác lớp").
+   */
+  private async assertValidOriginal(
+    originalSessionId: string,
+    classId: unknown,
+    selfId?: string,
+  ): Promise<Types.ObjectId> {
+    const invalid = () =>
+      new BadRequestException({
+        statusCode: 400,
+        code: SESSION_ERROR.INVALID_ORIGINAL,
+        message: 'Buổi gốc phải cùng lớp và đã huỷ hoặc đã qua',
+      });
+    if (!isObjectIdString(originalSessionId) || sameId(originalSessionId, selfId)) {
+      throw invalid();
+    }
+    const original = await this.model
+      .findById(originalSessionId, { classId: 1, status: 1, startTime: 1 })
+      .lean<{ classId?: unknown; status?: SessionStatus; startTime?: Date }>()
+      .exec();
+    if (!original || !classId || !sameId(original.classId, classId)) {
+      throw invalid();
+    }
+    const started =
+      !!original.startTime && new Date(original.startTime).getTime() <= Date.now();
+    if (original.status !== SessionStatus.Cancelled && !started) throw invalid();
+    return new Types.ObjectId(originalSessionId);
   }
 
   private toObjectIds(ids: Iterable<string>): Types.ObjectId[] {
@@ -595,6 +643,7 @@ export class SessionsService {
         ? 'pending'
         : 'resolved',
     }).save();
+    await this.notifyMakeupApproved(createdMakeupSession);
 
     return {
       previewOnly: false,
@@ -635,16 +684,49 @@ export class SessionsService {
       teacherId = actor.id;
     }
 
+    const originalSessionId = dto.originalSessionId
+      ? await this.assertValidOriginal(dto.originalSessionId, dto.classId)
+      : undefined;
+
     const doc = new this.model({
       ...dto,
       classId: dto.classId ? new Types.ObjectId(dto.classId) : undefined,
       teacherId: teacherId ? new Types.ObjectId(teacherId) : undefined,
       startTime,
       endTime,
+      ...(originalSessionId
+        ? { originalSessionId, type: dto.type ?? SessionType.Makeup }
+        : {}),
       ...initialApproval(actor.id, this.authz.isAdmin(actor)),
       createdBy: new Types.ObjectId(actor.id),
     });
-    return withSlotConflict(() => doc.save());
+    const saved = await withSlotConflict(() => doc.save());
+    await this.notifyMakeupApproved(saved);
+    return saved;
+  }
+
+  /**
+   * GET /sessions/my-requests (chỉ GV): buổi bù / kiểm tra do chính GV tạo,
+   * mới nhất trước, tối đa 100. Kèm tên lớp, lý do huỷ và buổi gốc.
+   */
+  async getMyRequests(actor: Actor, query: MyRequestsQueryDto) {
+    const filter: Record<string, unknown> = {
+      createdBy: { $in: idVariants(actor.id) },
+      type: { $in: [SessionType.Makeup, SessionType.Exam] },
+    };
+    if (query.status) filter.status = query.status;
+    return this.model
+      .find(filter)
+      .select(
+        'classId teacherId subject title room startTime endTime type status note ' +
+          'cancelReason cancelledBy cancelledAt originalSessionId createdBy approvedAt ' +
+          'createdAt updatedAt',
+      )
+      .populate('classId', 'name subject')
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(MY_REQUESTS_LIMIT)
+      .lean()
+      .exec();
   }
 
   /**
@@ -815,26 +897,22 @@ export class SessionsService {
       throw new BadRequestException('Cần chọn giáo viên để kiểm tra lịch');
     }
 
-    // Tìm tất cả lớp của giáo viên này
+    // Lớp của giáo viên (khớp cả teacherId lưu dạng chuỗi)
     const classes = await this.classModel
-      .find({ teacherId: new Types.ObjectId(teacherId) })
+      .find({ teacherId: { $in: idVariants(teacherId) } })
       .select('_id')
+      .lean()
       .exec();
     const classIds = classes.map((c) => c._id);
 
-    if (classIds.length === 0) {
-      return { hasConflict: false, conflicts: [] };
-    }
-
-    // Tìm sessions trùng thời gian
+    // Buổi trùng giờ: của lớp GV dạy, hoặc buổi GV được gán dạy (dạy thay ở lớp khác)
     const conflictFilter: any = {
-      classId: { $in: classIds },
       $or: [
-        {
-          startTime: { $lt: new Date(endTime) },
-          endTime: { $gt: new Date(startTime) },
-        },
+        ...(classIds.length > 0 ? [{ classId: { $in: classIds } }] : []),
+        { teacherId: { $in: idVariants(teacherId) } },
       ],
+      startTime: { $lt: new Date(endTime) },
+      endTime: { $gt: new Date(startTime) },
       status: { $ne: 'cancelled' },
     };
 
@@ -1148,9 +1226,11 @@ export class SessionsService {
    * Sửa buổi học.
    * - Admin: như cũ; đổi trạng thái thì ghi approvedBy.
    * - GV: chỉ buổi của lớp mình hoặc buổi được gán dạy thay (không thì 404).
-   *   Không đổi status/classId/teacherId/cờ xung đột (403 SESSION_FIELD_ADMIN_ONLY).
+   *   Không đổi status/classId/teacherId/cờ xung đột (403 SESSION_FIELD_ADMIN_ONLY),
+   *   trừ { status: "cancelled", cancelReason? } cho buổi đang chờ duyệt do chính GV tạo.
    *   Không dời vào quá khứ (400 SESSION_IN_PAST). Dời giờ một buổi đã duyệt
    *   thì buổi quay về "chờ duyệt" để admin duyệt lại.
+   * - Báo GV kết quả duyệt chỉ khi admin duyệt / không duyệt (GV tự huỷ thì không báo).
    */
   async update(actor: Actor, id: string, dto: UpdateSessionDto) {
     if (!isObjectIdString(id)) this.notFound();
@@ -1161,13 +1241,17 @@ export class SessionsService {
         status: 1,
         startTime: 1,
         endTime: 1,
+        createdBy: 1,
+        type: 1,
       })
       .lean<{
         classId?: unknown;
         teacherId?: unknown;
         status?: SessionStatus;
+        type?: SessionType;
         startTime: Date;
         endTime: Date;
+        createdBy?: unknown;
       }>()
       .exec();
     if (!current) this.notFound();
@@ -1184,8 +1268,15 @@ export class SessionsService {
         classId: current.classId,
       });
       if (!canTeach) this.notFound();
+      // GV được tự huỷ yêu cầu của mình khi admin chưa xử lý (kèm lý do nếu muốn).
+      const cancelsOwnPending =
+        dto.status === SessionStatus.Cancelled &&
+        current.status === SessionStatus.Pending &&
+        sameId(current.createdBy, actor.id);
       const locked = ADMIN_ONLY_SESSION_FIELDS.filter(
-        (field) => dto[field] !== undefined,
+        (field) =>
+          dto[field] !== undefined &&
+          !(cancelsOwnPending && (field === 'status' || field === 'cancelReason')),
       );
       if (locked.length > 0) {
         throw new ForbiddenException({
@@ -1239,13 +1330,32 @@ export class SessionsService {
       }
       updatePayload[field] = new Types.ObjectId(value);
     }
+    if (dto.originalSessionId !== undefined) {
+      updatePayload.originalSessionId = await this.assertValidOriginal(
+        dto.originalSessionId,
+        dto.classId ?? current.classId,
+        id,
+      );
+    }
 
     const updated = await withSlotConflict(() =>
       this.model.findByIdAndUpdate(id, updatePayload, { new: true }).exec(),
     );
     if (!updated) throw new NotFoundException('Session not found');
 
+    // Buổi bù vừa được duyệt, hoặc admin dời giờ / đổi sang buổi bù: báo HS/PH.
+    // Khoá có giờ bắt đầu nên duyệt lại cùng giờ không báo trùng.
     if (
+      this.authz.isAdmin(actor) &&
+      (current.status !== SessionStatus.Approved ||
+        current.type !== SessionType.Makeup ||
+        new Date(current.startTime).getTime() !== updated.startTime.getTime())
+    ) {
+      await this.notifyMakeupApproved(updated);
+    }
+
+    if (
+      this.authz.isAdmin(actor) &&
       current.status === SessionStatus.Pending &&
       (updated.status === SessionStatus.Approved ||
         updated.status === SessionStatus.Cancelled) &&
@@ -1290,6 +1400,11 @@ export class SessionsService {
             ? `${label} đã được duyệt.`
             : `${label} không được duyệt.${reason ? ` Lý do: ${reason}` : ''}`,
           type: approved ? 'success' : 'warning',
+          // Buổi bù / kiểm tra mở màn "Yêu cầu học bù" của GV; buổi thường mở lịch.
+          link:
+            session.type === SessionType.Makeup || session.type === SessionType.Exam
+              ? MAKEUP_REQUESTS_LINK
+              : SCHEDULE_LINK,
         },
         `session:${sessionId}:${session.status}`,
       );
@@ -1298,6 +1413,68 @@ export class SessionsService {
         `Không gửi được thông báo duyệt buổi: ${(error as Error).message}`,
       );
     }
+  }
+
+  /**
+   * Buổi bù đã duyệt và chưa diễn ra: báo HS và PH của lớp ("Lịch học bù").
+   * Báo cả GV của buổi nếu GV không phải người gửi yêu cầu (GV gửi thì đã nhận thông báo duyệt).
+   * Khoá: session:makeup:<sessionId>:<startTime ISO>:<studentId | teacherId>.
+   * Lỗi chỉ ghi log, không làm hỏng thao tác lưu buổi.
+   */
+  private async notifyMakeupApproved(session: SessionDocument): Promise<number> {
+    if (
+      session.type !== SessionType.Makeup ||
+      session.status !== SessionStatus.Approved ||
+      new Date(session.startTime).getTime() <= Date.now()
+    ) {
+      return 0;
+    }
+    const classId = toIdString(session.classId);
+    if (!classId) return 0;
+    let created = 0;
+    try {
+      const sessionId = session._id.toString();
+      const start = new Date(session.startTime);
+      const cls = await this.classModel
+        .findById(classId, { name: 1, teacherId: 1 })
+        .lean<{ name?: string; teacherId?: unknown }>()
+        .exec();
+      const room = session.room?.trim();
+      const body =
+        `${cls?.name ? `Lớp ${cls.name}: ` : ''}học bù ` +
+        `${vnTimeKey(start)}–${vnTimeKey(session.endTime)} ngày ${formatVnDate(start)}` +
+        `${room ? `, phòng ${room}` : ''}.`;
+      const content = { title: 'Lịch học bù', body, type: 'info', link: SCHEDULE_LINK };
+
+      const targets: Array<{ userId: string; studentId?: string; key: string }> = (
+        await findClassRecipients(this.classModel, this.userModel, classId)
+      ).map((r) => ({ ...r, key: r.studentId }));
+      const teacherId =
+        toIdString(session.teacherId) ?? toIdString(cls?.teacherId);
+      if (teacherId && !sameId(teacherId, session.createdBy)) {
+        targets.push({ userId: teacherId, key: teacherId });
+      }
+
+      for (const t of targets) {
+        const key = sessionNotificationKey.makeupApproved(sessionId, start, t.key);
+        try {
+          const ok = await this.notifications.createOnce(
+            { ...content, userId: t.userId, ...(t.studentId ? { studentId: t.studentId } : {}) },
+            key,
+          );
+          if (ok) created++;
+        } catch (error) {
+          this.logger.warn(
+            `Không tạo được thông báo ${key} cho ${t.userId}: ${(error as Error).message}`,
+          );
+        }
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Không gửi được thông báo học bù: ${(error as Error).message}`,
+      );
+    }
+    return created;
   }
 
   async remove(id: string) {

@@ -3,9 +3,13 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
-import { UserRole } from '../common/enums/role.enum';
 import { toIdString } from '../common/authz';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  findClassRecipients,
+  findStudentParentRecipients,
+  type StudentParentRecipient,
+} from '../notifications/student-parent-recipients';
 import { vnDateKey, vnTimeKey } from '../utils/vn-time';
 
 /** Màn hình bài tập trên app; lưu vào Notification.link và data.route của push. */
@@ -31,14 +35,7 @@ export function formatVnDueDate(input: Date | string): string {
   return `${day}/${month} ${vnTimeKey(input)}`;
 }
 
-/** Khớp đúng 1 email, không phân biệt hoa thường, bỏ khoảng trắng 2 đầu. */
-const emailPattern = (email: string) =>
-  new RegExp(`^\\s*${email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i');
-
-interface Recipient {
-  userId: string;
-  studentId: string;
-}
+type Recipient = StudentParentRecipient;
 
 /**
  * Thông báo bài tập cho học sinh và phụ huynh: bài tập mới, bài đã được chấm.
@@ -58,42 +55,8 @@ export class AssignmentNotificationsService {
   ) {}
 
   /** Mỗi học sinh kèm phụ huynh của em (theo childrenIds hoặc childEmail). */
-  private async recipientsFor(studentIds: string[]): Promise<Recipient[]> {
-    if (studentIds.length === 0) return [];
-    const students = await this.userModel
-      .find({ _id: { $in: studentIds.map((id) => new Types.ObjectId(id)) }, role: UserRole.Student })
-      .select('email')
-      .lean()
-      .exec();
-    const emailOf = new Map<string, string>();
-    for (const s of students) {
-      if (s.email) emailOf.set(s._id.toString(), s.email.toLowerCase().trim());
-    }
-    const parents = await this.userModel
-      .find({
-        role: UserRole.Parent,
-        $or: [
-          { childrenIds: { $in: studentIds } },
-          // childEmail có thể lưu khác hoa thường / thừa khoảng trắng (AccessPolicy cũng chuẩn hoá)
-          { childEmail: { $in: [...emailOf.values()].map(emailPattern) } },
-        ],
-      })
-      .select('childrenIds childEmail')
-      .lean()
-      .exec();
-
-    const out: Recipient[] = [];
-    for (const s of students) {
-      const studentId = s._id.toString();
-      const email = emailOf.get(studentId);
-      out.push({ userId: studentId, studentId });
-      for (const p of parents) {
-        const byId = (p.childrenIds ?? []).includes(studentId);
-        const byEmail = !!email && p.childEmail?.toLowerCase().trim() === email;
-        if (byId || byEmail) out.push({ userId: p._id.toString(), studentId });
-      }
-    }
-    return out;
+  private recipientsFor(studentIds: string[]): Promise<Recipient[]> {
+    return findStudentParentRecipients(this.userModel, studentIds);
   }
 
   /** Gửi cho từng người, lỗi người này không chặn người khác. Trả số thông báo tạo mới. */
@@ -120,12 +83,8 @@ export class AssignmentNotificationsService {
   }
 
   /** Học sinh của lớp kèm phụ huynh. */
-  private async classRecipients(classId: string): Promise<Recipient[]> {
-    const cls = await this.classModel.findById(classId).select('studentIds').lean().exec();
-    const studentIds = (cls?.studentIds ?? [])
-      .map((id) => toIdString(id))
-      .filter((id): id is string => !!id && Types.ObjectId.isValid(id));
-    return this.recipientsFor([...new Set(studentIds)]);
+  private classRecipients(classId: string): Promise<Recipient[]> {
+    return findClassRecipients(this.classModel, this.userModel, classId);
   }
 
   /** Bài tập mới: báo học sinh trong lớp và phụ huynh của các em. */

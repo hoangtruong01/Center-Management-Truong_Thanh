@@ -21,6 +21,8 @@ export const SESSION_ERROR_MESSAGES: Record<string, string> = {
   SESSION_FIELD_ADMIN_ONLY:
     "Chỉ admin được đổi lớp, giáo viên hoặc trạng thái của buổi học. Hãy liên hệ admin.",
   SESSION_REASON_WITHOUT_CANCEL: "Chỉ ghi lý do khi huỷ hoặc từ chối buổi học.",
+  SESSION_INVALID_ORIGINAL:
+    "Buổi được bù không hợp lệ: phải cùng lớp và đã huỷ hoặc đã qua.",
 };
 
 /** Câu báo lỗi tiếng Việt cho thao tác với buổi học: theo code trước, rồi tới message của BE. */

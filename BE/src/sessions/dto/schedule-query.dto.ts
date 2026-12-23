@@ -37,6 +37,13 @@ export class ScheduleQueryDto {
   status?: SessionStatus;
 }
 
+/** GET /sessions/my-requests: yêu cầu buổi bù / kiểm tra do GV gửi. */
+export class MyRequestsQueryDto {
+  @IsOptional()
+  @IsEnum(SessionStatus)
+  status?: SessionStatus;
+}
+
 export class GenerateSessionsDto {
   @IsString()
   classId: string;

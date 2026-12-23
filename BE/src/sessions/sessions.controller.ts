@@ -18,6 +18,7 @@ import {
   GenerateSessionsDto,
   CheckConflictDto,
   BulkCreateSessionsDto,
+  MyRequestsQueryDto,
 } from './dto/schedule-query.dto';
 import { CancelAndMakeupSessionDto } from './dto/cancel-and-makeup-session.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -62,6 +63,16 @@ export class SessionsController {
   @Roles(...ALL_ROLES)
   getMySessions(@CurrentActor() actor: Actor) {
     return this.sessionsService.getMySessions(actor);
+  }
+
+  // Yêu cầu buổi bù / kiểm tra do chính GV gửi, mới nhất trước (tối đa 100)
+  @Get('my-requests')
+  @Roles(UserRole.Teacher)
+  getMyRequests(
+    @CurrentActor() actor: Actor,
+    @Query() query: MyRequestsQueryDto,
+  ) {
+    return this.sessionsService.getMyRequests(actor, query);
   }
 
   // Kiểm tra xung đột lịch
