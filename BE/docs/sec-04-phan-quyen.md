@@ -10,7 +10,13 @@
 > - Đợt 0 phần SEC: G3-4, G3-5, G3-9, G3-V2.
 > - Đợt 1 lõi: `common/authz`, `BranchAccessGuard`, gộp RolesGuard, `@AnyRole`, `test/route-inventory.e2e-spec.ts`. Payments đã dùng bộ kiểm quyền mới, kèm G4b-V2.
 >
-> Phần còn lại của Đợt 0 và Đợt 2 thuộc tab BE.
+> Đã gỡ ở commit 10f901f (tab BE):
+> - G4a-2: xoá route `GET /payment-requests/child/:studentId`.
+> - G5a-4 (một phần): xoá route `POST /chat/test-message`. Phần "gửi tin cho bất kỳ ai" qua `POST /chat/messages` và WS `sendMessage`/`typing` vẫn còn, xử lý trong module chat của Đợt 2.
+>
+> Đợt 2, module bài nộp và bài tập (tab Bảo mật): đã xử lý G1-3, G1-4, G1-10, G1-11 (phần quyền), G1-14, G1-18 (phần quyền), G1-19, G1-23 (phần lớp). `GET /submissions/student/:studentId(/stats)` và `GET /submissions/:id` mở lại cho HS/PH. Còn lại: G1-11 chặn xoá khi đã có bài nộp, G1-18 bỏ email GV khi populate, G1-23 chỉ nhận file trong `/uploads` (SEC-05), G1-V1 unique index.
+>
+> Các module còn lại của Đợt 2 (classes, sessions, attendance, grades, assessments, documents, feedback, chat) do tab Bảo mật làm theo bảng route đã gửi phiên điều phối duyệt.
 
 Phạm vi: backend NestJS ở `BE/src`. Bản này chỉ đọc mã nguồn, không sửa, tạo hay xoá file nào. Các lỗi trong báo cáo lấy từ dữ liệu đã kiểm chứng. Phần thiết kế ở mục 4 có đối chiếu với `utils/branch-id.ts`, `common/guards/*`, `auth/roles.guard.ts`, `users/schemas/user.schema.ts`, `classes/schemas/class.schema.ts` và `payments/payments.service.ts`.
 
