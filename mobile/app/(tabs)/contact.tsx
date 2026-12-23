@@ -147,6 +147,8 @@ function ChatDetailModal({
                         onPress={onClose}
                         style={styles.backButton}
                         hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Quay lại"
                     >
                         <Ionicons name="arrow-back" size={24} color="#1F2937" />
                     </TouchableOpacity>
@@ -216,6 +218,8 @@ function ChatDetailModal({
                             style={[styles.sendButton, !inputText.trim() && styles.sendButtonDisabled]}
                             onPress={handleSend}
                             disabled={!inputText.trim()}
+                            accessibilityRole="button"
+                            accessibilityLabel="Gửi"
                         >
                             <Ionicons name="send" size={20} color={inputText.trim() ? "#FFFFFF" : "#9CA3AF"} />
                         </TouchableOpacity>
@@ -255,7 +259,7 @@ function NewChatModal({
                 <View style={styles.newChatContainer}>
                     <View style={styles.newChatHeader}>
                         <Text style={styles.newChatTitle}>Tin nhắn mới</Text>
-                        <TouchableOpacity onPress={onClose}>
+                        <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng">
                             <Ionicons name="close" size={24} color="#6B7280" />
                         </TouchableOpacity>
                     </View>
@@ -374,7 +378,7 @@ export default function ContactScreen() {
             {/* Header */}
             <View style={[styles.header, { paddingTop: insets.top + (Platform.OS === 'ios' ? 16 : 24) }]}>
                 <Text style={styles.headerTitle}>Tin nhắn</Text>
-                <TouchableOpacity style={styles.headerIcon} onPress={() => setShowNewChat(true)}>
+                <TouchableOpacity style={styles.headerIcon} onPress={() => setShowNewChat(true)} accessibilityRole="button" accessibilityLabel="Tạo cuộc trò chuyện mới">
                     <Ionicons name="create-outline" size={24} color="#3B82F6" />
                 </TouchableOpacity>
             </View>

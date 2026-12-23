@@ -17,6 +17,7 @@ import {
   Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -278,7 +279,7 @@ export default function ClassesScreen() {
       closeCreateModal();
       fetchClasses();
     } catch (error: any) {
-      Alert.alert("Lỗi", error.message || "Không thể tạo lớp học");
+      Alert.alert("Lỗi", friendlyError(error, "Không thể tạo lớp học"));
     } finally {
       setIsCreating(false);
     }
@@ -309,7 +310,7 @@ export default function ClassesScreen() {
     } catch (error: any) {
       Alert.alert(
         "Lỗi",
-        error.response?.data?.message || "Không thể thêm học sinh",
+        friendlyError(error, "Không thể thêm học sinh"),
       );
     } finally {
       setIsAddingStudent(false);
@@ -618,6 +619,8 @@ export default function ClassesScreen() {
                 }
               }}
               style={styles.backButton}
+              accessibilityRole="button"
+              accessibilityLabel="Quay lại"
             >
               <Ionicons name="arrow-back" size={24} color="#1F2937" />
             </TouchableOpacity>
@@ -636,6 +639,8 @@ export default function ClassesScreen() {
               <TouchableOpacity
                 onPress={() => setIsEditing(true)}
                 style={styles.editButton}
+                accessibilityRole="button"
+                accessibilityLabel="Sửa"
               >
                 <Ionicons name="create-outline" size={22} color="#3B82F6" />
               </TouchableOpacity>
@@ -643,6 +648,8 @@ export default function ClassesScreen() {
               <TouchableOpacity
                 onPress={() => setIsEditing(false)}
                 style={styles.editButton}
+                accessibilityRole="button"
+                accessibilityLabel="Đóng"
               >
                 <Ionicons name="close" size={22} color="#6B7280" />
               </TouchableOpacity>
@@ -681,7 +688,7 @@ export default function ClassesScreen() {
                   onChangeText={setAddStudentSearch}
                 />
                 {addStudentSearch.length > 0 && (
-                  <TouchableOpacity onPress={() => setAddStudentSearch("")}>
+                  <TouchableOpacity onPress={() => setAddStudentSearch("")} accessibilityRole="button" accessibilityLabel="Đóng">
                     <Ionicons name="close-circle" size={20} color="#9CA3AF" />
                   </TouchableOpacity>
                 )}
@@ -948,7 +955,7 @@ export default function ClassesScreen() {
                   onChangeText={setStudentSearchQuery}
                 />
                 {studentSearchQuery.length > 0 && (
-                  <TouchableOpacity onPress={() => setStudentSearchQuery("")}>
+                  <TouchableOpacity onPress={() => setStudentSearchQuery("")} accessibilityRole="button" accessibilityLabel="Đóng">
                     <Ionicons name="close-circle" size={20} color="#9CA3AF" />
                   </TouchableOpacity>
                 )}
@@ -1425,6 +1432,8 @@ export default function ClassesScreen() {
               <TouchableOpacity
                 onPress={closeCreateModal}
                 style={styles.backButton}
+                accessibilityRole="button"
+                accessibilityLabel="Đóng"
               >
                 <Ionicons name="close" size={24} color="#1F2937" />
               </TouchableOpacity>
@@ -1808,6 +1817,8 @@ export default function ClassesScreen() {
                   <TouchableOpacity
                     onPress={addSchedule}
                     style={styles.addScheduleBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel="Thêm mới"
                   >
                     <Ionicons name="add-circle" size={24} color="#3B82F6" />
                   </TouchableOpacity>
@@ -1870,6 +1881,8 @@ export default function ClassesScreen() {
                       <TouchableOpacity
                         style={styles.removeScheduleBtn}
                         onPress={() => removeSchedule(index)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Xóa"
                       >
                         <Ionicons
                           name="trash-outline"

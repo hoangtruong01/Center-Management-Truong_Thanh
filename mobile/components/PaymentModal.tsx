@@ -446,7 +446,7 @@ export default function PaymentModal({
                   {request.title}
                 </Text>
               </View>
-              <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
+              <TouchableOpacity onPress={handleClose} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Đóng">
                 <Ionicons name="close" size={22} color="#6B7280" />
               </TouchableOpacity>
             </View>

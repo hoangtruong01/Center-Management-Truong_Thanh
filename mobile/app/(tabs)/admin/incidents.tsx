@@ -427,7 +427,7 @@ export default function AdminIncidentsScreen() {
       >
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => setIsDetailVisible(false)}>
+            <TouchableOpacity onPress={() => setIsDetailVisible(false)} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color="#1F2937" />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Chi tiết sự cố</Text>

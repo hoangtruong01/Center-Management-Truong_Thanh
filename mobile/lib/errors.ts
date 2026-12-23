@@ -1,0 +1,61 @@
+/**
+ * Turns any error (axios, or an Error re-thrown by a store) into a short
+ * Vietnamese message for the user. Server messages written in Vietnamese are
+ * shown as they are; technical English texts ("Network Error", "Request
+ * failed with status code 400", "property x should not exist"…) are replaced
+ * by a message that says what to do, or by the screen's own fallback.
+ *
+ * Pure module (no React Native import) so it can be unit-tested in Node.
+ */
+
+export const MSG_OFFLINE =
+  "Không kết nối được máy chủ. Vui lòng kiểm tra mạng rồi thử lại.";
+export const MSG_TIMEOUT = "Máy chủ phản hồi quá lâu. Vui lòng thử lại.";
+export const MSG_SERVER =
+  "Máy chủ đang gặp sự cố. Vui lòng thử lại sau ít phút.";
+export const MSG_RATE_LIMIT =
+  "Bạn thao tác hơi nhanh. Vui lòng đợi một chút rồi thử lại.";
+export const MSG_FORBIDDEN = "Bạn không có quyền thực hiện thao tác này.";
+
+// Any Vietnamese letter with a diacritic: the text was written for users.
+const VIETNAMESE =
+  /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+const isUserFacing = (text: unknown): text is string =>
+  typeof text === "string" && text.trim() !== "" && VIETNAMESE.test(text);
+
+const serverText = (error: any): string | null => {
+  const m = error?.response?.data?.message;
+  const parts = (Array.isArray(m) ? m : [m]).filter(isUserFacing);
+  return parts.length ? parts.join("\n") : null;
+};
+
+export function friendlyError(error: any, fallback: string): string {
+  const status: number = error?.response?.status ?? 0;
+  const message: string =
+    typeof error?.message === "string" ? error.message : "";
+
+  if (!error?.response) {
+    if (error?.code === "ECONNABORTED" || /timeout/i.test(message)) {
+      return MSG_TIMEOUT;
+    }
+    if (
+      error?.isAxiosError ||
+      error?.request != null ||
+      message === "Network Error"
+    ) {
+      return MSG_OFFLINE;
+    }
+    // Error thrown by our own code / a store: keep it if written for users.
+    return isUserFacing(message) ? message : fallback;
+  }
+
+  if (status >= 500) return MSG_SERVER;
+  if (status === 408) return MSG_TIMEOUT;
+  if (status === 429) return MSG_RATE_LIMIT;
+
+  const fromServer = serverText(error);
+  if (fromServer) return fromServer;
+  if (status === 403) return MSG_FORBIDDEN;
+  return fallback;
+}

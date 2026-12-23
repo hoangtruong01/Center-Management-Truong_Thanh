@@ -716,7 +716,7 @@ export default function AdminAttendanceScreen() {
               >
                 Chọn ngày
               </Text>
-              <TouchableOpacity onPress={() => setShowDatePicker(false)}>
+              <TouchableOpacity onPress={() => setShowDatePicker(false)} accessibilityRole="button" accessibilityLabel="Đóng">
                 <Ionicons name="close" size={22} color="#6B7280" />
               </TouchableOpacity>
             </View>
@@ -968,6 +968,8 @@ export default function AdminAttendanceScreen() {
                 setSelectedClassDetail(null);
                 setSelectedSession(null);
               }}
+              accessibilityRole="button"
+              accessibilityLabel="Quay lại"
             >
               <Ionicons name="arrow-back" size={22} color="#1F2937" />
             </TouchableOpacity>

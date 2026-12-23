@@ -16,6 +16,7 @@ import {
   Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -132,7 +133,7 @@ function CreateSheetModal({
         >
           <View style={styles.createModalHeader}>
             <Text style={styles.createModalTitle}>Tạo bảng điểm mới</Text>
-            <TouchableOpacity onPress={handleClose}>
+            <TouchableOpacity onPress={handleClose} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color="#6B7280" />
             </TouchableOpacity>
           </View>
@@ -365,7 +366,7 @@ function GradeStudentsModal({
     <Modal visible={visible} animationType="slide">
       <SafeAreaView style={styles.gradeModalContainer} edges={["top"]}>
         <View style={styles.gradeModalHeader}>
-          <TouchableOpacity onPress={onClose} style={styles.backButton}>
+          <TouchableOpacity onPress={onClose} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Quay lại">
             <Ionicons name="arrow-back" size={24} color="#1F2937" />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
@@ -537,7 +538,7 @@ export default function TeacherGradingScreen() {
       fetchSheets();
       Alert.alert("Thành công", "Đã tạo bảng điểm mới");
     } catch (error: any) {
-      Alert.alert("Lỗi", error.message || "Không thể tạo bảng điểm");
+      Alert.alert("Lỗi", friendlyError(error, "Không thể tạo bảng điểm"));
     } finally {
       setIsSubmitting(false);
     }
@@ -550,7 +551,7 @@ export default function TeacherGradingScreen() {
       setSelectedSheet(data);
       setShowGradeModal(true);
     } catch (error: any) {
-      Alert.alert("Lỗi", error.message || "Không thể mở bảng điểm");
+      Alert.alert("Lỗi", friendlyError(error, "Không thể mở bảng điểm"));
     } finally {
       setLoading(false);
     }
@@ -571,7 +572,7 @@ export default function TeacherGradingScreen() {
       fetchSheets();
       Alert.alert("Thành công", "Đã lưu điểm");
     } catch (error: any) {
-      Alert.alert("Lỗi", error.message || "Không thể lưu điểm");
+      Alert.alert("Lỗi", friendlyError(error, "Không thể lưu điểm"));
     } finally {
       setIsSubmitting(false);
     }
@@ -593,6 +594,8 @@ export default function TeacherGradingScreen() {
         <TouchableOpacity
           onPress={() => safeGoBack()}
           style={styles.backButton}
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại"
         >
           <Ionicons name="arrow-back" size={24} color="#1F2937" />
         </TouchableOpacity>
@@ -600,6 +603,8 @@ export default function TeacherGradingScreen() {
         <TouchableOpacity
           style={styles.addButton}
           onPress={() => setShowCreateModal(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Thêm mới"
         >
           <Ionicons name="add" size={24} color="#FFFFFF" />
         </TouchableOpacity>

@@ -13,6 +13,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/lib/api";
@@ -192,12 +193,7 @@ export default function AccountsManagementScreen() {
       resetCreateForm();
       fetchUsers();
     } catch (error: any) {
-      const rawMessage =
-        error.response?.data?.message || "Không thể tạo tài khoản";
-      const message = Array.isArray(rawMessage)
-        ? rawMessage.join("\n")
-        : String(rawMessage);
-      Alert.alert("Lỗi", message);
+      Alert.alert("Lỗi", friendlyError(error, "Không thể tạo tài khoản"));
     } finally {
       setIsCreating(false);
     }
@@ -288,6 +284,8 @@ export default function AccountsManagementScreen() {
               resetCreateForm();
               setIsCreateModalVisible(true);
             }}
+            accessibilityRole="button"
+            accessibilityLabel="Thêm mới"
           >
             <Ionicons name="add" size={24} color="#6366F1" />
           </TouchableOpacity>
@@ -335,7 +333,7 @@ export default function AccountsManagementScreen() {
           onChangeText={setSearchQuery}
         />
         {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery("")}>
+          <TouchableOpacity onPress={() => setSearchQuery("")} accessibilityRole="button" accessibilityLabel="Đóng">
             <Ionicons name="close-circle" size={20} color="#9CA3AF" />
           </TouchableOpacity>
         )}
@@ -411,7 +409,7 @@ export default function AccountsManagementScreen() {
       >
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => setIsDetailVisible(false)}>
+            <TouchableOpacity onPress={() => setIsDetailVisible(false)} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color="#1F2937" />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Chi tiết tài khoản</Text>
@@ -577,7 +575,7 @@ export default function AccountsManagementScreen() {
       >
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => setIsCreateModalVisible(false)}>
+            <TouchableOpacity onPress={() => setIsCreateModalVisible(false)} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color="#1F2937" />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Tạo tài khoản mới</Text>

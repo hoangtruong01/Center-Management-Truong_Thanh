@@ -309,7 +309,7 @@ export default function NotificationsScreen() {
         <SafeAreaView style={styles.modalContainer}>
           {/* Modal Header */}
           <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={closeDetail} style={styles.backButton}>
+            <TouchableOpacity onPress={closeDetail} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Quay lại">
               <Ionicons name="arrow-back" size={24} color="#1F2937" />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Chi tiết thông báo</Text>

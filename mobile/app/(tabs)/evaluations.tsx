@@ -15,6 +15,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useUiStore } from "@/lib/stores/ui-store";
+import { friendlyError } from "@/lib/errors";
 import { useAuthStore } from "@/lib/stores";
 import {
   useFeedbackStore,
@@ -120,7 +121,7 @@ export default function EvaluationsScreen() {
     } catch (error: any) {
       Alert.alert(
         "Lỗi",
-        error.response?.data?.message || "Không thể gửi đánh giá",
+        friendlyError(error, "Không thể gửi đánh giá"),
       );
     } finally {
       setSubmitting(false);
@@ -513,7 +514,7 @@ export default function EvaluationsScreen() {
               <Text style={[styles.modalTitle, isDark && styles.textDark]}>
                 Đánh giá giáo viên
               </Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
+              <TouchableOpacity onPress={() => setModalVisible(false)} accessibilityRole="button" accessibilityLabel="Đóng">
                 <Ionicons
                   name="close"
                   size={24}

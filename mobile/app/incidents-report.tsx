@@ -13,6 +13,7 @@ import {
   Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { friendlyError } from "@/lib/errors";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
@@ -111,7 +112,7 @@ function ReportIncidentModal({
         >
           {/* Header */}
           <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
+            <TouchableOpacity onPress={handleClose} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color="#6B7280" />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Báo cáo sự cố</Text>
@@ -294,7 +295,7 @@ function IncidentDetailModal({
     >
       <SafeAreaView style={styles.modalContainer}>
         <View style={styles.modalHeader}>
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+          <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Đóng">
             <Ionicons name="close" size={24} color="#6B7280" />
           </TouchableOpacity>
           <Text style={styles.modalTitle}>Chi tiết sự cố</Text>
@@ -478,7 +479,7 @@ export default function IncidentsReportScreen() {
     } catch (err: any) {
       Alert.alert(
         "Lỗi",
-        err.message || "Không thể gửi báo cáo. Vui lòng thử lại.",
+        friendlyError(err, "Không thể gửi báo cáo. Vui lòng thử lại."),
       );
     }
   };
@@ -519,13 +520,15 @@ export default function IncidentsReportScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => safeGoBack()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => safeGoBack()} style={styles.backBtn} accessibilityRole="button" accessibilityLabel="Quay lại">
           <Ionicons name="arrow-back" size={24} color="#1F2937" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Báo cáo sự cố</Text>
         <TouchableOpacity
           onPress={() => setShowReportModal(true)}
           style={styles.addBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Thêm mới"
         >
           <Ionicons name="add-circle" size={28} color="#8B5CF6" />
         </TouchableOpacity>

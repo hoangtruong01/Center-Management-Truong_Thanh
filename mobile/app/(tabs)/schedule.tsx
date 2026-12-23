@@ -14,6 +14,7 @@ import {
   Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -1662,7 +1663,7 @@ export default function ScheduleScreen() {
       // Refresh both classes and sessions so the new session appears in the calendar
       await loadSchedule();
     } catch (error: any) {
-      Alert.alert("Lỗi", error.message || "Không thể tạo buổi học");
+      Alert.alert("Lỗi", friendlyError(error, "Không thể tạo buổi học"));
     } finally {
       setIsCreatingSession(false);
     }
@@ -1692,9 +1693,7 @@ export default function ScheduleScreen() {
             } catch (error: any) {
               Alert.alert(
                 "Lỗi",
-                error?.response?.data?.message ||
-                  error?.message ||
-                  "Không thể xóa buổi học",
+                friendlyError(error, "Không thể xóa buổi học"),
               );
             } finally {
               setIsDeletingSession(false);
@@ -1780,9 +1779,7 @@ export default function ScheduleScreen() {
     } catch (error: any) {
       Alert.alert(
         "Lỗi",
-        error?.response?.data?.message ||
-          error?.message ||
-          "Không thể xóa buổi học đã chọn.",
+        friendlyError(error, "Không thể xóa buổi học đã chọn."),
       );
     } finally {
       setIsDeletingOccurrence(false);
@@ -1843,7 +1840,7 @@ export default function ScheduleScreen() {
               onChangeText={setSearchQuery}
             />
             {searchQuery ? (
-              <TouchableOpacity onPress={() => setSearchQuery("")}>
+              <TouchableOpacity onPress={() => setSearchQuery("")} accessibilityRole="button" accessibilityLabel="Đóng">
                 <Ionicons name="close-circle" size={18} color="#9CA3AF" />
               </TouchableOpacity>
             ) : null}
@@ -1869,6 +1866,8 @@ export default function ScheduleScreen() {
               <TouchableOpacity
                 style={styles.weekNavButton}
                 onPress={goToPreviousWeek}
+                accessibilityRole="button"
+                accessibilityLabel="Quay lại"
               >
                 <Ionicons name="chevron-back" size={20} color="#6B7280" />
               </TouchableOpacity>
@@ -2089,7 +2088,7 @@ export default function ScheduleScreen() {
             <View style={styles.pickerContainer}>
               <View style={styles.pickerHeader}>
                 <Text style={styles.pickerTitle}>Chọn chi nhánh</Text>
-                <TouchableOpacity onPress={() => setShowBranchPicker(false)}>
+                <TouchableOpacity onPress={() => setShowBranchPicker(false)} accessibilityRole="button" accessibilityLabel="Đóng">
                   <Ionicons name="close" size={24} color="#6B7280" />
                 </TouchableOpacity>
               </View>
@@ -2164,6 +2163,8 @@ export default function ScheduleScreen() {
                 </Text>
                 <TouchableOpacity
                   onPress={() => setShowClassDetailModal(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Đóng"
                 >
                   <Ionicons name="close" size={24} color="#6B7280" />
                 </TouchableOpacity>
@@ -2427,6 +2428,8 @@ export default function ScheduleScreen() {
                     setShowCreateSessionModal(false);
                     setActiveSessionPicker(null);
                   }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Đóng"
                 >
                   <Ionicons name="close" size={24} color="#6B7280" />
                 </TouchableOpacity>
@@ -3055,6 +3058,8 @@ export default function ScheduleScreen() {
             <TouchableOpacity
               style={styles.weekNavBtnSmall}
               onPress={goToPreviousWeek}
+              accessibilityRole="button"
+              accessibilityLabel="Quay lại"
             >
               <Ionicons name="chevron-back" size={18} color="#6B7280" />
             </TouchableOpacity>
@@ -3319,6 +3324,8 @@ export default function ScheduleScreen() {
               <TouchableOpacity
                 onPress={() => setShowAttendanceModal(false)}
                 style={styles.attendanceCloseBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Đóng"
               >
                 <Ionicons name="close" size={24} color="#6B7280" />
               </TouchableOpacity>
@@ -3584,6 +3591,8 @@ export default function ScheduleScreen() {
           <TouchableOpacity
             style={styles.weekNavButton}
             onPress={goToPreviousWeek}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại"
           >
             <Ionicons name="chevron-back" size={20} color="#6B7280" />
           </TouchableOpacity>

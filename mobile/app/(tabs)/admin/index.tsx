@@ -15,6 +15,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -323,7 +324,7 @@ export default function AdminDashboardScreen() {
       setShowExpenseModal(false);
       Alert.alert("Thành công", "Đã thêm chi phí thành công");
     } catch (err: any) {
-      setExpenseError(err.message || "Có lỗi xảy ra");
+      setExpenseError(friendlyError(err, "Không thể thêm chi phí. Vui lòng thử lại."));
     } finally {
       setExpenseSubmitting(false);
     }
@@ -864,6 +865,8 @@ export default function AdminDashboardScreen() {
                     setShowExpenseModal(false);
                     setExpenseError("");
                   }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Đóng"
                 >
                   <Ionicons name="close-circle" size={28} color="#9CA3AF" />
                 </TouchableOpacity>

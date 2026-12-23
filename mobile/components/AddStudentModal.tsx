@@ -14,6 +14,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import api from "@/lib/api";
+import { friendlyError } from "@/lib/errors";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 
 // Loại học bổng
@@ -123,11 +124,7 @@ export default function AddStudentModal({
       onSuccess();
       onClose();
     } catch (err: any) {
-      const message =
-        err?.response?.data?.message ||
-        err?.message ||
-        "Đã có lỗi xảy ra khi tạo học sinh";
-      setError(Array.isArray(message) ? message.join(", ") : message);
+      setError(friendlyError(err, "Đã có lỗi xảy ra khi tạo học sinh"));
     } finally {
       setIsLoading(false);
     }
@@ -153,7 +150,7 @@ export default function AddStudentModal({
             style={styles.header}
           >
             <Text style={styles.headerTitle}>Thêm học sinh mới</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+            <TouchableOpacity onPress={onClose} style={styles.closeButton} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color="#FFFFFF" />
             </TouchableOpacity>
           </LinearGradient>

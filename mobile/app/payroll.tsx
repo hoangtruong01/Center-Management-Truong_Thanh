@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { friendlyError } from "@/lib/errors";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFinanceStore } from "@/lib/stores";
@@ -53,7 +54,7 @@ export default function PayrollScreen() {
               await confirmPayout(payoutId);
               Alert.alert("Thành công", "Đã xác nhận nhận lương thành công.");
             } catch (error: any) {
-              Alert.alert("Lỗi", error.message || "Không thể xác nhận lúc này.");
+              Alert.alert("Lỗi", friendlyError(error, "Không thể xác nhận lúc này."));
             } finally {
               setIsConfirming(null);
             }
@@ -126,7 +127,7 @@ export default function PayrollScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Quay lại">
           <Ionicons name="arrow-back" size={24} color="#1F2937" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Lịch sử tiền lương</Text>

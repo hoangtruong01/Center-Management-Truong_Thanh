@@ -208,7 +208,7 @@ export default function LoginScreen() {
         <View style={styles.modalContent}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Chọn cơ sở</Text>
-            <TouchableOpacity onPress={() => setShowBranchModal(false)}>
+            <TouchableOpacity onPress={() => setShowBranchModal(false)} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color="#6B7280" />
             </TouchableOpacity>
           </View>

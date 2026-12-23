@@ -13,6 +13,7 @@ import {
   Dimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/lib/api";
@@ -151,7 +152,7 @@ export default function AdminPaymentsScreen() {
       setIsDetailVisible(false);
       fetchPayments();
     } catch (error: any) {
-      const msg = error.response?.data?.message || "Không thể xác nhận thanh toán";
+      const msg = friendlyError(error, "Không thể xác nhận thanh toán");
       Alert.alert("Lỗi", msg);
     }
   };
@@ -354,7 +355,7 @@ export default function AdminPaymentsScreen() {
       >
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => setIsDetailVisible(false)}>
+            <TouchableOpacity onPress={() => setIsDetailVisible(false)} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color="#1F2937" />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Chi tiết giao dịch</Text>

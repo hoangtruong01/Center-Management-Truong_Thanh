@@ -13,6 +13,7 @@ import {
   FlatList,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore, useBranchesStore, useClassesStore } from "@/lib/stores";
@@ -165,7 +166,7 @@ function PeriodModal({
             <Text style={styles.modalTitle}>
               {period ? "Chỉnh sửa kỳ đánh giá" : "Tạo kỳ đánh giá mới"}
             </Text>
-            <TouchableOpacity onPress={onClose}>
+            <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color="#6B7280" />
             </TouchableOpacity>
           </View>
@@ -386,7 +387,7 @@ export default function AdminEvaluationsScreen() {
               fetchPeriods();
               Alert.alert("Thành công", "Đã xóa kỳ đánh giá");
             } catch (error: any) {
-              Alert.alert("Lỗi", error.message || "Không thể xóa kỳ đánh giá");
+              Alert.alert("Lỗi", friendlyError(error, "Không thể xóa kỳ đánh giá"));
             }
           },
         },
@@ -409,7 +410,7 @@ export default function AdminEvaluationsScreen() {
     } catch (error: any) {
       Alert.alert(
         "Lỗi",
-        error.response?.data?.message || "Không thể lưu kỳ đánh giá",
+        friendlyError(error, "Không thể lưu kỳ đánh giá"),
       );
     } finally {
       setIsSubmitting(false);
@@ -453,6 +454,8 @@ export default function AdminEvaluationsScreen() {
               setViewMode("periods");
               setSelectedPeriod(null);
             }}
+            accessibilityRole="button"
+            accessibilityLabel="Quay lại"
           >
             <Ionicons name="arrow-back" size={24} color="#1F2937" />
           </TouchableOpacity>
@@ -525,7 +528,7 @@ export default function AdminEvaluationsScreen() {
   return (
     <SafeAreaView style={styles.container} edges={["bottom"]}>
       {/* Add Button */}
-      <TouchableOpacity style={styles.fab} onPress={handleCreatePeriod}>
+      <TouchableOpacity style={styles.fab} onPress={handleCreatePeriod} accessibilityRole="button" accessibilityLabel="Thêm mới">
         <Ionicons name="add" size={28} color="#FFFFFF" />
       </TouchableOpacity>
 

@@ -129,7 +129,7 @@ export default function PendingAttendanceBanner({
                   : `${item.records.length} học sinh · chờ gửi`}
               </Text>
             </View>
-            <TouchableOpacity onPress={() => handleDiscard(item)} hitSlop={8}>
+            <TouchableOpacity onPress={() => handleDiscard(item)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Xóa">
               <Ionicons name="trash-outline" size={18} color="#9CA3AF" />
             </TouchableOpacity>
           </View>

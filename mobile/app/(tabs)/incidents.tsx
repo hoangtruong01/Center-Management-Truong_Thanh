@@ -15,6 +15,7 @@ import {
   Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { friendlyError } from "@/lib/errors";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -241,6 +242,8 @@ function ChatDetailModal({
               onPress={onClose}
               style={styles.incidentCloseBtn}
               hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+              accessibilityRole="button"
+              accessibilityLabel="Quay lại"
             >
               <Ionicons name="arrow-back" size={24} color="#1F2937" />
             </TouchableOpacity>
@@ -320,6 +323,8 @@ function ChatDetailModal({
               ]}
               onPress={handleSend}
               disabled={!inputText.trim()}
+              accessibilityRole="button"
+              accessibilityLabel="Gửi"
             >
               <Ionicons
                 name="send"
@@ -386,6 +391,8 @@ function NewChatModal({
             <TouchableOpacity
               onPress={onClose}
               hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} // 4. Thêm hitSlop để dễ bấm
+              accessibilityRole="button"
+              accessibilityLabel="Đóng"
             >
               <Ionicons name="close" size={24} color="#6B7280" />
             </TouchableOpacity>
@@ -517,6 +524,8 @@ function ReportIncidentModal({
             <TouchableOpacity
               onPress={handleClose}
               style={styles.incidentCloseBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Đóng"
             >
               <Ionicons name="close" size={24} color="#6B7280" />
             </TouchableOpacity>
@@ -706,6 +715,8 @@ function IncidentDetailModal({
           <TouchableOpacity
             onPress={onClose}
             style={styles.incidentCloseBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Đóng"
           >
             <Ionicons name="close" size={24} color="#6B7280" />
           </TouchableOpacity>
@@ -893,7 +904,7 @@ function IncidentsListModal({
     } catch (err: any) {
       Alert.alert(
         "Lỗi",
-        err.message || "Không thể gửi báo cáo. Vui lòng thử lại.",
+        friendlyError(err, "Không thể gửi báo cáo. Vui lòng thử lại."),
       );
     }
   };
@@ -943,6 +954,8 @@ function IncidentsListModal({
           <TouchableOpacity
             onPress={onClose}
             style={styles.incidentCloseBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Đóng"
           >
             <Ionicons name="close" size={24} color="#6B7280" />
           </TouchableOpacity>
@@ -950,6 +963,8 @@ function IncidentsListModal({
           <TouchableOpacity
             onPress={() => setShowReportModal(true)}
             style={styles.incidentAddBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Thêm mới"
           >
             <Ionicons name="add-circle" size={28} color="#8B5CF6" />
           </TouchableOpacity>
@@ -1250,6 +1265,8 @@ export default function ChatScreen() {
           <TouchableOpacity
             style={styles.headerBtn}
             onPress={() => setShowNewChat(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Tạo cuộc trò chuyện mới"
           >
             <Ionicons name="create-outline" size={22} color="#3B82F6" />
           </TouchableOpacity>
@@ -1268,7 +1285,7 @@ export default function ChatScreen() {
             placeholderTextColor="#9CA3AF"
           />
           {searchQuery ? (
-            <TouchableOpacity onPress={() => setSearchQuery("")}>
+            <TouchableOpacity onPress={() => setSearchQuery("")} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close-circle" size={18} color="#9CA3AF" />
             </TouchableOpacity>
           ) : null}

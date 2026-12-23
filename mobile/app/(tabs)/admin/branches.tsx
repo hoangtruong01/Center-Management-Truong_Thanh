@@ -64,7 +64,7 @@ function BranchFormModal({
     >
       <SafeAreaView style={styles.modalContainer}>
         <View style={styles.modalHeader}>
-          <TouchableOpacity onPress={onClose}>
+          <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng">
             <Ionicons name="close" size={24} color="#1F2937" />
           </TouchableOpacity>
           <Text style={styles.modalTitle}>{title}</Text>
@@ -346,6 +346,8 @@ export default function BranchesManagementScreen() {
               resetForm();
               setIsAddModalVisible(true);
             }}
+            accessibilityRole="button"
+            accessibilityLabel="Thêm mới"
           >
             <Ionicons name="add" size={24} color="#8B5CF6" />
           </TouchableOpacity>
@@ -368,7 +370,7 @@ export default function BranchesManagementScreen() {
           onChangeText={setSearchQuery}
         />
         {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery("")}>
+          <TouchableOpacity onPress={() => setSearchQuery("")} accessibilityRole="button" accessibilityLabel="Đóng">
             <Ionicons name="close-circle" size={20} color="#9CA3AF" />
           </TouchableOpacity>
         )}

@@ -17,6 +17,8 @@ export default function AdminLayout() {
     <TouchableOpacity
       onPress={() => router.replace("/(tabs)/admin")}
       style={{ marginLeft: 8, padding: 8 }}
+      accessibilityRole="button"
+      accessibilityLabel="Quay lại"
     >
       <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
     </TouchableOpacity>

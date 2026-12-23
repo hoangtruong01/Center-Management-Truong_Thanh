@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Redirect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { friendlyError } from "@/lib/errors";
 import {
   ScrollView,
   StyleSheet,
@@ -128,7 +129,7 @@ function UploadModal({
         <View style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Tải lên tài liệu</Text>
-            <TouchableOpacity onPress={handleClose}>
+            <TouchableOpacity onPress={handleClose} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color="#6B7280" />
             </TouchableOpacity>
           </View>
@@ -342,7 +343,7 @@ function MaterialsContent() {
       setDocuments(data);
     } catch (err: any) {
       console.error("Error loading documents:", err);
-      setError(err.message || "Lỗi khi tải tài liệu");
+      setError(friendlyError(err, "Không tải được tài liệu"));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -368,7 +369,7 @@ function MaterialsContent() {
       loadDocuments();
       Alert.alert("Thành công", "Đã tải lên tài liệu");
     } catch (err: any) {
-      Alert.alert("Lỗi", err.message || "Không thể tải lên tài liệu");
+      Alert.alert("Lỗi", friendlyError(err, "Không thể tải lên tài liệu"));
     } finally {
       setIsUploading(false);
     }
@@ -389,7 +390,7 @@ function MaterialsContent() {
               loadDocuments();
               Alert.alert("Thành công", "Đã xóa tài liệu");
             } catch (err: any) {
-              Alert.alert("Lỗi", err.message || "Không thể xóa tài liệu");
+              Alert.alert("Lỗi", friendlyError(err, "Không thể xóa tài liệu"));
             }
           },
         },
@@ -462,6 +463,8 @@ function MaterialsContent() {
         <TouchableOpacity
           style={styles.fab}
           onPress={() => setShowUploadModal(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Thêm mới"
         >
           <Ionicons name="add" size={28} color="#FFFFFF" />
         </TouchableOpacity>
@@ -623,6 +626,8 @@ function MaterialsContent() {
                   <TouchableOpacity
                     style={styles.downloadButton}
                     onPress={() => handleDownload(doc)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Tải xuống"
                   >
                     <Ionicons name="download-outline" size={20} color="#3B82F6" />
                   </TouchableOpacity>
@@ -630,6 +635,8 @@ function MaterialsContent() {
                     <TouchableOpacity
                       style={styles.deleteButton}
                       onPress={() => handleDelete(doc)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Xóa"
                     >
                       <Ionicons name="trash-outline" size={20} color="#EF4444" />
                     </TouchableOpacity>

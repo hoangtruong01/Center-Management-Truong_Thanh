@@ -12,13 +12,13 @@ import {
   Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useAuthStore, getUserDisplayName } from "@/lib/stores";
 import { useUiStore } from "@/lib/stores/ui-store";
-import api, { isNetworkError } from "@/lib/api";
-import { serverMessage } from "@/lib/offline/attendance-queue";
+import api from "@/lib/api";
 import * as ImagePicker from "expo-image-picker";
 
 const CLOUDINARY_CLOUD_NAME = "dtwbakrv7";
@@ -178,7 +178,7 @@ export default function ProfileScreen() {
     } catch (error: any) {
       Alert.alert(
         "Lỗi",
-        error.response?.data?.message || "Không thể cập nhật thông tin",
+        friendlyError(error, "Không thể cập nhật thông tin"),
       );
     } finally {
       setIsUpdating(false);
@@ -215,16 +215,10 @@ export default function ProfileScreen() {
       });
     } catch (error: any) {
       // Server answers 400 with a Vietnamese message ("Mật khẩu hiện tại
-      // không đúng", "Mật khẩu mới phải khác…") or a list of validation
-      // messages; never pass an array to Alert.
-      const status = error?.response?.status ?? 0;
+      // không đúng", "Mật khẩu mới phải khác…").
       Alert.alert(
         "Chưa đổi được mật khẩu",
-        isNetworkError(error)
-          ? "Không kết nối được máy chủ. Vui lòng kiểm tra mạng rồi thử lại."
-          : status >= 500
-            ? "Máy chủ đang gặp sự cố. Vui lòng thử lại sau ít phút."
-            : serverMessage(error),
+        friendlyError(error, "Không thể đổi mật khẩu. Vui lòng thử lại."),
       );
     } finally {
       setIsUpdating(false);
@@ -346,6 +340,8 @@ export default function ProfileScreen() {
               style={styles.editAvatarButton}
               onPress={handlePickAvatar}
               disabled={isUploadingAvatar}
+              accessibilityRole="button"
+              accessibilityLabel="Đổi ảnh đại diện"
             >
               <Ionicons name="camera" size={14} color="#FFFFFF" />
             </TouchableOpacity>
@@ -471,7 +467,7 @@ export default function ProfileScreen() {
       >
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => setShowProfileModal(false)}>
+            <TouchableOpacity onPress={() => setShowProfileModal(false)} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color="#1F2937" />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Thông tin cá nhân</Text>
@@ -547,7 +543,7 @@ export default function ProfileScreen() {
       >
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => setShowPasswordModal(false)}>
+            <TouchableOpacity onPress={() => setShowPasswordModal(false)} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color="#1F2937" />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Đổi mật khẩu</Text>
@@ -640,7 +636,7 @@ export default function ProfileScreen() {
       >
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => setShowThemeModal(false)}>
+            <TouchableOpacity onPress={() => setShowThemeModal(false)} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color="#1F2937" />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Giao diện</Text>

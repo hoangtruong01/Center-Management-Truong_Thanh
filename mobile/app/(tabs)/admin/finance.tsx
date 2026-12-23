@@ -14,6 +14,7 @@ import {
   TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useFinanceStore } from "@/lib/stores/finance-store";
@@ -78,7 +79,7 @@ function ExpenseModal({
       setExpenseDate(toLocalDateString());
       onClose();
     } catch (err: any) {
-      setError(err.message || "Có lỗi xảy ra");
+      setError(friendlyError(err, "Không thể lưu. Vui lòng thử lại."));
     } finally {
       setIsSubmitting(false);
     }
@@ -99,7 +100,7 @@ function ExpenseModal({
           {/* Header */}
           <View style={modalStyles.header}>
             <Text style={modalStyles.headerTitle}>💸 Thêm chi phí</Text>
-            <TouchableOpacity onPress={handleClose}>
+            <TouchableOpacity onPress={handleClose} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close-circle" size={28} color="#9CA3AF" />
             </TouchableOpacity>
           </View>
