@@ -1,4 +1,5 @@
 import type { StoreApi, UseBoundStore } from "zustand";
+import { abortSessionRequests } from "../api";
 import { useAttendanceStore } from "./attendance-store";
 import { useChatStore } from "./chat-store";
 import { useChildrenStore } from "./children-store";
@@ -33,6 +34,10 @@ type AnyStore = UseBoundStore<StoreApi<any>>;
  * memory, so a teacher who logs out before syncing does not lose it.
  */
 export function resetSessionStores() {
+  // First cancel / drop the requests of the ending session: a slow answer
+  // must not land in the stores we are about to clear.
+  abortSessionRequests();
+
   // Chat owns a socket connection: use its own reset to disconnect it.
   try {
     useChatStore.getState().reset();

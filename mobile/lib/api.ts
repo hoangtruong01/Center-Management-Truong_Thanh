@@ -42,12 +42,51 @@ export const clearAuthData = async () => {
   }
 };
 
+// --- Session-scoped requests ---------------------------------------------------
+// Every request belongs to the session it was started in. On logout / session
+// end, abortSessionRequests() cancels what is still in flight and drops the
+// answers that arrive late, so a slow response of the previous account can
+// never be written into the (reset) stores of the next one.
+let sessionGeneration = 0;
+let sessionController = new AbortController();
+
+/** Called by resetSessionStores (logout, session expired). */
+export const abortSessionRequests = () => {
+  sessionGeneration++;
+  sessionController.abort();
+  sessionController = new AbortController();
+};
+
+const isStaleRequest = (config: any) =>
+  !!config &&
+  typeof config._session === "number" &&
+  config._session !== sessionGeneration;
+
+// The caller belongs to a session that is over: leave its promise pending so
+// no then / catch / finally of the old screen or store runs (it would write
+// data or an error message into the next account's state).
+const dropForEndedSession = () => new Promise<never>(() => {});
+
 // Request interceptor - add auth token to requests
 api.interceptors.request.use(
   async (config) => {
+    // Tag synchronously, before any await. A retried request (after a token
+    // refresh) keeps its original session and signal.
+    const tagged = config as any;
+    const fresh = typeof tagged._session !== "number";
+    const ownSignal = !config.signal;
+    if (fresh) {
+      tagged._session = sessionGeneration;
+      if (ownSignal) config.signal = sessionController.signal;
+    }
     const authData = await getAuthData();
     if (authData?.state?.accessToken) {
       config.headers.Authorization = `Bearer ${authData.state.accessToken}`;
+    } else if (fresh) {
+      // No account (login screen: branches, login itself…): device-level
+      // request, not tied to a session, never cancelled by a logout.
+      delete tagged._session;
+      if (ownSignal) delete config.signal;
     }
     return config;
   },
@@ -146,9 +185,13 @@ const refreshAccessToken = (): Promise<string> => {
 
 // Response interceptor - handle errors and token refresh
 api.interceptors.response.use(
-  (response) => response,
+  (response) =>
+    isStaleRequest(response.config) ? dropForEndedSession() : response,
   async (error) => {
     const originalRequest = error.config;
+
+    // Cancelled by abortSessionRequests, or answered after the session ended.
+    if (isStaleRequest(originalRequest)) return dropForEndedSession();
 
     if (isMustChangePassword(error)) {
       sessionListeners.onMustChangePassword?.();
@@ -169,9 +212,12 @@ api.interceptors.response.use(
         originalRequest.headers.Authorization = `Bearer ${accessToken}`;
         return api(originalRequest);
       } catch (refreshError: any) {
-        // Session already changed (logout / other account): leave it alone.
+        // Session already changed (logout / other account): leave it alone,
+        // and don't hand the old caller an error to write into new state.
         if (refreshError?.message === SESSION_CHANGED) {
-          return Promise.reject(error);
+          return isStaleRequest(originalRequest)
+            ? dropForEndedSession()
+            : Promise.reject(error);
         }
         // Offline, 5xx, 429…: temporary, keep the session.
         if (!isRefreshRejected(refreshError)) {
@@ -180,7 +226,11 @@ api.interceptors.response.use(
         // Refresh token rejected/missing: end the session everywhere.
         await clearAuthData();
         sessionListeners.onSessionExpired?.();
-        return Promise.reject(error);
+        // onSessionExpired reset the stores (and the session): the screens
+        // that made these requests are going away.
+        return isStaleRequest(originalRequest)
+          ? dropForEndedSession()
+          : Promise.reject(error);
       }
     }
 
