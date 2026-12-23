@@ -42,8 +42,9 @@ export function checkMaxScore(text: string): ScoreCheck {
   if (Number.isNaN(value) || value <= 0) {
     return { ok: false, error: "Điểm tối đa phải là số lớn hơn 0" };
   }
-  if (value > 1000) {
-    return { ok: false, error: "Điểm tối đa không được vượt quá 1000" };
+  // Same limit as the API (CreateGradingSheetDto: @Max(100))
+  if (value > 100) {
+    return { ok: false, error: "Điểm tối đa không được vượt quá 100" };
   }
   return { ok: true, value };
 }

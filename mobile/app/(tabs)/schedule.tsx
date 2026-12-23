@@ -365,10 +365,16 @@ export default function ScheduleScreen() {
     } else if (user.role === "parent") {
       // For parent, use selected child from children store
       const cId = selectedChild?._id;
+      // Parent switched child while this was loading: stop, the effect on
+      // selectedChild loads the new child (a late call would mix both).
+      const isCurrentChild = () =>
+        useChildrenStore.getState().selectedChild?._id === cId;
       if (cId) {
         await fetchClasses(undefined, cId);
+        if (!isCurrentChild()) return;
         const { startDate, endDate } = getWeekRange(currentWeekStart);
         await fetchStudentSchedule(cId, startDate, endDate);
+        if (!isCurrentChild()) return;
         // Fetch attendance records for child
         try {
           const attendanceRes = await api.get("/attendance", {

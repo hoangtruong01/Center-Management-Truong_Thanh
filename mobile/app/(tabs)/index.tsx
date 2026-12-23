@@ -646,9 +646,14 @@ export default function HomeScreen() {
     // For parent, get children info first then fetch classes with selected childId
     if (role === "parent") {
       const childId = await fetchChildrenData();
+      // If the parent switches child while this runs, stop: the effect on
+      // selectedChild loads the new child, and a late call for the old one
+      // would otherwise overwrite it.
+      const isCurrentChild = () =>
+        useChildrenStore.getState().selectedChild?._id === childId;
       if (childId) {
-        await fetchClasses(undefined, childId);
-        await fetchGrades(childId); // Fetch grades for child
+        if (isCurrentChild()) await fetchClasses(undefined, childId);
+        if (isCurrentChild()) await fetchGrades(childId); // Fetch grades for child
       } else {
         await fetchClasses();
       }
