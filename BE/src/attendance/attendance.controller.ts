@@ -114,6 +114,40 @@ export class AttendanceController {
     return this.attendanceService.getStreakForActor(actor, studentId);
   }
 
+  /** HS vắng kéo dài (>= 3 buổi liên tiếp hoặc >= 20% trong 30 ngày), theo lớp. */
+  @Get('alerts')
+  @Roles(UserRole.Admin, UserRole.Teacher)
+  getAlerts(
+    @CurrentActor() actor: Actor,
+    @Query('branchId') branchId?: string,
+    @Query('classId') classId?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.attendanceService.getAlertsForActor(actor, {
+      branchId,
+      classId,
+      limit,
+    });
+  }
+
+  /** Tỉ lệ chuyên cần tổng hợp theo lớp (mặc định 30 ngày gần nhất). */
+  @Get('class-summary')
+  @Roles(UserRole.Admin, UserRole.Teacher)
+  getClassSummary(
+    @CurrentActor() actor: Actor,
+    @Query('branchId') branchId?: string,
+    @Query('classId') classId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.attendanceService.getClassSummaryForActor(actor, {
+      branchId,
+      classId,
+      from,
+      to,
+    });
+  }
+
   @Patch(':id')
   @Roles(UserRole.Admin, UserRole.Teacher)
   update(

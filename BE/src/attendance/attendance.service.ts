@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -55,9 +56,18 @@ import {
   AccessPolicyService,
   Actor,
   NOT_FOUND_MESSAGE,
+  idVariants,
   isObjectIdString,
   toIdString,
 } from '../common/authz';
+import {
+  ABSENT_RATE_ALERT_PERCENT,
+  ALERTS_DEFAULT_LIMIT,
+  ALERTS_MAX_LIMIT,
+  ALERT_WINDOW_DAYS,
+  CONSECUTIVE_ABSENT_ALERT,
+  MIN_ABSENCES_FOR_RATE_ALERT,
+} from './attendance-thresholds';
 
 type MarkInput = { studentId: string; status: AttendanceStatus };
 
@@ -109,6 +119,25 @@ type GapSession = {
   endTime: Date;
   status?: string;
 };
+
+const DAY_MS = 24 * 3600 * 1000;
+
+/** Lớp trong phạm vi của endpoint tổng hợp (cảnh báo / tỉ lệ theo lớp). */
+type ScopeClass = ClassForEnrollment & {
+  _id: Types.ObjectId;
+  name: string;
+  branchId?: Types.ObjectId | string | null;
+  studentIds?: unknown[];
+};
+
+type MatrixSession = {
+  _id: Types.ObjectId;
+  classId: Types.ObjectId;
+  startTime: Date;
+};
+
+/** Trạng thái 1 HS ở 1 buổi (bản ghi thật, hoặc vắng nếu chưa điểm danh). */
+type MatrixEntry = { status: AttendanceStatus; startTime: Date };
 
 /** Một HS chưa có bản ghi ở một buổi đã kết thúc (chưa ghi DB). */
 type AutoAbsentGap = {
@@ -1269,11 +1298,12 @@ export class AttendanceService {
         );
         if (created === 0) continue; // Đã báo ở lượt trước.
 
-        // 3. Vắng nhiều (>= 20%): báo admin gọi phụ huynh, 1 lần cho mỗi buổi.
+        // 3. Vắng nhiều (>= ngưỡng, xét toàn bộ lịch sử): báo admin gọi phụ huynh,
+        // 1 lần cho mỗi buổi.
         const stats = await this.getStatistics(studentId);
-        if (stats.absent > 1 && stats.total > 0) {
+        if (stats.absent >= MIN_ABSENCES_FOR_RATE_ALERT && stats.total > 0) {
           const absentRate = (stats.absent / stats.total) * 100;
-          if (absentRate >= 20) {
+          if (absentRate >= ABSENT_RATE_ALERT_PERCENT) {
             await this.notificationsService.notifyAdmins(
               {
                 title: '🚨 ƯU TIÊN: CẦN GỌI ĐIỆN PHỤ HUYNH',
@@ -1507,5 +1537,351 @@ export class AttendanceService {
       totalPresent,
       totalSessions: records.length,
     };
+  }
+
+  // ==================== CẢNH BÁO VẮNG & TỈ LỆ THEO LỚP ====================
+
+  /** 404 có code, cho các endpoint tổng hợp (lớp ngoài phạm vi / id sai). */
+  private notFoundWithCode(): never {
+    throw new NotFoundException({
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      message: NOT_FOUND_MESSAGE,
+    });
+  }
+
+  /**
+   * Lớp trong phạm vi người xem. Admin: mọi lớp, lọc theo chi nhánh nếu có. GV: lớp mình
+   * là teacherId; branchId chỉ thu hẹp thêm. Không truyền classId thì chỉ lấy lớp đang
+   * hoạt động; classId ngoài phạm vi (hoặc sai định dạng) => 404 có code.
+   */
+  private async summaryScopeClasses(
+    actor: Actor,
+    branchId?: string,
+    classId?: string,
+  ): Promise<ScopeClass[]> {
+    const filter: Record<string, unknown> = {
+      ...(await this.authz.classScopeFilter(actor)),
+    };
+    if (this.authz.isAdmin(actor)) {
+      if (branchId !== undefined && branchId !== '' && branchId !== 'ALL') {
+        if (!isObjectIdString(branchId)) {
+          throw new ForbiddenException('Chi nhánh không hợp lệ');
+        }
+        filter.branchId = { $in: idVariants(branchId) };
+      }
+    } else if (branchId !== undefined && branchId !== '' && branchId !== 'ALL') {
+      // GV: chỉ thu hẹp; chi nhánh sai định dạng => không có lớp nào.
+      filter.branchId = isObjectIdString(branchId)
+        ? { $in: idVariants(branchId) }
+        : { $in: [] };
+    }
+    if (classId !== undefined && classId !== '') {
+      if (!isObjectIdString(classId)) this.notFoundWithCode();
+      filter._id = new Types.ObjectId(classId);
+    } else {
+      filter.status = 'active';
+    }
+    const classes = await this.classModel
+      .find(filter)
+      .select('_id name branchId studentIds +enrollments')
+      .lean<ScopeClass[]>()
+      .exec();
+    if (classId !== undefined && classId !== '' && classes.length === 0) {
+      this.notFoundWithCode();
+    }
+    return classes;
+  }
+
+  /**
+   * Điểm danh từng cặp (lớp, HS hiện tại) ở các buổi đã duyệt, đã kết thúc, bắt đầu trong
+   * [from, to]. Buổi chưa điểm danh tính là vắng (như bản ghi tạm), chỉ từ khi HS vào lớp;
+   * bản ghi thật thì luôn tính. Mỗi danh sách sắp theo thời gian buổi tăng dần.
+   */
+  private async classAttendanceMatrix(
+    classes: ScopeClass[],
+    from: Date,
+    to: Date,
+    now: Date,
+  ) {
+    const sessionsByClass = new Map<string, MatrixSession[]>();
+    const entries = new Map<string, Map<string, MatrixEntry[]>>();
+    if (classes.length === 0) return { sessionsByClass, entries };
+
+    const end = to.getTime() < now.getTime() ? to : now;
+    const sessions = await this.sessionModel
+      .find({
+        classId: { $in: classes.map((c) => c._id) },
+        status: SessionStatus.Approved,
+        startTime: { $gte: from, $lte: end },
+        endTime: { $lte: now },
+      })
+      .select('_id classId startTime')
+      .sort({ startTime: 1 })
+      .lean<MatrixSession[]>()
+      .exec();
+    for (const s of sessions) {
+      const key = String(s.classId);
+      const list = sessionsByClass.get(key) ?? [];
+      list.push(s);
+      sessionsByClass.set(key, list);
+    }
+
+    const records = sessions.length
+      ? await this.model
+          .find({ sessionId: { $in: sessions.map((s) => s._id) } })
+          .select('sessionId studentId status')
+          .lean()
+          .exec()
+      : [];
+    const statusOf = new Map(
+      records.map((r) => [
+        `${r.sessionId.toString()}_${r.studentId.toString()}`,
+        r.status as AttendanceStatus,
+      ]),
+    );
+    const marks = await this.enrollmentMarks(classes);
+
+    for (const cls of classes) {
+      const classKey = cls._id.toString();
+      const perStudent = new Map<string, MatrixEntry[]>();
+      entries.set(classKey, perStudent);
+      const classSessions = sessionsByClass.get(classKey) ?? [];
+      const studentIds = [
+        ...new Set((cls.studentIds ?? []).map((id) => String(id))),
+      ].filter(isObjectIdString);
+      for (const studentId of studentIds) {
+        const mark = marks.get(classKey)?.get(studentId);
+        const list: MatrixEntry[] = [];
+        for (const s of classSessions) {
+          const recorded = statusOf.get(`${s._id.toString()}_${studentId}`);
+          const startedAt = new Date(s.startTime);
+          if (recorded) {
+            list.push({ status: recorded, startTime: startedAt });
+          } else if (mark && startedAt.getTime() >= mark.at.getTime()) {
+            list.push({ status: AttendanceStatus.Absent, startTime: startedAt });
+          }
+        }
+        perStudent.set(studentId, list);
+      }
+    }
+    return { sessionsByClass, entries };
+  }
+
+  private static countStatuses(list: MatrixEntry[]) {
+    const count = (s: AttendanceStatus) =>
+      list.filter((e) => e.status === s).length;
+    return {
+      present: count(AttendanceStatus.Present),
+      late: count(AttendanceStatus.Late),
+      absent: count(AttendanceStatus.Absent),
+      excused: count(AttendanceStatus.Excused),
+      total: list.length,
+    };
+  }
+
+  /**
+   * GET /attendance/alerts: HS vắng >= 3 buổi liên tiếp (buổi có phép bỏ qua, không cắt
+   * chuỗi) hoặc vắng >= 20% (ít nhất 2 buổi) trong 30 ngày, theo từng cặp (lớp, HS).
+   * total / byClass đếm trên toàn bộ kết quả trước khi cắt theo limit.
+   */
+  async getAlertsForActor(
+    actor: Actor,
+    query: { branchId?: string; classId?: string; limit?: string },
+    now: Date = new Date(),
+  ) {
+    const classes = await this.summaryScopeClasses(
+      actor,
+      query.branchId,
+      query.classId,
+    );
+    const from = new Date(now.getTime() - ALERT_WINDOW_DAYS * DAY_MS);
+    const { entries } = await this.classAttendanceMatrix(
+      classes,
+      from,
+      now,
+      now,
+    );
+
+    type Alert = {
+      studentId: string;
+      classId: string;
+      className: string;
+      branchId: string | null;
+      reasons: Array<'consecutive' | 'rate'>;
+      consecutiveAbsences: number;
+      lastAbsentAt: string | null;
+      absent: number;
+      total: number;
+      absentRate: number;
+      attendanceRate: number;
+    };
+    const alerts: Alert[] = [];
+    for (const cls of classes) {
+      const classKey = cls._id.toString();
+      for (const [studentId, list] of entries.get(classKey) ?? []) {
+        if (list.length === 0) continue;
+        const c = AttendanceService.countStatuses(list);
+        let consecutive = 0;
+        for (let i = list.length - 1; i >= 0; i--) {
+          const st = list[i].status;
+          if (st === AttendanceStatus.Absent) consecutive++;
+          else if (st === AttendanceStatus.Excused) continue;
+          else break;
+        }
+        const absentRate = Math.round((c.absent / c.total) * 1000) / 10;
+        const reasons: Alert['reasons'] = [];
+        if (consecutive >= CONSECUTIVE_ABSENT_ALERT) reasons.push('consecutive');
+        if (
+          c.absent >= MIN_ABSENCES_FOR_RATE_ALERT &&
+          absentRate >= ABSENT_RATE_ALERT_PERCENT
+        ) {
+          reasons.push('rate');
+        }
+        if (reasons.length === 0) continue;
+        const lastAbsent = [...list]
+          .reverse()
+          .find((e) => e.status === AttendanceStatus.Absent);
+        alerts.push({
+          studentId,
+          classId: classKey,
+          className: cls.name,
+          branchId: cls.branchId ? String(cls.branchId) : null,
+          reasons,
+          consecutiveAbsences: consecutive,
+          lastAbsentAt: lastAbsent ? lastAbsent.startTime.toISOString() : null,
+          absent: c.absent,
+          total: c.total,
+          absentRate,
+          attendanceRate: Math.round(((c.present + c.late) / c.total) * 100),
+        });
+      }
+    }
+
+    const isAdmin = this.authz.isAdmin(actor);
+    const users = await this.usersById(
+      alerts.map((a) => a.studentId),
+      isAdmin ? 'name studentCode parentPhone' : 'name studentCode',
+    );
+    const withStudent = alerts.map((a) => {
+      const u = users.get(a.studentId) as
+        | { name?: string; studentCode?: string; parentPhone?: string }
+        | undefined;
+      return {
+        studentId: a.studentId,
+        studentName: u?.name ?? '',
+        studentCode: u?.studentCode ?? null,
+        // Chỉ admin có trường này; GV không nhận trường (không phải null).
+        ...(isAdmin ? { parentPhone: u?.parentPhone ?? null } : {}),
+        classId: a.classId,
+        className: a.className,
+        branchId: a.branchId,
+        reasons: a.reasons,
+        consecutiveAbsences: a.consecutiveAbsences,
+        lastAbsentAt: a.lastAbsentAt,
+        absent: a.absent,
+        total: a.total,
+        absentRate: a.absentRate,
+        attendanceRate: a.attendanceRate,
+      };
+    });
+
+    withStudent.sort((a, b) => {
+      const ca = a.reasons.includes('consecutive') ? 1 : 0;
+      const cb = b.reasons.includes('consecutive') ? 1 : 0;
+      if (ca !== cb) return cb - ca;
+      if (a.absentRate !== b.absentRate) return b.absentRate - a.absentRate;
+      const la = a.lastAbsentAt ? Date.parse(a.lastAbsentAt) : 0;
+      const lb = b.lastAbsentAt ? Date.parse(b.lastAbsentAt) : 0;
+      if (la !== lb) return lb - la;
+      return a.studentName.localeCompare(b.studentName, 'vi');
+    });
+
+    const byClassMap = new Map<
+      string,
+      { classId: string; className: string; count: number }
+    >();
+    for (const a of withStudent) {
+      const entry = byClassMap.get(a.classId) ?? {
+        classId: a.classId,
+        className: a.className,
+        count: 0,
+      };
+      entry.count++;
+      byClassMap.set(a.classId, entry);
+    }
+    const byClass = [...byClassMap.values()].sort(
+      (a, b) => b.count - a.count || a.className.localeCompare(b.className, 'vi'),
+    );
+
+    return {
+      windowDays: ALERT_WINDOW_DAYS,
+      from: from.toISOString(),
+      to: now.toISOString(),
+      thresholds: {
+        consecutiveAbsences: CONSECUTIVE_ABSENT_ALERT,
+        absentRatePercent: ABSENT_RATE_ALERT_PERCENT,
+        minAbsences: MIN_ABSENCES_FOR_RATE_ALERT,
+      },
+      total: withStudent.length,
+      byClass,
+      items: withStudent.slice(0, AttendanceService.clampLimit(query.limit)),
+    };
+  }
+
+  /** limit ngoài khoảng (hoặc không phải số) thì kẹp / dùng mặc định, không báo lỗi. */
+  private static clampLimit(raw?: string): number {
+    const n = raw === undefined || raw === '' ? NaN : Math.floor(Number(raw));
+    if (!Number.isFinite(n)) return ALERTS_DEFAULT_LIMIT;
+    return Math.min(ALERTS_MAX_LIMIT, Math.max(1, n));
+  }
+
+  /**
+   * GET /attendance/class-summary: tỉ lệ chuyên cần theo lớp = (có mặt + muộn) / tổng lượt
+   * (buổi × HS hiện tại, buổi chưa điểm danh tính vắng từ khi HS vào lớp). Mặc định 30 ngày
+   * gần nhất; from/to theo ngày giờ VN. Không có lượt nào thì rate = null.
+   */
+  async getClassSummaryForActor(
+    actor: Actor,
+    query: { branchId?: string; classId?: string; from?: string; to?: string },
+    now: Date = new Date(),
+  ) {
+    const range = this.parseDateRange(query.from, query.to);
+    const to = range?.$lte ?? now;
+    const from =
+      range?.$gte ?? new Date(to.getTime() - ALERT_WINDOW_DAYS * DAY_MS);
+    const classes = await this.summaryScopeClasses(
+      actor,
+      query.branchId,
+      query.classId,
+    );
+    const { sessionsByClass, entries } = await this.classAttendanceMatrix(
+      classes,
+      from,
+      to,
+      now,
+    );
+
+    const items = classes.map((cls) => {
+      const classKey = cls._id.toString();
+      const perStudent = entries.get(classKey) ?? new Map();
+      const all = [...perStudent.values()].flat();
+      const c = AttendanceService.countStatuses(all);
+      return {
+        classId: classKey,
+        className: cls.name,
+        branchId: cls.branchId ? String(cls.branchId) : null,
+        sessions: (sessionsByClass.get(classKey) ?? []).length,
+        students: perStudent.size,
+        ...c,
+        rate:
+          c.total > 0
+            ? Math.round(((c.present + c.late) / c.total) * 100)
+            : null,
+      };
+    });
+    items.sort((a, b) => a.className.localeCompare(b.className, 'vi'));
+
+    return { from: from.toISOString(), to: to.toISOString(), items };
   }
 }
