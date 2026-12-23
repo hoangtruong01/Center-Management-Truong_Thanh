@@ -341,6 +341,8 @@ describe('Sessions & Attendance API (e2e)', () => {
         );
         expect(res.body.makeupSession.conflictResolutionRequired).toBe(true);
         expect(res.body.makeupSession.conflictResolutionStatus).toBe('pending');
+        // Còn xung đột phải xử lý tay: buổi bù chờ duyệt dù admin tạo.
+        expect(res.body.makeupSession.status).toBe('pending');
 
         const markResolved = await request(app.getHttpServer())
           .patch(`/sessions/${res.body.makeupSessionId}`)

@@ -401,6 +401,134 @@ describe('Sessions access (e2e)', () => {
     });
   });
 
+  describe('Trạng thái ban đầu: admin tạo thì đã duyệt, GV tạo thì chờ duyệt', () => {
+    const createdIds: string[] = [];
+    let class3: string;
+    let nextDay = 40;
+    const slot = () => {
+      const offset = nextDay++ * DAY;
+      return { startTime: at(offset), endTime: at(offset + HOUR) };
+    };
+    const expectApprovedByAdmin = (body: Record<string, unknown>) => {
+      expect(body.status).toBe('approved');
+      expect(body.approvedBy).toBe(ids.admin);
+      expect(typeof body.approvedAt).toBe('string');
+    };
+
+    beforeAll(async () => {
+      const classes = app.get<Model<ClassDocument>>(getModelToken(ClassEntity.name));
+      // Lớp riêng, không GV, không HS, lịch học mọi ngày trong tuần (cho generate).
+      const c3 = await classes.create({
+        name: 'Lớp 3',
+        studentIds: [],
+        schedule: [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
+          dayOfWeek,
+          startTime: '18:00',
+          endTime: '19:30',
+        })),
+      });
+      class3 = c3._id.toString();
+    });
+
+    // Dọn để các test "Đọc lịch" phía sau không thấy buổi tạo thêm ở đây.
+    afterAll(async () => {
+      await sessions.deleteMany({
+        $or: [
+          { _id: { $in: createdIds.map((id) => new Types.ObjectId(id)) } },
+          { classId: new Types.ObjectId(class3) },
+        ],
+      });
+    });
+
+    it('POST /sessions: admin tạo => approved, có approvedBy/approvedAt, không gửi thông báo duyệt', async () => {
+      const res = await http()
+        .post('/sessions')
+        .set(as('admin'))
+        .send({ classId: ids.class1, ...slot() })
+        .expect(201);
+      createdIds.push(res.body._id);
+      expectApprovedByAdmin(res.body);
+
+      const notifications = app.get<Model<NotificationDocument>>(getModelToken(Notification.name));
+      const count = await notifications.countDocuments({
+        dedupeKey: new RegExp(`^session:${res.body._id}:`),
+      });
+      expect(count).toBe(0);
+    });
+
+    it('POST /sessions: GV tạo => pending, chưa có approvedBy/approvedAt', async () => {
+      const res = await http()
+        .post('/sessions')
+        .set(as('teacherA'))
+        .send({ classId: ids.class1, ...slot() })
+        .expect(201);
+      createdIds.push(res.body._id);
+      expect(res.body.status).toBe('pending');
+      expect(res.body.approvedBy ?? null).toBeNull();
+      expect(res.body.approvedAt ?? null).toBeNull();
+    });
+
+    it('POST /sessions/bulk: admin => mọi buổi approved; GV => mọi buổi pending', async () => {
+      const admin = await http()
+        .post('/sessions/bulk')
+        .set(as('admin'))
+        .send({ classId: ids.class1, sessions: [slot(), slot()] })
+        .expect(201);
+      createdIds.push(...admin.body.map((s: { _id: string }) => s._id));
+      expect(admin.body).toHaveLength(2);
+      admin.body.forEach(expectApprovedByAdmin);
+
+      const teacher = await http()
+        .post('/sessions/bulk')
+        .set(as('teacherA'))
+        .send({ classId: ids.class1, sessions: [slot()] })
+        .expect(201);
+      createdIds.push(...teacher.body.map((s: { _id: string }) => s._id));
+      expect(teacher.body[0].status).toBe('pending');
+    });
+
+    it('POST /sessions/generate: buổi sinh từ thời khoá biểu => approved', async () => {
+      const start = new Date(Date.now() + 60 * DAY);
+      const res = await http()
+        .post('/sessions/generate')
+        .set(as('admin'))
+        .send({
+          classId: class3,
+          startDate: start.toISOString(),
+          endDate: new Date(start.getTime() + 2 * DAY).toISOString(),
+        })
+        .expect(201);
+      expect(res.body.sessions.length).toBeGreaterThanOrEqual(2);
+      res.body.sessions.forEach(expectApprovedByAdmin);
+    });
+
+    it('cancel-and-makeup không xung đột => buổi bù approved; buổi gốc bị huỷ', async () => {
+      const original = await http()
+        .post('/sessions')
+        .set(as('admin'))
+        .send({ classId: ids.class1, ...slot() })
+        .expect(201);
+      createdIds.push(original.body._id);
+
+      const makeup = slot();
+      const res = await http()
+        .post(`/sessions/${original.body._id}/cancel-and-makeup`)
+        .set(as('admin'))
+        .send({
+          reason: 'GV ốm',
+          makeupStartTime: makeup.startTime,
+          makeupEndTime: makeup.endTime,
+        })
+        .expect(201);
+      createdIds.push(res.body.makeupSessionId);
+      expect(res.body.report.policyDecision.requiresManualResolution).toBe(false);
+      expectApprovedByAdmin(res.body.makeupSession);
+
+      const cancelled = await sessions.findById(original.body._id).lean().exec();
+      expect(cancelled?.status).toBe('cancelled');
+    });
+  });
+
   describe('POST /sessions/check-conflict', () => {
     it('GV chỉ kiểm được lịch của chính mình', async () => {
       // Buổi s2 của GV B trùng giờ này; GV A truyền teacherId = GV B vẫn chỉ nhận lịch của GV A

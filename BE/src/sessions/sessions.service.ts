@@ -78,6 +78,26 @@ const ADMIN_ONLY_SESSION_FIELDS = [
   'cancelReason',
 ] as const;
 
+/**
+ * Trạng thái ban đầu của buổi mới theo người tạo: admin tự tạo thì đã duyệt luôn
+ * (ghi approvedBy/approvedAt, không gửi thông báo duyệt); GV tạo thì chờ admin duyệt.
+ */
+function initialApproval(
+  creatorId: string,
+  creatorIsAdmin: boolean,
+): {
+  status: SessionStatus;
+  approvedBy?: Types.ObjectId;
+  approvedAt?: Date;
+} {
+  if (!creatorIsAdmin) return { status: SessionStatus.Pending };
+  return {
+    status: SessionStatus.Approved,
+    approvedBy: new Types.ObjectId(creatorId),
+    approvedAt: new Date(),
+  };
+}
+
 /** Populate cho HS/PH: chỉ tên, không email, không danh sách học sinh. */
 const LIMITED_CLASS_POPULATE = {
   path: 'classId',
@@ -559,7 +579,13 @@ export class SessionsService {
       startTime: makeupStartTime,
       endTime: makeupEndTime,
       type: SessionType.Makeup,
-      status: 'pending',
+      // Admin tạo buổi bù: đã duyệt, trừ khi còn xung đột lịch phải xử lý tay.
+      ...(report.policyDecision.requiresManualResolution
+        ? { status: SessionStatus.Pending }
+        : initialApproval(
+            user._id.toString(),
+            user.role === UserRole.Admin,
+          )),
       note: `Make-up for session ${originalSession._id.toString()}`,
       createdBy: user._id,
       originalSessionId: originalSession._id,
@@ -581,7 +607,7 @@ export class SessionsService {
   }
 
   /**
-   * Tạo buổi học. Buổi mới luôn ở trạng thái chờ duyệt (schema mặc định).
+   * Tạo buổi học. Admin tạo thì đã duyệt luôn; GV tạo thì chờ admin duyệt.
    * Giáo viên: bắt buộc lớp mình dạy, teacherId ép về chính mình, không tạo buổi trong quá khứ.
    */
   async create(actor: Actor, dto: CreateSessionDto) {
@@ -615,7 +641,7 @@ export class SessionsService {
       teacherId: teacherId ? new Types.ObjectId(teacherId) : undefined,
       startTime,
       endTime,
-      status: SessionStatus.Pending,
+      ...initialApproval(actor.id, this.authz.isAdmin(actor)),
       createdBy: new Types.ObjectId(actor.id),
     });
     return withSlotConflict(() => doc.save());
@@ -876,7 +902,10 @@ export class SessionsService {
           startTime: sessionStart,
           endTime: sessionEnd,
           type,
-          status: 'pending',
+          ...initialApproval(
+            user._id.toString(),
+            user.role === UserRole.Admin,
+          ),
           createdBy: user._id,
           room: schedule.room,
           note: schedule.room ? `Phòng: ${schedule.room}` : undefined,
@@ -926,7 +955,7 @@ export class SessionsService {
         startTime: new Date(item.startTime),
         endTime: new Date(item.endTime),
         type: item.type || SessionType.Regular,
-        status: 'pending',
+        ...initialApproval(actor.id, this.authz.isAdmin(actor)),
         createdBy: new Types.ObjectId(actor.id),
         note: item.note,
       });
@@ -1171,10 +1200,14 @@ export class SessionsService {
         if (current.status === SessionStatus.Approved) {
           updatePayload.status = SessionStatus.Pending;
           updatePayload.approvedBy = null;
+          updatePayload.approvedAt = null;
         }
       }
     } else if (dto.status) {
       updatePayload.approvedBy = new Types.ObjectId(actor.id);
+      if (dto.status === SessionStatus.Approved) {
+        updatePayload.approvedAt = new Date();
+      }
     }
 
     if (dto.cancelReason !== undefined) {
