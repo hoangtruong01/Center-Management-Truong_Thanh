@@ -24,7 +24,8 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { User } from './schemas/user.schema';
 import type { UserDocument } from './schemas/user.schema';
 import { generateTempPassword } from '../common/security/temp-password';
-import { NOT_FOUND_MESSAGE, isObjectIdString } from '../common/authz';
+import { NOT_FOUND_MESSAGE, isObjectIdString, sameId } from '../common/authz';
+import { toTeacherUserView } from './teacher-user-view';
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -75,24 +76,27 @@ export class UsersController {
 
   @Get()
   @Roles(UserRole.Admin, UserRole.Teacher)
-  findAll(
+  async findAll(
     @CurrentUser() currentUser: User,
     @Query('role') role?: UserRole,
     @Query('status') status?: string,
     @Query('branchId') branchId?: string,
     @Query('subject') subject?: string,
   ) {
-    // Nếu không phải Admin, chỉ lấy users của chi nhánh mình
-    let effectiveBranchId = branchId;
-    if (currentUser.role !== UserRole.Admin) {
-      effectiveBranchId = (currentUser as any).branchId;
+    if (currentUser.role === UserRole.Admin) {
+      return this.usersService.findAll({ role, status, branchId, subject });
     }
-    return this.usersService.findAll({
+    // SEC-04 (d): giáo viên chỉ thấy người cùng chi nhánh, và chỉ trường tối thiểu.
+    // Không có chi nhánh thì không thấy ai (trước đây bỏ lọc => thấy cả hệ thống).
+    const ownBranchId = currentUser.branchId;
+    if (!ownBranchId) return [];
+    const users = await this.usersService.findAll({
       role,
       status,
-      branchId: effectiveBranchId,
+      branchId: String(ownBranchId),
       subject,
     });
+    return users.map(toTeacherUserView);
   }
 
   // Lấy danh sách môn học có sẵn
@@ -163,18 +167,30 @@ export class UsersController {
     @Param('id') id: string,
     @CurrentUser() currentUser: UserDocument,
   ) {
-    // Admin và Teacher có thể xem bất kỳ ai
-    if (
-      currentUser.role === UserRole.Admin ||
-      currentUser.role === UserRole.Teacher
-    ) {
+    if (currentUser.role === UserRole.Admin) {
       return this.usersService.findById(id);
     }
 
-    // Student và Parent chỉ có thể xem chính mình
+    // Ai cũng xem được đầy đủ hồ sơ của chính mình.
     if (currentUser._id.toString() === id) {
       return this.usersService.findById(id);
     }
+
+    // SEC-04 (d): giáo viên xem người khác cùng chi nhánh, chỉ trường tối thiểu.
+    // Khác chi nhánh / không có chi nhánh / id sai đều trả 404 như không tồn tại.
+    if (currentUser.role === UserRole.Teacher) {
+      const ownBranchId = currentUser.branchId;
+      if (!ownBranchId || !isObjectIdString(id)) {
+        throw new NotFoundException(NOT_FOUND_MESSAGE);
+      }
+      const target = await this.usersService.findById(id).catch(() => null);
+      if (!target || !sameId(target.branchId, ownBranchId)) {
+        throw new NotFoundException(NOT_FOUND_MESSAGE);
+      }
+      return toTeacherUserView(target);
+    }
+
+    // Student và Parent chỉ có thể xem chính mình
 
     throw new ForbiddenException('You can only view your own profile');
   }
