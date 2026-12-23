@@ -33,20 +33,32 @@ const ALL_ROLES = [
 export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}
 
+  /**
+   * ?notify=1: gửi cảnh báo vắng/muộn cho HS và PH ngay khi lưu (client mới, không tự gửi).
+   * Không có thì chỉ gửi khi bật ATTENDANCE_NOTIFY_ON_MARK (app cũ vẫn tự gửi từ máy).
+   * Dùng query, không dùng header: header lạ làm CORS preflight chặn cả request.
+   */
   @Post()
   @Roles(UserRole.Admin, UserRole.Teacher)
-  mark(@CurrentActor() actor: Actor, @Body() dto: CreateAttendanceDto) {
-    return this.attendanceService.mark(actor, dto);
+  mark(
+    @CurrentActor() actor: Actor,
+    @Body() dto: CreateAttendanceDto,
+    @Query('notify') notify?: string,
+  ) {
+    return this.attendanceService.mark(actor, dto, { notify: notify === '1' });
   }
 
-  // Điểm danh theo thời khoá biểu (web + hàng đợi offline của mobile)
+  // Điểm danh theo thời khoá biểu (web + hàng đợi offline của mobile). ?notify=1 như trên.
   @Post('timetable')
   @Roles(UserRole.Admin, UserRole.Teacher)
   markFromTimetable(
     @CurrentActor() actor: Actor,
     @Body() dto: TimetableAttendanceDto,
+    @Query('notify') notify?: string,
   ) {
-    return this.attendanceService.markFromTimetable(actor, dto);
+    return this.attendanceService.markFromTimetable(actor, dto, {
+      notify: notify === '1',
+    });
   }
 
   @Get()

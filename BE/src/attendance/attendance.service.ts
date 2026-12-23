@@ -38,6 +38,7 @@ import {
 } from '../approvals/schemas/approval-request.schema';
 import { Cron } from '@nestjs/schedule';
 import { NotificationsService } from '../notifications/notifications.service';
+import { findStudentParentRecipients } from '../notifications/student-parent-recipients';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { UserRole } from '../common/enums/role.enum';
 import {
@@ -70,6 +71,11 @@ import {
 } from './attendance-thresholds';
 
 type MarkInput = { studentId: string; status: AttendanceStatus };
+/** Tuỳ chọn khi ghi điểm danh thủ công. */
+export type MarkOptions = {
+  /** ?notify=1: gửi cảnh báo vắng/muộn cho HS và PH, bất kể ATTENDANCE_NOTIFY_ON_MARK. */
+  notify?: boolean;
+};
 
 type ScheduleSlot = {
   startTime: string;
@@ -273,7 +279,7 @@ export class AttendanceService {
 
   // ==================== GHI ĐIỂM DANH ====================
 
-  async mark(actor: Actor, dto: CreateAttendanceDto) {
+  async mark(actor: Actor, dto: CreateAttendanceDto, opts: MarkOptions = {}) {
     if (!isObjectIdString(dto.sessionId) || !isObjectIdString(dto.studentId)) {
       this.notFound();
     }
@@ -295,6 +301,7 @@ export class AttendanceService {
       session,
       [{ studentId: dto.studentId, status: dto.status }],
       dto.note,
+      opts.notify,
     );
     return record;
   }
@@ -331,7 +338,11 @@ export class AttendanceService {
    * mỗi học sinh 1 bản ghi và không gửi thông báo trùng.
    * Không trả 4xx khi startTime không khớp: tự đoán buổi và gắn cờ needsReview nếu mơ hồ.
    */
-  async markFromTimetable(actor: Actor, dto: TimetableAttendanceDto) {
+  async markFromTimetable(
+    actor: Actor,
+    dto: TimetableAttendanceDto,
+    opts: MarkOptions = {},
+  ) {
     if (!isObjectIdString(dto.classId)) this.notFound();
     const classDoc = await this.classModel
       .findById(dto.classId)
@@ -407,6 +418,7 @@ export class AttendanceService {
       session,
       accepted,
       dto.note,
+      opts.notify,
     );
 
     return {
@@ -617,6 +629,8 @@ export class AttendanceService {
     session: SessionLike,
     records: MarkInput[],
     note?: string,
+    /** Client yêu cầu BE gửi cảnh báo vắng/muộn (?notify=1), bất kể cờ env. */
+    notify = false,
   ): Promise<AttendanceDocument[]> {
     // Nếu payload có 1 học sinh xuất hiện 2 lần, lấy lần sau cùng.
     const byStudent = new Map<string, AttendanceStatus>();
@@ -666,7 +680,7 @@ export class AttendanceService {
         to: status,
       }));
     if (changes.length > 0) {
-      await this.notifyStatusChanges(session, changes).catch((error) =>
+      await this.notifyStatusChanges(session, changes, notify).catch((error) =>
         this.logger.error(
           `Gửi thông báo điểm danh lỗi (session ${session._id.toString()})`,
           error instanceof Error ? error.stack : String(error),
@@ -693,13 +707,15 @@ export class AttendanceService {
 
   // ==================== THÔNG BÁO ====================
 
+  /** Phụ huynh của HS: theo childrenIds hoặc childEmail (như AccessPolicy). */
   private async parentIdsOf(studentId: string): Promise<string[]> {
-    const parents = await this.userModel
-      .find({ role: UserRole.Parent, childrenIds: studentId })
-      .select('_id')
-      .lean()
-      .exec();
-    return parents.map((p) => p._id.toString());
+    if (!isObjectIdString(studentId)) return [];
+    const rows = await findStudentParentRecipients(this.userModel, [studentId]);
+    return [
+      ...new Set(
+        rows.filter((r) => r.userId !== studentId).map((r) => r.userId),
+      ),
+    ];
   }
 
   private async notifyStatusChanges(
@@ -709,6 +725,7 @@ export class AttendanceService {
       from?: AttendanceStatus;
       to: AttendanceStatus;
     }[],
+    forceAlert = false,
   ) {
     const sessionId = session._id.toString();
     const classDoc = session.classId
@@ -733,8 +750,11 @@ export class AttendanceService {
         change.studentId,
       ];
 
-      // 1. Cảnh báo vắng/muộn (bật theo cờ, xem notifyOnManualMark).
-      if (ALERT_STATUSES.has(change.to) && this.notifyOnManualMark()) {
+      // 1. Cảnh báo vắng/muộn: client gửi ?notify=1, hoặc bật cờ env (xem notifyOnManualMark).
+      if (
+        ALERT_STATUSES.has(change.to) &&
+        (forceAlert || this.notifyOnManualMark())
+      ) {
         await this.sendAlert(
           recipients,
           change.to,
