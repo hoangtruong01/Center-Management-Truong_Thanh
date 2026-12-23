@@ -62,7 +62,7 @@ db.feedbacks.aggregate([
 | # | Việc | Lệnh | Thành công khi |
 |---|---|---|---|
 | C1 | Deploy backend + web | Đưa nhánh lên `main` (CD tự deploy) | Render **Live**, Vercel build xanh |
-| C2 | **Tạo index mới (bắt buộc)** | `npm run db:indexes -- --all` | Mọi dòng ✓, không có ✖ |
+| C2 | **Tạo index mới (bắt buộc)** | `npm run db:indexes -- --all` | Mọi dòng ✓, không có ✖. Nếu dòng Feedback báo có đánh giá trùng: các bảng khác vẫn được tạo index, riêng index chống trùng đánh giá thì chưa. Gửi danh sách lệnh in ra cho dev, xử lý xong thì chạy lại lệnh. |
 | C3 | Kiểm tra lại index | `npm run db:indexes -- --check --all` | Mọi dòng `đủ index` |
 | C4 | Xác nhận index chống trùng đánh giá | mongosh: `db.feedbacks.getIndexes().filter(i => i.name === "uniq_submitted_feedback")` | Có 1 kết quả |
 | C5 | (Tuỳ chọn, chỉ khi database có dữ liệu cũ) Duyệt các buổi học do admin tạo trước đây đang ở trạng thái chờ | `npm run sessions:approve-admin` (chạy thử), đọc kết quả, rồi `npm run sessions:approve-admin -- --apply --confirm <tên db>` | Học sinh và phụ huynh thấy lại các buổi đó |
@@ -114,7 +114,9 @@ db.feedbacks.aggregate([
 - Index mới của Đợt 2:
   - `feedbacks.uniq_submitted_feedback`: unique, partial theo `status=submitted`.
   - `feedbacks (teacherId, status)`.
+  - `messages.msg_pair_time` và `messages.msg_unread`: giúp mở và đếm tin nhắn chat nhanh hơn.
   - Index của push tokens và notifications (`readBy`, `dedupeKey`): `db:indexes -- --all` tự tạo.
+- **Chat:** client phải cập nhật token và kết nối lại socket khi access token hết hạn. Mobile đã làm. Web phải có bản sửa `fe/lib/socket.ts` trong cùng đợt deploy.
 - Backlog còn mở:
   - STORAGE-01: lưu trữ đám mây.
   - SEC-05: file mồ côi khi validation từ chối body upload, và chưa kiểm magic bytes.
