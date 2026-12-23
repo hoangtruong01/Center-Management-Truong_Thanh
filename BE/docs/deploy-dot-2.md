@@ -77,6 +77,7 @@ db.feedbacks.aggregate([
 - [ ] **Tài liệu.** Học sinh tải được tài liệu của lớp mình. Mở thẳng `<BACKEND_URL>/uploads/documents/<tên file>` thì **không** tải được.
 - [ ] **Bài tập.** Giáo viên giao bài, học sinh nhận thông báo "Bài tập mới". Học sinh nộp bài có file. Giáo viên chấm điểm, học sinh nhận thông báo "đã chấm" (không ghi điểm).
 - [ ] **Buổi học.** Giáo viên tạo buổi thì buổi ở trạng thái chờ duyệt. Admin duyệt xong, giáo viên nhận thông báo.
+- [ ] **Buổi bù.** Giáo viên gửi yêu cầu buổi bù trên app. Admin duyệt trên web. Học sinh và phụ huynh của lớp nhận đúng **1** thông báo "Lịch học bù".
 - [ ] **Báo cáo Excel.** Admin xuất được 3 báo cáo: điểm danh, công nợ học phí, bảng điểm. Trong file không có số điện thoại hay email.
 - [ ] **Đánh giá giáo viên.** Màn "Đánh giá về tôi" trên web chỉ hiện số tổng hợp. Lớp dưới 3 lượt đánh giá thì hiện "—" và dòng "Cần ít nhất 3 đánh giá".
 - [ ] **Log Render.** Không có lỗi `E11000` lúc khởi động.
@@ -103,6 +104,7 @@ db.feedbacks.aggregate([
   - **Màn "Đánh giá về tôi" của giáo viên** sẽ hiện 0 sao và "Invalid Date" trên từng nhận xét. Nguyên nhân: backend không còn trả điểm và ngày của từng lượt. Phần còn lại vẫn chạy. Hết lỗi khi giáo viên cập nhật app.
   - **Tải tài liệu** trên app cũ vốn đã lỗi từ trước (app gửi mã đăng nhập trên đường dẫn, backend chưa từng nhận cách này). App mới đã sửa.
   - **Giáo viên đăng tài liệu** trên app cũ vốn đã lỗi từ trước (app gửi sai địa chỉ). App mới đã sửa.
+  - **Thông báo học bù:** backend mới tự báo học sinh và phụ huynh khi buổi bù được duyệt. Nếu admin tạo buổi bù bằng app **cũ**, app cũ vẫn gửi thêm một thông báo nữa, nên phụ huynh nhận 2 lần. Trong thời gian chuyển đổi, admin nên tạo buổi bù trên web.
 - Nên yêu cầu giáo viên cập nhật app ngay sau khi phát hành.
 
 ---
