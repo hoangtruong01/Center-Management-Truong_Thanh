@@ -9,7 +9,7 @@
     "web": "expo start --web",
     "lint": "eslint . --ext .ts,.tsx",
     "typescript": "tsc --noEmit",
-    "test:unit": "node tests/attendance-history.test.js"
+    "test:unit": "node tests/run-all.js"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
