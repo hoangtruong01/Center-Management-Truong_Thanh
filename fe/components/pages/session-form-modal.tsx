@@ -10,7 +10,9 @@ import {
   CreateSessionData,
   UpdateSessionData,
   sessionErrorMessage,
+  type StudentConflicts,
 } from "@/lib/stores/schedule-store";
+import StudentConflictList from "./student-conflict-list";
 import { Class, useClassesStore } from "@/lib/stores/classes-store";
 import { Branch, useBranchesStore } from "@/lib/stores/branches-store";
 import { SUBJECT_LIST } from "@/lib/constants/subjects";
@@ -101,6 +103,7 @@ export default function SessionFormModal({
   });
 
   const [conflictWarning, setConflictWarning] = useState<string | null>(null);
+  const [studentConflicts, setStudentConflicts] = useState<StudentConflicts | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Filter classes by selected branch, subject, and grade
@@ -233,46 +236,60 @@ export default function SessionFormModal({
     }
   }, [session, classes]);
 
-  // Check for conflicts when time changes
+  // Kiểm trùng lịch GV và HS của lớp khi đổi lớp/GV/giờ. Chỉ cảnh báo, không chặn lưu.
   useEffect(() => {
+    let stale = false;
     const checkForConflicts = async () => {
       if (
-        !formData.teacherId ||
+        (!formData.teacherId && !formData.classId) ||
         !formData.date ||
         !formData.startTime ||
         !formData.endTime
       ) {
         setConflictWarning(null);
+        setStudentConflicts(null);
         return;
       }
 
       const startDateTime = new Date(`${formData.date}T${formData.startTime}`);
       const endDateTime = new Date(`${formData.date}T${formData.endTime}`);
+      if (!(endDateTime > startDateTime)) {
+        setConflictWarning(null);
+        setStudentConflicts(null);
+        return;
+      }
 
       try {
         const result = await checkConflict({
-          teacherId: formData.teacherId,
+          ...(formData.teacherId ? { teacherId: formData.teacherId } : {}),
+          ...(formData.classId ? { classId: formData.classId } : {}),
           startTime: startDateTime.toISOString(),
           endTime: endDateTime.toISOString(),
           excludeSessionId: session?._id,
         });
+        if (stale) return;
 
-        if (result.hasConflict) {
-          setConflictWarning(
-            `⚠️ Giáo viên đã có ${result.conflicts.length} buổi học trùng thời gian này!`,
-          );
-        } else {
-          setConflictWarning(null);
-        }
+        setConflictWarning(
+          result.hasConflict
+            ? `⚠️ Giáo viên đã có ${result.conflicts.length} buổi học trùng thời gian này!`
+            : null,
+        );
+        setStudentConflicts(result.studentConflicts ?? null);
       } catch (error) {
+        // Không hiện lỗi: cảnh báo chỉ là gợi ý.
         console.error("Error checking conflict:", error);
+        if (!stale) setStudentConflicts(null);
       }
     };
 
     const debounceTimer = setTimeout(checkForConflicts, 500);
-    return () => clearTimeout(debounceTimer);
+    return () => {
+      stale = true;
+      clearTimeout(debounceTimer);
+    };
   }, [
     formData.teacherId,
+    formData.classId,
     formData.date,
     formData.startTime,
     formData.endTime,
@@ -515,6 +532,11 @@ export default function SessionFormModal({
         {conflictWarning && (
           <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-yellow-800 text-sm">
             {conflictWarning}
+          </div>
+        )}
+        {studentConflicts && studentConflicts.total > 0 && (
+          <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+            <StudentConflictList conflicts={studentConflicts} />
           </div>
         )}
 

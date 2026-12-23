@@ -15,10 +15,13 @@ import {
   Session,
   SessionStatus,
   SessionType,
+  checkSessionConflict,
   getSessionClassName,
   getSessionTeacherName,
   sessionErrorMessage,
+  type StudentConflicts,
 } from "@/lib/stores/schedule-store";
+import StudentConflictList from "./student-conflict-list";
 
 const LOOKBACK_DAYS = 30; // buổi chờ duyệt đã quá giờ vẫn hiện để admin từ chối
 const LOOKAHEAD_DAYS = 60;
@@ -44,6 +47,15 @@ const TYPE_LABEL: Record<SessionType, string> = {
 
 const teacherIdOf = (s: Session): string | undefined =>
   !s.teacherId ? undefined : typeof s.teacherId === "string" ? s.teacherId : s.teacherId._id;
+const classIdOf = (s: Session): string | undefined =>
+  !s.classId ? undefined : typeof s.classId === "string" ? s.classId : s.classId._id;
+
+/** Trùng của 1 buổi chờ duyệt: tên lớp trùng lịch GV, và HS trùng lịch lớp khác. */
+interface SessionConflicts {
+  teacher: string[];
+  students: StudentConflicts | null;
+}
+const NO_CONFLICTS: SessionConflicts = { teacher: [], students: null };
 
 export default function PendingSessionsPanel({
   branchId,
@@ -54,7 +66,7 @@ export default function PendingSessionsPanel({
   onChanged: () => void;
 }) {
   const [items, setItems] = useState<Session[]>([]);
-  const [conflicts, setConflicts] = useState<Record<string, string[]>>({});
+  const [conflicts, setConflicts] = useState<Record<string, SessionConflicts>>({});
   const [loading, setLoading] = useState(true);
   const [collapsed, setCollapsed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -77,23 +89,33 @@ export default function PendingSessionsPanel({
       );
       setItems(list);
 
-      // Cảnh báo trùng giờ với buổi khác của cùng giáo viên (chỉ cảnh báo)
+      // Cảnh báo trùng giờ của giáo viên và của HS trong lớp (chỉ cảnh báo, không chặn duyệt)
       const entries = await Promise.all(
-        list.slice(0, CONFLICT_CHECK_LIMIT).map(async (s) => {
+        list.slice(0, CONFLICT_CHECK_LIMIT).map(async (s): Promise<[string, SessionConflicts]> => {
           const teacherId = teacherIdOf(s);
-          if (!teacherId) return [s._id, []] as const;
+          const classId = classIdOf(s);
+          if (!teacherId && !classId) return [s._id, NO_CONFLICTS];
           try {
-            const r = await api.post<{ hasConflict: boolean; conflicts: Session[] }>(
-              "/sessions/check-conflict",
-              { teacherId, startTime: s.startTime, endTime: s.endTime, excludeSessionId: s._id },
-            );
-            return [s._id, (r.data?.conflicts ?? []).map(getSessionClassName)] as const;
+            const r = await checkSessionConflict({
+              ...(teacherId ? { teacherId } : {}),
+              ...(classId ? { classId } : {}),
+              startTime: s.startTime,
+              endTime: s.endTime,
+              excludeSessionId: s._id,
+            });
+            return [
+              s._id,
+              {
+                teacher: (r.conflicts ?? []).map(getSessionClassName),
+                students: r.studentConflicts ?? null,
+              },
+            ];
           } catch {
-            return [s._id, []] as const;
+            return [s._id, NO_CONFLICTS];
           }
         }),
       );
-      setConflicts(Object.fromEntries(entries.map(([id, names]) => [id, [...names]])));
+      setConflicts(Object.fromEntries(entries));
     } catch (err) {
       console.error("Không tải được buổi chờ duyệt:", err);
       setItems([]);
@@ -158,7 +180,8 @@ export default function PendingSessionsPanel({
         <ul className="divide-y divide-amber-100 border-t border-amber-100">
           {items.map((s) => {
             const started = new Date(s.startTime).getTime() <= now;
-            const clash = conflicts[s._id] ?? [];
+            const clash = conflicts[s._id]?.teacher ?? [];
+            const studentClash = conflicts[s._id]?.students;
             const creator = s.createdBy?.name;
             const busy = busyId === s._id;
             return (
@@ -185,6 +208,9 @@ export default function PendingSessionsPanel({
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                       Trùng giờ với {clash.join(", ")}
                     </p>
+                  )}
+                  {studentClash && studentClash.total > 0 && (
+                    <StudentConflictList conflicts={studentClash} compact note={null} />
                   )}
                 </div>
                 <div className="flex shrink-0 gap-2">

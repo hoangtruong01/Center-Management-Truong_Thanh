@@ -209,15 +209,63 @@ export interface GenerateSessionsData {
 }
 
 export interface ConflictCheckData {
-  teacherId: string;
+  /** Admin: GV cần kiểm; bỏ trống được khi có classId (lớp chưa gán GV). */
+  teacherId?: string;
   startTime: string;
   endTime: string;
   excludeSessionId?: string;
+  /** Có thì BE kiểm thêm HS của lớp trùng lịch lớp khác (studentConflicts). */
+  classId?: string;
+}
+
+/** Buổi lớp khác mà HS bị trùng. Chỉ admin nhận. */
+export interface StudentConflictSession {
+  sessionId: string;
+  classId: string;
+  className: string;
+  teacherName: string | null;
+  startTime: string;
+  endTime: string;
+  status: "approved" | "pending";
+}
+
+export interface StudentConflict {
+  studentId: string;
+  studentName: string;
+  /** Chỉ admin có (tối đa 5 buổi); GV chỉ thấy tên HS. */
+  sessions?: StudentConflictSession[];
+}
+
+export interface StudentConflicts {
+  /** Số HS bị trùng. */
+  total: number;
+  items: StudentConflict[];
 }
 
 export interface ConflictResult {
+  /** Chỉ lịch giáo viên. */
   hasConflict: boolean;
   conflicts: Session[];
+  /** Chỉ có khi gửi classId và BE đã hỗ trợ. Chỉ để cảnh báo, không chặn lưu. */
+  studentConflicts?: StudentConflicts;
+}
+
+/**
+ * POST /sessions/check-conflict. Gửi classId mà lỗi (BE cũ chưa nhận classId trả 400 khi web
+ * deploy trước; lớp ngoài phạm vi trả 404) thì gọi lại 1 lần không có classId để giữ cảnh báo
+ * trùng lịch GV như trước; khi đó không có cảnh báo HS.
+ */
+export async function checkSessionConflict(data: ConflictCheckData): Promise<ConflictResult> {
+  try {
+    const response = await api.post<ConflictResult>("/sessions/check-conflict", data);
+    return response.data;
+  } catch (error) {
+    if (!data.classId || !data.teacherId) throw error;
+    const withoutClass: ConflictCheckData = { ...data };
+    delete withoutClass.classId;
+    const response = await api.post<ConflictResult>("/sessions/check-conflict", withoutClass);
+    return response.data;
+  }
 }
 
 export interface SessionStatistics {
@@ -504,14 +552,7 @@ export const useScheduleStore = create<ScheduleState & ScheduleActions>(
       }
     },
 
-    checkConflict: async (data: ConflictCheckData) => {
-      try {
-        const response = await api.post("/sessions/check-conflict", data);
-        return response.data;
-      } catch (error: any) {
-        throw error;
-      }
-    },
+    checkConflict: (data: ConflictCheckData) => checkSessionConflict(data),
 
     cancelAndMakeupSession: async (id: string, data: CancelAndMakeupData) => {
       set({ isLoading: true, error: null });
