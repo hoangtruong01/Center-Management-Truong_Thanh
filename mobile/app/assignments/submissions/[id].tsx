@@ -1,5 +1,7 @@
 import { useCallback, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -8,7 +10,15 @@ import {
   View,
 } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { friendlyError } from "@/lib/errors";
+import {
+  deleteAssignment,
+  manageErrorMessage,
+  MSG_DELETE_LOCKED,
+  setFlash,
+  takeFlash,
+} from "@/lib/assignments/manage";
 import {
   AssignmentSubmissions,
   fetchAssignmentSubmissions,
@@ -44,6 +54,7 @@ export default function AssignmentSubmissionsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("ungraded");
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -62,10 +73,18 @@ export default function AssignmentSubmissionsScreen() {
     }
   }, [id]);
 
-  // Reload when coming back from grading
+  const [flash, setFlashText] = useState<string | null>(null);
+
+  // Reload when coming back from grading or editing
   useFocusEffect(
     useCallback(() => {
       load();
+      const message = takeFlash();
+      if (message) {
+        setFlashText(message);
+        const t = setTimeout(() => setFlashText(null), 3000);
+        return () => clearTimeout(t);
+      }
     }, [load]),
   );
 
@@ -99,6 +118,53 @@ export default function AssignmentSubmissionsScreen() {
 
   const openGrading = (s: Submission) =>
     router.push(`/assignments/grade/${s._id}?assignmentId=${assignment._id}`);
+
+  // Submissions are listed here, so the delete lock is known before asking the server
+  const deleteLocked = submissions.length > 0 || data.grades.size > 0;
+
+  const doDelete = async () => {
+    setDeleting(true);
+    try {
+      await deleteAssignment(assignment._id);
+      setFlash(`Đã xoá bài “${assignment.title}”`);
+      router.back();
+    } catch (e) {
+      const known = manageErrorMessage(e, "delete");
+      Alert.alert(
+        "Chưa xoá được bài",
+        known?.message ?? friendlyError(e, "Chưa xoá được bài, thử lại."),
+        [{ text: "Đóng", onPress: known?.leave ? () => router.back() : undefined }],
+      );
+      if (!known?.leave) load();
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const confirmDelete = () => {
+    if (deleteLocked) {
+      Alert.alert("Không xoá được bài", MSG_DELETE_LOCKED + ".");
+      return;
+    }
+    Alert.alert(
+      `Xoá bài “${assignment.title}”?`,
+      "Học sinh sẽ không thấy bài này nữa.",
+      [
+        { text: "Huỷ", style: "cancel" },
+        { text: "Xoá", style: "destructive", onPress: doDelete },
+      ],
+    );
+  };
+
+  const openMenu = () =>
+    Alert.alert(assignment.title, undefined, [
+      {
+        text: "Sửa bài",
+        onPress: () => router.push(`/assignments/form?id=${assignment._id}` as any),
+      },
+      { text: "Xoá bài", style: "destructive", onPress: confirmDelete },
+      { text: "Huỷ", style: "cancel" },
+    ]);
 
   const renderSubmission = ({ item }: { item: Submission }) => {
     const detail = [
@@ -151,6 +217,21 @@ export default function AssignmentSubmissionsScreen() {
       <ScreenHeader
         title={assignment.title}
         subtitle={`${assignment.className} · Hạn ${formatDue(assignment.dueDate)}`}
+        right={
+          <TouchableOpacity
+            onPress={openMenu}
+            disabled={deleting}
+            style={[ui.headerAction, { paddingHorizontal: 10 }]}
+            accessibilityRole="button"
+            accessibilityLabel="Sửa hoặc xoá bài"
+          >
+            {deleting ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Ionicons name="ellipsis-horizontal" size={20} color="#FFFFFF" />
+            )}
+          </TouchableOpacity>
+        }
       >
         <View style={local.counts}>
           <Text style={local.countText}>
@@ -167,6 +248,13 @@ export default function AssignmentSubmissionsScreen() {
           )}
         </View>
       </ScreenHeader>
+
+      {flash && (
+        <View style={local.flash} accessibilityLiveRegion="polite">
+          <Ionicons name="checkmark-circle" size={18} color="#047857" />
+          <Text style={local.flashText}>{flash}</Text>
+        </View>
+      )}
 
       <View style={local.controls}>
         <Segmented<Tab>
@@ -248,4 +336,15 @@ const local = StyleSheet.create({
   avatarText: { color: "#1D4ED8", fontWeight: "700" },
   name: { fontSize: 15, fontWeight: "600", color: COLORS.text },
   detail: { fontSize: 12, color: COLORS.muted },
+  flash: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "#D1FAE5",
+  },
+  flashText: { flex: 1, fontSize: 14, fontWeight: "600", color: "#065F46" },
 });

@@ -29,10 +29,13 @@ const goBack = () => {
 export function ScreenHeader({
   title,
   subtitle,
+  right,
   children,
 }: {
   title: string;
   subtitle?: string;
+  /** Action shown on the right of the title row. */
+  right?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -56,6 +59,7 @@ export function ScreenHeader({
             </Text>
           ) : null}
         </View>
+        {right}
       </View>
       {children}
     </SafeAreaView>
@@ -164,6 +168,17 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
   },
   headerTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
+  headerAction: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+  },
+  headerActionText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
   headerSubtitle: { color: "#FFFFFF", opacity: 0.9, fontSize: 13, marginTop: 2 },
   pill: {
     alignSelf: "flex-start",

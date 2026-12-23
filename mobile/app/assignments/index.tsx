@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useChildrenStore } from "@/lib/stores/children-store";
@@ -24,6 +24,7 @@ import {
   TeacherAssignmentRow,
   typeLabel,
 } from "@/lib/assignments/api";
+import { takeFlash } from "@/lib/assignments/manage";
 import {
   COLORS,
   LoadingState,
@@ -308,6 +309,8 @@ function TeacherAssignments() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [flash, setFlashText] = useState<string | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -321,9 +324,25 @@ function TeacherAssignments() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Reload when coming back from the form or a deleted assignment
+  useFocusEffect(
+    useCallback(() => {
+      load();
+      const message = takeFlash();
+      if (message) {
+        setFlashText(message);
+        if (flashTimer.current) clearTimeout(flashTimer.current);
+        flashTimer.current = setTimeout(() => setFlashText(null), 3000);
+      }
+    }, [load]),
+  );
+
+  useEffect(
+    () => () => {
+      if (flashTimer.current) clearTimeout(flashTimer.current);
+    },
+    [],
+  );
 
   const sections = useMemo(() => {
     const groups = new Map<string, { title: string; data: TeacherAssignmentRow[] }>();
@@ -340,7 +359,27 @@ function TeacherAssignments() {
 
   return (
     <View style={local.container}>
-      <ScreenHeader title="Bài tập đã giao" subtitle="Chọn một bài để xem bài nộp và chấm điểm" />
+      <ScreenHeader
+        title="Bài tập đã giao"
+        subtitle="Chọn một bài để xem bài nộp và chấm điểm"
+        right={
+          <TouchableOpacity
+            onPress={() => router.push("/assignments/form" as any)}
+            style={ui.headerAction}
+            accessibilityRole="button"
+            accessibilityLabel="Giao bài mới"
+          >
+            <Ionicons name="add" size={18} color="#FFFFFF" />
+            <Text style={ui.headerActionText}>Giao bài</Text>
+          </TouchableOpacity>
+        }
+      />
+      {flash && (
+        <View style={local.flash} accessibilityLiveRegion="polite">
+          <Ionicons name="checkmark-circle" size={18} color="#047857" />
+          <Text style={local.flashText}>{flash}</Text>
+        </View>
+      )}
       {loading ? (
         <LoadingState />
       ) : error ? (
@@ -377,7 +416,9 @@ function TeacherAssignments() {
             <MessageState
               icon="document-text-outline"
               title="Chưa có bài tập nào"
-              text="Bài tập giao trên web sẽ hiện ở đây."
+              text="Bấm “Giao bài” để giao bài đầu tiên cho lớp."
+              actionLabel="Giao bài"
+              onAction={() => router.push("/assignments/form" as any)}
             />
           }
         />
@@ -450,4 +491,15 @@ const local = StyleSheet.create({
     fontSize: 13,
   },
   hint: { fontSize: 12, color: COLORS.muted, lineHeight: 18 },
+  flash: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "#D1FAE5",
+  },
+  flashText: { flex: 1, fontSize: 14, fontWeight: "600", color: "#065F46" },
 });

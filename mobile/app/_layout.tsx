@@ -33,6 +33,7 @@ export default function RootLayout() {
           />
           <Stack.Screen name="grades/index" options={{ headerShown: false }} />
           <Stack.Screen name="assignments/index" options={{ headerShown: false }} />
+          <Stack.Screen name="assignments/form" options={{ headerShown: false }} />
           <Stack.Screen name="assignments/[id]" options={{ headerShown: false }} />
           <Stack.Screen
             name="assignments/submissions/[id]"
