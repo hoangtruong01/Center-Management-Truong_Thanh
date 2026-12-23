@@ -18,7 +18,6 @@ import {
   ChildPaymentRequests,
 } from "@/lib/stores";
 import PaymentModal from "@/components/PaymentModal";
-import { notificationService } from "@/lib/services/notification.service";
 
 const { width } = Dimensions.get("window");
 
@@ -312,24 +311,9 @@ export default function PaymentsScreen() {
   const handlePaymentSuccess = () => {
     setPayModalVisible(false);
     setSelectedRequest(null);
-    // Reload data to reflect new payment status
+    // Reload data to reflect new payment status. The "Thanh toán thành công"
+    // notification is sent by the backend (payer, student and linked parents).
     loadData();
-
-    // Notify only the signed-in payer. Without userId, POST /notifications
-    // would reach every user.
-    const payerId = useAuthStore.getState().user?._id;
-    if (selectedRequest && payerId) {
-      notificationService
-        .send({
-          userId: payerId,
-          title: "Thanh toán thành công",
-          body: `Bạn đã thanh toán thành công số tiền ${formatCurrency(selectedRequest.finalAmount)} cho ${selectedRequest.title}`,
-          type: "success",
-        })
-        .catch((err) =>
-          console.error("Failed to send payment notification:", err),
-        );
-    }
   };
 
   // Calculate summary stats
