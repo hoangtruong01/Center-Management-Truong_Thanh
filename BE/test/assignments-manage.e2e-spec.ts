@@ -22,8 +22,15 @@ import {
   Notification,
   NotificationDocument,
 } from '../src/notifications/schemas/notification.schema';
+import {
+  SubmissionFile,
+  SubmissionFileDocument,
+} from '../src/submissions/schemas/submission-file.schema';
 import { UserRole } from '../src/common/enums/role.enum';
 import { UserStatus } from '../src/common/enums/user-status.enum';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 /**
  * Giao/sửa/xoá bài tập (cho app GV):
@@ -354,6 +361,74 @@ describe('Giao, sửa, xoá bài tập (e2e)', () => {
       });
       expect(list).toHaveLength(1);
       expect(list[0].link).toBe(`/assignments/${id}`);
+    });
+  });
+
+  describe('xoá bài tập dọn file HS đã tải lên nhưng chưa nộp', () => {
+    let dir: string;
+    let files: Model<SubmissionFileDocument>;
+    const prevDir = process.env.SUBMISSION_FILES_DIR;
+
+    beforeAll(() => {
+      dir = mkdtempSync(join(tmpdir(), 'assignment-pending-'));
+      process.env.SUBMISSION_FILES_DIR = dir;
+      files = app.get(getModelToken(SubmissionFile.name));
+    });
+
+    afterAll(() => {
+      if (prevDir === undefined) delete process.env.SUBMISSION_FILES_DIR;
+      else process.env.SUBMISSION_FILES_DIR = prevDir;
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    /** Bản ghi file chờ (hoặc đã gắn bài nộp) + file trên đĩa (onDisk = false: chỉ có bản ghi). */
+    const addFile = async (
+      assignmentId: string,
+      opts: { onDisk?: boolean; submissionId?: Types.ObjectId } = {},
+    ) => {
+      const _id = new Types.ObjectId();
+      const storedName = `${_id.toString()}.pdf`;
+      if (opts.onDisk !== false) writeFileSync(join(dir, storedName), 'x');
+      await files.create({
+        _id,
+        ownerId: new Types.ObjectId(ids.student1),
+        assignmentId: new Types.ObjectId(assignmentId),
+        storedName,
+        originalName: 'bai-lam.pdf',
+        mimeType: 'application/pdf',
+        size: 1,
+        ...(opts.submissionId ? { submissionId: opts.submissionId } : {}),
+      });
+      return storedName;
+    };
+    const onDisk = (name: string) => existsSync(join(dir, name));
+
+    it('chưa có bài nộp: xoá bản ghi và file chờ của bài đó; bài khác giữ nguyên; file đã mất trên đĩa không gây lỗi', async () => {
+      const target = await createOk('teacher1', 'Xoá kèm file chờ', 'c9A');
+      const other = await createOk('teacher1', 'Bài khác', 'c9A');
+      const a = await addFile(target);
+      const b = await addFile(target);
+      const missing = await addFile(target, { onDisk: false });
+      const keep = await addFile(other);
+
+      await http().delete(`/assignments/${target}`).set(as('teacher1')).expect(200);
+
+      expect(await files.countDocuments({ assignmentId: new Types.ObjectId(target) })).toBe(0);
+      expect([a, b, missing].map(onDisk)).toEqual([false, false, false]);
+      expect(await files.countDocuments({ assignmentId: new Types.ObjectId(other) })).toBe(1);
+      expect(onDisk(keep)).toBe(true);
+    });
+
+    it('đã có bài nộp: vẫn 409, không đụng file nào', async () => {
+      const id = await createOk('teacher1', 'Có bài nộp và file chờ', 'c9A');
+      const sub = await addSubmission(id, 'student1');
+      const pending = await addFile(id);
+      const attached = await addFile(id, { submissionId: sub._id });
+
+      await http().delete(`/assignments/${id}`).set(as('admin')).expect(409);
+
+      expect(await files.countDocuments({ assignmentId: new Types.ObjectId(id) })).toBe(2);
+      expect([pending, attached].map(onDisk)).toEqual([true, true]);
     });
   });
 });

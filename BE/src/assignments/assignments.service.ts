@@ -2,10 +2,13 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { unlink } from 'fs/promises';
+import { join } from 'path';
 import { Assignment, AssignmentDocument } from './schemas/assignment.schema';
 import { CreateAssignmentDto } from './dto/create-assignment.dto';
 import { UpdateAssignmentDto } from './dto/update-assignment.dto';
@@ -13,6 +16,11 @@ import { AssignmentNotificationsService } from './assignment-notifications.servi
 import { ASSIGNMENT_ERROR, ASSIGNMENT_ERROR_MESSAGE } from './assignment-errors';
 import { Submission, SubmissionDocument } from '../submissions/schemas/submission.schema';
 import { Grade, GradeDocument } from '../grades/schemas/grade.schema';
+import {
+  SubmissionFile,
+  SubmissionFileDocument,
+} from '../submissions/schemas/submission-file.schema';
+import { submissionFilesDir } from '../submissions/submission-files.service';
 import { UserRole } from '../common/enums/role.enum';
 import {
   AccessPolicyService,
@@ -53,9 +61,13 @@ export class AssignmentsService {
     private readonly submissionModel: Model<SubmissionDocument>,
     @InjectModel(Grade.name)
     private readonly gradeModel: Model<GradeDocument>,
+    @InjectModel(SubmissionFile.name)
+    private readonly submissionFileModel: Model<SubmissionFileDocument>,
     private readonly authz: AccessPolicyService,
     private readonly assignmentNotifications: AssignmentNotificationsService,
   ) {}
+
+  private readonly logger = new Logger(AssignmentsService.name);
 
   private notFound(): never {
     throw new NotFoundException(NOT_FOUND_MESSAGE);
@@ -267,6 +279,40 @@ export class AssignmentsService {
 
     if (!deleted) this.notFound();
 
+    await this.removePendingSubmissionFiles(deleted._id);
+
     return { message: 'Đã xoá bài tập', id };
+  }
+
+  /**
+   * File HS đã tải lên nhưng chưa nộp cho bài tập vừa xoá: không gắn được vào bài nộp nào nữa.
+   * Xoá bản ghi trước, xoá file sau. Xoá file lỗi thì chỉ ghi log tên lưu (không ném lỗi);
+   * `npm run submissions:orphans` sẽ liệt kê lại file còn sót.
+   */
+  private async removePendingSubmissionFiles(assignmentId: Types.ObjectId) {
+    const pending = await this.submissionFileModel
+      .find({ assignmentId, submissionId: { $exists: false } })
+      .select('_id storedName')
+      .lean<Array<{ _id: Types.ObjectId; storedName: string }>>()
+      .exec();
+    if (pending.length === 0) return;
+
+    await this.submissionFileModel
+      .deleteMany({
+        _id: { $in: pending.map((f) => f._id) },
+        submissionId: { $exists: false },
+      })
+      .exec();
+
+    const dir = submissionFilesDir();
+    await Promise.all(
+      pending.map((f) =>
+        unlink(join(dir, f.storedName)).catch((err: NodeJS.ErrnoException) => {
+          if (err?.code !== 'ENOENT') {
+            this.logger.warn(`Không xoá được file bài nộp chờ: ${f.storedName}`);
+          }
+        }),
+      ),
+    );
   }
 }
