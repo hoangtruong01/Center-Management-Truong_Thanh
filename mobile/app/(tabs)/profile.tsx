@@ -13,6 +13,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
+import {
+  avatarErrorMessage,
+  profileBody,
+  profileErrorMessage,
+  profileFormError,
+  savedPhone,
+} from "@/lib/profile/update";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -114,7 +121,7 @@ export default function ProfileScreen() {
       }
       Alert.alert("Thành công", "Đã cập nhật ảnh đại diện");
     } catch (error: any) {
-      Alert.alert("Lỗi", "Không thể cập nhật ảnh đại diện. Vui lòng thử lại.");
+      Alert.alert("Lỗi", avatarErrorMessage(error));
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -157,34 +164,32 @@ export default function ProfileScreen() {
   };
 
   const handleUpdateProfile = async () => {
-    if (!profileForm.fullName.trim()) {
-      Alert.alert("Lỗi", "Vui lòng nhập họ tên");
+    // Same rules as UpdateMyProfileDto, checked before sending
+    const formError = profileFormError(profileForm);
+    if (formError) {
+      Alert.alert("Lỗi", formError);
       return;
     }
 
     setIsUpdating(true);
     try {
-      await api.patch("/users/me/profile", {
-        name: profileForm.fullName.trim(),
-        phone: profileForm.phone.trim() || undefined,
-      });
+      // phone "" = clear the number on the server
+      const body = profileBody(profileForm);
+      await api.patch("/users/me/profile", body);
 
       if (updateUser) {
         updateUser({
           ...user!,
-          name: profileForm.fullName.trim(),
-          fullName: profileForm.fullName.trim(),
-          phone: profileForm.phone.trim(),
+          name: body.name,
+          fullName: body.name,
+          phone: savedPhone(body.phone),
         });
       }
 
       Alert.alert("Thành công", "Đã cập nhật thông tin cá nhân");
       setShowProfileModal(false);
     } catch (error: any) {
-      Alert.alert(
-        "Lỗi",
-        friendlyError(error, "Không thể cập nhật thông tin"),
-      );
+      Alert.alert("Lỗi", profileErrorMessage(error));
     } finally {
       setIsUpdating(false);
     }
