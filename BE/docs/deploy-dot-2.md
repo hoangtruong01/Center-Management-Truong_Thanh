@@ -55,6 +55,25 @@ db.feedbacks.aggregate([
 ])
 ```
 
+### 1.4 Kiểm tra mã phụ huynh (chỉ đọc)
+
+Trước đây, phụ huynh tạo mà không có email của con nhận mã rỗng. Từ Đợt 2, những phụ huynh này không có mã. Database mới thì bỏ qua bước này.
+
+```js
+// Có tài khoản nào mang mã phụ huynh rỗng không (tối đa 1 kết quả)
+db.users.find({ parentCode: "" }, { _id: 1, role: 1, createdAt: 1 })
+// Có tài khoản không phải phụ huynh mà lại có mã phụ huynh không
+db.users.countDocuments({ parentCode: { $exists: true }, role: { $ne: "parent" } })
+// Index mã phụ huynh phải là unique + sparse
+db.users.getIndexes().filter(i => i.key.parentCode)
+```
+
+- Lệnh đầu có kết quả: gửi cho dev. Lệnh sửa đi kèm là `db.users.updateOne({ parentCode: "" }, { $unset: { parentCode: "" } })`. **Chỉ chạy khi chủ dự án đã duyệt.**
+
+### 1.5 Biến `ATTENDANCE_NOTIFY_ON_MARK`: giữ **tắt**
+
+Từ Đợt 2, web và app mobile mới tự yêu cầu máy chủ gửi cảnh báo vắng/muộn khi giáo viên điểm danh. App mobile **cũ** vẫn tự gửi thông báo cho học sinh từ điện thoại. Nếu bật biến này, học sinh dùng app cũ sẽ nhận 2 lần. Chỉ bật khi không còn ai dùng app cũ.
+
 ---
 
 ## 2. Ngày triển khai
@@ -98,6 +117,10 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
 - [ ] **Đánh giá giáo viên.** Màn "Đánh giá về tôi" trên web chỉ hiện số tổng hợp. Lớp dưới 3 lượt đánh giá thì hiện "—" và dòng "Cần ít nhất 3 đánh giá".
 - [ ] **Ngày vào lớp.** Thêm một học sinh vào lớp hôm nay. Các buổi trước hôm nay không hiện "vắng tự động" cho học sinh đó.
 - [ ] **Nhập người dùng.** Nhập file `.xlsx` thật thì thành công. Đổi đuôi một file khác thành `.xlsx` rồi nhập thì bị từ chối kèm câu hướng dẫn.
+- [ ] **Mật khẩu tạm.** Admin tạo một tài khoản trên web: mật khẩu tạm hiện 1 lần. Đăng nhập bằng mật khẩu đó thì bị yêu cầu đổi mật khẩu. Admin bấm "Cấp lại mật khẩu": mật khẩu cũ không đăng nhập được nữa.
+- [ ] **Thông báo điểm danh.** Giáo viên điểm danh trên web, đánh một học sinh vắng: học sinh và phụ huynh nhận đúng **1** cảnh báo. Đánh "có mặt" thì không có thông báo.
+- [ ] **Hồ sơ.** Giáo viên, học sinh, phụ huynh tự sửa được tên và số điện thoại trên web.
+- [ ] **Cảnh báo vắng.** Màn điểm danh của admin trên web có khối "cần gọi điện ngay" và tỉ lệ 30 ngày trên từng lớp.
 - [ ] **Log Render.** Không có lỗi `E11000` lúc khởi động.
 
 ---
@@ -113,6 +136,12 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
 | Học sinh và phụ huynh chỉ thấy tối đa 20 dòng trên bảng xếp hạng, trong cơ sở của mình. | Học sinh, phụ huynh |
 | Tab "Lương" của admin tạm ẩn cho tới khi chốt quy tắc chia lương. | Admin |
 | Học sinh mới vào lớp không còn bị tính vắng ở các buổi trước ngày vào lớp. Tỉ lệ chuyên cần của các em có thể tăng. | Học sinh, phụ huynh, giáo viên, admin |
+| Tài khoản mới, và tài khoản được cấp lại mật khẩu, nhận **mật khẩu tạm riêng**, chỉ hiện 1 lần cho admin. Không còn mật khẩu mặc định dùng chung. File kết quả nhập từ Excel có cột mật khẩu tạm; xoá file sau khi đã giao cho người dùng. | Admin |
+| Học sinh và phụ huynh chỉ nhận thông báo điểm danh khi **vắng hoặc đi muộn**, mỗi buổi 1 lần. Không còn thông báo "có mặt" / "có phép". Phụ huynh chỉ liên kết với con qua email giờ cũng nhận được cảnh báo. | Học sinh, phụ huynh |
+| Giáo viên điểm danh theo buổi trên web giờ lưu được (trước đây luôn báo lỗi). | Giáo viên |
+| Giáo viên tự sửa tên, số điện thoại, ảnh. Trình độ và ghi chú do trung tâm cập nhật. | Giáo viên |
+| Khi tạo hoặc duyệt buổi học, có cảnh báo học sinh trùng lịch lớp khác. Chỉ cảnh báo, vẫn lưu và duyệt được. | Admin, giáo viên |
+| Nhập danh sách người dùng không nhận vai trò admin. | Admin |
 | Nhập danh sách người dùng chỉ nhận file `.xlsx`. File `.xls` hoặc `.csv` cần mở bằng Excel rồi lưu lại dạng `.xlsx`. Trước đây các file này cũng chưa từng nhập được. | Admin |
 
 ---
@@ -125,6 +154,9 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
   - **Tải tài liệu** trên app cũ vốn đã lỗi từ trước (app gửi mã đăng nhập trên đường dẫn, backend chưa từng nhận cách này). App mới đã sửa.
   - **Giáo viên đăng tài liệu** trên app cũ vốn đã lỗi từ trước (app gửi sai địa chỉ). App mới đã sửa.
   - **Thông báo học bù:** backend mới tự báo học sinh và phụ huynh khi buổi bù được duyệt. Nếu admin tạo buổi bù bằng app **cũ**, app cũ vẫn gửi thêm một thông báo nữa, nên phụ huynh nhận 2 lần. Trong thời gian chuyển đổi, admin nên tạo buổi bù trên web.
+  - **Màn tài khoản của admin** trên app cũ: nút "Vô hiệu hóa / Kích hoạt" vốn đã lỗi từ trước (app gửi sai trường). App mới đã sửa thành Khoá / Mở khoá / Duyệt.
+  - **Thông báo điểm danh** trên app cũ: app cũ tự gửi thông báo cho học sinh, không gửi cho phụ huynh. App mới để máy chủ gửi cho cả hai. Xem mục 1.5.
+- Thứ tự deploy: **backend trước**, rồi mới phát hành app mới. Web có thể lên trước backend vài phút; trong khoảng đó, điểm danh trên web vẫn lưu được nhưng chưa gửi thông báo, và chưa có cảnh báo học sinh trùng lịch.
 - Nên yêu cầu giáo viên cập nhật app ngay sau khi phát hành.
 
 ---
@@ -140,9 +172,11 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
 - Backlog còn mở:
   - STORAGE-01: lưu trữ đám mây.
   - Bộ đọc CSV cho nhập người dùng (hiện chỉ đọc được `.xlsx`).
+  - Kiểm trùng phòng ở `check-conflict` và form tạo buổi. Luồng `cancel-and-makeup` đã kiểm phòng.
+  - Index `classes.studentIds` cho kiểm trùng lịch học sinh khi số lớp lớn.
+  - CSP cho web.
+  - Mobile: `expo-clipboard`, `expo-screen-capture`, cài cùng đợt build EAS.
+  - Mobile: thông báo "thiết bị cũ sẽ bị đăng xuất" sau khi có thu hồi phiên (SEC-03 3.2).
   - BE-16: quy tắc chia lương.
-  - API cảnh báo vắng kéo dài.
-  - Tỉ lệ chuyên cần tổng hợp theo lớp.
-  - Cảnh báo trùng lịch học sinh khi tạo buổi bù.
   - Biên lai học phí cho phụ huynh.
 - e2e: 1 lỗi có sẵn ở accounts ("teacher should not list users").
