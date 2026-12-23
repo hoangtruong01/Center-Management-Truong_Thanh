@@ -33,8 +33,6 @@ const KNOWN_UNMARKED: string[] = [
   'GET /chat/available-users',
   'GET /chat/conversations',
   'GET /chat/messages',
-  'GET /classes',
-  'GET /classes/:id',
   'GET /documents/:id',
   'GET /documents/:id/file',
   'GET /documents/community',
