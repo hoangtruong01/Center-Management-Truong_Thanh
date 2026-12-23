@@ -36,8 +36,15 @@ export class SubmissionUploadErrorsFilter implements ExceptionFilter {
       message = 'Yêu cầu phải là multipart/form-data';
     }
 
+    // Giữ mã lỗi cố định (vd. ALREADY_SUBMITTED) nếu service đã gắn
+    const code =
+      typeof body === 'object' && body !== null && 'code' in body
+        ? (body as { code: unknown }).code
+        : undefined;
+
     res.status(status).json({
       statusCode: status,
+      ...(typeof code === 'string' ? { code } : {}),
       message,
       error: exception instanceof PayloadTooLargeException ? 'Payload Too Large' : 'Bad Request',
     });

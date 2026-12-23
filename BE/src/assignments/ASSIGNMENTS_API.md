@@ -285,7 +285,7 @@ Authorization: Bearer <token>
 **Response 200 OK**:
 ```json
 {
-  "message": "Assignment deleted successfully",
+  "message": "Đã xoá bài tập",
   "id": "67890def12345678901234ab"
 }
 ```

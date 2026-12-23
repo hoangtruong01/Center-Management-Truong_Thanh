@@ -24,7 +24,7 @@ import {
   cleanOriginalName,
   detectSubmissionFileKind,
 } from './submission-file-types';
-import { SubmissionsService } from './submissions.service';
+import { SUBMISSION_ERROR, SubmissionsService } from './submissions.service';
 import { Actor, NOT_FOUND_MESSAGE, isObjectIdString, sameId } from '../common/authz';
 import { UserRole } from '../common/enums/role.enum';
 
@@ -82,7 +82,11 @@ export class SubmissionFilesService {
       throw new BadRequestException(`File quá lớn. Tối đa ${SUBMISSION_FILE_MAX_MB} MB`);
     }
     if (await this.submissions.hasSubmitted(actor.id, assignment._id)) {
-      throw new BadRequestException('Bạn đã nộp bài tập này, không tải thêm file được');
+      throw new BadRequestException({
+        statusCode: 400,
+        code: SUBMISSION_ERROR.ALREADY_SUBMITTED,
+        message: 'Bạn đã nộp bài tập này, không tải thêm file được',
+      });
     }
 
     const originalName = cleanOriginalName(file.originalname);

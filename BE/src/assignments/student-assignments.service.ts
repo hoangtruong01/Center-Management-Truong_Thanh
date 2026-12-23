@@ -33,6 +33,13 @@ import {
 } from '../common/authz';
 import { vnDateKey } from '../utils/vn-time';
 
+/** Mã lỗi cố định của GET /assignments/my: app dựa vào mã, không dựa vào câu chữ. */
+export const ASSIGNMENT_ERROR = {
+  NO_LINKED_CHILD: 'NO_LINKED_CHILD',
+  CHILD_REQUIRED: 'CHILD_REQUIRED',
+  STUDENT_REQUIRED: 'STUDENT_REQUIRED',
+} as const;
+
 export type StudentAssignmentState =
   | 'open'
   | 'due_today'
@@ -129,12 +136,26 @@ export class StudentAssignmentsService {
         const children = [...(await this.authz.getChildIds(actor))];
         if (children.length === 1) return children[0];
         if (children.length === 0) {
-          throw new NotFoundException('Tài khoản chưa được liên kết với học sinh nào');
+          throw new NotFoundException({
+            statusCode: 404,
+            code: ASSIGNMENT_ERROR.NO_LINKED_CHILD,
+            message: 'Tài khoản chưa được liên kết với học sinh nào',
+          });
         }
-        throw new BadRequestException('Phụ huynh có nhiều con: cần chọn con (studentId)');
+        throw new BadRequestException({
+          statusCode: 400,
+          code: ASSIGNMENT_ERROR.CHILD_REQUIRED,
+          message: 'Phụ huynh có nhiều con: cần chọn con (studentId)',
+        });
       }
       case UserRole.Admin:
-        if (!requested) throw new BadRequestException('Thiếu mã học sinh (studentId)');
+        if (!requested) {
+          throw new BadRequestException({
+            statusCode: 400,
+            code: ASSIGNMENT_ERROR.STUDENT_REQUIRED,
+            message: 'Thiếu mã học sinh (studentId)',
+          });
+        }
         return requested;
       default:
         throw new NotFoundException(NOT_FOUND_MESSAGE);

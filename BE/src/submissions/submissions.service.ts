@@ -25,6 +25,14 @@ import {
   loadUploadedFileInfos,
 } from './submission-file-info';
 
+/** Mã lỗi cố định trong body { statusCode, code, message }: app dựa vào mã, không dựa vào câu chữ. */
+export const SUBMISSION_ERROR = {
+  ALREADY_SUBMITTED: 'ALREADY_SUBMITTED',
+  SUBMISSION_EMPTY: 'SUBMISSION_EMPTY',
+  TOO_MANY_FILES: 'TOO_MANY_FILES',
+  INVALID_ATTACHMENT: 'INVALID_ATTACHMENT',
+} as const;
+
 /** Bài nộp trả về client, kèm điểm và nhận xét (null khi chưa chấm). */
 export type SubmissionView = Record<string, unknown> & {
   /** Tên thật, loại, dung lượng của từng file trong fileUrls (cùng thứ tự). */
@@ -170,7 +178,11 @@ export class SubmissionsService {
 
     // 2. Check xem học sinh đã nộp bài này chưa
     if (await this.hasSubmitted(actor.id, assignment._id)) {
-      throw new BadRequestException('You have already submitted this assignment');
+      throw new BadRequestException({
+        statusCode: 400,
+        code: SUBMISSION_ERROR.ALREADY_SUBMITTED,
+        message: 'Bạn đã nộp bài tập này rồi',
+      });
     }
 
     // 3. Bài làm: chữ và/hoặc file (fileUrl cũ gộp vào fileUrls, bỏ trùng)
@@ -179,14 +191,18 @@ export class SubmissionsService {
       ...new Set([...(dto.fileUrls ?? []), ...(dto.fileUrl ? [dto.fileUrl] : [])]),
     ];
     if (fileUrls.length > SUBMISSION_MAX_FILES) {
-      throw new BadRequestException(
-        `Tối đa ${SUBMISSION_MAX_FILES} file cho một bài nộp`,
-      );
+      throw new BadRequestException({
+        statusCode: 400,
+        code: SUBMISSION_ERROR.TOO_MANY_FILES,
+        message: `Tối đa ${SUBMISSION_MAX_FILES} file cho một bài nộp`,
+      });
     }
     if (!content && fileUrls.length === 0) {
-      throw new BadRequestException(
-        'Bài nộp cần có nội dung bài làm hoặc ít nhất một file',
-      );
+      throw new BadRequestException({
+        statusCode: 400,
+        code: SUBMISSION_ERROR.SUBMISSION_EMPTY,
+        message: 'Bài nộp cần có nội dung bài làm hoặc ít nhất một file',
+      });
     }
 
     // File tải lên qua /submissions/upload: phải của chính học sinh, đúng bài tập, chưa gắn bài nộp khác
@@ -204,9 +220,12 @@ export class SubmissionsService {
         })
         .exec();
       if (owned !== uploadedIds.length) {
-        throw new BadRequestException(
-          'File đính kèm không hợp lệ. Hãy tải file lên lại cho bài tập này',
-        );
+        throw new BadRequestException({
+          statusCode: 400,
+          code: SUBMISSION_ERROR.INVALID_ATTACHMENT,
+          message:
+            'File đính kèm không hợp lệ. Hãy tải file lên lại cho bài tập này',
+        });
       }
     }
 

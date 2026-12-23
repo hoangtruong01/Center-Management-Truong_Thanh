@@ -12,37 +12,39 @@ import {
 import { AssignmentType } from '../schemas/assignment.schema';
 
 export class CreateAssignmentDto {
-  @IsString()
-  @IsNotEmpty()
+  @IsString({ message: 'Tiêu đề phải là chuỗi ký tự' })
+  @IsNotEmpty({ message: 'Vui lòng nhập tiêu đề bài tập' })
   title: string;
 
-  @IsString()
+  @IsString({ message: 'Mô tả phải là chuỗi ký tự' })
   @IsOptional()
   description?: string;
 
-  @IsMongoId()
-  @IsNotEmpty()
+  @IsMongoId({ message: 'Lớp học không hợp lệ' })
+  @IsNotEmpty({ message: 'Vui lòng chọn lớp học' })
   classId: string;
 
-  @IsMongoId()
+  @IsMongoId({ message: 'Môn học không hợp lệ' })
   @IsOptional()
   subjectId?: string;
 
-  @IsEnum(AssignmentType)
-  @IsNotEmpty()
+  @IsEnum(AssignmentType, {
+    message: 'Loại bài không hợp lệ (chỉ nhận assignment hoặc test)',
+  })
+  @IsNotEmpty({ message: 'Vui lòng chọn loại bài' })
   type: AssignmentType;
 
-  @IsDateString()
-  @IsNotEmpty()
+  @IsDateString({}, { message: 'Hạn nộp không đúng định dạng ngày giờ' })
+  @IsNotEmpty({ message: 'Vui lòng chọn hạn nộp' })
   dueDate: string;
 
-  @IsNumber()
-  @Min(0)
-  @IsNotEmpty()
+  @IsNumber({}, { message: 'Điểm tối đa phải là số' })
+  @Min(0, { message: 'Điểm tối đa không được nhỏ hơn 0' })
+  @IsNotEmpty({ message: 'Vui lòng nhập điểm tối đa' })
   maxScore: number;
 
-  @IsArray()
-  @IsString({ each: true })
+  @IsArray({ message: 'Danh sách tệp đính kèm không hợp lệ' })
+  @IsString({ each: true, message: 'Mỗi tệp đính kèm phải là đường dẫn dạng chuỗi' })
   @IsOptional()
   attachments?: string[];
 }

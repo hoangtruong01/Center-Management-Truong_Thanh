@@ -159,6 +159,6 @@ export class AssignmentsService {
 
     if (!deleted) this.notFound();
 
-    return { message: 'Assignment deleted successfully', id };
+    return { message: 'Đã xoá bài tập', id };
   }
 }
