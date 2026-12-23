@@ -17,6 +17,8 @@ import {
   useNotificationsStore,
   Notification,
   canDeleteNotification,
+  useAuthStore,
+  useChildrenStore,
 } from "@/lib/stores";
 import { Swipeable } from "react-native-gesture-handler";
 import { Alert } from "react-native";
@@ -87,7 +89,6 @@ const formatFullDate = (date: Date) => {
 export default function NotificationsScreen() {
   const {
     notifications,
-    unreadCount,
     isLoading,
     fetchNotifications,
     markAsRead,
@@ -104,6 +105,63 @@ export default function NotificationsScreen() {
   useEffect(() => {
     fetchNotifications();
   }, []);
+
+  // Parents with several children see the selected child's notifications plus
+  // those not about a child (general ones, the parent's own). The tab badge
+  // still counts everything, so nothing about another child is missed.
+  const userId = useAuthStore((s) => s.user?._id);
+  const isParent = useAuthStore((s) => s.user?.role === "parent");
+  const { children, selectedChild, setSelectedChild, fetchChildren } =
+    useChildrenStore();
+
+  useEffect(() => {
+    if (isParent && userId && children.length === 0) fetchChildren(userId);
+  }, [isParent, userId]);
+
+  const filterByChild = isParent && children.length >= 2 && !!selectedChild;
+  const visibleNotifications = filterByChild
+    ? notifications.filter(
+        (n) => !n.studentId || n.studentId === selectedChild?._id,
+      )
+    : notifications;
+  const visibleUnread = visibleNotifications.filter((n) => !n.isRead).length;
+
+  // Unread notifications about the other children (newest first)
+  const otherChildUnread = filterByChild
+    ? notifications.filter(
+        (n) => !n.isRead && n.studentId && n.studentId !== selectedChild?._id,
+      )
+    : [];
+  const otherChildIds = Array.from(
+    new Set(otherChildUnread.map((n) => n.studentId as string)),
+  );
+  const childName = (id: string) => {
+    const child = children.find((c) => c._id === id);
+    return child?.fullName || child?.name;
+  };
+  const otherChildText =
+    otherChildIds.length === 1 && childName(otherChildIds[0])
+      ? `${childName(otherChildIds[0])} có ${otherChildUnread.length} thông báo chưa đọc`
+      : `Con khác có ${otherChildUnread.length} thông báo chưa đọc`;
+
+  const switchToOtherChild = () => {
+    const target = children.find((c) => c._id === otherChildIds[0]);
+    if (!target) return;
+    setSelectedChild(target);
+    setVisibleCount(5);
+  };
+
+  // With the child filter, only mark what is on screen: read-all would also
+  // clear the other children's unread notifications without them being seen.
+  const handleMarkAllRead = () => {
+    if (!filterByChild) {
+      markAllAsRead();
+      return;
+    }
+    visibleNotifications
+      .filter((n) => !n.isRead)
+      .forEach((n) => markAsRead(n._id));
+  };
 
   const onRefresh = async () => {
     setVisibleCount(5);
@@ -246,7 +304,7 @@ export default function NotificationsScreen() {
             <Ionicons name="notifications" size={18} color="#FFFFFF" />
           </LinearGradient>
           <View style={styles.statInfo}>
-            <Text style={styles.statValue}>{notifications.length}</Text>
+            <Text style={styles.statValue}>{visibleNotifications.length}</Text>
             <Text style={styles.statLabel}>Tổng số</Text>
           </View>
         </View>
@@ -259,18 +317,66 @@ export default function NotificationsScreen() {
             <Ionicons name="mail-unread" size={18} color="#FFFFFF" />
           </LinearGradient>
           <View style={styles.statInfo}>
-            <Text style={styles.statValue}>{unreadCount}</Text>
+            <Text style={styles.statValue}>{visibleUnread}</Text>
             <Text style={styles.statLabel}>Chưa đọc</Text>
           </View>
         </View>
       </View>
 
-      {/* Header Actions */}
-      {notifications.length > 0 && (
-        <View style={styles.headerActions}>
-          {unreadCount > 0 && (
+      {/* Child filter (parents with 2+ children) */}
+      {filterByChild && (
+        <View style={styles.childFilter}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.childChips}
+          >
+            {children.map((child) => {
+              const active = child._id === selectedChild?._id;
+              return (
+                <TouchableOpacity
+                  key={child._id}
+                  onPress={() => {
+                    setSelectedChild(child);
+                    setVisibleCount(5);
+                  }}
+                  style={[styles.childChip, active && styles.childChipActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={`Xem thông báo của ${child.fullName || child.name}`}
+                >
+                  <Text
+                    style={[
+                      styles.childChipText,
+                      active && styles.childChipTextActive,
+                    ]}
+                  >
+                    {child.fullName || child.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+          {otherChildUnread.length > 0 && (
             <TouchableOpacity
-              onPress={markAllAsRead}
+              onPress={switchToOtherChild}
+              style={styles.otherChildBanner}
+              accessibilityRole="button"
+            >
+              <Ionicons name="people" size={16} color="#1D4ED8" />
+              <Text style={styles.otherChildText}>{otherChildText}</Text>
+              <Text style={styles.otherChildAction}>Xem</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      {/* Header Actions */}
+      {visibleNotifications.length > 0 && (
+        <View style={styles.headerActions}>
+          {visibleUnread > 0 && (
+            <TouchableOpacity
+              onPress={handleMarkAllRead}
               style={styles.markAllButton}
             >
               <Ionicons name="checkmark-done" size={18} color="#3B82F6" />
@@ -292,7 +398,7 @@ export default function NotificationsScreen() {
 
       {/* Notifications List */}
       <FlatList
-        data={notifications.slice(0, visibleCount)}
+        data={visibleNotifications.slice(0, visibleCount)}
         keyExtractor={(item) => item._id}
         renderItem={renderNotification}
         contentContainerStyle={styles.listContent}
@@ -301,7 +407,7 @@ export default function NotificationsScreen() {
         }
         showsVerticalScrollIndicator={false}
         ListFooterComponent={() =>
-          notifications.length > visibleCount ? (
+          visibleNotifications.length > visibleCount ? (
             <TouchableOpacity
               style={styles.loadMoreButton}
               onPress={handleLoadMore}
@@ -309,7 +415,7 @@ export default function NotificationsScreen() {
               <Text style={styles.loadMoreText}>Xem thêm</Text>
               <Ionicons name="chevron-down" size={16} color="#3B82F6" />
             </TouchableOpacity>
-          ) : notifications.length > 0 ? (
+          ) : visibleNotifications.length > 0 ? (
             <View style={styles.noMoreContainer}>
               <Text style={styles.noMoreText}>Bạn đã xem hết thông báo</Text>
             </View>
@@ -483,6 +589,56 @@ const styles = StyleSheet.create({
     height: 40,
     backgroundColor: "#E5E7EB",
     marginHorizontal: 16,
+  },
+  childFilter: {
+    paddingTop: 12,
+    gap: 8,
+  },
+  childChips: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  childChip: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    backgroundColor: "#FFFFFF",
+    justifyContent: "center",
+  },
+  childChipActive: {
+    backgroundColor: "#2563EB",
+    borderColor: "#2563EB",
+  },
+  childChipText: {
+    fontSize: 14,
+    color: "#374151",
+    fontWeight: "500",
+  },
+  childChipTextActive: {
+    color: "#FFFFFF",
+    fontWeight: "700",
+  },
+  otherChildBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 16,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: "#EFF6FF",
+  },
+  otherChildText: {
+    flex: 1,
+    fontSize: 13,
+    color: "#1E3A8A",
+  },
+  otherChildAction: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#1D4ED8",
   },
   headerActions: {
     flexDirection: "row",
