@@ -20,6 +20,7 @@ export const SESSION_ERROR_MESSAGES: Record<string, string> = {
   SESSION_INVALID_RANGE: "Giờ kết thúc phải sau giờ bắt đầu.",
   SESSION_FIELD_ADMIN_ONLY:
     "Chỉ admin được đổi lớp, giáo viên hoặc trạng thái của buổi học. Hãy liên hệ admin.",
+  SESSION_REASON_WITHOUT_CANCEL: "Chỉ ghi lý do khi huỷ hoặc từ chối buổi học.",
 };
 
 /** Câu báo lỗi tiếng Việt cho thao tác với buổi học: theo code trước, rồi tới message của BE. */
@@ -185,6 +186,8 @@ export interface UpdateSessionData {
   conflictResolutionRequired?: boolean;
   conflictResolutionStatus?: "pending" | "resolved";
   note?: string;
+  /** Lý do từ chối/huỷ (chỉ admin, đi kèm status = "cancelled"), tối đa 500 ký tự. */
+  cancelReason?: string;
 }
 
 export interface ScheduleQuery {

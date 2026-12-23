@@ -26,6 +26,7 @@ import { useUsersStore } from "@/lib/stores/users-store";
 import { notify } from "@/lib/notify";
 import api from "@/lib/api";
 import SessionFormModal from "./session-form-modal";
+import PendingSessionsPanel from "./pending-sessions-panel";
 import ClassDetailModal from "./class-detail-modal";
 
 interface ScheduleManagerProps {
@@ -149,6 +150,8 @@ export default function ScheduleManager({
   );
   const [showManualResolutionOnly, setShowManualResolutionOnly] =
     useState(false);
+  // Tăng để tải lại lịch sau khi duyệt/từ chối buổi chờ duyệt
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Stores
   const {
@@ -238,6 +241,7 @@ export default function ScheduleManager({
     selectedBranchFilter,
     fetchSchedule,
     fetchStatistics,
+    reloadKey,
   ]);
 
   // Get teachers from users
@@ -871,6 +875,10 @@ export default function ScheduleManager({
           onClick={() => handleEditSession(session)}
           title={`${className} - ${teacherName}\n${timeStr}${
             session.status === SessionStatus.Pending ? "\nChờ duyệt" : ""
+          }${
+            session.status === SessionStatus.Cancelled && session.cancelReason
+              ? `\nĐã huỷ: ${session.cancelReason}`
+              : ""
           }`}
         >
           <div className="font-medium truncate">{className}</div>
@@ -895,6 +903,11 @@ export default function ScheduleManager({
             </div>
             <div className="text-sm text-gray-600">{teacherName}</div>
             <div className="text-sm text-gray-500 mt-1">{timeStr}</div>
+            {session.status === SessionStatus.Cancelled && session.cancelReason && (
+              <div className="text-xs text-red-700 mt-1 line-clamp-2">
+                Lý do huỷ: {session.cancelReason}
+              </div>
+            )}
             <div className="flex gap-1.5 mt-2 flex-wrap">
               <span
                 className={`px-2 py-0.5 rounded-full text-xs font-medium ${getTypeColor(
@@ -1305,6 +1318,14 @@ export default function ScheduleManager({
           </Button>
         </div>
       </div>
+
+      {/* Buổi giáo viên tạo/dời giờ, chờ admin duyệt */}
+      {canManageSchedule && (
+        <PendingSessionsPanel
+          branchId={selectedBranchFilter || undefined}
+          onChanged={() => setReloadKey((k) => k + 1)}
+        />
+      )}
 
       {/* Statistics */}
       {statistics && (
