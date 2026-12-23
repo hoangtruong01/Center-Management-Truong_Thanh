@@ -5,6 +5,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useAuthStore } from "@/lib/stores";
 
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { OfflineLayout } from "@/components/OfflineBanner";
+
+// Friendly screen with "Thử lại" when any route crashes while rendering.
+export { AppErrorBoundary as ErrorBoundary } from "@/components/AppErrorBoundary";
 
 export default function RootLayout() {
   const { loadAuthFromStorage } = useAuthStore();
@@ -16,6 +20,9 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        {/* Offline banner in the layout flow (not floating): pushes screens
+            down instead of covering their header / back button. */}
+        <OfflineLayout>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
@@ -31,6 +38,7 @@ export default function RootLayout() {
             options={{ headerShown: false }}
           />
         </Stack>
+        </OfflineLayout>
         <StatusBar style="auto" />
       </SafeAreaProvider>
     </GestureHandlerRootView>

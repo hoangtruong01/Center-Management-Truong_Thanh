@@ -1,6 +1,7 @@
 import axios from "axios";
 import * as SecureStore from "expo-secure-store";
 import { API_BASE_URL } from "./config";
+import { reportNetworkFailure, reportNetworkSuccess } from "./network-status";
 
 export { API_BASE_URL };
 
@@ -185,10 +186,17 @@ const refreshAccessToken = (): Promise<string> => {
 
 // Response interceptor - handle errors and token refresh
 api.interceptors.response.use(
-  (response) =>
-    isStaleRequest(response.config) ? dropForEndedSession() : response,
+  (response) => {
+    reportNetworkSuccess();
+    return isStaleRequest(response.config) ? dropForEndedSession() : response;
+  },
   async (error) => {
     const originalRequest = error.config;
+
+    if (error?.response) reportNetworkSuccess();
+    else if (isNetworkError(error) && !axios.isCancel(error)) {
+      reportNetworkFailure(); // probe, then show the offline banner if needed
+    }
 
     // Cancelled by abortSessionRequests, or answered after the session ended.
     if (isStaleRequest(originalRequest)) return dropForEndedSession();
