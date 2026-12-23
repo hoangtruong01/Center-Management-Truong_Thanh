@@ -9,6 +9,10 @@ import { AppModule } from '../src/app.module';
 import { User, UserDocument } from '../src/users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../src/classes/schemas/class.schema';
 import { Session, SessionDocument } from '../src/sessions/schemas/session.schema';
+import {
+  Attendance,
+  AttendanceDocument,
+} from '../src/attendance/schemas/attendance.schema';
 import { UserRole } from '../src/common/enums/role.enum';
 import { UserStatus } from '../src/common/enums/user-status.enum';
 
@@ -481,6 +485,154 @@ describe('Attendance access (e2e)', () => {
     });
   });
 
+  /**
+   * Màn Chuyên cần HS/PH: excused, rate mới, lọc classId, from/to.
+   * HS 5 học Lớp 1 và Lớp 4 (GV A). Lớp 4 có 4 buổi đã duyệt đã qua với 4 trạng thái khác nhau.
+   * Ở Lớp 1, buổi s1 đã qua nên HS 5 bị tự đánh vắng => tổng 5 buổi.
+   */
+  describe('Thống kê và lọc cho màn Chuyên cần', () => {
+    const days = { present: 30, late: 20, excused: 10, absent: 5 };
+
+    beforeAll(async () => {
+      const users = app.get<Model<UserDocument>>(getModelToken(User.name));
+      const classes = app.get<Model<ClassDocument>>(getModelToken(ClassEntity.name));
+      const sessions = app.get<Model<SessionDocument>>(getModelToken(Session.name));
+      const attendance = app.get<Model<AttendanceDocument>>(getModelToken(Attendance.name));
+
+      const [s5] = await users.create([
+        {
+          name: 'student5',
+          email: 'student5@att-test.com',
+          passwordHash: await bcrypt.hash(PASSWORD, 10),
+          role: UserRole.Student,
+          status: UserStatus.Active,
+        },
+      ]);
+      ids.student5 = s5._id.toString();
+      await classes.updateOne({ _id: ids.class1 }, { $addToSet: { studentIds: s5._id } });
+      const c4 = await classes.create({
+        name: 'Lớp 4',
+        teacherId: new Types.ObjectId(ids.teacherA),
+        studentIds: [s5._id],
+      });
+      ids.class4 = c4._id.toString();
+
+      for (const [status, d] of Object.entries(days)) {
+        const start = new Date(Date.now() - d * DAY);
+        const s = await sessions.create({
+          classId: c4._id,
+          startTime: start,
+          endTime: new Date(start.getTime() + HOUR),
+          status: 'approved',
+          createdBy: new Types.ObjectId(ids.admin),
+        });
+        dates[`c4_${status}`] = vnDate(start);
+        await attendance.create({
+          sessionId: s._id,
+          studentId: s5._id,
+          status,
+          source: 'manual',
+          markedBy: new Types.ObjectId(ids.teacherA),
+        });
+      }
+
+      const res = await http()
+        .post('/auth/login')
+        .send({ email: 'student5@att-test.com', password: PASSWORD })
+        .expect(201);
+      tokens.student5 = res.body.accessToken;
+    });
+
+    it('statistics có excused; rate = (có mặt + muộn) / tổng, có phép vẫn ở mẫu số', async () => {
+      const res = await http()
+        .get('/attendance/statistics')
+        .query({ classId: ids.class4 })
+        .set(as('student5'))
+        .expect(200);
+      expect(res.body).toEqual({
+        present: 1,
+        late: 1,
+        excused: 1,
+        absent: 1,
+        total: 4,
+        rate: 50,
+      });
+    });
+
+    it('statistics không truyền classId: tính mọi lớp (thêm buổi tự vắng ở Lớp 1)', async () => {
+      const res = await http().get('/attendance/statistics').set(as('student5')).expect(200);
+      expect(res.body).toMatchObject({ absent: 2, total: 5, rate: 40 });
+    });
+
+    it('classId sai quyền => 404 (HS ngoài lớp, PH không có con trong lớp); id sai => 404', async () => {
+      await http()
+        .get('/attendance/statistics')
+        .query({ classId: ids.class2 })
+        .set(as('student5'))
+        .expect(404);
+      await http()
+        .get('/attendance/statistics')
+        .query({ studentId: ids.student1, classId: ids.class2 })
+        .set(as('parent1'))
+        .expect(404);
+      await http()
+        .get('/attendance/statistics')
+        .query({ studentId: ids.student1, classId: ids.class1 })
+        .set(as('parent1'))
+        .expect(200);
+      await http()
+        .get('/attendance')
+        .query({ classId: 'abc' })
+        .set(as('student5'))
+        .expect(404);
+    });
+
+    it('GET /attendance không tham số lọc: giữ hành vi cũ (mọi buổi)', async () => {
+      const res = await http().get('/attendance').set(as('student5')).expect(200);
+      expect(res.body).toHaveLength(5);
+    });
+
+    it('GET /attendance from/to (ngày VN theo giờ bắt đầu buổi) + classId', async () => {
+      const res = await http()
+        .get('/attendance')
+        .query({ classId: ids.class4, from: dates.c4_late, to: dates.c4_excused })
+        .set(as('student5'))
+        .expect(200);
+      expect((res.body as Rec[]).map((r) => r.status).sort()).toEqual(['excused', 'late']);
+
+      // Chỉ from: từ ngày đó tới nay.
+      const open = await http()
+        .get('/attendance')
+        .query({ classId: ids.class4, from: dates.c4_excused })
+        .set(as('student5'))
+        .expect(200);
+      expect((open.body as Rec[]).map((r) => r.status).sort()).toEqual(['absent', 'excused']);
+    });
+
+    it('from/to sai => 400 có code', async () => {
+      const bad = await http()
+        .get('/attendance')
+        .query({ from: 'abc' })
+        .set(as('student5'))
+        .expect(400);
+      expect(bad.body.code).toBe('ATTENDANCE_INVALID_DATE');
+
+      const reversed = await http()
+        .get('/attendance')
+        .query({ from: '2026-12-10', to: '2026-12-01' })
+        .set(as('student5'))
+        .expect(400);
+      expect(reversed.body.code).toBe('ATTENDANCE_INVALID_RANGE');
+
+      const tooLong = await http()
+        .get('/attendance')
+        .query({ from: '2025-01-01', to: '2026-12-31' })
+        .set(as('student5'))
+        .expect(400);
+      expect(tooLong.body.code).toBe('ATTENDANCE_RANGE_TOO_LARGE');
+    });
+  });
+
   describe('GET /attendance/by-class-date', () => {
     it('GV lớp xem được', async () => {
       const res = await http()
@@ -489,7 +641,8 @@ describe('Attendance access (e2e)', () => {
         .set(as('teacherA'))
         .expect(200);
       expect((res.body as Rec[]).every((r) => sessOf(r) === ids.s1)).toBe(true);
-      expect(res.body.length).toBe(3);
+      // HS 1, 3, 4 và HS 5 (được thêm vào Lớp 1 ở nhóm "Thống kê và lọc").
+      expect(res.body.length).toBe(4);
     });
 
     it('GV không dạy lớp => 404', async () => {

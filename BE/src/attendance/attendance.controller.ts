@@ -55,12 +55,19 @@ export class AttendanceController {
     @CurrentActor() actor: Actor,
     @Query('sessionId') sessionId?: string,
     @Query('studentId') studentId?: string,
+    @Query('classId') classId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ) {
     if (sessionId) {
       return this.attendanceService.listBySessionForActor(actor, sessionId);
     }
     if (studentId || actor.role === UserRole.Student) {
-      return this.attendanceService.listByStudentForActor(actor, studentId);
+      return this.attendanceService.listByStudentForActor(actor, studentId, {
+        classId,
+        from,
+        to,
+      });
     }
     return [];
   }
@@ -89,8 +96,13 @@ export class AttendanceController {
   getStatistics(
     @CurrentActor() actor: Actor,
     @Query('studentId') studentId?: string,
+    @Query('classId') classId?: string,
   ) {
-    return this.attendanceService.getStatisticsForActor(actor, studentId);
+    return this.attendanceService.getStatisticsForActor(
+      actor,
+      studentId,
+      classId,
+    );
   }
 
   @Get('streak')

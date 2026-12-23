@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { AnyBulkWriteOperation, Connection, Model, Types } from 'mongoose';
 import {
@@ -49,6 +54,16 @@ type ScheduleSlot = {
   endTime?: string | null;
   room?: string;
 };
+
+/** Mã lỗi để web/mobile hiển thị đúng thông báo khi lọc theo khoảng ngày. 400 */
+export const ATTENDANCE_ERROR = {
+  INVALID_DATE: 'ATTENDANCE_INVALID_DATE',
+  INVALID_RANGE: 'ATTENDANCE_INVALID_RANGE',
+  RANGE_TOO_LARGE: 'ATTENDANCE_RANGE_TOO_LARGE',
+} as const;
+
+/** Khoảng ngày tối đa khi lọc điểm danh theo from/to. */
+const MAX_RANGE_DAYS = 366;
 
 type SessionLike = {
   _id: Types.ObjectId;
@@ -763,15 +778,23 @@ export class AttendanceService {
       .exec();
   }
 
-  /** Điểm danh của một học sinh. GV chỉ thấy các buổi thuộc lớp mình dạy/dạy thay. */
-  async listByStudentForActor(actor: Actor, studentId?: string) {
+  /**
+   * Điểm danh của một học sinh. GV chỉ thấy các buổi thuộc lớp mình dạy/dạy thay.
+   * Tuỳ chọn: classId (phải thuộc lớp), from/to (ngày VN theo giờ bắt đầu buổi).
+   */
+  async listByStudentForActor(
+    actor: Actor,
+    studentId?: string,
+    opts: { classId?: string; from?: string; to?: string } = {},
+  ) {
     const scope = await this.resolveStudentScope(actor, studentId);
+    const sessionIds = await this.narrowSessions(actor, scope.sessionIds, opts);
     await this.ensureAutoAbsentForStudent(scope.studentId);
 
     const filter: Record<string, unknown> = {
       studentId: new Types.ObjectId(scope.studentId),
     };
-    if (scope.sessionIds) filter.sessionId = { $in: scope.sessionIds };
+    if (sessionIds) filter.sessionId = { $in: sessionIds };
     return this.model
       .find(filter)
       .populate({
@@ -1056,9 +1079,90 @@ export class AttendanceService {
 
   // ==================== THỐNG KÊ ====================
 
-  async getStatisticsForActor(actor: Actor, studentId?: string) {
+  /**
+   * classId: người xem phải thuộc lớp (HS trong lớp, PH có con trong lớp, GV của lớp, admin),
+   * không thì 404. Chỉ tính các buổi của lớp đó.
+   */
+  async getStatisticsForActor(
+    actor: Actor,
+    studentId?: string,
+    classId?: string,
+  ) {
     const scope = await this.resolveStudentScope(actor, studentId);
-    return this.getStatistics(scope.studentId, scope.sessionIds);
+    const sessionIds = await this.narrowSessions(actor, scope.sessionIds, {
+      classId,
+    });
+    return this.getStatistics(scope.studentId, sessionIds);
+  }
+
+  /**
+   * Thu hẹp danh sách buổi theo lớp và khoảng ngày (theo startTime, ngày giờ VN).
+   * Trả null nếu không có điều kiện nào (giữ nguyên phạm vi cũ).
+   */
+  private async narrowSessions(
+    actor: Actor,
+    base: Types.ObjectId[] | null,
+    opts: { classId?: string; from?: string; to?: string },
+  ): Promise<Types.ObjectId[] | null> {
+    const filter: Record<string, unknown> = {};
+    if (opts.classId !== undefined) {
+      if (!isObjectIdString(opts.classId)) this.notFound();
+      await this.authz.assertClassMember(actor, opts.classId);
+      filter.classId = new Types.ObjectId(opts.classId);
+    }
+    const range = this.parseDateRange(opts.from, opts.to);
+    if (range) filter.startTime = range;
+    if (Object.keys(filter).length === 0) return base;
+
+    if (base) filter._id = { $in: base };
+    const sessions = await this.sessionModel
+      .find(filter)
+      .select('_id')
+      .lean()
+      .exec();
+    return sessions.map((s) => s._id);
+  }
+
+  /** from/to dạng ngày ISO, tính theo ngày giờ VN, tối đa 366 ngày. Sai => 400 có code. */
+  private parseDateRange(
+    from?: string,
+    to?: string,
+  ): { $gte?: Date; $lte?: Date } | null {
+    if (from === undefined && to === undefined) return null;
+    const day = (value: string) => {
+      if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: ATTENDANCE_ERROR.INVALID_DATE,
+          message: 'Ngày không hợp lệ (dùng dạng YYYY-MM-DD)',
+        });
+      }
+      return vnDayRange(value);
+    };
+    const start = from !== undefined ? day(from).start : undefined;
+    const end = to !== undefined ? day(to).end : undefined;
+    if (start && end) {
+      if (start.getTime() > end.getTime()) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: ATTENDANCE_ERROR.INVALID_RANGE,
+          message: 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc',
+        });
+      }
+      const days = (end.getTime() - start.getTime()) / (24 * 3600 * 1000);
+      if (days > MAX_RANGE_DAYS) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: ATTENDANCE_ERROR.RANGE_TOO_LARGE,
+          message: `Khoảng ngày tối đa ${MAX_RANGE_DAYS} ngày`,
+          maxDays: MAX_RANGE_DAYS,
+        });
+      }
+    }
+    return {
+      ...(start ? { $gte: start } : {}),
+      ...(end ? { $lte: end } : {}),
+    };
   }
 
   async getStreakForActor(actor: Actor, studentId?: string) {
@@ -1085,13 +1189,19 @@ export class AttendanceService {
       .find(this.studentRecordFilter(studentId, sessionIds))
       .exec();
 
-    const present = records.filter((r) => r.status === 'present').length;
-    const absent = records.filter((r) => r.status === 'absent').length;
-    const late = records.filter((r) => r.status === 'late').length;
+    const count = (s: AttendanceStatus) =>
+      records.filter((r) => r.status === s).length;
+    const present = count(AttendanceStatus.Present);
+    const absent = count(AttendanceStatus.Absent);
+    const late = count(AttendanceStatus.Late);
+    const excused = count(AttendanceStatus.Excused);
     const total = records.length;
-    const rate = total > 0 ? Math.round((present / total) * 100) : 0;
+    // Tỉ lệ đi học = (có mặt + đi muộn) / tổng buổi; buổi có phép vẫn tính ở mẫu số
+    // (khớp cách tính chuỗi ngày đi học và tổng quan của admin).
+    const rate =
+      total > 0 ? Math.round(((present + late) / total) * 100) : 0;
 
-    return { present, absent, late, total, rate };
+    return { present, absent, late, excused, total, rate };
   }
 
   // Get attendance streak for a student
