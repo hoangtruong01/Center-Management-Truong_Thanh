@@ -27,8 +27,12 @@ import {
   useFinanceStore,
 } from "@/lib/stores";
 import { router } from "expo-router";
-import api from "@/lib/api";
 import { ADMIN_PAYROLL_ENABLED } from "@/lib/finance/flags";
+import {
+  fetchAdminOverview,
+  countText,
+  type AdminOverview,
+} from "@/lib/admin/overview";
 
 const { width } = Dimensions.get("window");
 
@@ -202,12 +206,8 @@ export default function AdminDashboardScreen() {
   const [expenseSubmitting, setExpenseSubmitting] = useState(false);
   const [expenseError, setExpenseError] = useState("");
 
-  const [stats, setStats] = useState({
-    students: 0,
-    teachers: 0,
-    parents: 0,
-    totalUsers: 0,
-  });
+  // Counts from GET /admin/stats/overview; null until loaded or on error (→ "—")
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
@@ -226,7 +226,7 @@ export default function AdminDashboardScreen() {
         fetchClasses(),
         fetchIncidents(),
         fetchBranches(),
-        fetchUserStats(),
+        fetchOverviewStats(),
       ]);
     } catch (error) {
       console.error("Error loading admin data:", error);
@@ -235,34 +235,12 @@ export default function AdminDashboardScreen() {
     }
   }, []);
 
-  const fetchUserStats = async () => {
+  const fetchOverviewStats = async () => {
     try {
-      // Fetch user counts by role - BE returns full array, so we count length
-      const [studentsRes, teachersRes, parentsRes] = await Promise.all([
-        api.get("/users?role=student"),
-        api.get("/users?role=teacher"),
-        api.get("/users?role=parent"),
-      ]);
-
-      // API returns array directly
-      const studentsCount = Array.isArray(studentsRes.data)
-        ? studentsRes.data.length
-        : 0;
-      const teachersCount = Array.isArray(teachersRes.data)
-        ? teachersRes.data.length
-        : 0;
-      const parentsCount = Array.isArray(parentsRes.data)
-        ? parentsRes.data.length
-        : 0;
-
-      setStats({
-        students: studentsCount,
-        teachers: teachersCount,
-        parents: parentsCount,
-        totalUsers: studentsCount + teachersCount + parentsCount,
-      });
+      setOverview(await fetchAdminOverview());
     } catch (error) {
-      console.error("Error fetching user stats:", error);
+      console.warn("[admin] stats overview failed", (error as any)?.message);
+      setOverview(null);
     }
   };
 
@@ -318,22 +296,28 @@ export default function AdminDashboardScreen() {
   const dynamicOverviewStats = [
     {
       label: "Học sinh",
-      value: stats.students.toString(),
-      trend: "Tổng số",
+      value: countText(overview?.studentsTotal),
+      trend: overview?.studentsTrend ?? "Tổng số",
       icon: "people" as const,
       colors: ["#3B82F6", "#2563EB"],
     },
     {
       label: "Giáo viên",
-      value: stats.teachers.toString(),
-      trend: "Tổng số",
+      value: countText(overview?.teachersTotal),
+      trend:
+        typeof overview?.teachersActive === "number"
+          ? `${overview.teachersActive} đang hoạt động`
+          : "Tổng số",
       icon: "person" as const,
       colors: ["#10B981", "#059669"],
     },
     {
       label: "Khóa học",
-      value: classes.filter((c) => c.isActive).length.toString(),
-      trend: `Đang mở · ${classes.length} tổng`,
+      value: countText(overview?.classesActive),
+      trend:
+        typeof overview?.classesTotal === "number"
+          ? `Đang mở · ${overview.classesTotal} tổng`
+          : "Đang mở",
       icon: "book" as const,
       colors: ["#F59E0B", "#D97706"],
     },
