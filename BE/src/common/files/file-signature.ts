@@ -61,6 +61,9 @@ const SIGNATURES: Record<
     (b.length >= 2 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0),
   'audio/wav': (b) => startsWith(b, 'RIFF') && startsWith(b, 'WAVE', 8),
   'text/plain': isPlainText,
+  // CSV: văn bản UTF-8 (BOM EF BB BF đọc thành U+FEFF nên vẫn hợp lệ), không có byte 0.
+  'text/csv': isPlainText,
+  'application/csv': isPlainText,
 };
 
 /** MIME có chữ ký để kiểm. MIME không có trong danh sách luôn bị từ chối. */

@@ -36,6 +36,8 @@ describe('matchesMimeSignature (SEC-05)', () => {
     ['audio/mpeg', b([0xff, 0xfb, 0x90])],
     ['audio/wav', b('RIFF', [1, 2, 3, 4], 'WAVEfmt ')],
     ['text/plain', Buffer.from('Xin chào các em', 'utf8')],
+    ['text/csv', Buffer.from('Họ tên,Email\nAn,an@x.com\n', 'utf8')],
+    ['application/csv', b([0xef, 0xbb, 0xbf], 'a,b\n')],
     ['IMAGE/PNG', b([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
   ];
   it.each(ok)('%s: nội dung đúng => true', (mime, buf) => {
@@ -52,6 +54,7 @@ describe('matchesMimeSignature (SEC-05)', () => {
     ['application/zip', b('MZ\x90\x00')],
     ['text/plain', b([0x4d, 0x5a, 0x00])],
     ['text/plain', b([0xc3, 0x28])],
+    ['text/csv', b([0x4d, 0x5a, 0x00])],
     ['text/html', b('<html>')],
     ['', b('%PDF-')],
   ];
