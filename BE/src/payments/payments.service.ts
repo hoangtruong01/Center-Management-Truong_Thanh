@@ -30,6 +30,9 @@ import { PayosGateway, PayosWebhook } from './gateways/payos.gateway';
 import type { PaymentResult } from './gateways/payment.gateway';
 import { ChatGateway } from '../chat/chat.gateway';
 import { UserRole } from '../common/enums/role.enum';
+import { AccessPolicyService } from '../common/authz/access-policy.service';
+import { ActorSource, toActor } from '../common/authz/actor';
+import { sameId, toIdString } from '../common/authz/id.util';
 
 interface PayosReturnQuery {
   orderCode?: string;
@@ -49,6 +52,9 @@ const OPEN_STATUSES = [
   PaymentStatus.PENDING_CASH,
 ];
 
+/** Trang quay về chỉ hỏi lại PayOS cho giao dịch tạo trong 24 giờ gần nhất. */
+const RETURN_LOOKUP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
 /** Số lần thử lại khi mã đơn PayOS bị trùng (E11000). */
 const ORDER_CODE_MAX_ATTEMPTS = 3;
 
@@ -67,14 +73,6 @@ function isDuplicateKeyError(error: unknown, field: string): boolean {
     (e.keyValue && field in e.keyValue) ||
     e.message?.includes(field),
   );
-}
-
-/** Lấy id dạng chuỗi từ ObjectId hoặc document đã populate. */
-function refId(ref: unknown): string {
-  if (ref && typeof ref === 'object' && '_id' in ref) {
-    return String((ref as { _id: unknown })._id);
-  }
-  return String(ref);
 }
 
 /** Tách mã đơn hàng PayOS từ chuỗi 'PAYOS_<số>'. Trả null nếu không hợp lệ. */
@@ -100,34 +98,28 @@ export class PaymentsService {
     private gatewayFactory: PaymentGatewayFactory,
     private chatGateway: ChatGateway,
     private payosGateway: PayosGateway,
+    private readonly authz: AccessPolicyService,
   ) {}
 
   // ==================== OWNERSHIP HELPERS ====================
 
-  /** Danh sách id học sinh mà phụ huynh được quyền thao tác. */
+  /**
+   * Danh sách id học sinh mà phụ huynh được quyền thao tác.
+   * Dùng chung luật của AccessPolicyService (SEC-04): childrenIds do admin đặt
+   * + học sinh có email = childEmail. Không ghép theo tên/SĐT.
+   */
   async getChildIdsOfParent(parentId: string): Promise<Set<string>> {
-    const childIds = new Set<string>();
-    if (!Types.ObjectId.isValid(parentId)) return childIds;
+    if (!Types.ObjectId.isValid(parentId)) return new Set<string>();
 
     const parent = await this.userModel.findById(parentId).lean();
-    if (!parent) return childIds;
+    if (!parent) return new Set<string>();
 
-    if (Array.isArray(parent.childrenIds)) {
-      parent.childrenIds.forEach((id) => {
-        if (id) childIds.add(id.toString());
-      });
-    }
-
-    if (parent.childEmail) {
-      const child = await this.userModel
-        .findOne({ email: parent.childEmail })
-        .lean();
-      if (child?._id) {
-        childIds.add((child._id as Types.ObjectId).toString());
-      }
-    }
-
-    return childIds;
+    const actor = toActor({
+      ...parent,
+      _id: parentId,
+      role: UserRole.Parent,
+    } as ActorSource);
+    return new Set(await this.authz.getChildIds(actor));
   }
 
   /** Người gọi có được xem giao dịch này không. */
@@ -137,14 +129,13 @@ export class PaymentsService {
   ): Promise<boolean> {
     if (actor.role === UserRole.Admin) return true;
 
-    const actorId = actor._id.toString();
-    const paidBy = payment.paidBy ? refId(payment.paidBy) : '';
-    const studentId = payment.studentId ? refId(payment.studentId) : '';
+    if (sameId(actor._id, payment.paidBy) || sameId(actor._id, payment.studentId)) {
+      return true;
+    }
 
-    if (actorId === paidBy || actorId === studentId) return true;
-
+    const studentId = toIdString(payment.studentId);
     if (actor.role === UserRole.Parent && studentId) {
-      const children = await this.getChildIdsOfParent(actorId);
+      const children = await this.getChildIdsOfParent(String(actor._id));
       return children.has(studentId);
     }
 
@@ -177,7 +168,7 @@ export class PaymentsService {
     let studentId = userId;
     if (userRole === UserRole.Parent && dto.studentId) {
       const children = await this.getChildIdsOfParent(userId);
-      if (!children.has(dto.studentId)) {
+      if (!children.has(toIdString(dto.studentId) ?? '')) {
         throw new ForbiddenException(
           'Bạn chỉ có thể thanh toán cho học sinh được liên kết với tài khoản',
         );
@@ -756,6 +747,16 @@ export class PaymentsService {
       return result(false, 'Giao dịch đã bị hủy');
     }
 
+    // Giao dịch quá cũ: không gọi PayOS nữa (route công khai, tránh bị dùng để khuếch đại
+    // lời gọi). Kết quả cuối vẫn do webhook có chữ ký ghi nhận.
+    const createdAt = (payment as { createdAt?: Date }).createdAt;
+    if (
+      createdAt instanceof Date &&
+      Date.now() - createdAt.getTime() > RETURN_LOOKUP_MAX_AGE_MS
+    ) {
+      return result(false, 'Đang xử lý giao dịch');
+    }
+
     const link = await this.payosGateway
       .getPaymentLink(orderCode)
       .catch((error: Error) => {
@@ -808,7 +809,7 @@ export class PaymentsService {
 
     const payment = await this.paymentModel.findById(paymentId);
 
-    if (!payment || refId(payment.paidBy) !== actor._id.toString()) {
+    if (!payment || !sameId(payment.paidBy, actor._id)) {
       throw new NotFoundException('Không tìm thấy giao dịch');
     }
 

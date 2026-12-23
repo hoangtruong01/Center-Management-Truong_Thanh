@@ -12,6 +12,7 @@ import {
   HttpCode,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { PaymentsService } from './payments.service';
 import {
@@ -26,6 +27,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
+import { AnyRole } from '../common/decorators/any-role.decorator';
 
 interface PayosReturnQuery {
   orderCode?: string;
@@ -62,6 +64,9 @@ export class PaymentsController {
   // ==================== PAYOS ====================
 
   @Get('payos/return')
+  // Route công khai (trình duyệt quay về từ PayOS): giới hạn chặt để không bị dùng dò trạng thái
+  // giao dịch hoặc khuếch đại lời gọi ra PayOS (G4b-V2).
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   async payosReturn(
     @Query() queryParams: PayosReturnQuery,
     @Res() res: Response,
@@ -190,6 +195,7 @@ export class PaymentsController {
 
   @Get(':id')
   @UseGuards(JwtAuthGuard)
+  @AnyRole() // quyền xem từng giao dịch kiểm trong service (trả 404 nếu không phải của mình)
   async findById(@Request() req, @Param('id') id: string) {
     return this.paymentsService.findById(id, req.user);
   }

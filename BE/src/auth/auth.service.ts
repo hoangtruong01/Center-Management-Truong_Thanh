@@ -1,4 +1,9 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
@@ -14,6 +19,8 @@ import { UpdateUserDto } from '../users/dto/update-user.dto';
 import { InvitesService } from '../invites/invites.service';
 import { RegisterByInviteDto } from './dto/register-by-invite.dto';
 import { ApprovalsService } from '../approvals/approvals.service';
+import { ChangePasswordDto } from './dto/change-password.dto';
+import { isBlockedStatus } from './jwt.strategy';
 
 interface JwtPayload {
   sub: string;
@@ -106,13 +113,36 @@ export class AuthService {
     return rest;
   }
 
+  /**
+   * Đăng ký công khai: tạo học sinh ở trạng thái chờ duyệt, KHÔNG cấp token.
+   * Admin duyệt qua luồng approvals (giống đăng ký bằng lời mời).
+   * Trùng email/SĐT vẫn trả cùng một câu trả lời để không lộ ai đã có tài khoản.
+   */
   async register(dto: RegisterDto) {
-    const created = await this.usersService.create({
-      ...dto,
-      role: UserRole.Student,
-    });
-    const tokens = this.signTokens(created);
-    return { user: this.sanitize(created), ...tokens };
+    const response = {
+      message:
+        'Đã gửi đăng ký. Tài khoản sẽ dùng được sau khi trung tâm duyệt.',
+      status: UserStatus.Pending,
+    };
+    let created: User;
+    try {
+      created = await this.usersService.create({
+        name: dto.name,
+        email: dto.email.trim().toLowerCase(),
+        phone: dto.phone,
+        password: dto.password,
+        branchId: dto.branchId,
+        role: UserRole.Student,
+        status: UserStatus.Pending,
+      });
+    } catch (error) {
+      if (error instanceof ConflictException) return response;
+      throw error;
+    }
+    await this.approvalsService.createRegisterRequest(
+      this.extractUserId(created as UserIdentity),
+    );
+    return response;
   }
 
   async validateUser(
@@ -142,12 +172,46 @@ export class AuthService {
     };
   }
 
-  async changePassword(userId: string, newPassword: string) {
+  /**
+   * Đổi mật khẩu của chính người đang đăng nhập.
+   * - Bình thường: phải nhập đúng mật khẩu hiện tại (chống chiếm tài khoản khi lộ token).
+   * - Lần đổi bắt buộc (mustChangePassword): không cần mật khẩu hiện tại.
+   * Lỗi trả 400 (không phải 401) để client không tự đăng xuất.
+   */
+  async changePassword(
+    actor: { _id?: unknown; id?: string; email: string },
+    dto: ChangePasswordDto,
+  ) {
+    const actorId = this.extractUserId(actor as UserIdentity);
+    const user = await this.usersService.findByEmail(actor.email);
+    if (
+      !user ||
+      !user.passwordHash ||
+      this.extractUserId(user as UserIdentity) !== actorId
+    ) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    if (!user.mustChangePassword) {
+      const currentOk =
+        typeof dto.currentPassword === 'string' &&
+        dto.currentPassword.length > 0 &&
+        (await bcrypt.compare(dto.currentPassword, user.passwordHash));
+      if (!currentOk) {
+        throw new BadRequestException('Mật khẩu hiện tại không đúng');
+      }
+    }
+    if (await bcrypt.compare(dto.newPassword, user.passwordHash)) {
+      throw new BadRequestException(
+        'Mật khẩu mới phải khác mật khẩu hiện tại',
+      );
+    }
+
     const payload: UpdateUserDto = {
-      password: newPassword,
+      password: dto.newPassword,
       mustChangePassword: false,
     };
-    await this.usersService.update(userId, payload);
+    await this.usersService.update(actorId, payload);
     return { message: 'Đổi mật khẩu thành công' };
   }
 
@@ -184,6 +248,10 @@ export class AuthService {
       }) as JwtPayload;
       const user = await this.usersService.findById(payload.sub);
       if (!user) throw new UnauthorizedException('User not found');
+      // Tài khoản đã bị khoá hoặc chưa duyệt không được làm mới token.
+      if (isBlockedStatus(user.status)) {
+        throw new UnauthorizedException('User is not active');
+      }
       const userIdentity = user as UserIdentity;
       const tokens = this.signTokens(userIdentity);
       return { user: this.sanitize(userIdentity), ...tokens };

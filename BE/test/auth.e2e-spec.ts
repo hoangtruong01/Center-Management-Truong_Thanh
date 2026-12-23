@@ -9,6 +9,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { User, UserDocument } from '../src/users/schemas/user.schema';
 import { UserRole } from '../src/common/enums/role.enum';
 import { UserStatus } from '../src/common/enums/user-status.enum';
+import { ApprovalRequest } from '../src/approvals/schemas/approval-request.schema';
 
 describe('Auth API (e2e)', () => {
   let app: INestApplication;
@@ -57,7 +58,7 @@ describe('Auth API (e2e)', () => {
         email: 'inactive@auth-test.com',
         passwordHash: await bcrypt.hash(password, 10),
         role: UserRole.Student,
-        status: UserStatus.Inactive,
+        status: UserStatus.Locked,
       },
     ]);
   });
@@ -114,15 +115,14 @@ describe('Auth API (e2e)', () => {
         .expect(401); // Auth service returns 401 Unauthorized for non-active users
     });
 
-    // Note: Based on auth.service.ts line 80, inactive users are still allowed to login
-    // The status check only applies to non-active status
-    it('should allow inactive user to login (current behavior)', async () => {
-      const res = await request(app.getHttpServer()).post('/auth/login').send({
-        email: 'inactive@auth-test.com',
-        password: 'Test123!',
-      });
-      // Current implementation allows inactive users - this might be a bug to fix
-      expect([201, 401]).toContain(res.status);
+    it('should reject locked user', async () => {
+      await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({
+          email: 'inactive@auth-test.com',
+          password: 'Test123!',
+        })
+        .expect(401);
     });
   });
 
@@ -314,6 +314,202 @@ describe('Auth API (e2e)', () => {
           newPassword: '12345',
         })
         .expect(400);
+    });
+  });
+
+  // ===== SEC-04 Đợt 0: G3-4, G3-5, G3-9, G3-V2 =====
+  describe('SEC: đăng ký công khai chờ duyệt (G3-5, G3-9)', () => {
+    it('tạo tài khoản pending, không cấp token, không đăng nhập được', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({
+          name: 'Self Register',
+          email: 'Self.Register@auth-test.com',
+          password: 'Register123!',
+        })
+        .expect(201);
+
+      expect(res.body.status).toBe(UserStatus.Pending);
+      expect(res.body.accessToken).toBeUndefined();
+      expect(res.body.refreshToken).toBeUndefined();
+      expect(res.body.user).toBeUndefined();
+
+      const userModel = app.get<typeof mongoose.Model<UserDocument>>(
+        getModelToken(User.name),
+      );
+      const saved = (await userModel
+        .findOne({ email: 'self.register@auth-test.com' })
+        .lean()) as { _id?: unknown; status?: string; role?: string } | null;
+      expect(saved?.status).toBe(UserStatus.Pending);
+      expect(saved?.role).toBe(UserRole.Student);
+
+      const approvalModel = app.get<typeof mongoose.Model<any>>(
+        getModelToken(ApprovalRequest.name),
+      );
+      const pending = await approvalModel
+        .findOne({ userId: String(saved?._id), type: 'register' })
+        .lean();
+      expect(pending).toBeTruthy();
+
+      await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: 'self.register@auth-test.com', password: 'Register123!' })
+        .expect(401);
+    });
+
+    it('email đã tồn tại vẫn trả cùng câu trả lời, không tạo thêm', async () => {
+      const first = await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({
+          name: 'Dup',
+          email: 'active@auth-test.com',
+          password: 'Register123!',
+        })
+        .expect(201);
+      expect(first.body.status).toBe(UserStatus.Pending);
+
+      // Tài khoản thật không bị đổi
+      await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: 'active@auth-test.com', password: 'Test123!' })
+        .expect(201);
+    });
+
+    it('từ chối branchId không phải ObjectId', async () => {
+      await request(app.getHttpServer())
+        .post('/auth/register')
+        .send({
+          name: 'Bad Branch',
+          email: 'bad-branch@auth-test.com',
+          password: 'Register123!',
+          branchId: 'ALL',
+        })
+        .expect(400);
+    });
+  });
+
+  describe('SEC: buộc đổi mật khẩu mặc định (G3-4)', () => {
+    let userModel: mongoose.Model<UserDocument>;
+
+    beforeAll(() => {
+      userModel = app.get<typeof mongoose.Model<UserDocument>>(
+        getModelToken(User.name),
+      );
+    });
+
+    const login = async (email: string, password: string) => {
+      const res = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email, password })
+        .expect(201);
+      return res.body.accessToken as string;
+    };
+
+    it('chặn mọi route trừ change-password khi còn cờ, mở lại sau khi đổi', async () => {
+      await userModel.create({
+        name: 'Must Change 4',
+        email: 'mustchange4@auth-test.com',
+        passwordHash: await bcrypt.hash('123456789', 10),
+        role: UserRole.Student,
+        status: UserStatus.Active,
+        mustChangePassword: true,
+      });
+      const token = await login('mustchange4@auth-test.com', '123456789');
+
+      const blocked = await request(app.getHttpServer())
+        .get('/classes')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+      expect(blocked.body.code).toBe('MUST_CHANGE_PASSWORD');
+
+      // Không được giữ nguyên mật khẩu mặc định
+      await request(app.getHttpServer())
+        .post('/auth/change-password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ newPassword: '123456789' })
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .post('/auth/change-password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ newPassword: 'Changed123!' })
+        .expect(201);
+
+      // Cùng token, cờ đã tắt: dùng lại được
+      await request(app.getHttpServer())
+        .get('/classes')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+    });
+
+    it('đổi mật khẩu bình thường phải nhập đúng mật khẩu hiện tại', async () => {
+      await userModel.create({
+        name: 'Normal Change',
+        email: 'normalchange@auth-test.com',
+        passwordHash: await bcrypt.hash('Current123!', 10),
+        role: UserRole.Parent,
+        status: UserStatus.Active,
+        mustChangePassword: false,
+      });
+      const token = await login('normalchange@auth-test.com', 'Current123!');
+
+      await request(app.getHttpServer())
+        .post('/auth/change-password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ newPassword: 'Hijacked123!' })
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .post('/auth/change-password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ currentPassword: 'Wrong123!', newPassword: 'Hijacked123!' })
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .post('/auth/change-password')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ currentPassword: 'Current123!', newPassword: 'Next123!' })
+        .expect(201);
+
+      await login('normalchange@auth-test.com', 'Next123!');
+    });
+  });
+
+  describe('SEC: token của tài khoản bị khoá không còn dùng được', () => {
+    it('access token và refresh token bị từ chối sau khi khoá', async () => {
+      const userModel = app.get<typeof mongoose.Model<UserDocument>>(
+        getModelToken(User.name),
+      );
+      await userModel.create({
+        name: 'Soon Locked',
+        email: 'soonlocked@auth-test.com',
+        passwordHash: await bcrypt.hash('Locked123!', 10),
+        role: UserRole.Student,
+        status: UserStatus.Active,
+      });
+      const res = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: 'soonlocked@auth-test.com', password: 'Locked123!' })
+        .expect(201);
+
+      await request(app.getHttpServer())
+        .get('/classes')
+        .set('Authorization', `Bearer ${res.body.accessToken}`)
+        .expect(200);
+
+      await userModel.updateOne(
+        { email: 'soonlocked@auth-test.com' },
+        { $set: { status: UserStatus.Locked } },
+      );
+
+      await request(app.getHttpServer())
+        .get('/classes')
+        .set('Authorization', `Bearer ${res.body.accessToken}`)
+        .expect(401);
+      await request(app.getHttpServer())
+        .post('/auth/refresh')
+        .send({ refreshToken: res.body.refreshToken })
+        .expect(401);
     });
   });
 });

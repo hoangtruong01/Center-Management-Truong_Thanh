@@ -6,6 +6,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
+import { AuthzModule } from './common/authz/authz.module';
 import { UsersModule } from './users/users.module';
 import { ClassesModule } from './classes/classes.module';
 import { SessionsModule } from './sessions/sessions.module';
@@ -64,6 +65,7 @@ const isTestEnv = process.env.NODE_ENV === 'test';
         };
       },
     }),
+    AuthzModule,
     AuthModule,
     UsersModule,
     ClassesModule,

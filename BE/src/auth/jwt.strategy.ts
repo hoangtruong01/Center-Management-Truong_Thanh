@@ -4,6 +4,12 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { UsersService } from '../users/users.service';
 import { RequestWithUser } from '../common/interfaces/request-with-user';
 import { UserDocument } from '../users/schemas/user.schema';
+import { UserStatus } from '../common/enums/user-status.enum';
+
+/** Pending/Locked bị chặn. Bản ghi cũ không có status vẫn qua (mặc định schema là active). */
+export function isBlockedStatus(status: unknown): boolean {
+  return status === UserStatus.Locked || status === UserStatus.Pending;
+}
 
 interface JwtPayload {
   sub: string;
@@ -29,8 +35,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(req: RequestWithUser, payload: JwtPayload) {
-    const user = await this.usersService.findById(payload.sub);
+    const user = await this.usersService
+      .findById(payload.sub)
+      .catch(() => null);
     if (!user) throw new UnauthorizedException('User not found');
+    // Token cũ của tài khoản đã bị khoá hoặc chưa được duyệt không còn dùng được.
+    if (isBlockedStatus(user.status)) {
+      throw new UnauthorizedException('User is not active');
+    }
     // attach for downstream guards
     req.user = user as UserDocument;
     return user;

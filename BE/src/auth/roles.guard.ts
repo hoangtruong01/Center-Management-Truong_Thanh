@@ -1,23 +1,5 @@
-import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
-import { UserRole } from '../common/enums/role.enum';
-import { ROLES_KEY } from './roles.decorator';
-
-@Injectable()
-export class RolesGuard implements CanActivate {
-  constructor(private reflector: Reflector) {}
-
-  canActivate(context: ExecutionContext): boolean {
-    const requiredRoles = this.reflector.getAllAndOverride<UserRole[]>(
-      ROLES_KEY,
-      [context.getHandler(), context.getClass()],
-    );
-
-    if (!requiredRoles) {
-      return true;
-    }
-
-    const { user } = context.switchToHttp().getRequest();
-    return requiredRoles.some((role) => user.role === role);
-  }
-}
+/**
+ * Đã gộp về một bản duy nhất ở common/guards/roles.guard.ts (SEC-04).
+ * Giữ file này để các import cũ vẫn chạy; code mới import từ common.
+ */
+export { RolesGuard } from '../common/guards/roles.guard';

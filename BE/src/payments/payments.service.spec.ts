@@ -19,6 +19,7 @@ import { PaymentsService } from './payments.service';
 import { PayosGateway } from './gateways/payos.gateway';
 import { PaymentMethod, PaymentStatus } from './schemas/payment.schema';
 import { UserRole } from '../common/enums/role.enum';
+import { AccessPolicyService } from '../common/authz/access-policy.service';
 
 const ORIGINAL_ENV = { ...process.env };
 
@@ -75,6 +76,10 @@ function buildService() {
     save: jest.fn(async () => undefined),
   }));
 
+  // Bộ kiểm quyền thật (SEC-04), dùng chung userModel giả; lớp học không dùng trong payments.
+  const classModel: any = { aggregate: jest.fn() };
+  const authz = new AccessPolicyService(userModel, classModel);
+
   const service = new PaymentsService(
     paymentModel,
     transactionModel,
@@ -84,6 +89,7 @@ function buildService() {
     gatewayFactory,
     chatGateway,
     payosGateway,
+    authz,
   );
 
   return {
@@ -581,6 +587,20 @@ describe('PaymentsService.handlePayosReturn (SEC-01)', () => {
     expect(result.success).toBe(false);
     expect(ctx.paymentModel.findOneAndUpdate).not.toHaveBeenCalled();
     expect(ctx.paymentRequestsService.markAsPaid).not.toHaveBeenCalled();
+  });
+
+  it('does not call PayOS for payments older than 24h (G4b-V2)', async () => {
+    ctx.paymentModel.findOne.mockImplementation(async () =>
+      makePayment({ createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) }),
+    );
+
+    const result = await ctx.service.handlePayosReturn({
+      orderCode: '1766000000000123',
+    });
+
+    expect(result.success).toBe(false);
+    expect(ctx.payosGateway.getPaymentLink).not.toHaveBeenCalled();
+    expect(ctx.paymentModel.findOneAndUpdate).not.toHaveBeenCalled();
   });
 
   it('does NOT trust cancel=true from the query string', async () => {

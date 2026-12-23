@@ -6,7 +6,9 @@ import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { RegisterByInviteDto } from './dto/register-by-invite.dto';
-import { ForceChangePasswordDto } from './dto/change-password.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
+import { AllowWhenMustChangePassword } from '../common/decorators/allow-must-change-password.decorator';
+import { AnyRole } from '../common/decorators/any-role.decorator';
 import {
   ForgotPasswordDto,
   ContactAdminDto,
@@ -21,8 +23,11 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Đăng ký tài khoản (mặc định role student)' })
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'Gửi đăng ký tài khoản học sinh. Tài khoản ở trạng thái chờ duyệt, không cấp token',
+  })
   @ApiBody({ type: RegisterDto })
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
@@ -55,16 +60,20 @@ export class AuthController {
 
   @Post('change-password')
   @UseGuards(JwtAuthGuard)
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @AnyRole()
+  @AllowWhenMustChangePassword()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Đổi mật khẩu (bắt buộc khi đăng nhập lần đầu)' })
-  @ApiBody({ type: ForceChangePasswordDto })
+  @ApiOperation({
+    summary:
+      'Đổi mật khẩu. Cần currentPassword, trừ lần đổi bắt buộc khi đăng nhập bằng mật khẩu mặc định',
+  })
+  @ApiBody({ type: ChangePasswordDto })
   changePassword(
     @Request() req: RequestWithUser,
-    @Body() dto: ForceChangePasswordDto,
+    @Body() dto: ChangePasswordDto,
   ) {
-    const userId = req.user._id?.toString() || req.user.id;
-    return this.authService.changePassword(userId, dto.newPassword);
+    return this.authService.changePassword(req.user, dto);
   }
 
   @Post('forgot-password')

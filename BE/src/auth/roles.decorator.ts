@@ -1,5 +1,5 @@
-import { SetMetadata } from '@nestjs/common';
-import { UserRole } from '../common/enums/role.enum';
-
-export const ROLES_KEY = 'roles';
-export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES_KEY, roles);
+/**
+ * Đã gộp về common/decorators/roles.decorator.ts (SEC-04).
+ * Giữ file này để các import cũ vẫn chạy; code mới import từ common.
+ */
+export { ROLES_KEY, Roles } from '../common/decorators/roles.decorator';
