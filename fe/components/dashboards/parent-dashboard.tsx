@@ -30,6 +30,7 @@ import {
 import { useAuthStore } from "@/lib/stores/auth-store";
 import api from "@/lib/api";
 import { uploadToCloudinary } from "@/lib/cloudinary";
+import { profileErrorMessage, saveMyProfile } from "@/lib/profile";
 import {
   studentGradingService,
   StudentGradeRecord,
@@ -256,10 +257,11 @@ function SettingsModal({
         }
       }
 
-      await api.patch(`/users/${userId}`, {
+      // Tự sửa hồ sơ: chỉ name, phone, avatarUrl (PATCH /users/me/profile); cập nhật auth-store.
+      await saveMyProfile({
         name: formData.name,
         phone: formData.phone,
-        avatarURL: avatarUrl,
+        avatarUrl,
       });
 
       toast.success("Cập nhật thông tin thành công!", {
@@ -276,8 +278,7 @@ function SettingsModal({
       setIsEditing(false);
       window.location.reload();
     } catch (error: unknown) {
-      const err = error as { response?: { data?: { message?: string } } };
-      toast.error(err.response?.data?.message || "Cập nhật thất bại", {
+      toast.error(profileErrorMessage(error, "Cập nhật thất bại"), {
         position: "top-right",
         autoClose: 3000,
         hideProgressBar: false,

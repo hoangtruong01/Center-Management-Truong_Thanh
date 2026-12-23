@@ -32,13 +32,13 @@ import api from "@/lib/api";
 import { openDocumentFile } from "@/lib/services/document-files";
 import { AlertTriangle } from "lucide-react";
 import { uploadToCloudinary } from "@/lib/cloudinary";
+import { profileErrorMessage, saveMyProfile } from "@/lib/profile";
 import {
   studentGradingService,
   StudentGradeRecord,
   StudentRankInfo,
 } from "@/lib/services/student-grading.service";
 import { GRADE_CATEGORY_LABELS } from "@/lib/services/teacher-grading.service";
-import { toLocalDateInput } from "@/lib/date";
 import { ATTENDANCE_RATE_HINT, formatAttendanceRate } from "@/lib/attendance-rate";
 
 // Helper functions for week navigation
@@ -339,14 +339,10 @@ function SettingsModal({
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Form state
+  // Form state. HS chỉ tự sửa họ tên, SĐT, ảnh; ngày sinh / giới tính do trung tâm cập nhật.
   const [formData, setFormData] = useState({
     name: user.name,
     phone: user.phone || "",
-    dateOfBirth: user.dateOfBirth
-      ? toLocalDateInput(user.dateOfBirth)
-      : "",
-    gender: user.gender || "",
   });
 
   // Xử lý khi chọn file ảnh
@@ -391,20 +387,19 @@ function SettingsModal({
         }
       }
 
-      await api.patch(`/users/${userId}`, {
+      // Tự sửa hồ sơ: chỉ name, phone, avatarUrl (PATCH /users/me/profile); cập nhật auth-store.
+      await saveMyProfile({
         name: formData.name,
         phone: formData.phone,
-        dateOfBirth: formData.dateOfBirth,
-        gender: formData.gender,
-        avatarURL: avatarUrl,
+        avatarUrl,
       });
 
       toast.success("Cập nhật thông tin thành công!");
       setIsEditing(false);
       // Reload page to reflect changes or rely on parent refetch
       window.location.reload();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Cập nhật thất bại");
+    } catch (error: unknown) {
+      toast.error(profileErrorMessage(error, "Cập nhật thất bại"));
     } finally {
       setIsLoading(false);
     }
@@ -536,32 +531,19 @@ function SettingsModal({
             </div>
             <div className="space-y-2">
               <label className="text-gray-700 font-medium">Giới tính</label>
-              {isEditing ? (
-                <select
-                  className="w-full rounded-lg border border-blue-300 px-3 py-2.5 transition-all appearance-none"
-                  value={formData.gender}
-                  onChange={(e) => handleInputChange("gender", e.target.value)}
-                >
-                  <option value="">Chọn giới tính</option>
-                  <option value="male">Nam</option>
-                  <option value="female">Nữ</option>
-                  <option value="other">Khác</option>
-                </select>
-              ) : (
-                <input
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2.5 focus:outline-none bg-gray-50 text-gray-700"
-                  defaultValue={
-                    user.gender === "male"
-                      ? "Nam"
-                      : user.gender === "female"
-                        ? "Nữ"
-                        : user.gender === "other"
-                          ? "Khác"
-                          : "Chưa cập nhật"
-                  }
-                  readOnly
-                />
-              )}
+              <input
+                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 focus:outline-none bg-gray-50 text-gray-700"
+                value={
+                  user.gender === "male"
+                    ? "Nam"
+                    : user.gender === "female"
+                      ? "Nữ"
+                      : user.gender === "other"
+                        ? "Khác"
+                        : "Chưa cập nhật"
+                }
+                readOnly
+              />
             </div>
           </div>
 
@@ -569,23 +551,13 @@ function SettingsModal({
             <div className="space-y-2">
               <label className="text-gray-700 font-medium">Ngày sinh</label>
               <input
-                type={isEditing ? "date" : "text"}
-                className={`w-full rounded-lg border px-3 py-2.5 transition-all ${
-                  isEditing
-                    ? "border-blue-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                    : "border-gray-300"
-                }`}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 focus:outline-none bg-gray-50 text-gray-700"
                 value={
-                  isEditing
-                    ? formData.dateOfBirth
-                    : user.dateOfBirth
-                      ? new Date(user.dateOfBirth).toLocaleDateString("vi-VN")
-                      : "Chưa cập nhật"
+                  user.dateOfBirth
+                    ? new Date(user.dateOfBirth).toLocaleDateString("vi-VN")
+                    : "Chưa cập nhật"
                 }
-                onChange={(e) =>
-                  handleInputChange("dateOfBirth", e.target.value)
-                }
-                readOnly={!isEditing}
+                readOnly
               />
             </div>
             <div className="space-y-2">
@@ -680,10 +652,6 @@ function SettingsModal({
                     setFormData({
                       name: user.name,
                       phone: user.phone || "",
-                      dateOfBirth: user.dateOfBirth
-                        ? toLocalDateInput(user.dateOfBirth)
-                        : "",
-                      gender: user.gender || "",
                     });
                   }}
                   variant="outline"
