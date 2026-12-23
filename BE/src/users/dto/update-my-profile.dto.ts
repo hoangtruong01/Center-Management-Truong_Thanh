@@ -3,10 +3,10 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  IsUrl,
   Matches,
   MaxLength,
 } from 'class-validator';
+import { IsAllowedAvatarUrl } from '../../common/security/avatar-url';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -35,13 +35,13 @@ export class UpdateMyProfileDto {
   })
   phone?: string;
 
-  /** URL ảnh (hiện là secure_url của Cloudinary), không nhận data URI/base64. */
+  /**
+   * secure_url của ảnh tải lên Cloudinary của trung tâm; không nhận data URI/base64,
+   * http hay domain khác (xem common/security/avatar-url.ts).
+   */
   @IsOptional()
   @IsString()
   @MaxLength(500, { message: 'Đường dẫn ảnh tối đa 500 ký tự' })
-  @IsUrl(
-    { protocols: ['https'], require_protocol: true },
-    { message: 'Ảnh đại diện phải là đường dẫn https' },
-  )
+  @IsAllowedAvatarUrl()
   avatarUrl?: string;
 }

@@ -61,6 +61,7 @@ describe('PATCH /users/me/profile (e2e)', () => {
       ['student', UserRole.Student, '0910000001'],
       ['parent', UserRole.Parent, '0910000002'],
       ['teacher', UserRole.Teacher, '0910000003'],
+      ['admin', UserRole.Admin, '0910000004'],
     ];
     for (const [key, role, phone] of roles) {
       await users.create({
@@ -149,6 +150,53 @@ describe('PATCH /users/me/profile (e2e)', () => {
       `https://res.cloudinary.com/${'a'.repeat(500)}.jpg`,
     ]) {
       await patchAs('parent', { avatarUrl }).expect(400);
+    }
+  });
+
+  it('avatarUrl chỉ nhận Cloudinary của trung tâm: me/profile, POST /users, PATCH /users/:id', async () => {
+    const original = process.env.CLOUDINARY_CLOUD_NAME;
+    process.env.CLOUDINARY_CLOUD_NAME = 'trungtam';
+    try {
+      const own =
+        'https://res.cloudinary.com/trungtam/image/upload/v1/avatars/a.jpg';
+      const bad = [
+        'https://res.cloudinary.com/khac/image/upload/v1/a.jpg',
+        'https://evil.example/trungtam/image/upload/a.jpg',
+        'https://res.cloudinary.com/trungtam/raw/upload/a.html',
+      ];
+      await patchAs('parent', { avatarUrl: own }).expect(200);
+      for (const avatarUrl of bad) {
+        await patchAs('parent', { avatarUrl }).expect(400);
+      }
+
+      const admin = { Authorization: `Bearer ${tokens.admin}` };
+      const studentId = String((await doc('student'))?._id);
+      for (const avatarUrl of bad) {
+        await http()
+          .patch(`/users/${studentId}`)
+          .set(admin)
+          .send({ avatarUrl })
+          .expect(400);
+        await http()
+          .post('/users')
+          .set(admin)
+          .send({
+            name: 'HS ảnh lạ',
+            email: 'hs-anh@me.test',
+            role: UserRole.Student,
+            avatarUrl,
+          })
+          .expect(400);
+      }
+      await http()
+        .patch(`/users/${studentId}`)
+        .set(admin)
+        .send({ avatarUrl: own })
+        .expect(200);
+      expect((await doc('student'))?.avatarUrl).toBe(own);
+    } finally {
+      if (original === undefined) delete process.env.CLOUDINARY_CLOUD_NAME;
+      else process.env.CLOUDINARY_CLOUD_NAME = original;
     }
   });
 });

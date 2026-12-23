@@ -12,6 +12,7 @@ import {
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { UserRole } from '../../common/enums/role.enum';
+import { IsAllowedAvatarUrl } from '../../common/security/avatar-url';
 import { UserStatus } from '../../common/enums/user-status.enum';
 import { Gender, ScholarshipType } from '../schemas/user.schema';
 
@@ -45,8 +46,10 @@ export class CreateUserDto {
   @IsEnum(UserRole)
   role?: UserRole;
 
+  // Chỉ ảnh trên Cloudinary của trung tâm (kiểm khi ghi; xem common/security/avatar-url.ts).
   @IsOptional()
   @IsString()
+  @IsAllowedAvatarUrl()
   avatarUrl?: string;
 
   @IsOptional()

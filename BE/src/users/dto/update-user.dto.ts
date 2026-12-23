@@ -11,6 +11,7 @@ import {
   Max,
 } from 'class-validator';
 import { UserRole } from '../../common/enums/role.enum';
+import { IsAllowedAvatarUrl } from '../../common/security/avatar-url';
 import { UserStatus } from '../../common/enums/user-status.enum';
 import { Gender, ScholarshipType } from '../schemas/user.schema';
 
@@ -35,8 +36,10 @@ export class UpdateUserDto extends PartialType(CreateUserDto) {
   @IsEnum(Gender)
   gender?: Gender;
 
+  // Chỉ ảnh trên Cloudinary của trung tâm (kiểm khi ghi; xem common/security/avatar-url.ts).
   @IsOptional()
   @IsString()
+  @IsAllowedAvatarUrl()
   avatarUrl?: string;
 
   // Thông tin phụ huynh của học sinh
