@@ -201,13 +201,6 @@ export interface ScheduleQuery {
   status?: SessionStatus;
 }
 
-export interface GenerateSessionsData {
-  classId: string;
-  startDate: string;
-  endDate: string;
-  type?: SessionType;
-}
-
 export interface ConflictCheckData {
   /** Admin: GV cần kiểm; bỏ trống được khi có classId (lớp chưa gán GV). */
   teacherId?: string;
@@ -305,11 +298,6 @@ interface ScheduleActions {
   createSession: (data: CreateSessionData) => Promise<Session>;
   updateSession: (id: string, data: UpdateSessionData) => Promise<Session>;
   deleteSession: (id: string) => Promise<void>;
-
-  // Bulk operations
-  generateSessions: (
-    data: GenerateSessionsData,
-  ) => Promise<{ message: string; sessions: Session[] }>;
 
   // Utility
   checkConflict: (data: ConflictCheckData) => Promise<ConflictResult>;
@@ -493,24 +481,6 @@ export const useScheduleStore = create<ScheduleState & ScheduleActions>(
       }
     },
 
-    generateSessions: async (data: GenerateSessionsData) => {
-      set({ isLoading: true, error: null });
-      try {
-        const response = await api.post("/sessions/generate", data);
-        const result = response.data;
-        set((state) => ({
-          sessions: [...state.sessions, ...result.sessions],
-          isLoading: false,
-        }));
-        return result;
-      } catch (error: any) {
-        set({
-          error: sessionErrorMessage(error, "Không tạo được lịch tự động"),
-          isLoading: false,
-        });
-        throw error;
-      }
-    },
 
     checkConflict: (data: ConflictCheckData) => checkSessionConflict(data),
 
