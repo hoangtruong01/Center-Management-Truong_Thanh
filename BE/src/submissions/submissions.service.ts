@@ -5,7 +5,12 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { Submission, SubmissionDocument, SubmissionStatus } from './schemas/submission.schema';
+import {
+  Submission,
+  SubmissionDocument,
+  SubmissionStatus,
+  SUBMISSION_MAX_FILES,
+} from './schemas/submission.schema';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 import { Assignment, AssignmentDocument } from '../assignments/schemas/assignment.schema';
 import { UserRole } from '../common/enums/role.enum';
@@ -132,25 +137,43 @@ export class SubmissionsService {
       throw new BadRequestException('You have already submitted this assignment');
     }
 
-    // 3. Xác định status: submitted (đúng hạn) hoặc late (trễ)
+    // 3. Bài làm: chữ và/hoặc file (fileUrl cũ gộp vào fileUrls, bỏ trùng)
+    const content = dto.content?.trim() || undefined;
+    const fileUrls = [
+      ...new Set([...(dto.fileUrls ?? []), ...(dto.fileUrl ? [dto.fileUrl] : [])]),
+    ];
+    if (fileUrls.length > SUBMISSION_MAX_FILES) {
+      throw new BadRequestException(
+        `Tối đa ${SUBMISSION_MAX_FILES} file cho một bài nộp`,
+      );
+    }
+    if (!content && fileUrls.length === 0) {
+      throw new BadRequestException(
+        'Bài nộp cần có nội dung bài làm hoặc ít nhất một file',
+      );
+    }
+
+    // 4. Xác định status: submitted (đúng hạn) hoặc late (trễ)
     const now = new Date();
     const dueDate = new Date(assignment.dueDate);
     const status: SubmissionStatus = now <= dueDate
       ? SubmissionStatus.Submitted
       : SubmissionStatus.Late;
 
-    // 4. Tạo submission
+    // 5. Tạo submission
     const submission = new this.submissionModel({
       assignmentId: assignment._id,
       studentId,
-      fileUrl: dto.fileUrl,
+      content,
+      fileUrls: fileUrls.length ? fileUrls : undefined,
+      fileUrl: fileUrls[0], // tương thích client cũ
       submittedAt: now,
       status,
     });
 
     await submission.save();
 
-    // 5. Populate và trả về
+    // 6. Populate và trả về
     return this.submissionModel
       .findById(submission._id)
       .populate('assignmentId', 'title dueDate maxScore type')
