@@ -40,6 +40,17 @@ const EXTENSION_MIME: Record<string, string> = {
   txt: "text/plain",
 };
 
+/** Other types a downloaded file may have (class documents), only to pick an app to open it. */
+const EXTRA_OPEN_MIME: Record<string, string> = {
+  gif: "image/gif",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  zip: "application/zip",
+  rar: "application/x-rar-compressed",
+};
+
 /** MIME types offered by the document picker. */
 export const DOCUMENT_PICKER_TYPES = Array.from(new Set(Object.values(EXTENSION_MIME)));
 
@@ -225,10 +236,31 @@ export async function openSubmissionFile(url: string, nameHint?: string): Promis
     });
     return { kind: "opened" };
   }
+  return openPrivateFile(url, { cacheFolder: "submission-files", key: id, nameHint, inlineImages: true });
+}
 
-  const root = `${FileSystem.cacheDirectory}submission-files/`;
-  const folder = `${root}${id}/`;
-  const temp = `${root}${id}.download`;
+export interface PrivateFileOptions {
+  /** Folder under the app cache, e.g. "submission-files". */
+  cacheFolder: string;
+  /** Safe unique key of the file (an id): its own sub-folder in the cache. */
+  key: string;
+  /** Name used when the server sends no Content-Disposition. */
+  nameHint?: string;
+  /** Photos come back as { kind: "image" } for an in-app viewer; otherwise opened like other files. */
+  inlineImages?: boolean;
+}
+
+/**
+ * Downloads an API path that needs the Bearer header (never a token in the
+ * URL) into the app cache, then opens it. Name from Content-Disposition,
+ * else nameHint. Throws an Error with a Vietnamese message on failure.
+ */
+export async function openPrivateFile(path: string, options: PrivateFileOptions): Promise<OpenResult> {
+  const { key, nameHint } = options;
+  const root = `${FileSystem.cacheDirectory}${options.cacheFolder}/`;
+  const folder = `${root}${key}/`;
+  const temp = `${root}${key}.download`;
+  const url = path;
   let res: FileSystem.FileSystemDownloadResult;
   try {
     await FileSystem.makeDirectoryAsync(folder, { intermediates: true });
@@ -249,12 +281,13 @@ export async function openSubmissionFile(url: string, nameHint?: string): Promis
   }
 
   const name = safeFileName(
-    nameFromDisposition(header(res.headers, "content-disposition")) || nameHint || id,
+    nameFromDisposition(header(res.headers, "content-disposition")) || nameHint || key,
   );
   const mimeType = (
     res.mimeType ||
     header(res.headers, "content-type") ||
     EXTENSION_MIME[extensionOf(name)] ||
+    EXTRA_OPEN_MIME[extensionOf(name)] ||
     "application/octet-stream"
   )
     .split(";")[0]
@@ -265,7 +298,7 @@ export async function openSubmissionFile(url: string, nameHint?: string): Promis
   await FileSystem.deleteAsync(target, { idempotent: true });
   await FileSystem.moveAsync({ from: temp, to: target });
 
-  if (VIEWABLE_IMAGES.has(mimeType)) return { kind: "image", uri: target, name };
+  if (options.inlineImages && VIEWABLE_IMAGES.has(mimeType)) return { kind: "image", uri: target, name };
 
   await openLocalFile(target, mimeType);
   return { kind: "opened", name };

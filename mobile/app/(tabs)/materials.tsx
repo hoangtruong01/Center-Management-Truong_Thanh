@@ -20,8 +20,12 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import { useAuthStore, useClassesStore, Class } from "@/lib/stores";
-import documentsApi, { Document } from "@/lib/api/documents";
-import { API_BASE_URL } from "@/lib/config";
+import documentsApi, {
+  Document,
+  documentErrorMessage,
+  documentTarget,
+} from "@/lib/api/documents";
+import { openPrivateFile } from "@/lib/assignments/files";
 
 // Upload Modal Component
 function UploadModal({
@@ -313,7 +317,8 @@ export default function MaterialsScreen() {
 }
 
 function MaterialsContent() {
-  const { user, accessToken } = useAuthStore();
+  const { user } = useAuthStore();
+  const [openingId, setOpeningId] = useState<string | null>(null);
   const { classes, fetchClasses } = useClassesStore();
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
@@ -369,7 +374,10 @@ function MaterialsContent() {
       loadDocuments();
       Alert.alert("Thành công", "Đã tải lên tài liệu");
     } catch (err: any) {
-      Alert.alert("Lỗi", friendlyError(err, "Không thể tải lên tài liệu"));
+      Alert.alert(
+        "Chưa tải lên được tài liệu",
+        documentErrorMessage(err) ?? friendlyError(err, "Không thể tải lên tài liệu"),
+      );
     } finally {
       setIsUploading(false);
     }
@@ -398,21 +406,41 @@ function MaterialsContent() {
     );
   };
 
+  /**
+   * Uploaded files are downloaded with the Bearer header into the app cache
+   * (the server counts the download), then opened with an app on the phone.
+   * External http(s) links open in the browser.
+   */
   const handleDownload = async (doc: Document) => {
+    if (openingId) return;
+    const target = documentTarget(doc);
+    if (!target) {
+      Alert.alert("Không mở được tài liệu", "Tài liệu này không có file hoặc link hợp lệ.");
+      return;
+    }
+    setOpeningId(doc._id);
     try {
-      // TODO(SEC-05): stop putting the token in the URL (it ends up in browser
-      // history and server logs) once the backend offers a short-lived link.
-      const downloadUrl = `${API_BASE_URL}/documents/${doc._id}/file?token=${accessToken}`;
-
-      const canOpen = await Linking.canOpenURL(downloadUrl);
-      if (canOpen) {
-        await Linking.openURL(downloadUrl);
+      if (target.kind === "link") {
+        await Linking.openURL(target.url);
+        documentsApi.incrementDownload(doc._id).catch(() => {});
       } else {
-        Alert.alert("Lỗi", "Không thể mở file");
+        await openPrivateFile(target.path, {
+          cacheFolder: "documents",
+          key: target.key,
+          nameHint: target.nameHint,
+        });
       }
-    } catch (err) {
-      console.error("Error downloading document:", err);
-      Alert.alert("Lỗi", "Không thể tải file");
+      // The server counted this download: show it without reloading the list
+      setDocuments((list) =>
+        list.map((d) => (d._id === doc._id ? { ...d, downloadCount: (d.downloadCount || 0) + 1 } : d)),
+      );
+    } catch (err: any) {
+      Alert.alert(
+        "Không mở được tài liệu",
+        typeof err?.message === "string" && err.message ? err.message : "Không thể tải file",
+      );
+    } finally {
+      setOpeningId(null);
     }
   };
 
@@ -626,10 +654,16 @@ function MaterialsContent() {
                   <TouchableOpacity
                     style={styles.downloadButton}
                     onPress={() => handleDownload(doc)}
+                    disabled={!!openingId}
                     accessibilityRole="button"
                     accessibilityLabel="Tải xuống"
+                    accessibilityState={{ busy: openingId === doc._id }}
                   >
-                    <Ionicons name="download-outline" size={20} color="#3B82F6" />
+                    {openingId === doc._id ? (
+                      <ActivityIndicator size="small" color="#3B82F6" />
+                    ) : (
+                      <Ionicons name="download-outline" size={20} color="#3B82F6" />
+                    )}
                   </TouchableOpacity>
                   {isTeacher && (
                     <TouchableOpacity
