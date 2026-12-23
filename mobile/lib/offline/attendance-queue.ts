@@ -3,10 +3,15 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import api, { isMustChangePassword, isNetworkError } from "@/lib/api";
 import { postWithCompat } from "@/lib/api-compat";
 import { firstServerText } from "@/lib/errors";
-import { notificationService } from "@/lib/services/notification.service";
 
 /**
  * Offline queue for teacher attendance (POST /attendance/timetable).
+ *
+ * Notifications (BE f8ebcff): every save, direct or resent from the queue,
+ * carries ?notify=1 and the server warns the student and parents of an
+ * absence or a late arrival (once per session, deduplicated, so resending is
+ * safe). The app no longer sends notifications itself. A query param, not a
+ * header: CORS only allows Content-Type and Authorization.
  *
  * Why it is safe to resend: the backend upserts attendance per
  * (class, day, student), so sending the same payload twice updates the same
@@ -32,8 +37,6 @@ export interface PendingAttendance {
   /** Session start "HH:mm" (timetable, Vietnam time); sent as `startTime`. */
   startTime?: string;
   records: { studentId: string; status: AttendanceStatus }[];
-  /** used to send parent notifications once the save reaches the server */
-  studentNames: Record<string, string>;
   note?: string;
   createdAt: string;
   attempts: number;
@@ -83,25 +86,8 @@ export const attendanceKey = (
   return `${classId}|${day}|${startTime || ""}`;
 };
 
-const sendNotifications = (item: PendingAttendance, skipped: string[] = []) => {
-  const dateStr = new Date(item.date).toLocaleDateString("vi-VN");
-  const notRecorded = new Set(skipped);
-  item.records.forEach((r) => {
-    // Not recorded by the server (not in the class): no notification
-    if (notRecorded.has(r.studentId)) return;
-    notificationService
-      .notifyAttendance({
-        studentId: r.studentId,
-        studentName: item.studentNames[r.studentId] || "Học sinh",
-        status: r.status,
-        className: item.className,
-        date: dateStr,
-      })
-      .catch((err) =>
-        console.error("[attendance] notify failed", r.studentId, err),
-      );
-  });
-};
+/** Asks the server to warn students/parents of absences and late arrivals. Only "1" counts. */
+export const NOTIFY_PARAMS = { notify: "1" } as const;
 
 // startTime (BE-08a) lets the server pick the right session when a class has
 // several on the same day.
@@ -117,7 +103,7 @@ const postAttendance = async (item: SubmitAttendancePayload): Promise<string[]> 
       records: item.records,
       note: item.note || undefined,
     },
-    (url, body) => api.post(url, body),
+    (url, body) => api.post(url, body, { params: NOTIFY_PARAMS }),
   );
   const skipped = res?.data?.skippedStudentIds;
   return Array.isArray(skipped) ? skipped.map(String) : [];
@@ -247,15 +233,6 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
           if (get().items.some((i) => i.key === key)) {
             await persist(get().items.filter((i) => i.key !== key));
           }
-          sendNotifications(
-            {
-              ...payload,
-              key,
-              createdAt: new Date().toISOString(),
-              attempts: 0,
-            },
-            skippedStudentIds,
-          );
           return { result: "sent", skippedStudentIds };
         } catch (error) {
           if (!isRetryable(error)) throw error;
@@ -300,7 +277,6 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
                     )
                   : items.filter((i) => !isSameVersion(i, item)),
               );
-              if (get().userId === owner) sendNotifications(item, skipped);
             } catch (error) {
               if (isRetryable(error)) {
                 await updateQueueOf(owner, (items) =>

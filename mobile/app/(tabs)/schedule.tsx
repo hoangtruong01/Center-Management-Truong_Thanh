@@ -1269,16 +1269,13 @@ export default function ScheduleScreen() {
         }));
 
       // Saves now, or keeps it on the phone and resends automatically when the
-      // connection is back (parent notifications are sent once it reaches the server).
+      // connection is back. The server warns students/parents (?notify=1).
       const result = await submitOfflineAttendance({
         classId: attendanceClassId,
         className: selectedScheduleItem.className,
         date: toLocalNoonISO(attendanceDate),
         startTime: selectedScheduleItem.startTime,
         records: payloadRecords,
-        studentNames: Object.fromEntries(
-          attendanceRecords.map((r) => [r.studentId, r.name]),
-        ),
         note: attendanceNote || undefined,
       });
 

@@ -73,7 +73,12 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
 
   updateAttendance: async (sessionId, studentId, status) => {
     try {
-      await api.post("/attendance", { sessionId, studentId, status });
+      // ?notify=1: the server warns the student/parents of an absence or a late arrival.
+      await api.post(
+        "/attendance",
+        { sessionId, studentId, status },
+        { params: { notify: "1" } },
+      );
       // Refresh attendance after update
       await get().fetchAttendance({ sessionId });
     } catch (error: any) {

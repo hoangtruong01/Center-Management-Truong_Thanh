@@ -15,8 +15,9 @@ const load = (rel, stubs) => {
 
 const disk = {};
 let nextResponse = null; // function(body) -> response or throws
-const notified = [];
-const Q = load("lib/offline/attendance-queue.ts", {
+const posts = []; // every POST: { url, body, config }
+const required = [];
+const stubs = {
   zustand: require(path.join(mobile, "node_modules/zustand")),
   "@react-native-async-storage/async-storage": {
     default: {
@@ -27,23 +28,30 @@ const Q = load("lib/offline/attendance-queue.ts", {
   },
   "@/lib/api": {
     __esModule: true,
-    default: { post: async (url, body) => nextResponse(body) },
+    default: {
+      post: async (url, body, config) => {
+        posts.push({ url, body, config });
+        return nextResponse(body);
+      },
+    },
     isMustChangePassword: () => false,
     isNetworkError: (e) => !!e && !e.response,
   },
-  "@/lib/api-compat": { postWithCompat: (ep, body, post) => post(ep, body) },
+  // The real bridge: its retry (without startTime) must keep ?notify=1.
+  "@/lib/api-compat": load("lib/api-compat.ts", {}),
   "@/lib/errors": load("lib/errors.ts", {}),
-  "@/lib/services/notification.service": {
-    notificationService: { notifyAttendance: async (p) => { notified.push(p.studentId); } },
-  },
-});
+};
+const Q = load("lib/offline/attendance-queue.ts", new Proxy(stubs, {
+  has: (t, n) => { required.push(n); return n in t; },
+  get: (t, n) => t[n],
+}));
 
 const store = Q.useOfflineAttendanceStore;
 const payload = (classId) => ({
   classId, className: "Toán 9A", date: "2026-12-23T05:00:00.000Z", startTime: "18:00",
   records: [{ studentId: "s1", status: "present" }, { studentId: "s2", status: "absent" }],
-  studentNames: { s1: "An", s2: "Bình" },
 });
+const NOTIFY = { params: { notify: "1" } };
 const err = (status, message) => Object.assign(new Error("x"), { response: { status, data: { message } } });
 
 let passed = 0;
@@ -55,13 +63,37 @@ const test = async (name, fn) => {
 (async () => {
   await store.getState().load("t1");
 
-  await test("online save returns skipped students, no notification for them", async () => {
+  await test("no notification sent from the phone: the queue does not even load the notification service", () => {
+    assert.equal(required.some((n) => /notification/.test(n)), false, required.join(", "));
+    const src = fs.readFileSync(path.join(mobile, "lib/offline/attendance-queue.ts"), "utf8");
+    assert.doesNotMatch(src, /notifyAttendance|\/notifications/);
+  });
+
+  await test("online save: POST /attendance/timetable?notify=1, returns skipped students, only one request", async () => {
     nextResponse = () => ({ data: { skippedStudentIds: ["s2"] } });
-    notified.length = 0;
+    posts.length = 0;
     const r = await store.getState().submit(payload("c1"));
     assert.deepEqual(r, { result: "sent", skippedStudentIds: ["s2"] });
     await new Promise((r) => setTimeout(r, 0));
-    assert.deepEqual(notified, ["s1"]);
+    assert.equal(posts.length, 1, "no extra POST (e.g. /notifications) after the save");
+    assert.equal(posts[0].url, "/attendance/timetable");
+    assert.deepEqual(posts[0].config, NOTIFY);
+    assert.equal("studentNames" in posts[0].body, false);
+  });
+
+  await test("older API refusing startTime: the retry without it still has ?notify=1", async () => {
+    let n = 0;
+    nextResponse = (body) => {
+      n++;
+      if ("startTime" in body && body.startTime) throw err(400, ["property startTime should not exist"]);
+      return { data: {} };
+    };
+    posts.length = 0;
+    const r = await store.getState().submit(payload("c1"));
+    assert.equal(r.result, "sent");
+    assert.equal(posts.length, 2);
+    assert.equal("startTime" in posts[1].body, false);
+    assert.deepEqual(posts.map((p) => p.config), [NOTIFY, NOTIFY]);
   });
 
   await test("old server without skippedStudentIds", async () => {
@@ -75,13 +107,16 @@ const test = async (name, fn) => {
     const r = await store.getState().submit(payload("c2"));
     assert.deepEqual(r, { result: "queued" });
     nextResponse = () => ({ data: { skippedStudentIds: ["s1"] } });
-    notified.length = 0;
+    posts.length = 0;
     const f = await store.getState().flush();
     assert.deepEqual(f, { sent: 1, remaining: 0 });
     const item = store.getState().items.find((i) => i.classId === "c2");
     assert.ok(item.sentNotice.includes("1 học sinh không thuộc lớp"));
     await new Promise((r) => setTimeout(r, 0));
-    assert.deepEqual(notified, ["s2"]);
+    // resent from the queue: same ?notify=1 (the server dedupes per session), nothing else
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].url, "/attendance/timetable");
+    assert.deepEqual(posts[0].config, NOTIFY);
     // next flush does not send it again
     let calls = 0;
     nextResponse = () => { calls++; return { data: {} }; };
@@ -117,6 +152,28 @@ const test = async (name, fn) => {
     assert.equal(Q.serverMessage(err(403, "Forbidden resource"), "Không lưu được"), "Không lưu được");
     const axiosLike = Object.assign(new Error("Request failed with status code 400"), { response: { status: 400, data: {} } });
     assert.equal(Q.serverMessage(axiosLike), "Máy chủ từ chối lưu điểm danh.");
+  });
+
+  await test("whole app: no notifyAttendance left; every attendance POST asks the server to notify", () => {
+    const walk = (dir) =>
+      fs.readdirSync(path.join(mobile, dir), { withFileTypes: true }).flatMap((d) => {
+        const rel = `${dir}/${d.name}`;
+        return d.isDirectory() ? walk(rel) : /\.(ts|tsx)$/.test(d.name) ? [rel] : [];
+      });
+    const files = [...walk("app"), ...walk("lib"), ...walk("components")];
+    const withNotify = files.filter((f) => /notifyAttendance\s*\(|\.notifyAttendance\b/.test(fs.readFileSync(path.join(mobile, f), "utf8")));
+    assert.deepEqual(withNotify, []);
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(mobile, f), "utf8");
+      const re = /api\.post\(\s*["'`]\/attendance(\/timetable)?["'`]/g;
+      let m;
+      while ((m = re.exec(src))) {
+        const call = src.slice(m.index, m.index + 300);
+        assert.match(call, /notify: "1"/, `${f}: POST ${m[0]} without ?notify=1`);
+      }
+    }
+    const store = fs.readFileSync(path.join(mobile, "lib/stores/attendance-store.ts"), "utf8");
+    assert.match(store, /api\.post\(\s*"\/attendance",[\s\S]{0,120}\{ params: \{ notify: "1" \} \}/);
   });
 
   console.log(`${passed} passed`);
