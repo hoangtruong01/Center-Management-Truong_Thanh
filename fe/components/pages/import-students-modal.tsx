@@ -30,6 +30,15 @@ interface ImportResponse {
   classId?: string;
 }
 
+/**
+ * BE chỉ đọc được file .xlsx (kiểm cả nội dung file). File .xls/.csv bị từ chối với mã
+ * IMPORT_FILE_CONTENT_MISMATCH / IMPORT_FILE_CSV_UNSUPPORTED, nên chặn ngay khi chọn file.
+ */
+const IMPORT_FILE_HINT =
+  "Hỗ trợ: .xlsx (tối đa 5MB). File .xls hoặc .csv: mở bằng Excel rồi lưu lại dạng .xlsx.";
+const IMPORT_FILE_ONLY_XLSX =
+  "Chỉ nhận file .xlsx. File .xls hoặc .csv: mở bằng Excel rồi lưu lại dạng .xlsx.";
+
 export default function ImportStudentsModal({
   classes,
   branches,
@@ -59,6 +68,12 @@ export default function ImportStudentsModal({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFile = e.target.files?.[0];
     if (selectedFile) {
+      if (!/\.xlsx$/i.test(selectedFile.name)) {
+        setError(IMPORT_FILE_ONLY_XLSX);
+        setFile(null);
+        e.target.value = "";
+        return;
+      }
       setFile(selectedFile);
       setError(null);
       setResult(null);
@@ -107,23 +122,27 @@ export default function ImportStudentsModal({
       formData.append("branchId", selectedBranchId);
       formData.append("classId", selectedClassId);
 
-      const response = await api.post("/imports/users", formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      });
+      // Giữ api.post với header multipart: instance api mặc định gửi JSON nên
+      // apiRequest sẽ đổi FormData thành JSON và mất file.
+      const response = await api.post<ImportResponse>(
+        "/imports/users",
+        formData,
+        { headers: { "Content-Type": "multipart/form-data" } },
+      );
 
       setResult(response.data);
       if (response.data.successful > 0) {
         onSuccess?.();
       }
     } catch (err: unknown) {
-      const error = err as {
-        response?: { data?: { message?: string } };
-        message?: string;
-      };
-      console.error("Error importing:", error);
-      setError(error.response?.data?.message || "Lỗi khi import học sinh");
+      console.error("Error importing:", err);
+      // Câu lỗi của BE (tiếng Việt), gồm các mã IMPORT_FILE_* (FILE_REQUIRED,
+      // FILE_TYPE_UNSUPPORTED, FILE_CONTENT_MISMATCH, FILE_CSV_UNSUPPORTED).
+      const raw = (
+        err as { response?: { data?: { message?: string | string[] } } }
+      ).response?.data?.message;
+      const message = Array.isArray(raw) ? raw.join(", ") : raw;
+      setError(message || "Lỗi khi import học sinh");
     } finally {
       setIsLoading(false);
     }
@@ -285,7 +304,7 @@ export default function ImportStudentsModal({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".xlsx,.xls,.csv"
+                  accept=".xlsx"
                   onChange={handleFileChange}
                   className="hidden"
                 />
@@ -307,7 +326,7 @@ export default function ImportStudentsModal({
                 </Button>
               </div>
               <p className="text-xs text-gray-500 mt-1">
-                Hỗ trợ: .xlsx, .xls, .csv (Tối đa 5MB)
+                {IMPORT_FILE_HINT}
               </p>
             </div>
 

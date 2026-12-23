@@ -38,6 +38,15 @@ interface ImportUsersModalProps {
   onDownloadTemplate: (role: UserRole) => void;
 }
 
+/**
+ * BE chỉ đọc được file .xlsx (kiểm cả nội dung file). File .xls/.csv bị từ chối với mã
+ * IMPORT_FILE_CONTENT_MISMATCH / IMPORT_FILE_CSV_UNSUPPORTED, nên chặn ngay khi chọn file.
+ */
+const IMPORT_FILE_HINT =
+  "Hỗ trợ: .xlsx (tối đa 5MB). File .xls hoặc .csv: mở bằng Excel rồi lưu lại dạng .xlsx.";
+const IMPORT_FILE_ONLY_XLSX =
+  "Chỉ nhận file .xlsx. File .xls hoặc .csv: mở bằng Excel rồi lưu lại dạng .xlsx.";
+
 const roleLabels: Record<UserRole, string> = {
   student: "Học sinh",
   teacher: "Giáo viên",
@@ -64,17 +73,10 @@ export default function ImportUsersModal({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      // Validate file type
-      const validTypes = [
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/vnd.ms-excel",
-        "text/csv",
-      ];
-      if (
-        !validTypes.includes(file.type) &&
-        !file.name.match(/\.(xlsx|xls|csv)$/i)
-      ) {
-        setError("Chỉ chấp nhận file Excel (.xlsx, .xls) hoặc CSV");
+      if (!/\.xlsx$/i.test(file.name)) {
+        setError(IMPORT_FILE_ONLY_XLSX);
+        setSelectedFile(null);
+        e.target.value = "";
         return;
       }
       setSelectedFile(file);
@@ -99,8 +101,10 @@ export default function ImportUsersModal({
     try {
       const result = await onImport(selectedFile, selectedRole, selectedBranch);
       setImportResult(result);
-    } catch (err: any) {
-      setError(err.message || "Có lỗi xảy ra khi import");
+    } catch (err: unknown) {
+      setError(
+        (err instanceof Error && err.message) || "Có lỗi xảy ra khi import",
+      );
     } finally {
       setIsLoading(false);
     }
@@ -249,7 +253,7 @@ export default function ImportUsersModal({
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept=".xlsx,.xls,.csv"
+                    accept=".xlsx"
                     onChange={handleFileChange}
                     className="hidden"
                   />
@@ -268,7 +272,7 @@ export default function ImportUsersModal({
                         Click để chọn file hoặc kéo thả vào đây
                       </p>
                       <p className="text-sm">
-                        Hỗ trợ: .xlsx, .xls, .csv (tối đa 5MB)
+                        {IMPORT_FILE_HINT}
                       </p>
                     </div>
                   )}
