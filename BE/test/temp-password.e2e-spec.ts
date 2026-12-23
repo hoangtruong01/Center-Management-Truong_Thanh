@@ -157,6 +157,32 @@ describe('SEC-03 3.1: mật khẩu tạm ngẫu nhiên (e2e)', () => {
     await login('gv2@temp-pw.test', 'Admin-chon-123').expect(201);
   });
 
+  it('POST /users password rỗng "" (form mobile để trống): coi như không gửi, trả tempPassword', async () => {
+    const res = await http()
+      .post('/users')
+      .set(asAdmin)
+      .send({
+        name: 'HS mật khẩu rỗng',
+        email: 'hs3@temp-pw.test',
+        password: '',
+        role: UserRole.Student,
+      })
+      .expect(201);
+    expect(res.body.tempPassword).toHaveLength(12);
+    await login('hs3@temp-pw.test', res.body.tempPassword).expect(201);
+    // Mật khẩu ngắn khác rỗng vẫn bị luật độ dài chặn.
+    await http()
+      .post('/users')
+      .set(asAdmin)
+      .send({
+        name: 'HS ngắn',
+        email: 'hs4@temp-pw.test',
+        password: '123',
+        role: UserRole.Student,
+      })
+      .expect(400);
+  });
+
   it('POST /users/:id/reset-password: mật khẩu tạm mới; mật khẩu cũ hết dùng; phải đổi mật khẩu', async () => {
     const created = await http()
       .post('/users')

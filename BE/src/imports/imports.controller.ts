@@ -21,7 +21,7 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { ImportsService } from './imports.service';
-import { ImportUsersDto } from './dto/import-users.dto';
+import { IMPORTABLE_ROLES, ImportUsersDto } from './dto/import-users.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -151,7 +151,7 @@ export class ImportsController {
   @Roles(UserRole.Admin)
   @ApiOperation({ summary: 'Tải template Excel theo role' })
   async downloadTemplate(@Query('role') role: UserRole, @Res() res: Response) {
-    if (!role || !Object.values(UserRole).includes(role)) {
+    if (!role || !(IMPORTABLE_ROLES as readonly string[]).includes(role)) {
       throw new BadRequestException('Role không hợp lệ');
     }
 

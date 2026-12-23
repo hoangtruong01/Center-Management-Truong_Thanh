@@ -10,6 +10,7 @@ import {
   Min,
   Max,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { UserRole } from '../../common/enums/role.enum';
 import { UserStatus } from '../../common/enums/user-status.enum';
 import { Gender, ScholarshipType } from '../schemas/user.schema';
@@ -32,7 +33,9 @@ export class CreateUserDto {
   /**
    * Không gửi: admin tạo tài khoản thì BE sinh mật khẩu tạm ngẫu nhiên và trả về
    * 1 lần (tempPassword). Các luồng tự đăng ký luôn gửi mật khẩu.
+   * Chuỗi rỗng "" (form để trống) được coi như không gửi.
    */
+  @Transform(({ value }) => (value === '' ? undefined : value))
   @IsOptional()
   @IsString()
   @MinLength(6)

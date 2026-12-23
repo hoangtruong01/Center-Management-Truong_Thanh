@@ -1,15 +1,31 @@
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsIn, IsMongoId, IsOptional } from 'class-validator';
 import { UserRole } from '../../common/enums/role.enum';
 
-export class ImportUsersDto {
-  @IsEnum(UserRole)
-  role: UserRole;
+/** SEC-03 3.7: chỉ import được các vai trò này; admin phải tạo tay từng tài khoản. */
+export const IMPORTABLE_ROLES = [
+  UserRole.Student,
+  UserRole.Teacher,
+  UserRole.Parent,
+] as const;
+export type ImportableRole = (typeof IMPORTABLE_ROLES)[number];
 
-  @IsString()
+const emptyToUndefined = ({ value }: { value: unknown }) =>
+  value === '' || value === null ? undefined : value;
+
+export class ImportUsersDto {
+  @IsIn(IMPORTABLE_ROLES, {
+    message: 'Vai trò chỉ được là học sinh, giáo viên hoặc phụ huynh',
+  })
+  role: ImportableRole;
+
+  @IsMongoId({ message: 'Cơ sở không hợp lệ' })
   branchId: string;
 
+  // Form gửi classId rỗng khi không chọn lớp: coi như không gửi.
+  @Transform(emptyToUndefined)
   @IsOptional()
-  @IsString()
+  @IsMongoId({ message: 'Lớp học không hợp lệ' })
   classId?: string;
 }
 
