@@ -10,6 +10,7 @@ import * as bcrypt from 'bcrypt';
 import { User, UserDocument } from './schemas/user.schema';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { UserRole } from '../common/enums/role.enum';
 import { SUBJECT_LIST } from '../common/enums/subject.enum';
 import {
@@ -267,6 +268,40 @@ export class UsersService {
       .exec();
     if (!updated) throw new NotFoundException('User not found');
     return updated;
+  }
+
+  /**
+   * Người dùng tự sửa hồ sơ (name, phone, avatarUrl). phone "" => xoá hẳn (unset),
+   * vì phone là unique sparse: lưu "" thì người thứ 2 xoá số sẽ trùng.
+   * SĐT đã có người dùng => 409 thay vì 500.
+   */
+  async updateMyProfile(id: string, dto: UpdateMyProfileDto): Promise<User> {
+    const $set: Record<string, string> = {};
+    const $unset: Record<string, 1> = {};
+    if (dto.name !== undefined) $set.name = dto.name;
+    if (dto.avatarUrl !== undefined) $set.avatarUrl = dto.avatarUrl;
+    if (dto.phone !== undefined) {
+      if (dto.phone === '') $unset.phone = 1;
+      else $set.phone = dto.phone;
+    }
+    const update: Record<string, unknown> = {};
+    if (Object.keys($set).length) update.$set = $set;
+    if (Object.keys($unset).length) update.$unset = $unset;
+
+    try {
+      const updated = await this.userModel
+        .findByIdAndUpdate(id, update, { new: true, runValidators: true })
+        .select('-passwordHash')
+        .exec();
+      if (!updated) throw new NotFoundException(NOT_FOUND_MESSAGE);
+      return updated;
+    } catch (err) {
+      const e = err as { code?: number; keyPattern?: Record<string, unknown> };
+      if (e?.code === 11000 && e.keyPattern && 'phone' in e.keyPattern) {
+        throw new ConflictException('Số điện thoại này đã được sử dụng');
+      }
+      throw err;
+    }
   }
 
   async remove(id: string): Promise<void> {

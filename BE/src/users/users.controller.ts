@@ -16,6 +16,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -131,13 +132,9 @@ export class UsersController {
   @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Student, UserRole.Parent)
   updateMyProfile(
     @CurrentUser() currentUser: UserDocument,
-    @Body() body: { name?: string; phone?: string; avatarUrl?: string },
+    @Body() dto: UpdateMyProfileDto,
   ) {
-    const updateData: any = {};
-    if (body.name !== undefined) updateData.name = body.name;
-    if (body.phone !== undefined) updateData.phone = body.phone;
-    if (body.avatarUrl !== undefined) updateData.avatarUrl = body.avatarUrl;
-    return this.usersService.update(currentUser._id.toString(), updateData);
+    return this.usersService.updateMyProfile(currentUser._id.toString(), dto);
   }
 
   // Cho phép parent tìm child bằng email
