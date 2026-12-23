@@ -1330,7 +1330,7 @@ export default function StudentDashboard({
           time: `${sessionForDay.startTime}-${sessionForDay.endTime}`,
           status: classTimeEnded
             ? "confirmed"
-            : sessionForDay.status === "scheduled"
+            : sessionForDay.status === "approved"
               ? "pending"
               : "confirmed",
           sessionId: sessionForDay._id,

@@ -9,7 +9,8 @@ export interface Session {
   startTime: string;
   endTime: string;
   topic?: string;
-  status: "scheduled" | "completed" | "cancelled";
+  /** Trạng thái buổi học ở BE: pending = GV tạo, chờ admin duyệt. */
+  status: "pending" | "approved" | "cancelled";
   createdAt?: string;
   // Populated
   class?: {
@@ -95,9 +96,8 @@ export const useStudentDashboardStore = create<
         tuitionRes,
       ] = await Promise.allSettled([
         api.get("/classes", { params: { studentId } }),
-        api.get("/sessions", {
-          params: { studentId, status: "scheduled", limit: 10 },
-        }),
+        // BE trả mọi buổi của các lớp HS đang học (404 nếu không có quyền); lọc ở dưới
+        api.get("/sessions", { params: { studentId } }),
         api.get("/assessments", { params: { studentId, limit: 10 } }),
         api.get("/attendance/statistics", { params: { studentId } }),
         api.get("/tuition", { params: { studentId, status: "pending" } }),
@@ -111,13 +111,29 @@ export const useStudentDashboardStore = create<
             : classesRes.value.data.classes || []
           : [];
 
-      // Process sessions
-      const upcomingSessions =
+      // Process sessions: chỉ buổi đã duyệt, chưa kết thúc, gần nhất trước.
+      // Buổi "pending" (GV tạo, chờ admin duyệt) chưa chắc diễn ra nên không hiện cho HS.
+      if (sessionsRes.status === "rejected") {
+        console.warn("Không tải được buổi học của học sinh:", sessionsRes.reason);
+      }
+      const sessionsRaw: Session[] =
         sessionsRes.status === "fulfilled"
           ? Array.isArray(sessionsRes.value.data)
             ? sessionsRes.value.data
             : sessionsRes.value.data.sessions || []
           : [];
+      const nowMs = Date.now();
+      const upcomingSessions = sessionsRaw
+        .filter(
+          (s) =>
+            s.status === "approved" &&
+            new Date(s.endTime).getTime() >= nowMs,
+        )
+        .sort(
+          (a, b) =>
+            new Date(a.startTime).getTime() - new Date(b.startTime).getTime(),
+        )
+        .slice(0, 10);
 
       // Process assessments
       const assessmentsRaw =

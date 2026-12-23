@@ -9,6 +9,7 @@ import {
   SessionType,
   CreateSessionData,
   UpdateSessionData,
+  sessionErrorMessage,
 } from "@/lib/stores/schedule-store";
 import { Class, useClassesStore } from "@/lib/stores/classes-store";
 import { Branch, useBranchesStore } from "@/lib/stores/branches-store";
@@ -415,6 +416,12 @@ export default function SessionFormModal({
       onClose();
     } catch (error) {
       console.error("Error saving session:", error);
+      toast.error(
+        sessionErrorMessage(
+          error,
+          session ? "Không cập nhật được buổi học" : "Không tạo được buổi học",
+        ),
+      );
     }
   };
 
@@ -840,6 +847,7 @@ export default function SessionFormModal({
                       onClose();
                     } catch (error) {
                       console.error("Error deleting session:", error);
+                      toast.error(sessionErrorMessage(error, "Không xoá được buổi học"));
                     }
                   }
                 }}

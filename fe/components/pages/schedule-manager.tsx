@@ -12,9 +12,12 @@ import {
   MakeupConflictPolicy,
   CancelAndMakeupResult,
   getTypeColor,
+  getStatusColor,
   getSessionClassName,
   getSessionTeacherName,
   formatSessionTime,
+  SESSION_STATUS_LABEL,
+  SESSION_ERROR_MESSAGES,
   type ScheduleQuery,
 } from "@/lib/stores/schedule-store";
 import { useClassesStore, Class } from "@/lib/stores/classes-store";
@@ -746,6 +749,11 @@ export default function ScheduleManager({
   };
 
   const extractServerMessage = (error: unknown) => {
+    const code = (error as { response?: { data?: { code?: unknown } } })?.response
+      ?.data?.code;
+    if (typeof code === "string" && SESSION_ERROR_MESSAGES[code]) {
+      return SESSION_ERROR_MESSAGES[code];
+    }
     const message = readErrorMessagePayload(error);
     if (typeof message === "string") return message;
     if (
@@ -861,10 +869,15 @@ export default function ScheduleManager({
             session.type,
           )}`}
           onClick={() => handleEditSession(session)}
-          title={`${className} - ${teacherName}\n${timeStr}`}
+          title={`${className} - ${teacherName}\n${timeStr}${
+            session.status === SessionStatus.Pending ? "\nChờ duyệt" : ""
+          }`}
         >
           <div className="font-medium truncate">{className}</div>
-          <div className="text-[10px] opacity-70">{timeStr}</div>
+          <div className="text-[10px] opacity-70">
+            {timeStr}
+            {session.status === SessionStatus.Pending && " · Chờ duyệt"}
+          </div>
         </div>
       );
     }
@@ -894,6 +907,15 @@ export default function ScheduleManager({
                     ? "Học bù"
                     : "Kiểm tra"}
               </span>
+              {session.status !== SessionStatus.Approved && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(
+                    session.status,
+                  )}`}
+                >
+                  {SESSION_STATUS_LABEL[session.status] ?? session.status}
+                </span>
+              )}
               {session.conflictResolutionRequired &&
                 session.conflictResolutionStatus === "pending" && (
                   <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">

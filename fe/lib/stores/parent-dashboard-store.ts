@@ -172,9 +172,8 @@ export const useParentDashboardStore = create<
         tuitionRes,
       ] = await Promise.allSettled([
         api.get("/classes", { params: { studentId: childId } }),
-        api.get("/sessions", {
-          params: { studentId: childId, status: "scheduled", limit: 10 },
-        }),
+        // BE trả mọi buổi của các lớp con đang học (404 nếu không phải con mình); lọc ở dưới
+        api.get("/sessions", { params: { studentId: childId } }),
         api.get("/assessments", { params: { studentId: childId, limit: 10 } }),
         api.get("/attendance/statistics", { params: { studentId: childId } }),
         api.get("/tuition", {
@@ -190,13 +189,18 @@ export const useParentDashboardStore = create<
             : classesRes.value.data.classes || []
           : [];
 
-      // Process sessions with attendance
-      const sessionsRaw =
+      // Process sessions with attendance.
+      // Bỏ buổi "pending" (GV tạo, chờ admin duyệt): chưa chắc diễn ra.
+      if (sessionsRes.status === "rejected") {
+        console.warn("Không tải được buổi học của con:", sessionsRes.reason);
+      }
+      const sessionsRaw = (
         sessionsRes.status === "fulfilled"
           ? Array.isArray(sessionsRes.value.data)
             ? sessionsRes.value.data
             : sessionsRes.value.data.sessions || []
-          : [];
+          : []
+      ).filter((s: { status?: string }) => s.status !== "pending");
 
       // Fetch attendance records for the child
       let attendanceRecords: any[] = [];
