@@ -83,12 +83,34 @@ describe('Finance: báo lương giáo viên (e2e)', () => {
         .expect(201);
       tokens[key] = res.body.accessToken;
     }
-    const [c1, c2] = await classes.create([
+    const [otherTeacher, lockedTeacher, student] = await users.create([
+      { name: 'GV khác', email: 'other@payout.test', passwordHash, role: UserRole.Teacher, status: UserStatus.Active },
+      { name: 'GV đã khoá', email: 'locked@payout.test', passwordHash, role: UserRole.Teacher, status: UserStatus.Locked },
+      { name: 'HS', email: 'hs@payout.test', passwordHash, role: UserRole.Student, status: UserStatus.Active },
+    ]);
+    ids.otherTeacher = otherTeacher._id.toString();
+    ids.lockedTeacher = lockedTeacher._id.toString();
+    ids.student = student._id.toString();
+
+    const [c1, c2, c3, c4] = await classes.create([
       { name: 'Lớp lương 1', teacherId: new Types.ObjectId(ids.teacher), studentIds: [] },
       { name: 'Lớp lương 2', teacherId: new Types.ObjectId(ids.teacher), studentIds: [] },
+      { name: 'Lớp GV khác', teacherId: otherTeacher._id, studentIds: [] },
+      { name: 'Lớp GV đã khoá', teacherId: lockedTeacher._id, studentIds: [] },
     ]);
     ids.class1 = c1._id.toString();
     ids.class2 = c2._id.toString();
+    ids.otherClass = c3._id.toString();
+    ids.lockedClass = c4._id.toString();
+    // Lớp cũ lưu teacherId dạng chuỗi (bỏ qua cast của Mongoose)
+    const legacy = new Types.ObjectId();
+    await classes.collection.insertOne({
+      _id: legacy,
+      name: 'Lớp dữ liệu cũ',
+      teacherId: ids.teacher,
+      studentIds: [],
+    });
+    ids.legacyClass = legacy.toString();
   });
 
   afterAll(async () => {
@@ -136,8 +158,49 @@ describe('Finance: báo lương giáo viên (e2e)', () => {
       expect(await payoutNotifs()).toBe(0);
     });
 
+    it('web cũ gửi kèm paymentDate vẫn được nhận (server bỏ qua giá trị này)', async () => {
+      const res = await notify({ ...valid(), paymentDate: '2020-01-01T00:00:00.000Z' }).expect(201);
+      expect(new Date(res.body.paymentDate).getFullYear()).toBeGreaterThan(2020);
+      await payouts.deleteMany({ classId: new Types.ObjectId(ids.class2) });
+      await notifs.deleteMany({ dedupeKey: /^payout:/ });
+    });
+
     it('giáo viên gọi => 403', async () => {
       await notify(valid(), 'teacher').expect(403);
+    });
+  });
+
+  describe('giáo viên và lớp phải khớp', () => {
+    const body = (teacherId: string, classId: string) => ({
+      teacherId,
+      classId,
+      blockNumber: 1,
+      amount: 1_000_000,
+    });
+
+    it.each([
+      ['lớp do GV khác dạy', () => body(ids.teacher, ids.otherClass)],
+      ['GV đã bị khoá', () => body(ids.lockedTeacher, ids.lockedClass)],
+      ['id không phải giáo viên (học sinh)', () => body(ids.student, ids.class1)],
+      ['id không phải giáo viên (admin)', () => body(ids.admin, ids.class1)],
+      ['GV không tồn tại', () => body(new Types.ObjectId().toString(), ids.class1)],
+      ['lớp không tồn tại', () => body(ids.teacher, new Types.ObjectId().toString())],
+    ])('%s => 404 "Không tìm thấy dữ liệu", không tạo gì', async (_label, make) => {
+      const before = await payouts.countDocuments();
+      const res = await notify(make()).expect(404);
+      expect(res.body.message).toBe('Không tìm thấy dữ liệu');
+      expect(await payouts.countDocuments()).toBe(before);
+    });
+
+    it('các trường hợp sai không tạo thông báo cho ai', async () => {
+      expect(await notifs.countDocuments({ dedupeKey: /^payout:/ })).toBe(0);
+    });
+
+    it('lớp cũ lưu teacherId dạng chuỗi vẫn báo được', async () => {
+      const res = await notify(body(ids.teacher, ids.legacyClass)).expect(201);
+      expect(res.body.status).toBe(PayoutStatus.NOTIFIED);
+      await payouts.deleteMany({ classId: new Types.ObjectId(ids.legacyClass) });
+      await notifs.deleteMany({ dedupeKey: /^payout:/ });
     });
   });
 

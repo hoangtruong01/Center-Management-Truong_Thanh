@@ -18,6 +18,7 @@ import {
   TeacherPayoutSchema,
 } from './schemas/teacher-payout.schema';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { User, UserSchema } from '../users/schemas/user.schema';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
       { name: StudentPaymentRequest.name, schema: StudentPaymentRequestSchema },
       { name: ClassEntity.name, schema: ClassSchema },
       { name: TeacherPayout.name, schema: TeacherPayoutSchema },
+      { name: User.name, schema: UserSchema },
     ]),
   ],
   controllers: [FinanceController],

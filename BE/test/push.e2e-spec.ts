@@ -13,6 +13,7 @@ import { PushToken, PushTokenDocument } from '../src/push/schemas/push-token.sch
 import { EXPO_PUSH_URL, ExpoPushMessage, PushService } from '../src/push/push.service';
 import { NotificationsService } from '../src/notifications/notifications.service';
 import { FinanceService } from '../src/finance/finance.service';
+import { ClassEntity, ClassDocument } from '../src/classes/schemas/class.schema';
 import {
   Notification,
   NotificationDocument,
@@ -294,7 +295,13 @@ describe('Push notifications (e2e)', () => {
       await register('teacher', T('t1')).expect(201);
       const finance = app.get(FinanceService);
       const notifModel = app.get<Model<NotificationDocument>>(getModelToken(Notification.name));
-      const classId = new Types.ObjectId().toString();
+      const classes = app.get<Model<ClassDocument>>(getModelToken(ClassEntity.name));
+      const cls = await classes.create({
+        name: 'Lớp lương',
+        teacherId: new Types.ObjectId(ids.teacher),
+        studentIds: [],
+      });
+      const classId = cls._id.toString();
 
       const payout = await finance.notifyTeacherPayout(ids.admin, ids.teacher, classId, 1, 2500000);
       await finance.notifyTeacherPayout(ids.admin, ids.teacher, classId, 1, 2500000);

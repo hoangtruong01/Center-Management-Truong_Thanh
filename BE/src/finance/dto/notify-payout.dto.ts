@@ -1,5 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsInt, IsMongoId, Max, Min } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsDateString, IsInt, IsMongoId, IsOptional, Max, Min } from 'class-validator';
 
 /** Trần mỗi lần báo lương (1 GV, 1 lớp, 1 đợt), để chặn nhập nhầm thừa số 0. */
 export const PAYOUT_AMOUNT_MAX = 500_000_000;
@@ -30,4 +30,13 @@ export class NotifyPayoutDto {
   @Min(1, { message: 'Số tiền phải lớn hơn 0' })
   @IsInt({ message: 'Số tiền phải là số nguyên (VNĐ)' })
   amount: number;
+
+  /**
+   * Web cũ (PayrollTab) gửi kèm trường này. Server bỏ qua và tự đặt ngày báo;
+   * khai báo ở đây để forbidNonWhitelisted không chặn request.
+   */
+  @ApiPropertyOptional({ description: 'Bỏ qua, server tự đặt ngày báo' })
+  @IsOptional()
+  @IsDateString({}, { message: 'Ngày thanh toán không hợp lệ' })
+  paymentDate?: string;
 }
