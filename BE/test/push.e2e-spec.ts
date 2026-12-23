@@ -312,7 +312,7 @@ describe('Push notifications (e2e)', () => {
         .lean();
       expect(inApp).toHaveLength(1);
       expect(inApp[0].body).toContain('2.500.000 VNĐ');
-      expect(inApp[0].dedupeKey).toBe(`payout:${payout._id.toString()}:2500000`);
+      expect(inApp[0].dedupeKey).toMatch(new RegExp(`^payout:${payout._id.toString()}:2500000:\\d+$`));
 
       // Admin sửa số tiền: báo lại
       await finance.notifyTeacherPayout(ids.admin, ids.teacher, classId, 1, 2600000);

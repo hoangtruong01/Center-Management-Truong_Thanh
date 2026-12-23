@@ -9,7 +9,10 @@ import {
   Body,
   Req,
   Param,
+  UseFilters,
 } from '@nestjs/common';
+import { NotifyPayoutDto } from './dto/notify-payout.dto';
+import { PayoutErrorsFilter } from './payout-errors.filter';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { FinanceService } from './finance.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -55,10 +58,8 @@ export class FinanceController {
 
   @Roles(UserRole.Admin)
   @Post('payroll/payout')
-  async notifyPayout(
-    @Req() req: any,
-    @Body() body: { teacherId: string; classId: string; blockNumber: number; amount: number },
-  ) {
+  @UseFilters(PayoutErrorsFilter)
+  async notifyPayout(@Req() req: any, @Body() body: NotifyPayoutDto) {
     return this.financeService.notifyTeacherPayout(
       req.user._id,
       body.teacherId,

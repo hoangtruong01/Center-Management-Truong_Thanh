@@ -20,6 +20,7 @@ import {
   PayoutStatus,
 } from './schemas/teacher-payout.schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { isDuplicateKeyError } from '../utils/mongo-errors';
 
 interface MonthlyData {
   month: number;
@@ -467,18 +468,40 @@ export class FinanceService {
     blockNumber: number,
     amount: number,
   ) {
-    // 1. Create or update payout record
-    const payout = await this.payoutModel.findOneAndUpdate(
-      { teacherId: new Types.ObjectId(teacherId), classId: new Types.ObjectId(classId), blockNumber },
-      {
-        amount,
-        status: PayoutStatus.NOTIFIED,
-        paymentDate: new Date(),
-      },
-      { upsert: true, new: true },
-    );
-    // 2. Báo giáo viên. dedupeKey payout:* để push chỉ hiện câu chung (không lộ số tiền
-    // trên màn hình khoá); kèm số tiền để admin bấm trùng không gửi lại, đổi số tiền thì báo lại.
+    const filter = {
+      teacherId: new Types.ObjectId(teacherId),
+      classId: new Types.ObjectId(classId),
+      blockNumber,
+    };
+
+    // 1. Đã báo đợt này với đúng số tiền này rồi => không đổi gì, không báo lại:
+    //    - GV đã xác nhận nhận tiền: giữ trạng thái CONFIRMED (trước đây bị đưa về NOTIFIED).
+    //    - GV chưa xác nhận: admin bấm trùng, bỏ qua.
+    const existing = await this.payoutModel.findOne(filter).exec();
+    if (existing && existing.amount === amount) return existing;
+
+    // 2. Báo lần đầu, hoặc số tiền thay đổi => NOTIFIED để GV xác nhận lại đúng số mới
+    //    (kể cả khi đã xác nhận số cũ); bỏ ngày xác nhận cũ.
+    const paymentDate = new Date();
+    const update = {
+      $set: { amount, status: PayoutStatus.NOTIFIED, paymentDate },
+      $unset: { confirmationDate: 1 },
+    };
+    let payout: TeacherPayoutDocument | null;
+    try {
+      payout = await this.payoutModel
+        .findOneAndUpdate(filter, update, { upsert: true, new: true })
+        .exec();
+    } catch (error) {
+      // 2 request báo lần đầu chạy song song: request sau cập nhật bản ghi đã có
+      if (!isDuplicateKeyError(error)) throw error;
+      payout = await this.payoutModel.findOneAndUpdate(filter, update, { new: true }).exec();
+    }
+    if (!payout) throw new BadRequestException('Không lưu được thông tin lương');
+
+    // 3. Báo giáo viên. dedupeKey payout:* để push chỉ hiện câu chung (không lộ số tiền
+    // trên màn hình khoá); thêm số tiền và thời điểm báo để mỗi lần đổi số tiền là 1 thông
+    // báo mới (kể cả đổi về số cũ).
     try {
       await this.notificationsService.createOnce(
         {
@@ -488,7 +511,7 @@ export class FinanceService {
           type: 'info',
           link: '/payroll',
         },
-        `payout:${payout._id.toString()}:${amount}`,
+        `payout:${payout._id.toString()}:${amount}:${paymentDate.getTime()}`,
       );
     } catch (error) {
       this.logger.warn(
