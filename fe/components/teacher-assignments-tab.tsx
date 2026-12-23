@@ -6,6 +6,7 @@ import {
     Assignment,
     Submission,
     CreateAssignmentDto,
+    assignmentErrorMessage,
 } from '@/lib/services/teacher-assignment.service';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -318,9 +319,10 @@ function CreateAssignmentModal({
                 dueDate: dueDateISO,
             });
             onSuccess();
-        } catch (error: any) {
+        } catch (error: unknown) {
             console.error('Failed to create assignment:', error);
-            alert(`Không thể tạo bài: ${error.message}`);
+            // Vd. ASSIGNMENT_DUE_IN_PAST khi đồng hồ máy lệch với máy chủ.
+            alert(assignmentErrorMessage(error, 'Không thể tạo bài, vui lòng thử lại'));
         } finally {
             setLoading(false);
         }

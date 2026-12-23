@@ -1,6 +1,6 @@
 // API service for teacher assignments and grading
 
-import { apiRequest } from '@/lib/api';
+import { apiErrorCode, apiRequest } from '@/lib/api';
 import type { SubmissionFileInfo } from '@/lib/services/submission-files';
 
 export interface Assignment {
@@ -23,6 +23,29 @@ export interface Assignment {
     name: string;
   };
   createdAt: string;
+  /** Chỉ có ở GET /assignments/:id cho GV/admin. */
+  submissionCount?: number;
+  gradedCount?: number;
+}
+
+/** Mã lỗi khi giao/sửa/xoá bài (BE: src/assignments/assignment-errors.ts). */
+export const ASSIGNMENT_ERROR_TEXT: Record<string, string> = {
+  ASSIGNMENT_DUE_IN_PAST: 'Hạn nộp phải sau thời điểm hiện tại',
+  ASSIGNMENT_HAS_SUBMISSIONS: 'Bài đã có học sinh nộp nên không xoá hoặc chuyển lớp được',
+  ASSIGNMENT_HAS_GRADES: 'Bài đã có điểm nên không đổi được điểm tối đa',
+};
+
+/**
+ * Câu báo lỗi tiếng Việt cho thao tác giao/sửa/xoá bài.
+ * Ưu tiên câu của BE (đã là tiếng Việt và cụ thể theo thao tác); không có thì tra theo mã.
+ */
+export function assignmentErrorMessage(error: unknown, fallback: string): string {
+  const code = apiErrorCode(error);
+  const message = error instanceof Error ? error.message : '';
+  if (code && ASSIGNMENT_ERROR_TEXT[code]) {
+    return /[À-ỹ]/.test(message) ? message : ASSIGNMENT_ERROR_TEXT[code];
+  }
+  return message && !message.startsWith('Request failed') ? message : fallback;
 }
 
 export interface Submission {
@@ -89,6 +112,25 @@ class TeacherAssignmentService {
       method: 'POST',
       body: JSON.stringify(data),
     });
+  }
+
+  // Chi tiết bài (GV/admin nhận thêm submissionCount, gradedCount)
+  async getAssignment(id: string): Promise<Assignment> {
+    return this.request(`/assignments/${id}`);
+  }
+
+  // Sửa bài. Lỗi có mã: ASSIGNMENT_DUE_IN_PAST (400), ASSIGNMENT_HAS_SUBMISSIONS,
+  // ASSIGNMENT_HAS_GRADES (409). Dùng assignmentErrorMessage để hiện câu báo.
+  async updateAssignment(id: string, data: Partial<CreateAssignmentDto>): Promise<Assignment> {
+    return this.request(`/assignments/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    });
+  }
+
+  // Xoá bài. Đã có bài nộp thì 409 ASSIGNMENT_HAS_SUBMISSIONS.
+  async deleteAssignment(id: string): Promise<{ message: string; id: string }> {
+    return this.request(`/assignments/${id}`, { method: 'DELETE' });
   }
 
   // Get submissions for an assignment

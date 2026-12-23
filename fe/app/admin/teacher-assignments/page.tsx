@@ -6,6 +6,7 @@ import {
     Assignment,
     Submission,
     CreateAssignmentDto,
+    assignmentErrorMessage,
 } from '@/lib/services/teacher-assignment.service';
 import { SubmissionWork } from '@/components/assignments/submission-work';
 
@@ -290,13 +291,23 @@ function CreateAssignmentModal({
             return;
         }
 
+        // Ô datetime-local không có múi giờ: đổi sang ISO theo giờ máy trước khi gửi.
+        const due = new Date(formData.dueDate);
+        if (Number.isNaN(due.getTime()) || due.getTime() <= Date.now()) {
+            alert('Hạn nộp phải sau thời điểm hiện tại');
+            return;
+        }
+
         try {
             setLoading(true);
-            await teacherAssignmentService.createAssignment(formData as CreateAssignmentDto);
+            await teacherAssignmentService.createAssignment({
+                ...(formData as CreateAssignmentDto),
+                dueDate: due.toISOString(),
+            });
             onSuccess();
         } catch (error) {
             console.error('Failed to create assignment:', error);
-            alert('Không thể tạo bài tập. Vui lòng thử lại.');
+            alert(assignmentErrorMessage(error, 'Không thể tạo bài tập. Vui lòng thử lại.'));
         } finally {
             setLoading(false);
         }

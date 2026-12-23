@@ -173,8 +173,31 @@ api.interceptors.response.use(
 );
 
 /**
+ * Lỗi của apiRequest: message là câu của server (tiếng Việt), kèm `code` (mã lỗi cố định
+ * của BE, nếu có) và `status` HTTP để màn hình xử lý theo mã thay vì theo câu chữ.
+ */
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
+}
+
+/** Mã lỗi BE (vd. "ASSIGNMENT_DUE_IN_PAST") của lỗi bất kỳ, nếu có. */
+export function apiErrorCode(error: unknown): string | undefined {
+  if (error instanceof ApiRequestError) return error.code;
+  const data = (error as AxiosError<{ code?: unknown }>)?.response?.data;
+  return typeof data?.code === "string" ? data.code : undefined;
+}
+
+/**
  * Cho các service cũ viết theo kiểu fetch(RequestInit): đi qua `api` dùng chung để có
- * token, refresh và xử lý 403 MUST_CHANGE_PASSWORD. Trả body, lỗi ném Error(message của server).
+ * token, refresh và xử lý 403 MUST_CHANGE_PASSWORD. Trả body, lỗi ném ApiRequestError
+ * (message của server, kèm code và status).
  */
 export async function apiRequest<T = unknown>(
   endpoint: string,
@@ -198,14 +221,16 @@ export async function apiRequest<T = unknown>(
     });
     return response.data;
   } catch (error: unknown) {
-    const err = error as AxiosError<{ message?: string | string[] }>;
+    const err = error as AxiosError<{ message?: string | string[]; code?: unknown }>;
     const raw = err.response?.data?.message;
     const message = Array.isArray(raw) ? raw.join(", ") : raw;
-    if (message) throw new Error(message);
+    const status = err.response?.status;
+    const code = typeof err.response?.data?.code === "string" ? err.response.data.code : undefined;
+    if (message) throw new ApiRequestError(message, status, code);
     if (err.response) {
-      throw new Error(`Request failed with status ${err.response.status}`);
+      throw new ApiRequestError(`Request failed with status ${status}`, status, code);
     }
-    throw new Error("Không kết nối được máy chủ. Vui lòng thử lại.");
+    throw new ApiRequestError("Không kết nối được máy chủ. Vui lòng thử lại.");
   }
 }
 
