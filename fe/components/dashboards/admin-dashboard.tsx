@@ -25,6 +25,7 @@ import { ChevronDown, Camera } from "lucide-react";
 import NotificationCenter from "@/components/notification-center";
 import ImportUsersModal from "@/components/pages/import-users-modal";
 import ImportStudentsModal from "@/components/pages/import-students-modal";
+import TempPasswordNotice from "@/components/pages/temp-password-notice";
 import ClassFormModal from "@/components/pages/class-form-modal";
 import ClassStudentsModal from "@/components/pages/class-students-modal";
 import ClassDetailModal from "@/components/pages/class-detail-modal";
@@ -2174,6 +2175,12 @@ export default function AdminDashboard({
 
   // State for add user modal
   const [addUserLoading, setAddUserLoading] = useState(false);
+  // SEC-03 (3.1): mật khẩu tạm BE vừa sinh cho tài khoản mới, hiện đúng 1 lần.
+  const [createdTemp, setCreatedTemp] = useState<{
+    name: string;
+    email: string;
+    password: string;
+  } | null>(null);
   const [addUserError, setAddUserError] = useState<string | null>(null);
 
   // Kiểm tra xem user có phải admin không
@@ -2483,7 +2490,7 @@ export default function AdminDashboard({
         name: name.trim(),
         email: email.trim().toLowerCase(),
         phone: phone?.trim() || undefined,
-        password: "123456",
+        // Không gửi mật khẩu: BE sinh mật khẩu tạm ngẫu nhiên, trả về 1 lần.
         role,
         branchId: data.branchId,
       };
@@ -2528,14 +2535,22 @@ export default function AdminDashboard({
         if (childEmail) apiData.childEmail = childEmail.trim().toLowerCase();
       }
 
-      await createUser(apiData as unknown as Parameters<typeof createUser>[0]);
-      console.log("User created successfully!");
+      const created = await createUser(
+        apiData as unknown as Parameters<typeof createUser>[0],
+      );
 
       // Refresh users list
       await fetchUsers();
 
       // Close modal
       setShowModal(null);
+      if (created.tempPassword) {
+        setCreatedTemp({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          password: created.tempPassword,
+        });
+      }
     } catch (err: unknown) {
       console.error("Error creating user:", err);
 
@@ -2980,6 +2995,20 @@ export default function AdminDashboard({
           isLoading={addUserLoading}
           error={addUserError}
         />
+      )}
+
+      {/* Mật khẩu tạm của tài khoản vừa tạo (chỉ hiện 1 lần) */}
+      {createdTemp && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <Card className="w-full max-w-md p-6">
+            <TempPasswordNotice
+              name={createdTemp.name}
+              email={createdTemp.email}
+              password={createdTemp.password}
+              onDone={() => setCreatedTemp(null)}
+            />
+          </Card>
+        </div>
       )}
 
       {/* Import Users Modal */}

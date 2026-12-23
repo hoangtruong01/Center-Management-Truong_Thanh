@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Class } from "@/lib/stores/classes-store";
 import { Branch } from "@/lib/stores/branches-store";
 import api from "@/lib/api";
+import { TEMP_PASSWORD_WARNING } from "@/components/pages/temp-password-notice";
 
 interface ImportStudentsModalProps {
   classes: Class[];
@@ -215,6 +216,9 @@ export default function ImportStudentsModal({
                       </div>
                     ))}
                 </div>
+                <p className="mt-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
+                  {TEMP_PASSWORD_WARNING}
+                </p>
               </div>
             )}
 
@@ -340,7 +344,10 @@ export default function ImportStudentsModal({
                 <li>Điền thông tin học sinh vào template</li>
                 <li>Chọn cơ sở và lớp học</li>
                 <li>Upload file và nhấn &ldquo;Import&rdquo;</li>
-                <li>Mật khẩu mặc định: 123456789</li>
+                <li>
+                  Mỗi học sinh có mật khẩu tạm riêng, hiện một lần trong kết
+                  quả import
+                </li>
               </ol>
             </div>
           </div>

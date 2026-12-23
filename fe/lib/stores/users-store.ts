@@ -18,7 +18,10 @@ interface UsersState {
 interface UsersActions {
   fetchUsers: (params?: FetchUsersParams) => Promise<void>;
   fetchUserById: (id: string) => Promise<User>;
-  createUser: (data: CreateUserData) => Promise<User>;
+  /** tempPassword: mật khẩu tạm BE sinh khi không gửi password (chỉ có 1 lần). */
+  createUser: (
+    data: CreateUserData,
+  ) => Promise<User & { tempPassword?: string }>;
   updateUser: (id: string, data: UpdateUserData) => Promise<User>;
   deleteUser: (id: string) => Promise<void>;
   importUsers: (
@@ -55,7 +58,8 @@ interface CreateUserData {
   name: string;
   email: string;
   phone?: string;
-  password: string;
+  /** Bỏ trống: BE sinh mật khẩu tạm ngẫu nhiên và trả về 1 lần (SEC-03 3.1). */
+  password?: string;
   role: UserRole;
   branchId?: string;
   // Thông tin giáo viên
@@ -166,14 +170,18 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const response = await api.post("/users", data);
-      const newUser = { ...response.data, id: response.data._id };
+      // Mật khẩu tạm chỉ trả cho người gọi để hiện 1 lần, không giữ trong store.
+      const { tempPassword, ...created } = response.data as User & {
+        tempPassword?: string;
+      };
+      const newUser = { ...created, id: created._id };
 
       set((state) => ({
         users: [...state.users, newUser],
         isLoading: false,
       }));
 
-      return newUser;
+      return { ...newUser, tempPassword };
     } catch (error: any) {
       const message = translateErrorMessage(error, "Lỗi khi tạo người dùng");
       set({ isLoading: false, error: message });

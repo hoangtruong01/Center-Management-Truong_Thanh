@@ -2,6 +2,10 @@
 import { useState, useRef } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  IMPORT_FILE_PASSWORD_WARNING,
+  TEMP_PASSWORD_WARNING,
+} from "@/components/pages/temp-password-notice";
 
 type UserRole = "student" | "teacher" | "parent";
 
@@ -140,9 +144,15 @@ export default function ImportUsersModal({
       r.error || "",
     ]);
 
+    // Escape dấu " và chặn công thức khi mở bằng Excel (ô bắt đầu bằng = + - @).
+    const csvCell = (cell: unknown) => {
+      let text = String(cell ?? "");
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
     const csvContent = [
       headers.join(","),
-      ...rows.map((row) => row.map((cell) => `"${cell}"`).join(",")),
+      ...rows.map((row) => row.map(csvCell).join(",")),
     ].join("\n");
 
     const blob = new Blob(["\ufeff" + csvContent], {
@@ -384,6 +394,14 @@ export default function ImportUsersModal({
                 </table>
               </div>
             </div>
+
+            {/* SEC-03 (3.1): mật khẩu tạm chỉ có trong kết quả này */}
+            {importResult.successful > 0 && (
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm space-y-1">
+                <p>{TEMP_PASSWORD_WARNING}</p>
+                <p className="font-medium">{IMPORT_FILE_PASSWORD_WARNING}</p>
+              </div>
+            )}
 
             {/* Actions */}
             <div className="flex gap-3">
