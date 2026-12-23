@@ -20,7 +20,27 @@ export function classRating(item: { totalEvaluated?: number; averageRating?: num
   return typeof item.averageRating === "number" && Number.isFinite(item.averageRating) ? item.averageRating : null;
 }
 
-type BranchRef = { _id?: string; name?: string } | string | null | undefined;
+/**
+ * Status of an evaluation period, as the server stores it
+ * (evaluation-period.schema.ts: draft | active | closed, default active).
+ */
+export type PeriodStatus = "draft" | "active" | "closed";
+
+export const PERIOD_STATUS: Record<PeriodStatus, { label: string; color: string; bg: string }> = {
+  draft: { label: "Nháp", color: "#F59E0B", bg: "#FEF3C7" },
+  active: { label: "Đang mở", color: "#10B981", bg: "#D1FAE5" },
+  closed: { label: "Đã đóng", color: "#6B7280", bg: "#F3F4F6" },
+};
+
+const UNKNOWN_STATUS = { label: "Không rõ trạng thái", color: "#6B7280", bg: "#F3F4F6" };
+
+/** Missing status = active (the server default); anything else unknown is shown as such. */
+export function periodStatusConfig(status: unknown): { label: string; color: string; bg: string } {
+  if (status === undefined || status === null || status === "") return PERIOD_STATUS.active;
+  return PERIOD_STATUS[status as PeriodStatus] ?? UNKNOWN_STATUS;
+}
+
+type BranchRef ={ _id?: string; name?: string } | string | null | undefined;
 
 export function periodBranchLabel(
   branchId: BranchRef,

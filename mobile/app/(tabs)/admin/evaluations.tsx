@@ -18,7 +18,10 @@ import {
   classRating,
   NO_CLASS_RATING,
   NO_CLASS_TEACHER,
+  periodBody,
   periodBranchLabel,
+  periodStatusConfig,
+  type PeriodStatus,
 } from "@/lib/feedback/periods";
 import { formatDateVN } from "@/lib/format/date";
 import { LinearGradient } from "expo-linear-gradient";
@@ -43,7 +46,7 @@ interface EvaluationPeriod {
         name: string;
       }
     | string;
-  status: "active" | "inactive" | "completed";
+  status?: PeriodStatus;
   createdAt: string;
 }
 
@@ -67,18 +70,8 @@ interface ClassStatistic {
 // Format date
 const formatDate = formatDateVN;
 
-// Get status config
-const getStatusConfig = (status: string) => {
-  switch (status) {
-    case "active":
-      return { label: "Đang hoạt động", color: "#10B981", bg: "#D1FAE5" };
-    case "completed":
-      return { label: "Đã kết thúc", color: "#6B7280", bg: "#F3F4F6" };
-    case "inactive":
-    default:
-      return { label: "Chưa bắt đầu", color: "#F59E0B", bg: "#FEF3C7" };
-  }
-};
+// Status label/colour: server enum draft | active | closed
+const getStatusConfig = periodStatusConfig;
 
 // Create/Edit Period Modal
 function PeriodModal({
@@ -136,13 +129,13 @@ function PeriodModal({
       Alert.alert("Lỗi", "Ngày kết thúc phải sau ngày bắt đầu");
       return;
     }
-    onSubmit({
-      name: name.trim(),
-      description: description.trim() || undefined,
-      startDate: startDate.toISOString(),
-      endDate: endDate.toISOString(),
-      branchId: selectedBranch || undefined,
-    });
+    // Edit: an emptied description is sent as "" so it is really cleared.
+    onSubmit(
+      periodBody(
+        { name, description, startDate, endDate, branchId: selectedBranch },
+        !!period,
+      ),
+    );
   };
 
   const handleStartChange = (event: DateTimePickerEvent, date?: Date) => {
