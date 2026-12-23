@@ -1290,24 +1290,76 @@ export default function ScheduleScreen() {
     );
   };
 
-  // Save attendance
-  const handleSaveAttendance = async () => {
+  // Mark every student not marked yet as present (never overrides a student
+  // already marked absent / late).
+  const markRemainingPresent = () => {
+    setAttendanceRecords((prev) =>
+      prev.map((r) => (r.status ? r : { ...r, status: "present" })),
+    );
+  };
+
+  // Save attendance: warn first when some students are not marked, so a
+  // teacher doesn't silently skip them (they'd get no record at all).
+  const handleSaveAttendance = () => {
+    if (!attendanceClassId || !selectedScheduleItem || isSavingAttendance) {
+      return;
+    }
+    const unmarked = attendanceRecords.filter((r) => !r.status);
+    if (unmarked.length === attendanceRecords.length) {
+      Alert.alert(
+        "Chưa điểm danh",
+        'Bạn chưa đánh dấu học sinh nào. Chọn trạng thái cho từng em hoặc bấm "Có mặt tất cả".',
+      );
+      return;
+    }
+    if (unmarked.length === 0) {
+      saveAttendance(attendanceRecords);
+      return;
+    }
+
+    const MAX_NAMES = 5;
+    const names = unmarked
+      .slice(0, MAX_NAMES)
+      .map((r) => `• ${r.name}`)
+      .join("\n");
+    const more =
+      unmarked.length > MAX_NAMES
+        ? `\n… và ${unmarked.length - MAX_NAMES} em khác`
+        : "";
+    Alert.alert(
+      `Còn ${unmarked.length} học sinh chưa điểm danh`,
+      `${names}${more}\n\nCác em này sẽ không có điểm danh cho buổi học này nếu bạn lưu ngay.`,
+      [
+        { text: "Quay lại", style: "cancel" },
+        {
+          text: "Chỉ lưu các em đã chọn",
+          onPress: () => saveAttendance(attendanceRecords),
+        },
+        {
+          text: "Đánh dấu có mặt rồi lưu",
+          onPress: () => {
+            const all = attendanceRecords.map((r) =>
+              r.status ? r : { ...r, status: "present" as const },
+            );
+            setAttendanceRecords(all);
+            saveAttendance(all);
+          },
+        },
+      ],
+    );
+  };
+
+  const saveAttendance = async (records: typeof attendanceRecords) => {
     if (!attendanceClassId || !selectedScheduleItem) return;
 
     setIsSavingAttendance(true);
     try {
-      const payloadRecords = attendanceRecords
+      const payloadRecords = records
         .filter((record) => record.status)
         .map((record) => ({
           studentId: record.studentId,
           status: record.status!,
         }));
-
-      if (payloadRecords.length === 0) {
-        Alert.alert("Thông báo", "Vui lòng chọn trạng thái điểm danh");
-        setIsSavingAttendance(false);
-        return;
-      }
 
       // Saves now, or keeps it on the phone and resends automatically when the
       // connection is back (parent notifications are sent once it reaches the server).
@@ -3326,6 +3378,37 @@ export default function ScheduleScreen() {
               </View>
             </View>
 
+            {attendanceRecords.length > 0 && (
+              <View style={styles.attendanceBulkRow}>
+                <Text style={styles.attendanceBulkText}>
+                  {(() => {
+                    const n = attendanceRecords.filter((r) => !r.status).length;
+                    return n > 0
+                      ? `Chưa đánh dấu: ${n} học sinh`
+                      : "Đã đánh dấu đủ học sinh";
+                  })()}
+                </Text>
+                <TouchableOpacity
+                  style={[
+                    styles.attendanceBulkBtn,
+                    attendanceRecords.every((r) => r.status) &&
+                      styles.attendanceBulkBtnDisabled,
+                  ]}
+                  onPress={markRemainingPresent}
+                  disabled={
+                    isSavingAttendance ||
+                    attendanceRecords.every((r) => r.status)
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel="Có mặt tất cả"
+                  accessibilityHint="Đánh dấu có mặt cho các học sinh chưa được đánh dấu. Không đổi các em đã chọn vắng hoặc đi muộn."
+                >
+                  <Ionicons name="checkmark-done" size={16} color="#059669" />
+                  <Text style={styles.attendanceBulkBtnText}>Có mặt tất cả</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             <ScrollView style={styles.attendanceList}>
               {attendanceRecords.length === 0 ? (
                 <View style={styles.emptyContainer}>
@@ -3364,6 +3447,11 @@ export default function ScheduleScreen() {
                         onPress={() =>
                           updateAttendanceStatus(record.studentId, "present")
                         }
+                        accessibilityRole="button"
+                        accessibilityLabel={`Có mặt: ${record.name}`}
+                        accessibilityState={{
+                          selected: record.status === "present",
+                        }}
                       >
                         <Ionicons
                           name="checkmark"
@@ -3383,6 +3471,11 @@ export default function ScheduleScreen() {
                         onPress={() =>
                           updateAttendanceStatus(record.studentId, "absent")
                         }
+                        accessibilityRole="button"
+                        accessibilityLabel={`Vắng: ${record.name}`}
+                        accessibilityState={{
+                          selected: record.status === "absent",
+                        }}
                       >
                         <Ionicons
                           name="close"
@@ -3402,6 +3495,11 @@ export default function ScheduleScreen() {
                         onPress={() =>
                           updateAttendanceStatus(record.studentId, "late")
                         }
+                        accessibilityRole="button"
+                        accessibilityLabel={`Đi muộn: ${record.name}`}
+                        accessibilityState={{
+                          selected: record.status === "late",
+                        }}
                       >
                         <Ionicons
                           name="time"
@@ -4404,6 +4502,40 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 16,
     paddingTop: 8,
+  },
+  attendanceBulkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+    backgroundColor: "#FFFFFF",
+    gap: 12,
+  },
+  attendanceBulkText: {
+    flex: 1,
+    fontSize: 13,
+    color: "#6B7280",
+  },
+  attendanceBulkBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#10B981",
+    backgroundColor: "#ECFDF5",
+  },
+  attendanceBulkBtnDisabled: {
+    opacity: 0.5,
+  },
+  attendanceBulkBtnText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#059669",
   },
   attendanceRow: {
     flexDirection: "row",
