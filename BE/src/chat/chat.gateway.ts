@@ -76,8 +76,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private readonly logger = new Logger(ChatGateway.name);
 
-  /** userId -> các socket đang mở (1 người có thể mở nhiều tab/thiết bị). */
-  private readonly connectedUsers = new Map<string, Set<string>>();
+  /** userId -> tên và các socket đang mở (1 người có thể mở nhiều tab/thiết bị). */
+  private readonly connectedUsers = new Map<
+    string,
+    { name: string; sockets: Set<string> }
+  >();
 
   constructor(
     private readonly jwtService: JwtService,
@@ -120,17 +123,28 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       // Room chung cho thông báo gửi tất cả (chỉ socket đã xác thực).
       await client.join(AUTHENTICATED_ROOM);
 
-      const sockets = this.connectedUsers.get(userId) ?? new Set<string>();
-      const firstSocket = sockets.size === 0;
-      sockets.add(client.id);
-      this.connectedUsers.set(userId, sockets);
+      const entry = this.connectedUsers.get(userId) ?? {
+        name: user.name,
+        sockets: new Set<string>(),
+      };
+      const firstSocket = entry.sockets.size === 0;
+      entry.sockets.add(client.id);
+      this.connectedUsers.set(userId, entry);
 
       // Quyết định (d): chỉ báo cho danh bạ, không phát cho cả trung tâm (G5a-5).
-      if (firstSocket) {
-        await this.emitPresence(toActor(user), 'userOnline', {
-          userId,
-          name: user.name,
-        });
+      const audience = await this.chatService.presenceAudience(toActor(user));
+      if (firstSocket && audience.length > 0) {
+        this.server
+          .to(audience.map((id) => userRoom(id)))
+          .emit('userOnline', { userId, name: user.name });
+      }
+      // Socket mới nhận ngay danh bạ đang online (cùng sự kiện userOnline, app không phải sửa).
+      // Quan hệ danh bạ là 2 chiều nên đây đúng là những người được thấy mình online.
+      for (const id of audience) {
+        const online = this.connectedUsers.get(id);
+        if (online && online.sockets.size > 0) {
+          client.emit('userOnline', { userId: id, name: online.name });
+        }
       }
     } catch {
       client.disconnect();
@@ -140,9 +154,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   async handleDisconnect(client: AuthedSocket) {
     const session = client.data.session;
     if (!session) return;
-    const sockets = this.connectedUsers.get(session.userId);
-    sockets?.delete(client.id);
-    if (sockets && sockets.size > 0) return;
+    const entry = this.connectedUsers.get(session.userId);
+    entry?.sockets.delete(client.id);
+    if (entry && entry.sockets.size > 0) return;
     this.connectedUsers.delete(session.userId);
     try {
       await this.emitPresence(toActor(session.user), 'userOffline', {
@@ -328,7 +342,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   isUserOnline(userId: string): boolean {
-    return (this.connectedUsers.get(userId)?.size ?? 0) > 0;
+    return (this.connectedUsers.get(userId)?.sockets.size ?? 0) > 0;
   }
 
   getOnlineUsers(): string[] {

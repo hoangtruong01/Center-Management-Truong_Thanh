@@ -345,6 +345,29 @@ describe('Chat access (e2e)', () => {
       expect(offline[0].rooms).not.toContain(room('teacherB'));
     });
 
+    it('Socket vừa kết nối nhận danh bạ đang online (userOnline), không gồm người ngoài danh bạ', async () => {
+      const s1 = await connect('s1');
+      const s3 = await connect('s3');
+      const p1 = await connect('parent1');
+      const a = await connect('teacherA');
+      const received = a.emit.mock.calls
+        .filter(([event]) => event === 'userOnline')
+        .map(([, payload]) => payload as { userId: string; name: string });
+      expect(received.map((p) => p.name).sort()).toEqual(['parent1', 's1']);
+      expect(received.find((p) => p.name === 's1')?.userId).toBe(ids.s1);
+
+      // Tab thứ 2 cũng nhận danh sách; người kia đã offline thì không còn trong danh sách.
+      await gateway.handleDisconnect(p1 as never);
+      const a2 = await connect('teacherA');
+      const received2 = a2.emit.mock.calls
+        .filter(([event]) => event === 'userOnline')
+        .map(([, payload]) => (payload as { name: string }).name);
+      expect(received2).toEqual(['s1']);
+
+      for (const s of [s1, s3, a, a2])
+        await gateway.handleDisconnect(s as never);
+    });
+
     it('Admin online: chỉ báo cho admin khác', async () => {
       const s = await connect('admin');
       expect(ofEvent('userOnline')[0].rooms).toEqual([room('admin2')]);
