@@ -52,6 +52,8 @@ async function bootstrap() {
         : true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
+    // Cho web đọc tên file gốc khi tải bài nộp / file Excel.
+    exposedHeaders: ['Content-Disposition'],
     credentials: false,
     maxAge: 86_400,
   });
