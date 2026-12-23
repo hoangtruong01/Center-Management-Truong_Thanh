@@ -294,8 +294,9 @@ function CreateGradingSheetModal({
             return;
         }
 
-        if (!Number.isFinite(formData.maxScore) || formData.maxScore <= 0) {
-            alert('Điểm tối đa phải lớn hơn 0');
+        // BE: CreateGradingSheetDto.maxScore có @Max(100)
+        if (!Number.isFinite(formData.maxScore) || formData.maxScore < 1 || formData.maxScore > 100) {
+            alert('Điểm tối đa từ 1 đến 100');
             return;
         }
 
@@ -393,7 +394,8 @@ function CreateGradingSheetModal({
                             </label>
                             <input
                                 type="number"
-                                min="0"
+                                min="1"
+                                max="100"
                                 step="0.5"
                                 value={formData.maxScore}
                                 onChange={(e) => setFormData({ ...formData, maxScore: parseFloat(e.target.value) })}
