@@ -24,6 +24,10 @@ import api from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { toLocalDateString } from "@/lib/date";
 import { amountError, futureDateError } from "@/lib/validation";
+import ReconciliationTab, {
+  paymentMethodLabel,
+  useReconciliation,
+} from "@/components/admin/payments/reconciliation-tab";
 
 interface ClassInfo {
   _id: string;
@@ -113,9 +117,10 @@ export default function AdminPaymentRequestsPage() {
 
   const [viewingRequest, setViewingRequest] = useState<string | null>(null);
   const [studentsData, setStudentsData] = useState<StudentsData | null>(null);
-  const [activeTab, setActiveTab] = useState<"requests" | "cash" | "history">(
-    "requests",
-  );
+  const [activeTab, setActiveTab] = useState<
+    "requests" | "cash" | "history" | "reconciliation"
+  >("requests");
+  const reconciliation = useReconciliation(user?.role === "admin");
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -283,6 +288,26 @@ export default function AdminPaymentRequestsPage() {
     }
     return result;
   }, [allPayments, filterBranch, searchQuery]);
+
+  const filteredReconciliation = useMemo(() => {
+    let result = reconciliation.items;
+    if (filterBranch) {
+      result = result.filter((p) =>
+        p.branchName?.toLowerCase().includes(filterBranch.toLowerCase()),
+      );
+    }
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase();
+      result = result.filter(
+        (p) =>
+          p.studentId?.name?.toLowerCase().includes(query) ||
+          p.studentId?.studentCode?.toLowerCase().includes(query) ||
+          p.studentId?.email?.toLowerCase().includes(query) ||
+          p._id.toLowerCase().includes(query),
+      );
+    }
+    return result;
+  }, [reconciliation.items, filterBranch, searchQuery]);
 
   const handleCreateRequest = async () => {
     if (!title) {
@@ -565,6 +590,21 @@ export default function AdminPaymentRequestsPage() {
           >
             📜 Lịch sử giao dịch
           </button>
+          <button
+            className={`px-4 py-2 font-medium flex items-center gap-2 ${
+              activeTab === "reconciliation"
+                ? "text-blue-600 border-b-2 border-blue-600"
+                : "text-gray-500"
+            }`}
+            onClick={() => setActiveTab("reconciliation")}
+          >
+            ⚠️ Cần đối soát
+            {reconciliation.items.length > 0 && (
+              <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full">
+                {reconciliation.items.length}
+              </span>
+            )}
+          </button>
         </div>
 
         {/* Filter Bar */}
@@ -845,6 +885,16 @@ export default function AdminPaymentRequestsPage() {
         )}
 
         {/* Tab: History */}
+        {activeTab === "reconciliation" && (
+          <ReconciliationTab
+            items={filteredReconciliation}
+            isLoading={reconciliation.isLoading}
+            error={reconciliation.error}
+            onReload={reconciliation.reload}
+            onResolve={reconciliation.resolve}
+          />
+        )}
+
         {activeTab === "history" && (
           <Card className="p-0 overflow-hidden">
             <div className="overflow-x-auto">
@@ -889,11 +939,7 @@ export default function AdminPaymentRequestsPage() {
                         {p.amount.toLocaleString("vi-VN")} đ
                       </td>
                       <td className="px-4 py-3">
-                        {p.method === "vnpay_test"
-                          ? "VNPay"
-                          : p.method === "cash"
-                            ? "Tiền mặt"
-                            : p.method}
+                        {paymentMethodLabel(p.method)}
                       </td>
                       <td className="px-4 py-3">
                         {p.status === "success" ? (
