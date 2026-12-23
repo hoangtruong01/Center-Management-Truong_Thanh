@@ -20,6 +20,7 @@ import { ClassEntity, ClassDocument, ClassSchema } from '../classes/schemas/clas
 
 import { isDuplicateKeyError } from '../utils/mongo-errors';
 import { ChatGateway } from '../chat/chat.gateway';
+import { PushService } from '../push/push.service';
 import {
   AUTHENTICATED_ROOM,
   NOTIFICATION_NEW_EVENT,
@@ -39,6 +40,7 @@ export class NotificationsService {
     @InjectModel(ClassEntity.name)
     private readonly classModel: Model<ClassDocument>,
     @Optional() private readonly gateway?: ChatGateway,
+    @Optional() private readonly push?: PushService,
   ) { }
 
   async create(dto: CreateNotificationDto) {
@@ -52,10 +54,16 @@ export class NotificationsService {
   }
 
   /**
-   * Phát thông báo mới qua socket (xem notification-events.ts). Lỗi phát không làm
-   * hỏng việc tạo thông báo: client vẫn thấy khi tải lại danh sách.
+   * Phát thông báo mới qua socket (xem notification-events.ts) và đưa vào hàng đợi
+   * push lên điện thoại. Lỗi phát không làm hỏng việc tạo thông báo: client vẫn thấy
+   * khi tải lại danh sách.
    */
   private emitNew(docs: NotificationDocument[]) {
+    try {
+      this.push?.enqueue(docs);
+    } catch (error) {
+      this.logger.warn(`Không đưa được thông báo vào hàng đợi push: ${(error as Error).message}`);
+    }
     const server = this.gateway?.server;
     if (!server) return;
     for (const doc of docs) {

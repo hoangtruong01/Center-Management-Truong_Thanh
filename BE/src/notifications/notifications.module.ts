@@ -8,6 +8,7 @@ import { ClassEntity, ClassSchema } from '../classes/schemas/class.schema';
 
 import { UsersModule } from '../users/users.module';
 import { ChatModule } from '../chat/chat.module';
+import { PushModule } from '../push/push.module';
 
 @Module({
   imports: [
@@ -19,6 +20,8 @@ import { ChatModule } from '../chat/chat.module';
     UsersModule,
     // ChatGateway: phát thông báo thời gian thực qua socket dùng chung
     ChatModule,
+    // PushService: gửi push lên điện thoại; module này cũng mở /push/tokens
+    PushModule,
   ],
   controllers: [NotificationsController],
   providers: [NotificationsService],
