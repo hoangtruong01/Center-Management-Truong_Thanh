@@ -90,12 +90,23 @@ const postAttendance = (item: SubmitAttendancePayload) =>
     (url, body) => api.post(url, body),
   );
 
-const serverMessage = (error: any) =>
-  error?.response?.data?.message || error?.message || "Máy chủ từ chối lưu";
+/** Always a string: ValidationPipe errors come as string[] (Alert needs a string). */
+export const serverMessage = (error: any): string => {
+  const m = error?.response?.data?.message;
+  if (Array.isArray(m) && m.length) return m.map(String).join("\n");
+  if (typeof m === "string" && m) return m;
+  return error?.message || "Máy chủ từ chối lưu";
+};
 
-/** 5xx and network failures are worth retrying; 4xx means the data itself is rejected. */
-const isRetryable = (error: any) =>
-  isNetworkError(error) || (error?.response?.status ?? 0) >= 500;
+/**
+ * Worth retrying later: network failures, 5xx, 408 (timeout at a proxy) and
+ * 429 (rate limit — the centre shares one IP). Other 4xx mean the data itself
+ * is rejected.
+ */
+const isRetryable = (error: any) => {
+  const status = error?.response?.status ?? 0;
+  return isNetworkError(error) || status >= 500 || status === 408 || status === 429;
+};
 
 interface OfflineAttendanceState {
   userId: string | null;
@@ -122,10 +133,7 @@ interface OfflineAttendanceState {
 
 export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
   (set, get) => {
-    const persist = async (items: PendingAttendance[]) => {
-      const { userId } = get();
-      set({ items });
-      if (!userId) return;
+    const writeDisk = async (userId: string, items: PendingAttendance[]) => {
       try {
         if (items.length) {
           await AsyncStorage.setItem(storageKey(userId), JSON.stringify(items));
@@ -136,6 +144,37 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
         console.error("[attendance-queue] persist failed", e);
       }
     };
+
+    const persist = async (items: PendingAttendance[]) => {
+      const { userId } = get();
+      set({ items });
+      if (!userId) return;
+      await writeDisk(userId, items);
+    };
+
+    /**
+     * Apply `update` to the queue of `owner`, even if that user logged out
+     * while a request was in flight (then only the copy on disk is updated).
+     */
+    const updateQueueOf = async (
+      owner: string,
+      update: (items: PendingAttendance[]) => PendingAttendance[],
+    ) => {
+      if (get().userId === owner) {
+        await persist(update(get().items));
+        return;
+      }
+      try {
+        const raw = await AsyncStorage.getItem(storageKey(owner));
+        await writeDisk(owner, update(raw ? JSON.parse(raw) : []));
+      } catch (e) {
+        console.error("[attendance-queue] update after logout failed", e);
+      }
+    };
+
+    /** True when `item` is still the exact version waiting in the queue. */
+    const isSameVersion = (i: PendingAttendance, item: PendingAttendance) =>
+      i.key === item.key && i.createdAt === item.createdAt;
 
     return {
       userId: null,
@@ -193,29 +232,35 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
           return { sent: 0, remaining: get().items.length };
         }
         const owner = get().userId;
+        if (!owner) return { sent: 0, remaining: 0 };
         set({ isSyncing: true });
         let sent = 0;
         try {
           for (const item of [...get().items]) {
             if (get().userId !== owner) break; // logged out mid-sync
             if (item.failedMessage) continue;
+            // Every update below only touches this exact version: if the
+            // teacher saved a newer version of the same session while this
+            // request was in flight, that newer one stays queued untouched.
             try {
               await postAttendance(item);
               sent++;
-              await persist(get().items.filter((i) => i.key !== item.key));
-              sendNotifications(item);
+              await updateQueueOf(owner, (items) =>
+                items.filter((i) => !isSameVersion(i, item)),
+              );
+              if (get().userId === owner) sendNotifications(item);
             } catch (error) {
               if (isRetryable(error)) {
-                await persist(
-                  get().items.map((i) =>
-                    i.key === item.key ? { ...i, attempts: i.attempts + 1 } : i,
+                await updateQueueOf(owner, (items) =>
+                  items.map((i) =>
+                    isSameVersion(i, item) ? { ...i, attempts: i.attempts + 1 } : i,
                   ),
                 );
                 break; // still offline: try again later
               }
-              await persist(
-                get().items.map((i) =>
-                  i.key === item.key
+              await updateQueueOf(owner, (items) =>
+                items.map((i) =>
+                  isSameVersion(i, item)
                     ? { ...i, failedMessage: serverMessage(error) }
                     : i,
                 ),
@@ -223,7 +268,8 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
             }
           }
         } finally {
-          set({ isSyncing: false });
+          // unload() may already have reset it for a new session
+          if (get().userId === owner) set({ isSyncing: false });
         }
         return { sent, remaining: get().items.length };
       },

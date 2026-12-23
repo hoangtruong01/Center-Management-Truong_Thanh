@@ -35,7 +35,10 @@ import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
 import { notificationService } from "@/lib/services/notification.service";
 import PendingAttendanceBanner from "@/components/PendingAttendanceBanner";
-import { useOfflineAttendanceStore } from "@/lib/offline/attendance-queue";
+import {
+  useOfflineAttendanceStore,
+  serverMessage,
+} from "@/lib/offline/attendance-queue";
 
 const { width } = Dimensions.get("window");
 
@@ -1325,12 +1328,8 @@ export default function ScheduleScreen() {
       setShowAttendanceModal(false);
     } catch (error: any) {
       console.error("Error saving attendance:", error);
-      Alert.alert(
-        "Lỗi",
-        error?.response?.data?.message ||
-          error.message ||
-          "Không thể lưu điểm danh. Vui lòng thử lại.",
-      );
+      // serverMessage always returns a string (validation errors are string[])
+      Alert.alert("Lỗi", serverMessage(error));
     } finally {
       setIsSavingAttendance(false);
     }
