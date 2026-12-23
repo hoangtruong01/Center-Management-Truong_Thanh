@@ -272,6 +272,8 @@ export default function PaymentsScreen() {
   const [activeTab, setActiveTab] = useState<"pending" | "all">("pending");
   const [payModalVisible, setPayModalVisible] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<StudentPaymentRequest | null>(null);
+  // Parent: the child whose section "Thanh toán" was tapped in.
+  const [payingChildId, setPayingChildId] = useState<string | null>(null);
 
   const isStudent = user?.role === "student";
   const isParent = user?.role === "parent";
@@ -303,14 +305,16 @@ export default function PaymentsScreen() {
   };
 
   // Open PaymentModal instead of hardcoded alert
-  const handlePay = (request: StudentPaymentRequest) => {
+  const handlePay = (request: StudentPaymentRequest, childStudentId?: string) => {
     setSelectedRequest(request);
+    setPayingChildId(childStudentId ?? null);
     setPayModalVisible(true);
   };
 
   const handlePaymentSuccess = () => {
     setPayModalVisible(false);
     setSelectedRequest(null);
+    setPayingChildId(null);
     // Reload data to reflect new payment status. The "Thanh toán thành công"
     // notification is sent by the backend (payer, student and linked parents).
     loadData();
@@ -506,7 +510,7 @@ export default function PaymentsScreen() {
                 <ChildPaymentSection
                   key={child.studentId}
                   childData={child}
-                  onPay={handlePay}
+                  onPay={(request) => handlePay(request, child.studentId)}
                 />
               ))
             )
@@ -538,9 +542,12 @@ export default function PaymentsScreen() {
         onClose={() => {
           setPayModalVisible(false);
           setSelectedRequest(null);
+          setPayingChildId(null);
         }}
         request={selectedRequest}
         onSuccess={handlePaymentSuccess}
+        payerRole={user?.role}
+        childStudentId={payingChildId}
       />
     </SafeAreaView>
   );

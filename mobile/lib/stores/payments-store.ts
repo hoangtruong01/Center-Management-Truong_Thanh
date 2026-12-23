@@ -2,8 +2,9 @@ import { create } from "zustand";
 import api from "@/lib/api";
 import { friendlyError } from "@/lib/errors";
 import { postWithCompat } from "@/lib/api-compat";
+import { createPaymentBody, type PayMethod } from "@/lib/payments/payer";
 
-export type PaymentMethod = "PAYOS" | "FAKE" | "CASH";
+export type PaymentMethod = PayMethod;
 
 export interface CreatePaymentResult {
   paymentId: string;
@@ -41,9 +42,10 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
       // platform=mobile makes PayOS send the user back to the app
       // (giaoduc-truongthanh://payment-result) instead of the web site.
       // TODO(remove after SEC-01 is on production): use api.post directly.
+      // studentId is sent only when paying for a child (parent).
       const response = await postWithCompat(
         "/payments/create",
-        { requestIds, method, studentId, platform: "mobile" },
+        createPaymentBody({ requestIds, method, studentId }),
         (url, body) => api.post(url, body),
       );
       set({ isLoading: false });
