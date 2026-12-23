@@ -1600,6 +1600,12 @@ function AddModal({
             </div>
           )}
         </div>
+        {(isStudentForm || isTeacherForm || isParentForm) && (
+          <p className="mb-4 text-xs text-gray-600 bg-blue-50 border border-blue-100 rounded-lg p-2">
+            Tài khoản được tạo với mật khẩu mặc định. Người dùng sẽ phải đổi
+            mật khẩu ở lần đăng nhập đầu.
+          </p>
+        )}
         {error && (
           <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
             <p className="text-sm text-red-600">{error}</p>
@@ -2505,7 +2511,6 @@ export default function AdminDashboard({
 
   // Handler để thêm user từ AddModal
   const handleAddUser = async (data: Record<string, string>) => {
-    console.log("=== handleAddUser called ===", data);
     setAddUserError(null);
     setAddUserLoading(true);
 
@@ -2589,7 +2594,6 @@ export default function AdminDashboard({
         if (childEmail) apiData.childEmail = childEmail.trim().toLowerCase();
       }
 
-      console.log("Creating user with:", apiData);
       await createUser(apiData as unknown as Parameters<typeof createUser>[0]);
       console.log("User created successfully!");
 
