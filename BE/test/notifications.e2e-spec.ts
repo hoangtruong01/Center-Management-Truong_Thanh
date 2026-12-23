@@ -255,14 +255,38 @@ describe('Notifications API (e2e)', () => {
       expect(after?.read).toBe(false);
     });
 
-    it('đánh dấu thông báo chung không đổi cờ read dùng chung', async () => {
+    it('đánh dấu thông báo chung: chỉ người gọi thấy đã đọc, người khác vẫn chưa đọc (BE-18)', async () => {
       const broadcast = await seedNotif({});
+      const res = await request(server())
+        .patch(`/notifications/${broadcast._id}/read`)
+        .set(auth(studentToken))
+        .expect(200);
+      expect(res.body.read).toBe(true);
+      expect(res.body.readBy).toBeUndefined();
+
+      // gọi lại không thêm trùng
       await request(server())
         .patch(`/notifications/${broadcast._id}/read`)
         .set(auth(studentToken))
         .expect(200);
       const after = await notifModel.findById(broadcast._id).lean();
-      expect(after?.read).toBe(false);
+      expect(after?.read).toBe(false); // cờ dùng chung không bị đổi
+      expect(after?.readBy?.map(String)).toEqual([studentId]);
+
+      const readOf = async (token: string) => {
+        const list = await request(server())
+          .get('/notifications')
+          .set(auth(token))
+          .expect(200);
+        const item = (list.body as { _id: string; read: boolean; readBy?: unknown }[]).find(
+          (n) => n._id === broadcast._id.toString(),
+        );
+        expect(item?.readBy).toBeUndefined();
+        return item?.read;
+      };
+      expect(await readOf(studentToken)).toBe(true);
+      expect(await readOf(student2Token)).toBe(false);
+      expect(await readOf(parentToken)).toBe(false);
     });
 
     it('id sai định dạng trả 404', async () => {
@@ -274,7 +298,7 @@ describe('Notifications API (e2e)', () => {
   });
 
   describe('PATCH /notifications/read-all', () => {
-    it('chỉ đổi thông báo riêng của người gọi', async () => {
+    it('đổi thông báo riêng của người gọi và đánh dấu riêng người gọi đã đọc thông báo chung', async () => {
       const mine = await seedNotif({
         userId: new mongoose.Types.ObjectId(student2Id),
       });
@@ -288,9 +312,17 @@ describe('Notifications API (e2e)', () => {
         .expect(200);
       expect((await notifModel.findById(mine._id).lean())?.read).toBe(true);
       expect((await notifModel.findById(others._id).lean())?.read).toBe(false);
-      expect((await notifModel.findById(broadcast._id).lean())?.read).toBe(
-        false,
-      );
+      const b = await notifModel.findById(broadcast._id).lean();
+      expect(b?.read).toBe(false);
+      expect(b?.readBy?.map(String)).toContain(student2Id);
+      expect(b?.readBy?.map(String)).not.toContain(studentId);
+
+      // sau read-all, mọi thông báo của student2 đều đã đọc
+      const list = await request(server())
+        .get('/notifications')
+        .set(auth(student2Token))
+        .expect(200);
+      expect((list.body as { read: boolean }[]).every((n) => n.read)).toBe(true);
     });
   });
 

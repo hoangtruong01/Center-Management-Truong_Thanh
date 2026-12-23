@@ -17,8 +17,19 @@ export class Notification {
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   userId?: Types.ObjectId;
 
+  /** Trạng thái đã đọc của thông báo riêng. Thông báo chung không dùng cờ này (xem readBy). */
   @Prop({ default: false })
   read: boolean;
+
+  /**
+   * Chỉ dùng cho thông báo chung (không userId): danh sách người đã đọc. API trả về
+   * `read` tính theo người gọi và không bao giờ trả field này ra ngoài.
+   */
+  @Prop({
+    type: [{ type: MongooseSchema.Types.ObjectId, ref: 'User' }],
+    default: undefined,
+  })
+  readBy?: Types.ObjectId[];
 
   /**
    * Học sinh mà thông báo nói tới (điểm danh, điểm, học phí, huỷ/bù buổi).
