@@ -30,6 +30,7 @@ import {
   Submission,
   submitAssignment,
   SUBMISSION_CONTENT_MAX,
+  STUDENT_FEEDBACK_ENABLED,
   SUBMISSION_MAX_FILES,
   typeLabel,
   UPLOAD_ENABLED,
@@ -390,7 +391,14 @@ function SubmissionView({
             </Text>
           </View>
         </View>
-      ) : (
+      ) : null}
+      {submission.graded && STUDENT_FEEDBACK_ENABLED && submission.feedback ? (
+        <View style={[ui.card, local.feedbackCard]}>
+          <Text style={local.sectionTitle}>Nhận xét của giáo viên</Text>
+          <Text style={local.body}>{submission.feedback}</Text>
+        </View>
+      ) : null}
+      {submission.graded ? null : (
         <View style={[ui.card, local.row]}>
           <Pill
             pill={
@@ -409,7 +417,13 @@ function SubmissionView({
         <Text style={local.sectionTitle}>{ownerLabel}</Text>
         {submission.content ? <Text style={local.body}>{submission.content}</Text> : null}
         {submission.fileUrls.map((url, i) => (
-          <AttachmentRow key={url} url={url} index={i} name={fileNames?.[url]} />
+          <AttachmentRow
+            key={url}
+            url={url}
+            index={i}
+            name={fileNames?.[url] || submission.fileNames[url]}
+            size={submission.fileSizes[url]}
+          />
         ))}
         {!submission.content && submission.fileUrls.length === 0 ? (
           <Text style={local.meta}>Không có nội dung.</Text>
@@ -453,6 +467,7 @@ const local = StyleSheet.create({
     padding: 8,
   },
   scoreCard: { flexDirection: "row", alignItems: "center", gap: 16 },
+  feedbackCard: { borderLeftWidth: 4, borderLeftColor: "#10B981" },
   scoreCircle: {
     width: 84,
     height: 84,

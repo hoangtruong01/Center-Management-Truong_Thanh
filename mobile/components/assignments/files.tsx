@@ -37,10 +37,13 @@ export function AttachmentRow({
   url,
   index,
   name: knownName,
+  size,
 }: {
   url: string;
   index: number;
   name?: string;
+  /** bytes, shown next to the name when known */
+  size?: number;
 }) {
   const isPrivate = !!privateFileId(url);
   const [learnedName, setLearnedName] = useState<string | undefined>();
@@ -87,6 +90,7 @@ export function AttachmentRow({
         <Text style={styles.name} numberOfLines={1}>
           {name}
         </Text>
+        {size ? <Text style={styles.detail}>{formatSize(size)}</Text> : null}
         {opening ? (
           <ActivityIndicator size="small" color={COLORS.primary} />
         ) : (

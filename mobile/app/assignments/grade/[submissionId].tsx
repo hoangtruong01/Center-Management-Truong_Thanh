@@ -168,7 +168,13 @@ export default function GradeSubmissionScreen() {
           <Text style={local.sectionTitle}>Bài làm</Text>
           {submission.content ? <Text style={local.body}>{submission.content}</Text> : null}
           {submission.fileUrls.map((url, i) => (
-            <AttachmentRow key={url} url={url} index={i} />
+            <AttachmentRow
+              key={url}
+              url={url}
+              index={i}
+              name={submission.fileNames[url]}
+              size={submission.fileSizes[url]}
+            />
           ))}
           {!submission.content && submission.fileUrls.length === 0 ? (
             <Text style={local.muted}>Không có nội dung.</Text>

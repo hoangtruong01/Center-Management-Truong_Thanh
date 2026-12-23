@@ -5,14 +5,14 @@ import api from "@/lib/api";
  *
  * UPLOAD_ENABLED: students attach photos/files (POST /submissions/upload,
  * see ./files.ts).
+ * STUDENT_FEEDBACK_ENABLED: the teacher's comment is shown to the student and
+ * parent (GET /assignments/my and submissions carry score + feedback).
  *
  * Waiting on the backend (keep false until it ships):
- * - STUDENT_FEEDBACK_ENABLED: the teacher's comment readable by the student
- *   and parent (today it only lives in the grades collection).
  * - REGRADE_ENABLED: changing a grade (today a second grade is refused).
  */
 export const UPLOAD_ENABLED = true;
-export const STUDENT_FEEDBACK_ENABLED = false;
+export const STUDENT_FEEDBACK_ENABLED = true;
 export const REGRADE_ENABLED = false;
 
 export const SUBMISSION_MAX_FILES = 5;
@@ -46,6 +46,13 @@ export interface Submission {
   graded: boolean;
   grade?: number;
   maxScore?: number;
+  /** Teacher's comment (sent with the score). */
+  feedback?: string;
+  gradedAt?: Date;
+  /** Real names of the files, by URL (server `files`). */
+  fileNames: Record<string, string>;
+  /** File sizes in bytes, by URL, when the server knows them. */
+  fileSizes: Record<string, number>;
 }
 
 export interface AssignmentGrade {
@@ -82,6 +89,19 @@ export const normalizeSubmission = (s: any): Submission => {
       : s.fileUrl
         ? [s.fileUrl]
         : [];
+  const fileNames: Record<string, string> = {};
+  const fileSizes: Record<string, number> = {};
+  if (Array.isArray(s.files)) {
+    s.files.forEach((f: any) => {
+      if (!f?.fileUrl) return;
+      const url = String(f.fileUrl);
+      if (f.fileName) fileNames[url] = String(f.fileName);
+      if (typeof f.size === "number" && f.size > 0) fileSizes[url] = f.size;
+    });
+  }
+  // `score` (grades record) is newer than the legacy `grade` on the submission
+  const score =
+    typeof s.score === "number" ? s.score : typeof s.grade === "number" ? s.grade : undefined;
   return {
     _id: String(s._id),
     assignmentId: idOf(s.assignmentId),
@@ -93,9 +113,13 @@ export const normalizeSubmission = (s: any): Submission => {
     content: s.content || undefined,
     fileUrls: files,
     status: s.status === "late" ? "late" : "submitted",
-    graded: !!s.graded,
-    grade: typeof s.grade === "number" ? s.grade : undefined,
+    graded: !!s.graded || typeof s.score === "number",
+    grade: score,
     maxScore: typeof s.maxScore === "number" ? s.maxScore : undefined,
+    feedback: typeof s.feedback === "string" && s.feedback ? s.feedback : undefined,
+    gradedAt: s.gradedAt ? new Date(s.gradedAt) : undefined,
+    fileNames,
+    fileSizes,
   };
 };
 
@@ -213,49 +237,69 @@ export interface StudentAssignments {
   partial: boolean;
 }
 
+const STATES: AssignmentState[] = ["open", "due_today", "overdue", "submitted", "late", "graded"];
+
+/** One item of GET /assignments/my (assignment flattened, grade separate). */
+export const normalizeMyItem = (raw: any, studentId: string): AssignmentItem => {
+  const a = raw?.assignment || {};
+  const assignment: Assignment = {
+    _id: String(a._id),
+    title: a.title || "Bài tập",
+    description: a.description || undefined,
+    classId: idOf(a.classId),
+    className: a.className || "Lớp học",
+    subjectName: a.subjectName || undefined,
+    type: a.type === "test" ? "test" : "assignment",
+    dueDate: new Date(a.dueDate),
+    maxScore: Number(a.maxScore) || 0,
+    attachments: Array.isArray(a.attachments) ? a.attachments : [],
+    teacherName: a.teacherName || undefined,
+  };
+  const g = raw?.grade;
+  const submission = raw?.submission
+    ? normalizeSubmission({
+        ...raw.submission,
+        assignmentId: assignment._id,
+        studentId,
+        ...(g && typeof g.score === "number"
+          ? {
+              score: g.score,
+              maxScore: g.maxScore,
+              feedback: g.feedback,
+              gradedAt: g.gradedAt,
+            }
+          : {}),
+      })
+    : undefined;
+  // The server computes the state in Vietnam time; keep it when it is known
+  const state: AssignmentState = STATES.includes(raw?.state)
+    ? raw.state
+    : stateOf(assignment, submission);
+  return { assignment, submission, state };
+};
+
 /**
- * Assignments of every class the student is in, with the student's own
- * submission. Used by the student (own id) and the parent (child's id).
+ * Assignments of the student with submission, score and comment, in one call
+ * (GET /assignments/my). The student sends no id; the parent sends the
+ * selected child's id.
  */
 export async function fetchStudentAssignments(
   studentId: string,
+  options: { asParent?: boolean } = {},
 ): Promise<StudentAssignments> {
-  const [classesRes, submissionsRes] = await Promise.all([
-    api.get("/classes", { params: { studentId } }),
-    api.get(`/submissions/student/${studentId}`),
-  ]);
-  const rawClasses: any[] = Array.isArray(classesRes.data)
-    ? classesRes.data
-    : classesRes.data?.classes || [];
-  const classes = rawClasses.map((c) => ({
+  const res = await api.get("/assignments/my", {
+    params: options.asParent ? { studentId } : undefined,
+  });
+  const data = res.data || {};
+  const resolvedId = String(data.studentId || studentId);
+  const items: AssignmentItem[] = (Array.isArray(data.items) ? data.items : []).map(
+    (raw: any) => normalizeMyItem(raw, resolvedId),
+  );
+  const classes = (Array.isArray(data.classes) ? data.classes : []).map((c: any) => ({
     _id: String(c._id),
     name: c.name || "Lớp học",
   }));
-
-  const perClass = await Promise.allSettled(
-    classes.map((c) => api.get(`/assignments/class/${c._id}`)),
-  );
-  const assignments: Assignment[] = [];
-  let partial = false;
-  perClass.forEach((r) => {
-    if (r.status === "fulfilled" && Array.isArray(r.value.data)) {
-      r.value.data.forEach((a: any) => assignments.push(normalizeAssignment(a)));
-    } else {
-      partial = true;
-    }
-  });
-
-  const submissions: Submission[] = (
-    Array.isArray(submissionsRes.data) ? submissionsRes.data : []
-  ).map(normalizeSubmission);
-  const byAssignment = new Map(submissions.map((s) => [s.assignmentId, s]));
-
-  const now = new Date();
-  const items = assignments.map((assignment) => {
-    const submission = byAssignment.get(assignment._id);
-    return { assignment, submission, state: stateOf(assignment, submission, now) };
-  });
-  return { items, classes, partial };
+  return { items, classes, partial: false };
 }
 
 export async function fetchAssignment(id: string): Promise<Assignment> {

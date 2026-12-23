@@ -69,7 +69,7 @@ function StudentAssignments() {
     const requestId = ++requestSeq.current;
     try {
       setError(null);
-      const data = await fetchStudentAssignments(studentId);
+      const data = await fetchStudentAssignments(studentId, { asParent: isParent });
       if (requestId !== requestSeq.current) return;
       setItems(data.items);
       setClasses(data.classes);
@@ -83,7 +83,7 @@ function StudentAssignments() {
         setRefreshing(false);
       }
     }
-  }, [studentId]);
+  }, [studentId, isParent]);
 
   useEffect(() => {
     // Don't show the previous child's assignments while loading the new ones
@@ -257,8 +257,8 @@ function AssignmentCard({ item }: { item: AssignmentItem }) {
   const { assignment, state } = item;
   const pill = pillFor(item);
   const meta =
-    state === "submitted" || state === "late" || state === "graded"
-      ? `Nộp lúc ${formatDue(item.submission!.submittedAt)}`
+    item.submission && (state === "submitted" || state === "late" || state === "graded")
+      ? `Nộp lúc ${formatDue(item.submission.submittedAt)}`
       : `Hạn: ${formatDue(assignment.dueDate)} · Điểm tối đa ${formatScore(assignment.maxScore)}`;
   return (
     <TouchableOpacity

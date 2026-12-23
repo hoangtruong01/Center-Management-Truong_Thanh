@@ -1529,7 +1529,7 @@ export default function ScheduleScreen() {
       const startDateTime = new Date(`${dateStr}T${sessionForm.startTime}:00`);
       const endDateTime = new Date(`${dateStr}T${sessionForm.endTime}:00`);
 
-      await createNewSession({
+      const created: any = await createNewSession({
         classId: sessionForm.classId || undefined,
         teacherId: sessionForm.teacherId || undefined,
         subject:
@@ -1561,10 +1561,15 @@ export default function ScheduleScreen() {
           );
       }
 
-      Alert.alert(
-        "Đã tạo buổi học",
-        "Buổi học bất thường đang ở trạng thái Chờ duyệt.",
-      );
+      // Message follows the status the server gave the new session
+      if (String(created?.status || "").toLowerCase() === "pending") {
+        Alert.alert(
+          "Đã tạo buổi học",
+          "Buổi học bất thường đang ở trạng thái Chờ duyệt.",
+        );
+      } else {
+        Alert.alert("Thành công", "Đã tạo buổi học");
+      }
       setShowCreateSessionModal(false);
       resetSessionForm();
       // Refresh both classes and sessions so the new session appears in the calendar
