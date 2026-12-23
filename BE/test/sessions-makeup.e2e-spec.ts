@@ -472,6 +472,38 @@ describe('Sessions makeup requests (e2e)', () => {
       expect(none.body.hasConflict).toBe(false);
     });
 
+    it('buổi lớp mình đã gán GV khác dạy thay: GV gốc rảnh; buổi chưa gán người dạy vẫn tính', async () => {
+      const s = slot();
+      // Buổi lớp 1 (GV A) giao cho GV B dạy thay
+      await insertSession({ ...s, teacherId: new Types.ObjectId(ids.teacherB) });
+      const free = await http()
+        .post('/sessions/check-conflict')
+        .set(as('teacherA'))
+        .send({ startTime: s.startTime, endTime: s.endTime })
+        .expect(201);
+      expect(free.body.hasConflict).toBe(false);
+
+      // Buổi lớp 1 không có teacherId: tính cho GV của lớp
+      const u = slot();
+      const unassigned = await insertSession(u as unknown as Record<string, unknown>);
+      const busy = await http()
+        .post('/sessions/check-conflict')
+        .set(as('teacherA'))
+        .send({ startTime: u.startTime, endTime: u.endTime })
+        .expect(201);
+      expect(busy.body.conflicts.map((c: { _id: string }) => c._id)).toEqual([unassigned]);
+
+      // Buổi lớp 1 gán chính GV A: vẫn tính
+      const own = slot();
+      const ownId = await insertSession({ ...own, teacherId: new Types.ObjectId(ids.teacherA) });
+      const busyOwn = await http()
+        .post('/sessions/check-conflict')
+        .set(as('admin'))
+        .send({ teacherId: ids.teacherA, startTime: own.startTime, endTime: own.endTime })
+        .expect(201);
+      expect(busyOwn.body.conflicts.map((c: { _id: string }) => c._id)).toEqual([ownId]);
+    });
+
     it('GV không có lớp nào vẫn kiểm được buổi dạy thay (không trả rỗng sớm)', async () => {
       const users = app.get<Model<UserDocument>>(getModelToken(User.name));
       const sub = await users.create({

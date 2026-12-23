@@ -905,11 +905,14 @@ export class SessionsService {
       .exec();
     const classIds = classes.map((c) => c._id);
 
-    // Buổi trùng giờ: của lớp GV dạy, hoặc buổi GV được gán dạy (dạy thay ở lớp khác)
+    // Buổi trùng giờ: buổi GV được gán dạy (kể cả dạy thay ở lớp khác), hoặc buổi của lớp GV dạy
+    // chưa gán người dạy. Buổi lớp mình đã gán GV khác dạy thay thì GV gốc rảnh, không tính.
     const conflictFilter: any = {
       $or: [
-        ...(classIds.length > 0 ? [{ classId: { $in: classIds } }] : []),
         { teacherId: { $in: idVariants(teacherId) } },
+        ...(classIds.length > 0
+          ? [{ classId: { $in: classIds }, teacherId: null }]
+          : []),
       ],
       startTime: { $lt: new Date(endTime) },
       endTime: { $gt: new Date(startTime) },
