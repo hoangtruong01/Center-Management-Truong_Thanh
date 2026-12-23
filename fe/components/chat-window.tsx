@@ -4,7 +4,10 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { X, Send, User } from "lucide-react";
-import { useChatStore } from "@/lib/stores/chat-store";
+import {
+  CHAT_MESSAGE_MAX_LENGTH,
+  useChatStore,
+} from "@/lib/stores/chat-store";
 import { useAuthStore } from "@/lib/stores/auth-store";
 
 interface ChatWindowProps {
@@ -36,10 +39,13 @@ export default function ChatWindow({
     messages,
     typingUsers,
     onlineUsers,
+    error: chatError,
     fetchMessages,
     sendMessage,
     setCurrentConversation,
+    clearError,
   } = useChatStore();
+  const [sendError, setSendError] = useState<string | null>(null);
 
   // Support both new recipient object and legacy props
   const recipientId = recipient?._id;
@@ -76,11 +82,13 @@ export default function ChatWindow({
     if (!text.trim() || isSending || !recipientId) return;
 
     setIsSending(true);
+    setSendError(null);
     try {
       await sendMessage(recipientId, text.trim());
       setText("");
-    } catch (error) {
-      console.error("Failed to send message:", error);
+    } catch {
+      // Tin bị từ chối: giữ nguyên nội dung trong ô nhập để gửi lại, hiện lỗi bên dưới.
+      setSendError(useChatStore.getState().error || "Chưa gửi được tin nhắn");
     } finally {
       setIsSending(false);
     }
@@ -95,6 +103,10 @@ export default function ChatWindow({
 
   const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setText(e.target.value);
+    if (sendError) {
+      setSendError(null);
+      clearError();
+    }
 
     // Handle typing indicator
     if (typingTimeoutRef.current) {
@@ -244,6 +256,11 @@ export default function ChatWindow({
         </div>
 
         {/* Input */}
+        {(sendError || chatError) && (
+          <p role="alert" className="mb-2 text-sm text-red-600">
+            {sendError || chatError}
+          </p>
+        )}
         <div className="flex gap-2 items-end">
           <Textarea
             value={text}
@@ -252,6 +269,7 @@ export default function ChatWindow({
             placeholder="Nhập tin nhắn... "
             className="flex-1 resize-none min-h-10 max-h-30"
             rows={1}
+            maxLength={CHAT_MESSAGE_MAX_LENGTH}
           />
           <Button
             onClick={handleSend}

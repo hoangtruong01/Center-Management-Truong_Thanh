@@ -83,6 +83,38 @@ api.interceptors.request.use((config) => {
  */
 let refreshInFlight: Promise<string> | null = null;
 
+/** Nghe mỗi lần có access token mới (vd. socket chat cập nhật token cho lần kết nối sau). */
+const tokenRefreshListeners = new Set<(accessToken: string) => void>();
+
+export function onAccessTokenRefreshed(
+  listener: (accessToken: string) => void,
+): () => void {
+  tokenRefreshListeners.add(listener);
+  return () => {
+    tokenRefreshListeners.delete(listener);
+  };
+}
+
+/**
+ * Lấy access token mới bằng refresh token (dùng chung một lần gọi với interceptor).
+ * Ném lỗi khi refresh thất bại; nơi gọi tự quyết định có gọi expireSession() hay không.
+ */
+export function refreshSession(): Promise<string> {
+  return refreshAccessToken();
+}
+
+/** Phiên hết hạn hẳn: đăng xuất và về trang đăng nhập. */
+export function expireSession() {
+  if (authBridge) {
+    authBridge.onSessionExpired();
+  } else if (typeof window !== "undefined") {
+    localStorage.removeItem("auth-storage");
+  }
+  if (typeof window !== "undefined") {
+    window.location.href = "/";
+  }
+}
+
 function refreshAccessToken(): Promise<string> {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
@@ -113,6 +145,13 @@ function refreshAccessToken(): Promise<string> {
           // bỏ qua: lần sau sẽ refresh lại
         }
       }
+      tokenRefreshListeners.forEach((listener) => {
+        try {
+          listener(data.accessToken);
+        } catch {
+          // lỗi của một listener không được làm hỏng lần refresh
+        }
+      });
       return data.accessToken;
     })().finally(() => {
       refreshInFlight = null;
@@ -156,14 +195,7 @@ api.interceptors.response.use(
         return api(originalRequest);
       } catch (refreshError) {
         // Refresh thất bại: phiên hết hạn hẳn, đăng xuất và về trang đăng nhập.
-        if (authBridge) {
-          authBridge.onSessionExpired();
-        } else if (typeof window !== "undefined") {
-          localStorage.removeItem("auth-storage");
-        }
-        if (typeof window !== "undefined") {
-          window.location.href = "/";
-        }
+        expireSession();
         return Promise.reject(refreshError);
       }
     }

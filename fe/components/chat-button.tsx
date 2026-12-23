@@ -25,16 +25,19 @@ export default function ChatButton() {
   const { fetchMyRequests, fetchChildrenRequests } = usePaymentRequestsStore();
   const { fetchMyPayments } = usePaymentsStore();
 
-  // Initialize socket when user is authenticated
+  // Kết nối socket khi đã đăng nhập. Chỉ tạo lại khi đổi người dùng: token mới sau mỗi lần
+  // refresh được socketService tự cập nhật (không ngắt kết nối mỗi lần đổi token).
+  const userId = user?._id;
+  const hasToken = Boolean(accessToken);
   useEffect(() => {
-    if (user && accessToken) {
-      initializeSocket(accessToken);
-    }
+    if (!userId || !hasToken) return;
+    const token = useAuthStore.getState().accessToken;
+    if (token) initializeSocket(token);
 
     return () => {
       disconnectSocket();
     };
-  }, [user, accessToken, initializeSocket, disconnectSocket]);
+  }, [userId, hasToken, initializeSocket, disconnectSocket]);
 
   useEffect(() => {
     if (!user || !accessToken) {
@@ -50,11 +53,7 @@ export default function ChatButton() {
       void fetchMyPayments();
     };
 
-    socketService.onPaymentStatusUpdated(handlePaymentStatusUpdated);
-
-    return () => {
-      socketService.off("paymentStatusUpdated", handlePaymentStatusUpdated);
-    };
+    return socketService.onPaymentStatusUpdated(handlePaymentStatusUpdated);
   }, [
     user,
     accessToken,
