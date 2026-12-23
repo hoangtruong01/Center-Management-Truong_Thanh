@@ -3,6 +3,7 @@ import type React from "react";
 import { Manrope, JetBrains_Mono } from "next/font/google";
 import { ToastContainer } from "@/components/ui/toast";
 import ChatButton from "@/components/chat-button";
+import MustChangePasswordGate from "@/components/must-change-password-gate";
 import "./globals.css";
 
 const manrope = Manrope({ subsets: ["latin"], variable: "--font-sans" });
@@ -48,6 +49,7 @@ export default function RootLayout({
       >
         {children}
         <ChatButton />
+        <MustChangePasswordGate />
         <ToastContainer />
       </body>
     </html>

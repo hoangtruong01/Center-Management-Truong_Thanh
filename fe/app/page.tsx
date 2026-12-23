@@ -6,35 +6,22 @@ import StudentDashboard from "@/components/dashboards/student-dashboard";
 import TeacherDashboard from "@/components/dashboards/teacher-dashboard";
 import ParentDashboard from "@/components/dashboards/parent-dashboard";
 import AdminDashboard from "@/components/dashboards/admin-dashboard";
-import ChangePasswordModal from "@/components/pages/change-password-modal";
 import { useAuthStore } from "@/lib/stores/auth-store";
 
 export default function Home() {
-  const { user, isAuthenticated, logout, isLoading, mustChangePassword } =
-    useAuthStore();
+  const { user, isAuthenticated, logout, isLoading } = useAuthStore();
   const [isHydrated, setIsHydrated] = useState(false);
-  const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
 
   // Wait for client-side mounting
   useEffect(() => {
     setIsHydrated(true);
   }, []);
 
-  // Show change password modal when mustChangePassword is true
-  const shouldShowChangePasswordModal = isHydrated && isAuthenticated && mustChangePassword && user?.role !== "admin";
-
-  useEffect(() => {
-    if (shouldShowChangePasswordModal) {
-      setShowChangePasswordModal(true);
-    }
-  }, [shouldShowChangePasswordModal]);
+  // Hộp đổi mật khẩu bắt buộc (mọi vai trò, kể cả admin) do MustChangePasswordGate
+  // ở app/layout.tsx hiển thị.
 
   const handleLogout = async () => {
     await logout();
-  };
-
-  const handlePasswordChanged = () => {
-    setShowChangePasswordModal(false);
   };
 
   // Show loading while hydrating
@@ -74,12 +61,6 @@ export default function Home() {
 
   return (
     <div>
-      {/* Change Password Modal - appears on first login for non-admin users */}
-      <ChangePasswordModal
-        isOpen={showChangePasswordModal}
-        onSuccess={handlePasswordChanged}
-      />
-
       {user.role === "student" && (
         <StudentDashboard user={currentUser} onLogout={handleLogout} />
       )}

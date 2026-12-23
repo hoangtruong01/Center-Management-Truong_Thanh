@@ -8,11 +8,14 @@ import { useAuthStore } from "@/lib/stores/auth-store";
 interface ChangePasswordModalProps {
   isOpen: boolean;
   onSuccess: () => void;
+  /** Cho phép thoát ra nếu chưa muốn đổi mật khẩu lúc này. */
+  onLogout?: () => void;
 }
 
 export default function ChangePasswordModal({
   isOpen,
   onSuccess,
+  onLogout,
 }: ChangePasswordModalProps) {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -47,26 +50,30 @@ export default function ChangePasswordModal({
     try {
       await changePassword(newPassword);
       onSuccess();
-    } catch (err: any) {
-      setError(err.message || "Đổi mật khẩu thất bại");
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Đổi mật khẩu thất bại",
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center px-4">
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center px-4">
       <Card className="w-full max-w-md p-6 bg-white shadow-2xl border-0 rounded-2xl">
         <div className="text-center mb-6">
           <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-linear-to-br from-amber-400 to-orange-500 flex items-center justify-center text-3xl shadow-lg">
             🔐
           </div>
           <h2 className="text-xl font-bold text-gray-900">
-            Đổi mật khẩu mặc định
+            Đổi mật khẩu để tiếp tục
           </h2>
           <p className="text-sm text-gray-500 mt-2">
-            Đây là lần đăng nhập đầu tiên của bạn. Vui lòng đổi mật khẩu để bảo
-            mật tài khoản.
+            Tài khoản đang dùng mật khẩu được cấp. Vui lòng đặt mật khẩu mới
+            trước khi tiếp tục sử dụng.
           </p>
         </div>
 
@@ -110,7 +117,7 @@ export default function ChangePasswordModal({
             <p className="font-semibold mb-1">💡 Lưu ý:</p>
             <ul className="list-disc list-inside space-y-0.5 text-xs">
               <li>Mật khẩu phải có ít nhất 6 ký tự</li>
-              <li>Không sử dụng mật khẩu mặc định (123456789)</li>
+              <li>Không dùng lại mật khẩu được cấp</li>
               <li>Nên kết hợp chữ hoa, chữ thường và số</li>
             </ul>
           </div>
@@ -129,6 +136,16 @@ export default function ChangePasswordModal({
               <>🔑 Đổi mật khẩu</>
             )}
           </Button>
+
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="w-full text-sm text-gray-500 hover:text-gray-700 underline-offset-2 hover:underline"
+            >
+              Đăng xuất
+            </button>
+          )}
         </form>
       </Card>
     </div>

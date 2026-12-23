@@ -193,7 +193,8 @@ interface AuthState {
 
 interface AuthActions {
   login: (email: string, password: string) => Promise<User>;
-  register: (data: RegisterData) => Promise<User>;
+  /** Đăng ký công khai: tài khoản ở trạng thái chờ duyệt, KHÔNG đăng nhập ngay. */
+  register: (data: RegisterData) => Promise<RegisterResult>;
   registerByInvite: (
     data: RegisterByInviteData,
   ) => Promise<{ message: string }>;
@@ -203,6 +204,13 @@ interface AuthActions {
   refreshTokens: () => Promise<void>;
   changePassword: (newPassword: string) => Promise<void>;
   clearMustChangePassword: () => void;
+  /** API báo tài khoản phải đổi mật khẩu (403 MUST_CHANGE_PASSWORD). */
+  requireChangePassword: () => void;
+}
+
+interface RegisterResult {
+  message: string;
+  status: "pending";
 }
 
 interface RegisterData {
@@ -277,24 +285,14 @@ export const useAuthStore = create<AuthState & AuthActions>()(
       register: async (data: RegisterData) => {
         set({ isLoading: true, error: null });
         try {
-          const response = await api.post<LoginResponse>(
+          // API chỉ trả { message, status: "pending" }: không có user/token,
+          // admin duyệt xong mới đăng nhập được.
+          const response = await api.post<RegisterResult>(
             "/auth/register",
             data,
           );
-
-          const { user, accessToken, refreshToken } = response.data;
-          const userWithId = { ...user, id: user._id };
-
-          set({
-            user: userWithId,
-            accessToken,
-            refreshToken,
-            isAuthenticated: true,
-            isLoading: false,
-            error: null,
-          });
-
-          return userWithId;
+          set({ isLoading: false, error: null });
+          return response.data;
         } catch (error: unknown) {
           const message = translateErrorMessage(error, "Đăng ký thất bại");
           set({
@@ -344,12 +342,13 @@ export const useAuthStore = create<AuthState & AuthActions>()(
         set({ user });
       },
 
+      // Không bật isLoading chung: trang chủ sẽ thay cả màn bằng vòng xoay tải và
+      // làm mất hộp đổi mật khẩu. Hộp tự có trạng thái "Đang xử lý".
       changePassword: async (newPassword: string) => {
-        set({ isLoading: true, error: null });
+        set({ error: null });
         try {
           await api.post("/auth/change-password", { newPassword });
           set({
-            isLoading: false,
             mustChangePassword: false,
             user: get().user
               ? { ...get().user!, mustChangePassword: false }
@@ -362,13 +361,18 @@ export const useAuthStore = create<AuthState & AuthActions>()(
           const normalizedMessage = Array.isArray(message)
             ? message.join(", ")
             : message;
-          set({ isLoading: false, error: normalizedMessage });
+          set({ error: normalizedMessage });
           throw new Error(normalizedMessage);
         }
       },
 
       clearMustChangePassword: () => {
         set({ mustChangePassword: false });
+      },
+
+      requireChangePassword: () => {
+        if (!get().isAuthenticated) return;
+        set({ mustChangePassword: true });
       },
 
       refreshTokens: async () => {
