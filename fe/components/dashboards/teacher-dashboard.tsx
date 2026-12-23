@@ -1425,6 +1425,7 @@ export default function TeacherDashboard({
   const {
     leaderboard,
     loading: leaderboardLoading,
+    error: leaderboardError,
     fetchTeacherLeaderboard,
   } = useLeaderboardStore();
 
@@ -2832,8 +2833,16 @@ export default function TeacherDashboard({
                       </div>
                     ))}
 
+                  {/* Lỗi (404 lớp không do mình dạy, mạng...) */}
+                  {leaderboardError && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                      {leaderboardError}
+                    </div>
+                  )}
+
                   {/* Empty State */}
                   {!leaderboardLoading &&
+                    !leaderboardError &&
                     ((rankingView === "score" &&
                       (!leaderboard?.score ||
                         leaderboard.score.length === 0)) ||

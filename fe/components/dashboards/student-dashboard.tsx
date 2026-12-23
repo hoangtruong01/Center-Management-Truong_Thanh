@@ -810,6 +810,7 @@ export default function StudentDashboard({
     leaderboard,
     myRank,
     loading: leaderboardLoading,
+    error: leaderboardError,
     fetchLeaderboard,
     fetchMyRank,
   } = useLeaderboardStore();
@@ -1395,14 +1396,9 @@ export default function StudentDashboard({
         .get("/attendance/streak", { params: { studentId } })
         .then((res) => setAttendanceStreak(res.data))
         .catch(console.error);
-      // Fetch leaderboard (scoped to student's branch)
-      const leaderboardParams: { branchId?: string; limit: number } = {
-        limit: 10,
-      };
-      if (authUser?.branchId) {
-        leaderboardParams.branchId = authUser.branchId;
-      }
-      fetchLeaderboard(leaderboardParams).catch(console.error);
+      // Bảng xếp hạng: server tự lọc theo cơ sở của học sinh (gửi cơ sở khác => 403),
+      // nên không gửi branchId. HS chỉ nhận tối đa 20 dòng.
+      fetchLeaderboard({ limit: 20 }).catch(console.error);
       // Fetch my rank
       fetchMyRank().catch(console.error);
       // Fetch real teacher contacts
@@ -2625,9 +2621,9 @@ export default function StudentDashboard({
                   {rankingView === "score" &&
                     leaderboard?.score?.map((row) => (
                       <div
-                        key={`score-${row.rank}-${row.studentId}`}
+                        key={`score-${row.rank}`}
                         className={`flex items-center justify-between rounded-xl border px-4 py-3 shadow-sm ${
-                          row.studentId === (authUser?._id || user.id)
+                          row.isMe
                             ? "border-blue-300 bg-blue-50"
                             : "border-gray-200 bg-white"
                         }`}
@@ -2652,15 +2648,11 @@ export default function StudentDashboard({
                           <div>
                             <p className="font-semibold text-gray-900 leading-tight">
                               {row.studentName}
-                              {row.studentId === (authUser?._id || user.id) && (
+                              {row.isMe && (
                                 <span className="ml-2 text-xs text-blue-600">
                                   (Bạn)
                                 </span>
                               )}
-                            </p>
-                            <p className="text-xs text-gray-500 leading-tight">
-                              {row.className ||
-                                `${row.totalGrades} bài kiểm tra`}
                             </p>
                           </div>
                         </div>
@@ -2676,9 +2668,9 @@ export default function StudentDashboard({
                   {rankingView === "attendance" &&
                     leaderboard?.attendance?.map((row) => (
                       <div
-                        key={`attendance-${row.rank}-${row.studentId}`}
+                        key={`attendance-${row.rank}`}
                         className={`flex items-center justify-between rounded-xl border px-4 py-3 shadow-sm ${
-                          row.studentId === (authUser?._id || user.id)
+                          row.isMe
                             ? "border-emerald-300 bg-emerald-50"
                             : "border-gray-200 bg-white"
                         }`}
@@ -2703,14 +2695,11 @@ export default function StudentDashboard({
                           <div>
                             <p className="font-semibold text-gray-900 leading-tight">
                               {row.studentName}
-                              {row.studentId === (authUser?._id || user.id) && (
+                              {row.isMe && (
                                 <span className="ml-2 text-xs text-emerald-600">
                                   (Bạn)
                                 </span>
                               )}
-                            </p>
-                            <p className="text-xs text-gray-500 leading-tight">
-                              Đã theo học {row.daysEnrolled} ngày
                             </p>
                           </div>
                         </div>
@@ -2718,15 +2707,21 @@ export default function StudentDashboard({
                           <p className="text-lg font-bold text-emerald-700">
                             {row.attendanceRate}%
                           </p>
-                          <p className="text-xs text-gray-500">
-                            {row.presentCount}/{row.totalSessions} buổi
-                          </p>
+                          <p className="text-xs text-gray-500">Chuyên cần</p>
                         </div>
                       </div>
                     ))}
 
+                  {/* Lỗi (403 khác cơ sở, 404, mạng...) */}
+                  {leaderboardError && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                      {leaderboardError}
+                    </div>
+                  )}
+
                   {/* Empty State */}
                   {!leaderboardLoading &&
+                    !leaderboardError &&
                     ((rankingView === "score" &&
                       (!leaderboard?.score ||
                         leaderboard.score.length === 0)) ||
