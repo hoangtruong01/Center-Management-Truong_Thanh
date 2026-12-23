@@ -37,6 +37,14 @@ export class ChatService {
     throw new Error('Invalid ObjectId value');
   }
 
+  /**
+   * Chỉ trả 4 trường an toàn cho danh sách liên hệ. Không bao giờ trả cả document User
+   * (trong đó có passwordHash, childEmail, thông tin học bổng...).
+   */
+  private toChatUser(u: ChatUserSummary): ChatUserSummary {
+    return { _id: u._id, name: u.name, role: u.role, email: u.email };
+  }
+
   private isChatUserSummary(value: unknown): value is ChatUserSummary {
     return (
       typeof value === 'object' &&
@@ -217,7 +225,7 @@ export class ChatService {
       }
     }
 
-    return availableUsers;
+    return availableUsers.map((u) => this.toChatUser(u));
   }
 
   async markAsRead(user: UserDocument, otherUserId: string) {

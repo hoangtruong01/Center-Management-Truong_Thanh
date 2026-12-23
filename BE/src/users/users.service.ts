@@ -203,8 +203,15 @@ export class UsersService {
       .exec();
   }
 
+  /**
+   * Phụ huynh có childEmail thuộc danh sách. Chỉ lấy trường công khai
+   * (không lấy passwordHash) vì kết quả được trả thẳng ra API chat.
+   */
   async findByEmails(emails: string[]): Promise<UserDocument[]> {
-    return this.userModel.find({ childEmail: { $in: emails } }).exec();
+    return this.userModel
+      .find({ childEmail: { $in: emails } })
+      .select('_id name role email')
+      .exec();
   }
 
   async update(id: string, dto: UpdateUserDto): Promise<User> {

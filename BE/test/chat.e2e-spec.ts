@@ -159,5 +159,51 @@ describe('Chat API (e2e)', () => {
     });
   });
 
+  describe('GET /chat/available-users', () => {
+    it('giáo viên thấy học sinh và phụ huynh nhưng KHÔNG nhận passwordHash hay trường riêng tư', async () => {
+      const userModel = app.get<typeof mongoose.Model<UserDocument>>(
+        getModelToken(User.name),
+      );
+      const parent = await userModel.create({
+        name: 'Parent User',
+        email: 'parent@chat-test.com',
+        passwordHash: await bcrypt.hash('Test123!', 10),
+        role: UserRole.Parent,
+        status: UserStatus.Active,
+        childEmail: 'student@chat-test.com',
+      });
+      const classes = app.get<typeof mongoose.Model>(
+        getModelToken('ClassEntity'),
+      ).collection;
+      await classes.insertOne({
+        name: 'Lớp chat',
+        teacherId: new mongoose.Types.ObjectId(teacherId),
+        studentIds: [new mongoose.Types.ObjectId(studentId)],
+      });
+
+      const res = await request(app.getHttpServer())
+        .get('/chat/available-users')
+        .set('Authorization', `Bearer ${teacherToken}`)
+        .expect(200);
+
+      const ids = (res.body as Array<{ _id: string }>).map((u) => u._id);
+      expect(ids).toEqual(
+        expect.arrayContaining([studentId, parent._id.toString()]),
+      );
+      for (const u of res.body as Array<Record<string, unknown>>) {
+        expect(Object.keys(u).sort()).toEqual(
+          expect.arrayContaining(['_id', 'name', 'role']),
+        );
+        expect(u).not.toHaveProperty('passwordHash');
+        expect(u).not.toHaveProperty('childEmail');
+        expect(
+          Object.keys(u).every((k) =>
+            ['_id', 'name', 'role', 'email'].includes(k),
+          ),
+        ).toBe(true);
+      }
+    });
+  });
+
   // Note: GET /chat/:id and DELETE /chat/:id endpoints don't exist in the controller
 });
