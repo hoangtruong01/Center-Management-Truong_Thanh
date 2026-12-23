@@ -19,6 +19,13 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/lib/api";
 import { useAuthStore } from "@/lib/stores/auth-store";
+import { useBranchesStore } from "@/lib/stores/branches-store";
+import {
+  CHILD_EMAIL_NOTE,
+  defaultBranchId,
+  needsBranch,
+  newAccountError,
+} from "@/lib/accounts/new-account";
 import {
   canReset,
   createAccount,
@@ -111,7 +118,13 @@ export default function AccountsManagementScreen() {
     email: "",
     phone: "",
     role: "student" as UserRole,
+    branchId: "",
+    childEmail: "",
   });
+  const branches = useBranchesStore((s) => s.branches);
+  const selectedBranchId = useBranchesStore((s) => s.selectedBranch?._id);
+  const fetchBranches = useBranchesStore((s) => s.fetchBranches);
+  const openBranches = branches.filter((b) => b.isActive !== false);
 
   // Temporary password box: the password stays here only while it is open.
   const currentUserId = useAuthStore((s) => s.user?._id);
@@ -227,13 +240,10 @@ export default function AccountsManagementScreen() {
   };
 
   const handleCreateAccount = async () => {
-    // Validate form
-    if (!newUserForm.fullName.trim()) {
-      Alert.alert("Lỗi", "Vui lòng nhập họ tên");
-      return;
-    }
-    if (!newUserForm.email.trim()) {
-      Alert.alert("Lỗi", "Vui lòng nhập email");
+    // Name, email, branch (student/parent/teacher), child email (parent, optional)
+    const formError = newAccountError(newUserForm);
+    if (formError) {
+      Alert.alert("Thiếu thông tin", formError);
       return;
     }
     if (isCreating) return;
@@ -265,8 +275,24 @@ export default function AccountsManagementScreen() {
       email: "",
       phone: "",
       role: "student",
+      // Preselect the branch chosen in the app (if still open)
+      branchId: defaultBranchId(branches, selectedBranchId),
+      childEmail: "",
     });
   };
+
+  // Branch list for the form; loaded if this screen is opened first.
+  useEffect(() => {
+    if (isCreateModalVisible && branches.length === 0) fetchBranches();
+  }, [isCreateModalVisible]);
+
+  // Branches arrived after the form opened: preselect if nothing chosen yet.
+  useEffect(() => {
+    if (!isCreateModalVisible) return;
+    setNewUserForm((prev) =>
+      prev.branchId ? prev : { ...prev, branchId: defaultBranchId(branches, selectedBranchId) },
+    );
+  }, [branches, isCreateModalVisible]);
 
   const handleResetPassword = (user: User) => {
     if (isResetting) return;
@@ -756,6 +782,41 @@ export default function AccountsManagementScreen() {
               })}
             </View>
 
+            {/* Branch: required for student, parent, teacher */}
+            {needsBranch(newUserForm.role) && (
+              <>
+                <Text style={styles.formLabel}>Cơ sở *</Text>
+                {openBranches.length === 0 ? (
+                  <TouchableOpacity onPress={() => fetchBranches()} accessibilityRole="button">
+                    <Text style={styles.branchEmpty}>
+                      Chưa có danh sách cơ sở. Bấm để tải lại.
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.branchChips}>
+                    {openBranches.map((b) => {
+                      const active = newUserForm.branchId === b._id;
+                      return (
+                        <TouchableOpacity
+                          key={b._id}
+                          style={[styles.branchChip, active && styles.branchChipActive]}
+                          onPress={() =>
+                            setNewUserForm((prev) => ({ ...prev, branchId: b._id }))
+                          }
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                        >
+                          <Text style={[styles.branchChipText, active && styles.branchChipTextActive]}>
+                            {b.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+              </>
+            )}
+
             {/* Full Name */}
             <Text style={styles.formLabel}>Họ và tên *</Text>
             <View style={styles.inputContainer}>
@@ -803,6 +864,28 @@ export default function AccountsManagementScreen() {
                 }
               />
             </View>
+
+            {/* Parent: child's email (optional) links the parent to the student */}
+            {newUserForm.role === "parent" && (
+              <>
+                <Text style={styles.formLabel}>Email học sinh (con)</Text>
+                <View style={styles.inputContainer}>
+                  <Ionicons name="school-outline" size={20} color="#6B7280" />
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Email tài khoản học sinh"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    value={newUserForm.childEmail}
+                    onChangeText={(text) =>
+                      setNewUserForm((prev) => ({ ...prev, childEmail: text }))
+                    }
+                  />
+                </View>
+                <Text style={styles.fieldHint}>{CHILD_EMAIL_NOTE}</Text>
+              </>
+            )}
 
             {/* No password field: the server makes a temporary one. */}
             <View style={styles.createNote}>
@@ -1239,6 +1322,41 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: "#6B7280",
+  },
+  branchChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  branchChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#FFFFFF",
+  },
+  branchChipActive: {
+    borderColor: "#6366F1",
+    backgroundColor: "#EEF2FF",
+  },
+  branchChipText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#6B7280",
+  },
+  branchChipTextActive: {
+    color: "#4338CA",
+  },
+  branchEmpty: {
+    fontSize: 13,
+    color: "#B45309",
+    lineHeight: 19,
+  },
+  fieldHint: {
+    fontSize: 12,
+    color: "#6B7280",
+    marginTop: 6,
   },
   inputContainer: {
     flexDirection: "row",

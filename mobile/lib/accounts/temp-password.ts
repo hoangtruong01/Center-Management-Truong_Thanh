@@ -33,6 +33,10 @@ export interface NewAccountForm {
   email: string;
   phone: string;
   role: AccountRole;
+  /** Branch of the account (CreateUserDto.branchId). */
+  branchId?: string;
+  /** Parent only: the child's email, links the parent to the student (CreateUserDto.childEmail). */
+  childEmail?: string;
 }
 
 /** Body of POST /users: no password key, so the server makes one. */
@@ -44,6 +48,11 @@ export function createPayload(form: NewAccountForm): Record<string, string> {
   };
   const phone = form.phone.trim();
   if (phone) body.phone = phone;
+  const branchId = (form.branchId ?? "").trim();
+  if (branchId) body.branchId = branchId;
+  // The server matches childEmail against the student's (lower-case) email as stored.
+  const childEmail = (form.childEmail ?? "").trim().toLowerCase();
+  if (form.role === "parent" && childEmail) body.childEmail = childEmail;
   return body;
 }
 
