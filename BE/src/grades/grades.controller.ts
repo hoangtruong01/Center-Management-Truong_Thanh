@@ -133,6 +133,7 @@ export class GradesController {
   // ==================== LEADERBOARD ENDPOINTS ====================
 
   @Get('leaderboard')
+  @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Student, UserRole.Parent)
   @ApiOperation({ summary: 'Lấy bảng xếp hạng tổng hợp (Top điểm + Chuyên cần)' })
   @ApiQuery({ name: 'branchId', required: false, description: 'Filter by branch ID' })
   @ApiQuery({ name: 'classId', required: false, description: 'Filter by class ID' })

@@ -1,5 +1,16 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import { IsOptional, IsString } from 'class-validator';
+
+export const LEADERBOARD_DEFAULT_LIMIT = 10;
+export const LEADERBOARD_MAX_LIMIT = 100;
+
+/** Đưa limit về số nguyên trong [1, 100]; giá trị rác hoặc thiếu thì dùng mặc định 10. */
+export function clampLeaderboardLimit(value: unknown): number {
+  const n = Math.floor(Number(value));
+  if (!Number.isFinite(n) || n < 1) return LEADERBOARD_DEFAULT_LIMIT;
+  return Math.min(n, LEADERBOARD_MAX_LIMIT);
+}
 
 export class LeaderboardQueryDto {
   @ApiPropertyOptional({ description: 'Filter by branch ID' })
@@ -12,8 +23,14 @@ export class LeaderboardQueryDto {
   @IsString()
   classId?: string;
 
-  @ApiPropertyOptional({ description: 'Limit number of results', default: 10 })
+  @ApiPropertyOptional({
+    description: 'Limit number of results (1–100)',
+    default: LEADERBOARD_DEFAULT_LIMIT,
+    maximum: LEADERBOARD_MAX_LIMIT,
+  })
   @IsOptional()
+  // Kẹp thay vì báo lỗi 400 để client cũ gửi số lớn vẫn chạy, chỉ nhận tối đa 100.
+  @Transform(({ value }) => clampLeaderboardLimit(value))
   limit?: number;
 }
 

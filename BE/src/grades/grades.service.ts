@@ -19,6 +19,7 @@ import {
   ScoreLeaderboardItem,
   AttendanceLeaderboardItem,
   LeaderboardResponse,
+  clampLeaderboardLimit,
 } from './dto/leaderboard.dto';
 import { UserDocument, User } from '../users/schemas/user.schema';
 import {
@@ -502,7 +503,7 @@ export class GradesService {
   async getLeaderboard(
     query: LeaderboardQueryDto,
   ): Promise<LeaderboardResponse> {
-    const limit = query.limit || 10;
+    const limit = clampLeaderboardLimit(query.limit);
 
     // Lấy danh sách học sinh (có thể filter theo branch/class)
     const studentFilter: any = { role: 'student', status: 'active' };
@@ -523,15 +524,20 @@ export class GradesService {
       }
     }
 
-    // Query students
+    // Query students: chỉ đọc các trường bảng xếp hạng cần, không kéo cả hồ sơ.
+    const LEADERBOARD_USER_FIELDS = 'name studentCode avatarUrl createdAt';
     const students = studentIds
       ? await this.userModel
           .find({
             _id: { $in: studentIds },
             status: 'active',
           })
+          .select(LEADERBOARD_USER_FIELDS)
           .exec()
-      : await this.userModel.find(studentFilter).exec();
+      : await this.userModel
+          .find(studentFilter)
+          .select(LEADERBOARD_USER_FIELDS)
+          .exec();
 
     if (students.length === 0) {
       return {
@@ -738,9 +744,10 @@ export class GradesService {
         _id: { $in: finalStudentIds },
         status: 'active',
       })
+      .select('name studentCode avatarUrl createdAt')
       .exec();
 
-    const limit = query.limit || 10;
+    const limit = clampLeaderboardLimit(query.limit);
 
     // ===== TOP ĐIỂM (chỉ tính điểm từ các lớp của giáo viên) =====
     const classIds = query.classId

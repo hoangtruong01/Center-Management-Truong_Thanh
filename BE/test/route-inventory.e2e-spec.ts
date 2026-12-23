@@ -26,7 +26,6 @@ const KNOWN_UNMARKED: string[] = [
   // Chủ: tab BE (xem BE/docs/sec-04-phan-quyen.md). Đánh dấu xong route nào thì xoá dòng đó.
   'DELETE /notifications',
   'DELETE /notifications/:id',
-  'GET /admin/finance/class-health',
   'GET /assessments',
   'GET /assignments/:id',
   'GET /assignments/class/:classId',
@@ -45,7 +44,6 @@ const KNOWN_UNMARKED: string[] = [
   'GET /documents/community',
   'GET /goals',
   'GET /grades/class/:classId/ranking',
-  'GET /grades/leaderboard',
   'GET /grades/student/:studentId',
   'GET /grades/student/:studentId/class/:classId',
   'GET /grades/student/:studentId/class/:classId/rank',

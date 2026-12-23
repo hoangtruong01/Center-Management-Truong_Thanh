@@ -23,9 +23,8 @@ import { UserRole } from '../common/enums/role.enum';
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class FinanceController {
   constructor(private readonly financeService: FinanceService) {}
-  
-  @Roles(UserRole.Admin)
 
+  @Roles(UserRole.Admin)
   @Get('dashboard')
   async getDashboard(
     @Query('branchId', new DefaultValuePipe('ALL')) branchId: string,
@@ -35,6 +34,8 @@ export class FinanceController {
     return this.financeService.getDashboard(branchId, year);
   }
 
+  // Trước đây thiếu @Roles nên mọi tài khoản đã đăng nhập đều xem được tài chính lớp.
+  @Roles(UserRole.Admin)
   @Get('class-health')
   async getClassHealth(
     @Query('branchId', new DefaultValuePipe('ALL')) branchId: string,
