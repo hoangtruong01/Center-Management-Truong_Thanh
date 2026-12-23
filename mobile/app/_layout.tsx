@@ -43,6 +43,7 @@ export default function RootLayout() {
             options={{ headerShown: false }}
           />
           <Stack.Screen name="leaderboard" options={{ headerShown: false }} />
+          <Stack.Screen name="attendance/index" options={{ headerShown: false }} />
           <Stack.Screen
             name="incidents-report"
             options={{ headerShown: false }}

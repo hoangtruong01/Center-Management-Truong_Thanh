@@ -423,6 +423,14 @@ const getQuickActions = (
         onPress: () => router.push("/assignments"),
       },
       {
+        icon: "checkmark-done" as const,
+        label: "Chuyên cần",
+        subtitle: "Tỉ lệ có mặt của con",
+        colors: ["#14B8A6", "#0D9488"],
+        badge: 0,
+        onPress: () => router.push("/attendance" as any),
+      },
+      {
         icon: "chatbubbles" as const,
         label: "Chat",
         subtitle: "Nhắn tin",
@@ -903,29 +911,45 @@ export default function HomeScreen() {
           </ScrollView>
         </View>
 
-        {/* Attendance streak (student / parent's child), real data only */}
-        {(role === "student" || role === "parent") && streakText && (
+        {/* Attendance streak (student / parent's child), real data only.
+            Tapping it opens the Chuyên cần screen; without a streak number
+            the card is just the entry to that screen (no made-up value). */}
+        {(role === "student" || (role === "parent" && !!selectedChild)) && (
           <>
             <View style={styles.section}>
-              <View style={styles.streakCard}>
+              <TouchableOpacity
+                style={styles.streakCard}
+                onPress={() => router.push("/attendance" as any)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  streakText ? `Chuỗi điểm danh: ${streakText}. Xem chuyên cần` : "Xem chuyên cần"
+                }
+              >
                 <LinearGradient
                   colors={["#FEF3C7", "#FDE68A"]}
                   style={styles.streakGradient}
                 >
                   <View style={styles.streakContent}>
-                    <Text style={styles.streakIcon}>🔥</Text>
+                    <Text style={styles.streakIcon}>{streakText ? "🔥" : "📅"}</Text>
                     <View style={styles.streakInfo}>
                       <Text style={styles.streakTitle}>
-                        {role === "parent" ? "Chuỗi điểm danh của con" : "Chuỗi điểm danh"}
+                        {streakText
+                          ? role === "parent"
+                            ? "Chuỗi điểm danh của con"
+                            : "Chuỗi điểm danh"
+                          : "Chuyên cần"}
                       </Text>
-                      <Text style={styles.streakValue}>{streakText}</Text>
+                      <Text style={styles.streakValue}>
+                        {streakText ?? "Xem tỉ lệ có mặt và lịch sử điểm danh"}
+                      </Text>
                     </View>
                     <View style={styles.streakBadge}>
-                      <Ionicons name="flame" size={16} color="#D97706" />
+                      <Ionicons name="chevron-forward" size={16} color="#D97706" />
                     </View>
                   </View>
                 </LinearGradient>
-              </View>
+              </TouchableOpacity>
             </View>
           </>
         )}

@@ -8,7 +8,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "eslint . --ext .ts,.tsx",
-    "typescript": "tsc --noEmit"
+    "typescript": "tsc --noEmit",
+    "test:unit": "node tests/attendance-history.test.js"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
