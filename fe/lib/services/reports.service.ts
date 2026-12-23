@@ -105,6 +105,14 @@ export const reportsService = {
       `diem-danh_${asciiSlug(className)}_${month}.xlsx`,
     ),
 
+  /** Bảng điểm 1 lớp (admin hoặc GV dạy lớp). from/to: ngày chấm, YYYY-MM-DD. */
+  grades: (classId: string, className: string, range: { from?: string; to?: string } = {}) =>
+    downloadReport(
+      "/reports/grades.xlsx",
+      { classId, from: range.from, to: range.to },
+      `bang-diem_${asciiSlug(className)}_${todayKey()}.xlsx`,
+    ),
+
   /** Công nợ học phí (chỉ admin). branchName chỉ dùng đặt tên file dự phòng. */
   tuitionDebt: (params: TuitionDebtParams, branchName?: string) =>
     downloadReport(

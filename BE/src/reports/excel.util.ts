@@ -1,6 +1,6 @@
 import { StreamableFile, BadRequestException } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
-import { vnDateKey, vnTimeKey } from '../utils/vn-time';
+import { vnDateKey, vnDateTime, vnTimeKey } from '../utils/vn-time';
 
 /** Giới hạn số dòng dữ liệu của 1 file; vượt thì yêu cầu thu hẹp bộ lọc. */
 export const REPORT_ROW_LIMIT = 20_000;
@@ -34,6 +34,41 @@ export function assertRowLimit(count: number) {
     throw new BadRequestException(
       `Báo cáo có ${count.toLocaleString('vi-VN')} dòng, vượt giới hạn ${REPORT_ROW_LIMIT.toLocaleString('vi-VN')} dòng. Vui lòng thu hẹp bộ lọc.`,
     );
+  }
+}
+
+export const REPORT_DATE_ERROR = {
+  INVALID_DATE: 'INVALID_DATE',
+  INVALID_DATE_RANGE: 'INVALID_DATE_RANGE',
+} as const;
+
+/**
+ * Kiểm khoảng ngày YYYY-MM-DD (đã qua kiểm định dạng ở DTO):
+ * ngày phải có thật trên lịch (loại 2026-02-30) và from ≤ to.
+ */
+export function assertDateFilter(
+  from: string | undefined,
+  to: string | undefined,
+  labels: { from: string; to: string },
+): void {
+  for (const [key, label] of [
+    [from, labels.from],
+    [to, labels.to],
+  ] as const) {
+    if (key && vnDateKey(vnDateTime(key)) !== key) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: REPORT_DATE_ERROR.INVALID_DATE,
+        message: `${label} không phải ngày hợp lệ`,
+      });
+    }
+  }
+  if (from && to && from > to) {
+    throw new BadRequestException({
+      statusCode: 400,
+      code: REPORT_DATE_ERROR.INVALID_DATE_RANGE,
+      message: `${labels.from} phải trước hoặc bằng ${labels.to.toLowerCase()}`,
+    });
   }
 }
 

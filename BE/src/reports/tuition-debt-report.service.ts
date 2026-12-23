@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type * as ExcelJS from 'exceljs';
 import { Model, Types } from 'mongoose';
@@ -20,7 +20,9 @@ import { branchIdVariants } from '../utils/branch-id';
 import { addDaysToDateKey, vnDateKey, vnDateTime } from '../utils/vn-time';
 import {
   asciiSlug,
+  assertDateFilter,
   assertRowLimit,
+  REPORT_DATE_ERROR,
   borderRow,
   fill,
   MONEY_FORMAT,
@@ -36,10 +38,7 @@ import {
   TuitionDebtStatusFilter,
 } from './dto/tuition-debt-report.dto';
 
-export const TUITION_DEBT_ERROR = {
-  INVALID_DATE: 'INVALID_DATE',
-  INVALID_DATE_RANGE: 'INVALID_DATE_RANGE',
-} as const;
+export const TUITION_DEBT_ERROR = REPORT_DATE_ERROR;
 
 const STATUS_LABEL: Record<TuitionDebtStatusFilter, string> = {
   all: 'Tất cả',
@@ -112,18 +111,6 @@ const rateOf = (t: Totals) =>
 
 const money = (n: number) => `${n.toLocaleString('vi-VN')}đ`;
 
-/** Ngày YYYY-MM-DD có thật trên lịch (loại 2026-02-30...). */
-function assertDateKey(key: string | undefined, label: string) {
-  if (!key) return;
-  if (vnDateKey(vnDateTime(key)) !== key) {
-    throw new BadRequestException({
-      statusCode: 400,
-      code: TUITION_DEBT_ERROR.INVALID_DATE,
-      message: `${label} không phải ngày hợp lệ`,
-    });
-  }
-}
-
 /** Số ngày từ hạn nộp đến hôm nay (theo ngày VN). */
 export function daysOverdue(dueDate: Date, todayKey: string): number {
   const diff = vnDateTime(todayKey).getTime() - vnDateTime(vnDateKey(dueDate)).getTime();
@@ -144,15 +131,10 @@ export class TuitionDebtReportService {
 
   async export(actor: Actor, query: TuitionDebtReportQueryDto, now = new Date()) {
     const status: TuitionDebtStatusFilter = query.status ?? 'all';
-    assertDateKey(query.dueFrom, 'Hạn nộp từ ngày');
-    assertDateKey(query.dueTo, 'Hạn nộp đến ngày');
-    if (query.dueFrom && query.dueTo && query.dueFrom > query.dueTo) {
-      throw new BadRequestException({
-        statusCode: 400,
-        code: TUITION_DEBT_ERROR.INVALID_DATE_RANGE,
-        message: 'Hạn nộp từ ngày phải trước hoặc bằng hạn nộp đến ngày',
-      });
-    }
+    assertDateFilter(query.dueFrom, query.dueTo, {
+      from: 'Hạn nộp từ ngày',
+      to: 'Hạn nộp đến ngày',
+    });
 
     const todayKey = vnDateKey(now);
     const todayStart = vnDateTime(todayKey);
@@ -322,7 +304,13 @@ export class TuitionDebtReportService {
       exportedAt: now,
     };
 
-    this.writeSummarySheet(wb.addWorksheet('Tổng hợp'), meta, classGroups, grand);
+    this.writeSummarySheet(
+      wb.addWorksheet('Tổng hợp'),
+      meta,
+      classGroups,
+      grand,
+      status === 'all' ? undefined : STATUS_LABEL[status],
+    );
     this.writeDetailSheet(
       wb.addWorksheet('Chi tiết'),
       meta,
@@ -345,6 +333,8 @@ export class TuitionDebtReportService {
     meta: Parameters<typeof writeReportHeader>[1],
     classGroups: ClassGroup[],
     grand: Totals,
+    /** Nhãn trạng thái đang lọc; bỏ trống khi lấy tất cả. */
+    statusLabel?: string,
   ) {
     const headers = [
       'Cơ sở',
@@ -379,6 +369,14 @@ export class TuitionDebtReportService {
       const cell = ws.getRow(r).getCell(1);
       cell.value = line;
       cell.font = { bold: true };
+      ws.mergeCells(r, 1, r, headers.length);
+      r++;
+    }
+    // Lọc theo trạng thái thì tỉ lệ thu có thể là 0% (vd. chỉ lấy khoản quá hạn): ghi rõ để không hiểu nhầm.
+    if (statusLabel) {
+      const cell = ws.getRow(r).getCell(1);
+      cell.value = `Số liệu chỉ tính trên các khoản thuộc bộ lọc: ${statusLabel}`;
+      cell.font = { italic: true, color: { argb: 'FFB45309' } };
       ws.mergeCells(r, 1, r, headers.length);
       r++;
     }

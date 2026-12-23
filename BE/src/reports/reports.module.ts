@@ -16,7 +16,17 @@ import {
   ClassPaymentRequest,
   ClassPaymentRequestSchema,
 } from '../payment-requests/schemas/class-payment-request.schema';
+import { Grade, GradeSchema } from '../grades/schemas/grade.schema';
+import {
+  GradingSheet,
+  GradingSheetSchema,
+} from '../grades/schemas/grading-sheet.schema';
+import {
+  Assignment,
+  AssignmentSchema,
+} from '../assignments/schemas/assignment.schema';
 import { ReportsController } from './reports.controller';
+import { GradesReportService } from './grades-report.service';
 import { AttendanceReportService } from './attendance-report.service';
 import { TuitionDebtReportService } from './tuition-debt-report.service';
 
@@ -35,9 +45,12 @@ import { TuitionDebtReportService } from './tuition-debt-report.service';
       { name: Attendance.name, schema: AttendanceSchema },
       { name: StudentPaymentRequest.name, schema: StudentPaymentRequestSchema },
       { name: ClassPaymentRequest.name, schema: ClassPaymentRequestSchema },
+      { name: Grade.name, schema: GradeSchema },
+      { name: GradingSheet.name, schema: GradingSheetSchema },
+      { name: Assignment.name, schema: AssignmentSchema },
     ]),
   ],
   controllers: [ReportsController],
-  providers: [AttendanceReportService, TuitionDebtReportService],
+  providers: [AttendanceReportService, TuitionDebtReportService, GradesReportService],
 })
 export class ReportsModule {}

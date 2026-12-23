@@ -1,5 +1,7 @@
 "use client";
+import { useState } from "react";
 import { Card } from "@/components/ui/card";
+import ExportGradesDialog from "@/components/reports/export-grades-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -30,6 +32,9 @@ export default function ClassesTab({
   setClassStudentsModal,
   setClassDetailModal,
 }: ClassesTabProps) {
+  const [exportGradesClass, setExportGradesClass] = useState<{ _id: string; name: string } | null>(
+    null,
+  );
   const filteredClasses = classes.filter((course) => {
     // Filter by branch
     if (classBranchFilter) {
@@ -127,16 +132,38 @@ export default function ClassesTab({
                   setEditingClass(course);
                   setShowClassModal(true);
                 }}
+                onExportGrades={() =>
+                  setExportGradesClass({ _id: course._id, name: course.name ?? "Lớp" })
+                }
               />
             ))
           )}
         </div>
       </Card>
+
+      {exportGradesClass && (
+        <ExportGradesDialog
+          classes={[exportGradesClass]}
+          onClose={() => setExportGradesClass(null)}
+        />
+      )}
     </div>
   );
 }
 
-function ClassRow({ course, onDetail, onStudents, onEdit }: { course: any; onDetail: any; onStudents: any; onEdit: any }) {
+function ClassRow({
+  course,
+  onDetail,
+  onStudents,
+  onEdit,
+  onExportGrades,
+}: {
+  course: any;
+  onDetail: any;
+  onStudents: any;
+  onEdit: any;
+  onExportGrades: () => void;
+}) {
   const courseEndDate = course.endDate ? new Date(course.endDate) : null;
   if (courseEndDate) courseEndDate.setHours(23, 59, 59, 999);
   const isExpired = course.status === "completed" || (!!courseEndDate && courseEndDate < new Date());
@@ -179,6 +206,17 @@ function ClassRow({ course, onDetail, onStudents, onEdit }: { course: any; onDet
           }}
         >
           Học sinh
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="rounded-xl text-emerald-700 border-emerald-200 h-8 text-xs"
+          onClick={(e) => {
+            e.stopPropagation();
+            onExportGrades();
+          }}
+        >
+          Xuất bảng điểm
         </Button>
         <Button
           variant="outline"

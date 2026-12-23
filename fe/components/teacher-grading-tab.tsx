@@ -12,6 +12,9 @@ import {
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { parseScore, scoreError } from '@/lib/validation';
+import { notify } from '@/lib/notify';
+import ExportGradesDialog from '@/components/reports/export-grades-dialog';
+import type { ExportClassOption } from '@/components/reports/export-attendance-dialog';
 
 export default function TeacherGradingTab() {
     const [gradingSheets, setGradingSheets] = useState<GradingSheet[]>([]);
@@ -20,6 +23,24 @@ export default function TeacherGradingTab() {
     const [loading, setLoading] = useState(true);
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [showGradingModal, setShowGradingModal] = useState(false);
+    const [exportClasses, setExportClasses] = useState<ExportClassOption[] | null>(null);
+    const [loadingExport, setLoadingExport] = useState(false);
+
+    const openExportGrades = async () => {
+        try {
+            setLoadingExport(true);
+            const data = await teacherGradingService.getMyClasses();
+            setExportClasses(
+                (data ?? [])
+                    .map((c: { _id: string; name?: string }) => ({ _id: c._id, name: c.name ?? 'Lớp' }))
+                    .sort((a: ExportClassOption, b: ExportClassOption) => a.name.localeCompare(b.name, 'vi')),
+            );
+        } catch {
+            notify.error('Không tải được danh sách lớp, vui lòng thử lại');
+        } finally {
+            setLoadingExport(false);
+        }
+    };
 
     // Load grading sheets
     useEffect(() => {
@@ -71,13 +92,30 @@ export default function TeacherGradingTab() {
                     <h2 className="text-2xl font-bold text-gray-900">Quản lý Chấm Bài</h2>
                     <p className="text-gray-600 mt-1">Tạo bài kiểm tra và chấm điểm cho học sinh</p>
                 </div>
-                <Button
-                    onClick={() => setShowCreateModal(true)}
-                    className="bg-blue-600 hover:bg-blue-700"
-                >
-                    + Tạo Chấm Bài
-                </Button>
+                <div className="flex gap-2">
+                    <Button
+                        variant="outline"
+                        onClick={openExportGrades}
+                        disabled={loadingExport}
+                        className="border-emerald-600 text-emerald-700 hover:bg-emerald-50"
+                    >
+                        {loadingExport ? 'Đang tải...' : 'Xuất bảng điểm'}
+                    </Button>
+                    <Button
+                        onClick={() => setShowCreateModal(true)}
+                        className="bg-blue-600 hover:bg-blue-700"
+                    >
+                        + Tạo Chấm Bài
+                    </Button>
+                </div>
             </div>
+
+            {exportClasses && (
+                <ExportGradesDialog
+                    classes={exportClasses}
+                    onClose={() => setExportClasses(null)}
+                />
+            )}
 
             {/* Grading Sheets Table */}
             {gradingSheets.length === 0 ? (

@@ -230,6 +230,8 @@ describe('Reports: công nợ học phí Excel (e2e)', () => {
     const texts = rows.flat().filter((v): v is string => typeof v === 'string');
     expect(texts.some((t) => t.startsWith('Tỉ lệ thu chung: 18,2%'))).toBe(true);
     expect(texts.some((t) => t.includes('Tổng nợ quá hạn: 2.500.000đ (2 học sinh)'))).toBe(true);
+    // Không lọc trạng thái thì không có dòng chú thích bộ lọc.
+    expect(texts.some((t) => t.startsWith('Số liệu chỉ tính trên'))).toBe(false);
     expect(
       texts.find((t) => t.startsWith('5 lớp nợ nhiều nhất')),
     ).toBe('5 lớp nợ nhiều nhất: Lý 8B (2.000.000đ), Anh 7C (1.500.000đ), Toán 9A (1.000.000đ)');
@@ -302,6 +304,8 @@ describe('Reports: công nợ học phí Excel (e2e)', () => {
     const summary = book.sheet('Tổng hợp');
     expect(String(summary[2][0])).toContain('Cơ sở: Cơ sở A');
     expect(String(summary[2][0])).toContain('Trạng thái: Quá hạn');
+    const summaryTexts = summary.flat().filter((v): v is string => typeof v === 'string');
+    expect(summaryTexts).toContain('Số liệu chỉ tính trên các khoản thuộc bộ lọc: Quá hạn');
     // 1 cơ sở thì không có dòng "Cộng ..."
     const data = dataRows(summary, 'Cơ sở').data;
     expect(data.map((r) => r[0])).toEqual(['Cơ sở A', 'TỔNG CỘNG']);
