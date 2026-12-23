@@ -11,6 +11,10 @@ import {
   ClassEntity,
   ClassDocument,
 } from '../src/classes/schemas/class.schema';
+import {
+  EvaluationPeriod,
+  EvaluationPeriodDocument,
+} from '../src/feedback/schemas/evaluation-period.schema';
 import { UserRole } from '../src/common/enums/role.enum';
 import { UserStatus } from '../src/common/enums/user-status.enum';
 
@@ -23,7 +27,8 @@ describe('Feedback API (e2e)', () => {
   let teacherId: string;
   let studentId: string;
   let classId: string;
-  let feedbackId: string;
+  let periodId: string;
+  const teacherIds: string[] = [];
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
@@ -39,7 +44,9 @@ describe('Feedback API (e2e)', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(new ValidationPipe());
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+    );
     await app.init();
 
     // Seed test users
@@ -87,6 +94,38 @@ describe('Feedback API (e2e)', () => {
     });
     classId = classDoc._id.toString();
 
+    // HS học thêm 2 lớp của 2 GV khác: mỗi lượt đánh giá là 1 (GV, lớp, đợt) riêng.
+    const extraTeachers = await userModel.create(
+      [2, 3].map((i) => ({
+        name: `Teacher ${i}`,
+        email: `teacher${i}@feedback-test.com`,
+        passwordHash: users[1].passwordHash,
+        role: UserRole.Teacher,
+        status: UserStatus.Active,
+      })),
+    );
+    await classModel.create(
+      extraTeachers.map((t, i) => ({
+        name: `Class ${i + 2}`,
+        subject: 'Math',
+        teacherId: t._id,
+        studentIds: [users[2]._id],
+      })),
+    );
+    teacherIds.push(teacherId, ...extraTeachers.map((t) => t._id.toString()));
+
+    const day = 24 * 60 * 60 * 1000;
+    const period = await app
+      .get<typeof mongoose.Model<EvaluationPeriodDocument>>(getModelToken(EvaluationPeriod.name))
+      .create({
+        name: 'Đợt test',
+        startDate: new Date(Date.now() - day),
+        endDate: new Date(Date.now() + day),
+        status: 'active',
+        createdBy: users[0]._id,
+      });
+    periodId = period._id.toString();
+
     // Login and get tokens
     const adminLogin = await request(app.getHttpServer())
       .post('/auth/login')
@@ -116,6 +155,7 @@ describe('Feedback API (e2e)', () => {
         .set('Authorization', `Bearer ${studentToken}`)
         .send({
           teacherId: teacherId,
+          evaluationPeriodId: periodId,
           rating: 5,
           comment: 'Giáo viên giảng dạy rất tốt, dễ hiểu!',
         })
@@ -123,7 +163,7 @@ describe('Feedback API (e2e)', () => {
 
       expect(res.body.rating).toBe(5);
       expect(res.body.teacherId).toBe(teacherId);
-      feedbackId = res.body._id;
+      expect(res.body.classId).toBe(classId);
     });
 
     it('student should submit feedback with different ratings', async () => {
@@ -131,7 +171,8 @@ describe('Feedback API (e2e)', () => {
         .post('/feedback')
         .set('Authorization', `Bearer ${studentToken}`)
         .send({
-          teacherId: teacherId,
+          teacherId: teacherIds[1],
+          evaluationPeriodId: periodId,
           rating: 4,
           comment: 'Nội dung bài học hay',
         })
@@ -145,7 +186,8 @@ describe('Feedback API (e2e)', () => {
         .post('/feedback')
         .set('Authorization', `Bearer ${studentToken}`)
         .send({
-          teacherId: teacherId,
+          teacherId: teacherIds[2],
+          evaluationPeriodId: periodId,
           rating: 3,
         })
         .expect(201);
@@ -153,18 +195,21 @@ describe('Feedback API (e2e)', () => {
       expect(res.body.rating).toBe(3);
     });
 
-    it('should submit anonymous feedback', async () => {
+    it('feedback is anonymous by default', async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/feedback?teacherId=${teacherId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(res.body[0].anonymous).toBe(true);
+    });
+
+    it('student cannot rate the same teacher twice in a period', async () => {
       const res = await request(app.getHttpServer())
         .post('/feedback')
         .set('Authorization', `Bearer ${studentToken}`)
-        .send({
-          teacherId: teacherId,
-          rating: 4,
-          anonymous: true,
-        })
-        .expect(201);
-
-      expect(res.body.anonymous).toBe(true);
+        .send({ teacherId, evaluationPeriodId: periodId, rating: 1 })
+        .expect(400);
+      expect(res.body.code).toBe('FEEDBACK_ALREADY_SUBMITTED');
     });
   });
 
@@ -179,13 +224,11 @@ describe('Feedback API (e2e)', () => {
       expect(res.body.length).toBeGreaterThanOrEqual(3);
     });
 
-    it('teacher should see feedback', async () => {
-      const res = await request(app.getHttpServer())
+    it('teacher cannot list raw feedback (admin only)', async () => {
+      await request(app.getHttpServer())
         .get('/feedback')
         .set('Authorization', `Bearer ${teacherToken}`)
-        .expect(200);
-
-      expect(Array.isArray(res.body)).toBe(true);
+        .expect(403);
     });
 
     it('should filter by teacherId', async () => {
@@ -196,7 +239,7 @@ describe('Feedback API (e2e)', () => {
 
       expect(Array.isArray(res.body)).toBe(true);
       res.body.forEach((f: any) => {
-        expect(f.teacherId).toBe(teacherId);
+        expect(f.teacherId._id).toBe(teacherId);
       });
     });
   });

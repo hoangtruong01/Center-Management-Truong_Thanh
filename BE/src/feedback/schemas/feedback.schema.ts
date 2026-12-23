@@ -57,3 +57,18 @@ export class Feedback {
 }
 
 export const FeedbackSchema = SchemaFactory.createForClass(Feedback);
+
+// G5b-6: mỗi HS chỉ có 1 đánh giá đã nộp cho 1 GV, 1 lớp, trong 1 đợt (chặn cả khi gửi đồng thời).
+FeedbackSchema.index(
+  { studentId: 1, teacherId: 1, classId: 1, evaluationPeriodId: 1 },
+  {
+    name: 'uniq_submitted_feedback',
+    unique: true,
+    partialFilterExpression: {
+      status: 'submitted',
+      classId: { $exists: true },
+      evaluationPeriodId: { $exists: true },
+    },
+  },
+);
+FeedbackSchema.index({ teacherId: 1, status: 1 });

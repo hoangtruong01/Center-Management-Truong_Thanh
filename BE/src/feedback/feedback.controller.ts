@@ -20,8 +20,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import type { UserDocument } from '../users/schemas/user.schema';
+import { CurrentActor, type Actor } from '../common/authz';
 
 @ApiTags('Feedback')
 @ApiBearerAuth()
@@ -35,22 +34,22 @@ export class FeedbackController {
   @Post()
   @Roles(UserRole.Student, UserRole.Admin)
   @ApiOperation({ summary: 'Tạo đánh giá giáo viên' })
-  create(@CurrentUser() user: UserDocument, @Body() dto: CreateFeedbackDto) {
-    return this.feedbackService.create(user, dto);
+  create(@CurrentActor() actor: Actor, @Body() dto: CreateFeedbackDto) {
+    return this.feedbackService.create(actor, dto);
   }
 
   @Get('pending')
   @Roles(UserRole.Student)
   @ApiOperation({ summary: 'Lấy danh sách giáo viên cần đánh giá' })
-  getPendingEvaluations(@CurrentUser() user: UserDocument) {
-    return this.feedbackService.getPendingEvaluations(user);
+  getPendingEvaluations(@CurrentActor() actor: Actor) {
+    return this.feedbackService.getPendingEvaluations(actor);
   }
 
   @Get('my-ratings')
   @Roles(UserRole.Teacher)
   @ApiOperation({ summary: 'Giáo viên xem điểm đánh giá của mình (ẩn danh)' })
-  getMyRatings(@CurrentUser() user: UserDocument) {
-    return this.feedbackService.getMyRatings(user._id.toString());
+  getMyRatings(@CurrentActor() actor: Actor) {
+    return this.feedbackService.getMyRatings(actor);
   }
 
   @Get('statistics')
@@ -98,24 +97,27 @@ export class FeedbackController {
   @Roles(UserRole.Admin)
   @ApiOperation({ summary: 'Admin: Tạo đợt đánh giá' })
   createPeriod(
-    @CurrentUser() user: UserDocument,
+    @CurrentActor() actor: Actor,
     @Body() dto: CreateEvaluationPeriodDto,
   ) {
-    return this.feedbackService.createEvaluationPeriod(user, dto);
+    return this.feedbackService.createEvaluationPeriod(actor, dto);
   }
 
   @Get('periods')
   @Roles(UserRole.Admin, UserRole.Student)
   @ApiOperation({ summary: 'Lấy danh sách đợt đánh giá' })
-  listPeriods(@Query('branchId') branchId?: string) {
-    return this.feedbackService.listEvaluationPeriods(branchId);
+  listPeriods(
+    @CurrentActor() actor: Actor,
+    @Query('branchId') branchId?: string,
+  ) {
+    return this.feedbackService.listEvaluationPeriods(actor, branchId);
   }
 
   @Get('periods/active')
   @Roles(UserRole.Student, UserRole.Admin)
   @ApiOperation({ summary: 'Lấy đợt đánh giá đang active' })
-  getActivePeriods() {
-    return this.feedbackService.getActiveEvaluationPeriods();
+  getActivePeriods(@CurrentActor() actor: Actor) {
+    return this.feedbackService.listEvaluationPeriods(actor, undefined, true);
   }
 
   @Get('periods/:id')
