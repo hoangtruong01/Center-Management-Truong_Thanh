@@ -41,7 +41,7 @@ Dự án được tổ chức theo cấu trúc monorepo bao gồm 3 phần chín
 
 Dự án hỗ trợ đầy đủ các quy trình nghiệp vụ của một trung tâm giáo dục:
 
-- 👥 **Quản lý người dùng**: Phân quyền Admin, Giáo viên, Nhân viên, Học sinh.
+- 👥 **Quản lý người dùng**: Phân quyền Admin, Giáo viên, Phụ huynh, Học sinh.
 - 🏫 **Quản lý lớp học**: Sắp xếp lịch học, quản lý danh sách học sinh theo lớp.
 - 📝 **Điểm danh (Attendance)**: Theo dõi sự hiện diện của học sinh hàng ngày.
 - 💰 **Quản lý tài chính & Học phí**: Theo dõi công nợ học phí, phiếu thu, phiếu chi.
