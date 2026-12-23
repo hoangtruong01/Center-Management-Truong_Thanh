@@ -66,3 +66,27 @@ export interface LeaderboardResponse {
     averageAttendanceRate: number;
   };
 }
+
+/** Số dòng tối đa HS/PH được xem (phương án B). */
+export const PUBLIC_LEADERBOARD_LIMIT = 20;
+
+/** Dòng bảng xếp hạng cho HS/PH: chỉ hạng, tên, điểm TB và cờ "của tôi/của con". */
+export interface PublicScoreLeaderboardItem {
+  rank: number;
+  studentName: string;
+  averageScore: number;
+  isMe: boolean;
+}
+
+export interface PublicAttendanceLeaderboardItem {
+  rank: number;
+  studentName: string;
+  attendanceRate: number;
+  isMe: boolean;
+}
+
+export interface PublicLeaderboardResponse {
+  score: PublicScoreLeaderboardItem[];
+  attendance: PublicAttendanceLeaderboardItem[];
+  summary: LeaderboardResponse['summary'];
+}
