@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { parseScore, scoreError } from '@/lib/validation';
 import { SubmissionWork } from '@/components/assignments/submission-work';
+import { toLocalDateTimeInput } from '@/lib/date';
 
 export default function TeacherAssignmentsTab() {
     const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -22,6 +23,22 @@ export default function TeacherAssignmentsTab() {
     const [showSubmissionsModal, setShowSubmissionsModal] = useState(false);
     const [showGradeModal, setShowGradeModal] = useState(false);
     const [selectedSubmission, setSelectedSubmission] = useState<Submission | null>(null);
+    // Sửa/xoá: tải chi tiết trước để biết đã có bài nộp/điểm chưa (submissionCount, gradedCount).
+    const [editingAssignment, setEditingAssignment] = useState<Assignment | null>(null);
+    const [deletingAssignment, setDeletingAssignment] = useState<Assignment | null>(null);
+    const [openingId, setOpeningId] = useState<string | null>(null);
+
+    const openDetail = async (assignment: Assignment, then: (detail: Assignment) => void) => {
+        try {
+            setOpeningId(assignment._id);
+            then(await teacherAssignmentService.getAssignment(assignment._id));
+        } catch (error) {
+            console.error('Failed to load assignment:', error);
+            alert(assignmentErrorMessage(error, 'Không tải được bài, vui lòng thử lại'));
+        } finally {
+            setOpeningId(null);
+        }
+    };
 
     // Load assignments
     useEffect(() => {
@@ -204,12 +221,26 @@ export default function TeacherAssignmentsTab() {
                                         <td className="px-6 py-4 text-sm text-gray-900">
                                             {assignment.maxScore}
                                         </td>
-                                        <td className="px-6 py-4 text-right text-sm font-medium">
+                                        <td className="px-6 py-4 text-right text-sm font-medium whitespace-nowrap">
                                             <button
                                                 onClick={() => handleViewSubmissions(assignment)}
                                                 className="text-blue-600 hover:text-blue-900"
                                             >
                                                 Xem Bài Nộp
+                                            </button>
+                                            <button
+                                                onClick={() => openDetail(assignment, setEditingAssignment)}
+                                                disabled={openingId === assignment._id}
+                                                className="ml-4 text-gray-700 hover:text-gray-900 disabled:opacity-50"
+                                            >
+                                                Sửa
+                                            </button>
+                                            <button
+                                                onClick={() => openDetail(assignment, setDeletingAssignment)}
+                                                disabled={openingId === assignment._id}
+                                                className="ml-4 text-red-600 hover:text-red-800 disabled:opacity-50"
+                                            >
+                                                Xoá
                                             </button>
                                         </td>
                                     </tr>
@@ -222,10 +253,32 @@ export default function TeacherAssignmentsTab() {
 
             {/* Modals */}
             {showCreateModal && (
-                <CreateAssignmentModal
+                <AssignmentFormModal
                     onClose={() => setShowCreateModal(false)}
                     onSuccess={() => {
                         setShowCreateModal(false);
+                        loadAssignments();
+                    }}
+                />
+            )}
+
+            {editingAssignment && (
+                <AssignmentFormModal
+                    editing={editingAssignment}
+                    onClose={() => setEditingAssignment(null)}
+                    onSuccess={() => {
+                        setEditingAssignment(null);
+                        loadAssignments();
+                    }}
+                />
+            )}
+
+            {deletingAssignment && (
+                <DeleteAssignmentDialog
+                    assignment={deletingAssignment}
+                    onClose={() => setDeletingAssignment(null)}
+                    onDeleted={() => {
+                        setDeletingAssignment(null);
                         loadAssignments();
                     }}
                 />
@@ -258,24 +311,36 @@ export default function TeacherAssignmentsTab() {
     );
 }
 
-// Create Assignment Modal Component
-function CreateAssignmentModal({
+/**
+ * Form giao bài / sửa bài.
+ * Sửa (editing có submissionCount, gradedCount từ GET /assignments/:id):
+ * - Đã có bài nộp: khoá ô Lớp (BE trả 409 ASSIGNMENT_HAS_SUBMISSIONS nếu vẫn đổi).
+ * - Đã có điểm: khoá ô Điểm tối đa (BE trả 409 ASSIGNMENT_HAS_GRADES).
+ * - Chỉ kiểm hạn nộp ở tương lai khi đổi hạn; chỉ gửi các trường đã đổi.
+ */
+function AssignmentFormModal({
+    editing,
     onClose,
     onSuccess,
 }: {
+    editing?: Assignment;
     onClose: () => void;
     onSuccess: () => void;
 }) {
+    const isEdit = !!editing;
+    const lockClass = (editing?.submissionCount ?? 0) > 0;
+    const lockMaxScore = (editing?.gradedCount ?? 0) > 0;
+    const initial = {
+        title: editing?.title ?? '',
+        description: editing?.description ?? '',
+        classId: editing?.classId?._id ?? '',
+        type: (editing?.type ?? 'assignment') as 'assignment' | 'test',
+        dueDate: toLocalDateTimeInput(editing?.dueDate),
+        maxScore: editing?.maxScore ?? 10,
+    };
     const [loading, setLoading] = useState(false);
-    const [classes, setClasses] = useState<any[]>([]);
-    const [formData, setFormData] = useState({
-        title: '',
-        description: '',
-        classId: '',
-        type: 'assignment' as 'assignment' | 'test',
-        dueDate: '',
-        maxScore: 10,
-    });
+    const [classes, setClasses] = useState<{ _id: string; name: string }[]>([]);
+    const [formData, setFormData] = useState(initial);
 
     useEffect(() => {
         loadClasses();
@@ -298,7 +363,9 @@ function CreateAssignmentModal({
             return;
         }
 
-        if (new Date(formData.dueDate).getTime() <= Date.now()) {
+        // Sửa bài: chỉ kiểm khi đổi hạn (bài đã quá hạn vẫn sửa được tên, mô tả...).
+        const dueChanged = !isEdit || formData.dueDate !== initial.dueDate;
+        if (dueChanged && new Date(formData.dueDate).getTime() <= Date.now()) {
             alert('Hạn nộp phải sau thời điểm hiện tại');
             return;
         }
@@ -314,15 +381,33 @@ function CreateAssignmentModal({
             // Convert datetime-local to ISO 8601
             const dueDateISO = new Date(formData.dueDate).toISOString();
 
-            await teacherAssignmentService.createAssignment({
-                ...formData,
-                dueDate: dueDateISO,
-            });
+            if (editing) {
+                const changes: Partial<CreateAssignmentDto> = {};
+                if (formData.title !== initial.title) changes.title = formData.title;
+                if (formData.description !== initial.description) changes.description = formData.description;
+                if (formData.classId !== initial.classId) changes.classId = formData.classId;
+                if (formData.type !== initial.type) changes.type = formData.type;
+                if (dueChanged) changes.dueDate = dueDateISO;
+                if (formData.maxScore !== initial.maxScore) changes.maxScore = formData.maxScore;
+                if (Object.keys(changes).length > 0) {
+                    await teacherAssignmentService.updateAssignment(editing._id, changes);
+                }
+            } else {
+                await teacherAssignmentService.createAssignment({
+                    ...formData,
+                    dueDate: dueDateISO,
+                });
+            }
             onSuccess();
         } catch (error: unknown) {
-            console.error('Failed to create assignment:', error);
-            // Vd. ASSIGNMENT_DUE_IN_PAST khi đồng hồ máy lệch với máy chủ.
-            alert(assignmentErrorMessage(error, 'Không thể tạo bài, vui lòng thử lại'));
+            console.error(isEdit ? 'Failed to update assignment:' : 'Failed to create assignment:', error);
+            // ASSIGNMENT_DUE_IN_PAST / ASSIGNMENT_HAS_SUBMISSIONS / ASSIGNMENT_HAS_GRADES
+            alert(
+                assignmentErrorMessage(
+                    error,
+                    isEdit ? 'Không lưu được bài, vui lòng thử lại' : 'Không thể tạo bài, vui lòng thử lại',
+                ),
+            );
         } finally {
             setLoading(false);
         }
@@ -332,7 +417,14 @@ function CreateAssignmentModal({
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
             <Card className="max-w-2xl w-full max-h-[90vh] overflow-y-auto">
                 <div className="p-6">
-                    <h3 className="text-xl font-bold text-gray-900 mb-4">Tạo Bài Mới</h3>
+                    <h3 className="text-xl font-bold text-gray-900 mb-4">
+                        {isEdit ? 'Sửa Bài' : 'Tạo Bài Mới'}
+                    </h3>
+                    {isEdit && (
+                        <p className="text-sm text-gray-500 mb-4">
+                            Đã nộp: {editing?.submissionCount ?? 0} · Đã chấm: {editing?.gradedCount ?? 0}
+                        </p>
+                    )}
 
                     <form onSubmit={handleSubmit} className="space-y-4">
                         {/* Title */}
@@ -372,16 +464,26 @@ function CreateAssignmentModal({
                             <select
                                 value={formData.classId}
                                 onChange={(e) => setFormData({ ...formData, classId: e.target.value })}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                disabled={lockClass}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-500"
                                 required
                             >
                                 <option value="">-- Chọn lớp --</option>
+                                {/* Lớp hiện tại của bài luôn có trong danh sách khi sửa */}
+                                {editing && !classes.some((c) => c._id === initial.classId) && (
+                                    <option value={initial.classId}>{editing.classId?.name}</option>
+                                )}
                                 {classes.map((cls) => (
                                     <option key={cls._id} value={cls._id}>
                                         {cls.name}
                                     </option>
                                 ))}
                             </select>
+                            {lockClass && (
+                                <p className="mt-1 text-xs text-amber-700">
+                                    Bài đã có học sinh nộp nên không chuyển sang lớp khác được.
+                                </p>
+                            )}
                         </div>
 
                         {/* Type */}
@@ -425,9 +527,15 @@ function CreateAssignmentModal({
                                 step="0.5"
                                 value={formData.maxScore}
                                 onChange={(e) => setFormData({ ...formData, maxScore: parseFloat(e.target.value) })}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                disabled={lockMaxScore}
+                                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-500"
                                 required
                             />
+                            {lockMaxScore && (
+                                <p className="mt-1 text-xs text-amber-700">
+                                    Bài đã có điểm nên không đổi được điểm tối đa.
+                                </p>
+                            )}
                         </div>
 
                         {/* Buttons */}
@@ -437,7 +545,9 @@ function CreateAssignmentModal({
                                 disabled={loading}
                                 className="flex-1 bg-blue-600 hover:bg-blue-700 text-white"
                             >
-                                {loading ? 'Đang tạo...' : 'Tạo Bài'}
+                                {loading
+                                    ? isEdit ? 'Đang lưu...' : 'Đang tạo...'
+                                    : isEdit ? 'Lưu thay đổi' : 'Tạo Bài'}
                             </Button>
                             <Button
                                 type="button"
@@ -450,6 +560,82 @@ function CreateAssignmentModal({
                             </Button>
                         </div>
                     </form>
+                </div>
+            </Card>
+        </div>
+    );
+}
+
+/**
+ * Xác nhận xoá bài. Đã có bài nộp thì khoá nút xoá (BE cũng trả 409 ASSIGNMENT_HAS_SUBMISSIONS).
+ */
+function DeleteAssignmentDialog({
+    assignment,
+    onClose,
+    onDeleted,
+}: {
+    assignment: Assignment;
+    onClose: () => void;
+    onDeleted: () => void;
+}) {
+    const [deleting, setDeleting] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const hasSubmissions = (assignment.submissionCount ?? 0) > 0;
+
+    const handleDelete = async () => {
+        try {
+            setDeleting(true);
+            setError(null);
+            await teacherAssignmentService.deleteAssignment(assignment._id);
+            onDeleted();
+        } catch (err) {
+            console.error('Failed to delete assignment:', err);
+            setError(assignmentErrorMessage(err, 'Không xoá được bài, vui lòng thử lại'));
+        } finally {
+            setDeleting(false);
+        }
+    };
+
+    return (
+        <div
+            className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-assignment-title"
+            onKeyDown={(e) => e.key === 'Escape' && !deleting && onClose()}
+        >
+            <Card className="max-w-md w-full p-6 space-y-4">
+                <h3 id="delete-assignment-title" className="text-lg font-bold text-gray-900">
+                    Xoá bài &quot;{assignment.title}&quot;?
+                </h3>
+                {hasSubmissions ? (
+                    <p className="text-sm text-amber-700">
+                        Bài đã có học sinh nộp, không xoá được. Đã nộp: {assignment.submissionCount}.
+                    </p>
+                ) : (
+                    <p className="text-sm text-gray-600">
+                        Lớp {assignment.classId?.name}. Bài sẽ bị xoá và học sinh không còn thấy bài này. Không hoàn tác được.
+                    </p>
+                )}
+                {error && <p className="text-sm text-red-600">{error}</p>}
+                <div className="flex gap-3">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className="flex-1"
+                        onClick={onClose}
+                        disabled={deleting}
+                    >
+                        {hasSubmissions ? 'Đóng' : 'Huỷ'}
+                    </Button>
+                    <Button
+                        type="button"
+                        className="flex-1 bg-red-600 hover:bg-red-700 text-white"
+                        onClick={handleDelete}
+                        disabled={hasSubmissions || deleting}
+                    >
+                        {deleting ? 'Đang xoá...' : 'Xoá bài'}
+                    </Button>
                 </div>
             </Card>
         </div>

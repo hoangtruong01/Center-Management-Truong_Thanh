@@ -18,3 +18,11 @@ export function toLocalDateInput(value: string | Date | undefined | null): strin
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? "" : toLocalDateString(date);
 }
+
+/** "YYYY-MM-DDTHH:mm" theo giờ máy, cho ô <input type="datetime-local">; "" nếu không hợp lệ. */
+export function toLocalDateTimeInput(value: string | Date | undefined | null): string {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${toLocalDateString(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
