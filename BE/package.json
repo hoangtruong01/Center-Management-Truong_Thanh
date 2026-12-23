@@ -19,6 +19,7 @@
     "attendance:dedupe": "node dist/scripts/attendance-dedupe.js",
     "db:indexes": "node dist/scripts/sync-indexes.js",
     "db:normalize-refs": "node dist/scripts/normalize-refs.js",
+    "documents:orphans": "node dist/scripts/document-orphans.js",
     "sessions:approve-admin": "node dist/scripts/approve-admin-sessions.js",
     "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\" --fix",
     "test": "jest",
