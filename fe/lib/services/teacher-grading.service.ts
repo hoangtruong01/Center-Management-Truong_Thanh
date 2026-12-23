@@ -1,6 +1,6 @@
 // API service for teacher grading sheets
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
+import { apiRequest } from '@/lib/api';
 
 export type GradeCategory = 'test_15p' | 'test_30p' | 'giua_ky' | 'cuoi_ky' | 'khac';
 
@@ -67,56 +67,10 @@ export interface BulkGradeDto {
 }
 
 class TeacherGradingService {
-    private getToken() {
-        const authStorage = localStorage.getItem('auth-storage');
-        if (authStorage) {
-            try {
-                const parsed = JSON.parse(authStorage);
-                return parsed.state?.accessToken || null;
-            } catch {
-                return null;
-            }
-        }
-        return null;
-    }
-
-    private async request(endpoint: string, options: RequestInit = {}) {
-        const token = this.getToken();
-        const fullUrl = `${API_BASE}${endpoint}`;
-
-        try {
-            const response = await fetch(fullUrl, {
-                ...options,
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(token && { Authorization: `Bearer ${token}` }),
-                    ...options.headers,
-                },
-            });
-
-            const rawText = await response.text();
-
-            if (!response.ok) {
-                let error;
-                try {
-                    error = JSON.parse(rawText);
-                } catch {
-                    error = { message: rawText || 'Request failed' };
-                }
-                throw new Error(error.message || `Request failed with status ${response.status}`);
-            }
-
-            try {
-                return JSON.parse(rawText);
-            } catch {
-                return rawText;
-            }
-        } catch (error: any) {
-            if (error.message && !error.message.includes('failed with status')) {
-                throw new Error(`Network error: ${error.message}. Check if backend is running.`);
-            }
-            throw error;
-        }
+    // Đi qua api dùng chung: có token, tự refresh khi hết hạn, xử lý đổi mật khẩu bắt buộc.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    private request(endpoint: string, options: RequestInit = {}): Promise<any> {
+        return apiRequest(endpoint, options);
     }
 
     // Get teacher's grading sheets

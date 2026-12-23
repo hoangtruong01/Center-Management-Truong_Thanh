@@ -1,6 +1,11 @@
-import axios from "axios";
+import axios, {
+  AxiosError,
+  AxiosHeaders,
+  AxiosRequestConfig,
+} from "axios";
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 
 /**
  * Phát ra khi API trả 403 { code: "MUST_CHANGE_PASSWORD" }: tài khoản đang dùng mật khẩu
@@ -9,6 +14,50 @@ export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost
  */
 export const MUST_CHANGE_PASSWORD_EVENT = "auth:must-change-password";
 export const MUST_CHANGE_PASSWORD_CODE = "MUST_CHANGE_PASSWORD";
+
+/**
+ * Cầu nối tới auth-store (store đăng ký lúc khởi tạo). api.ts không import store để tránh
+ * vòng import, nhưng mọi lần đọc / ghi token đều đi qua store: trước đây interceptor chỉ
+ * ghi localStorage, rồi store (đang giữ token cũ trong bộ nhớ) ghi đè lại token cũ.
+ */
+export interface AuthBridge {
+  getAccessToken: () => string | null;
+  getRefreshToken: () => string | null;
+  setTokens: (accessToken: string, refreshToken: string) => void;
+  /** Phiên hết hạn hẳn (refresh thất bại). */
+  onSessionExpired: () => void;
+}
+
+let authBridge: AuthBridge | null = null;
+
+export function registerAuthBridge(bridge: AuthBridge) {
+  authBridge = bridge;
+}
+
+/** Dự phòng khi store chưa đăng ký (vd. module được dùng trước khi store nạp). */
+function readPersistedTokens(): {
+  accessToken: string | null;
+  refreshToken: string | null;
+} {
+  if (typeof window === "undefined") {
+    return { accessToken: null, refreshToken: null };
+  }
+  try {
+    const parsed = JSON.parse(localStorage.getItem("auth-storage") || "null");
+    return {
+      accessToken: parsed?.state?.accessToken ?? null,
+      refreshToken: parsed?.state?.refreshToken ?? null,
+    };
+  } catch {
+    return { accessToken: null, refreshToken: null };
+  }
+}
+
+export function getAccessToken(): string | null {
+  return authBridge
+    ? authBridge.getAccessToken()
+    : readPersistedTokens().accessToken;
+}
 
 // Create axios instance with default config
 export const api = axios.create({
@@ -19,36 +68,67 @@ export const api = axios.create({
   timeout: 10000,
 });
 
-// Request interceptor - add auth token to requests
-api.interceptors.request.use(
-  (config) => {
-    // Get token from localStorage
-    if (typeof window !== "undefined") {
-      const authData = localStorage.getItem("auth-storage");
-      if (authData) {
+api.interceptors.request.use((config) => {
+  const token = getAccessToken();
+  if (token && !config.headers.Authorization) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+/**
+ * Chỉ một lần gọi /auth/refresh tại một thời điểm. Nhiều request cùng gặp 401 sẽ chờ chung
+ * promise này (hàng đợi), tránh gửi nhiều refresh song song làm vô hiệu refresh token
+ * của nhau.
+ */
+let refreshInFlight: Promise<string> | null = null;
+
+function refreshAccessToken(): Promise<string> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      const refreshToken = authBridge
+        ? authBridge.getRefreshToken()
+        : readPersistedTokens().refreshToken;
+      if (!refreshToken) throw new Error("Không có refresh token");
+
+      const { data } = await axios.post<{
+        accessToken: string;
+        refreshToken: string;
+      }>(`${API_BASE_URL}/auth/refresh`, { refreshToken });
+
+      if (authBridge) {
+        authBridge.setTokens(data.accessToken, data.refreshToken);
+      } else if (typeof window !== "undefined") {
+        // Store chưa nạp: ghi thẳng vào bản lưu của zustand persist.
         try {
-          const parsed = JSON.parse(authData);
-          const token = parsed?.state?.accessToken;
-          if (token) {
-            config.headers.Authorization = `Bearer ${token}`;
+          const parsed = JSON.parse(
+            localStorage.getItem("auth-storage") || "null",
+          );
+          if (parsed?.state) {
+            parsed.state.accessToken = data.accessToken;
+            parsed.state.refreshToken = data.refreshToken;
+            localStorage.setItem("auth-storage", JSON.stringify(parsed));
           }
-        } catch (e) {
-          console.error("Error parsing auth data:", e);
+        } catch {
+          // bỏ qua: lần sau sẽ refresh lại
         }
       }
-    }
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
+      return data.accessToken;
+    })().finally(() => {
+      refreshInFlight = null;
+    });
   }
-);
+  return refreshInFlight;
+}
 
-// Response interceptor - handle errors and token refresh
+const NO_REFRESH_PATHS = ["/auth/login", "/auth/refresh", "/auth/register"];
+
+type RetriableConfig = AxiosRequestConfig & { _retry?: boolean };
+
 api.interceptors.response.use(
   (response) => response,
-  async (error) => {
-    const originalRequest = error.config;
+  async (error: AxiosError<{ code?: string }>) => {
+    const originalRequest = error.config as RetriableConfig | undefined;
 
     if (
       error.response?.status === 403 &&
@@ -59,37 +139,28 @@ api.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    // If 401 and not already retrying, try to refresh token
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    const url = originalRequest?.url || "";
+    if (
+      error.response?.status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !NO_REFRESH_PATHS.some((p) => url.includes(p))
+    ) {
       originalRequest._retry = true;
-
       try {
-        const authData = localStorage.getItem("auth-storage");
-        if (authData) {
-          const parsed = JSON.parse(authData);
-          const refreshToken = parsed?.state?.refreshToken;
-
-          if (refreshToken) {
-            const response = await axios.post(`${API_BASE_URL}/auth/refresh`, {
-              refreshToken,
-            });
-
-            const { accessToken, refreshToken: newRefreshToken } =
-              response.data;
-
-            // Update tokens in localStorage
-            parsed.state.accessToken = accessToken;
-            parsed.state.refreshToken = newRefreshToken;
-            localStorage.setItem("auth-storage", JSON.stringify(parsed));
-
-            // Retry original request with new token
-            originalRequest.headers.Authorization = `Bearer ${accessToken}`;
-            return api(originalRequest);
-          }
-        }
+        const accessToken = await refreshAccessToken();
+        // Ghi đè header cũ (request interceptor không đè Authorization đã có).
+        originalRequest.headers = AxiosHeaders.from(
+          originalRequest.headers as AxiosHeaders,
+        ).set("Authorization", `Bearer ${accessToken}`);
+        return api(originalRequest);
       } catch (refreshError) {
-        // Refresh failed, clear auth and redirect to login
-        localStorage.removeItem("auth-storage");
+        // Refresh thất bại: phiên hết hạn hẳn, đăng xuất và về trang đăng nhập.
+        if (authBridge) {
+          authBridge.onSessionExpired();
+        } else if (typeof window !== "undefined") {
+          localStorage.removeItem("auth-storage");
+        }
         if (typeof window !== "undefined") {
           window.location.href = "/";
         }
@@ -98,7 +169,44 @@ api.interceptors.response.use(
     }
 
     return Promise.reject(error);
-  }
+  },
 );
+
+/**
+ * Cho các service cũ viết theo kiểu fetch(RequestInit): đi qua `api` dùng chung để có
+ * token, refresh và xử lý 403 MUST_CHANGE_PASSWORD. Trả body, lỗi ném Error(message của server).
+ */
+export async function apiRequest<T = unknown>(
+  endpoint: string,
+  options: RequestInit = {},
+): Promise<T> {
+  let data: unknown;
+  if (typeof options.body === "string") {
+    try {
+      data = JSON.parse(options.body);
+    } catch {
+      data = options.body;
+    }
+  } else if (options.body != null) {
+    data = options.body;
+  }
+  try {
+    const response = await api.request<T>({
+      url: endpoint,
+      method: (options.method as AxiosRequestConfig["method"]) || "GET",
+      data,
+    });
+    return response.data;
+  } catch (error: unknown) {
+    const err = error as AxiosError<{ message?: string | string[] }>;
+    const raw = err.response?.data?.message;
+    const message = Array.isArray(raw) ? raw.join(", ") : raw;
+    if (message) throw new Error(message);
+    if (err.response) {
+      throw new Error(`Request failed with status ${err.response.status}`);
+    }
+    throw new Error("Không kết nối được máy chủ. Vui lòng thử lại.");
+  }
+}
 
 export default api;

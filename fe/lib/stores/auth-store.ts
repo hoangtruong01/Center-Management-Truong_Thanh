@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import api from "@/lib/api";
+import api, { registerAuthBridge } from "@/lib/api";
+import socketService from "@/lib/socket";
 
 export type UserRole = "student" | "teacher" | "parent" | "admin";
 
@@ -324,6 +325,11 @@ export const useAuthStore = create<AuthState & AuthActions>()(
       },
 
       logout: () => {
+        // Ngắt socket chat và xoá dữ liệu của mọi store khác (import động để tránh vòng import).
+        socketService.disconnect();
+        void import("./reset-all")
+          .then((m) => m.resetAllStores())
+          .catch((error) => console.error("Không đặt lại được dữ liệu:", error));
         set({
           user: null,
           accessToken: null,
@@ -414,6 +420,15 @@ export const useAuthStore = create<AuthState & AuthActions>()(
     },
   ),
 );
+
+// Interceptor của lib/api đọc/ghi token qua store, để token refresh không bị ghi đè bởi token cũ.
+registerAuthBridge({
+  getAccessToken: () => useAuthStore.getState().accessToken,
+  getRefreshToken: () => useAuthStore.getState().refreshToken,
+  setTokens: (accessToken, refreshToken) =>
+    useAuthStore.setState({ accessToken, refreshToken }),
+  onSessionExpired: () => useAuthStore.getState().logout(),
+});
 
 // API functions for forgot password and contact admin (không cần authentication)
 export async function forgotPassword(
