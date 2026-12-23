@@ -5,6 +5,11 @@ import {
   IsOptional,
   IsString,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
+
+/** Web gửi "" khi ô chọn để trống: coi như không gửi (tránh 500 khi lưu và 403 với GV). */
+const emptyToUndefined = ({ value }: { value: unknown }) =>
+  value === '' ? undefined : value;
 
 export enum SessionStatus {
   Pending = 'pending',
@@ -19,10 +24,12 @@ export enum SessionType {
 }
 
 export class CreateSessionDto {
+  @Transform(emptyToUndefined)
   @IsOptional()
   @IsString()
   classId?: string;
 
+  @Transform(emptyToUndefined)
   @IsOptional()
   @IsString()
   teacherId?: string;

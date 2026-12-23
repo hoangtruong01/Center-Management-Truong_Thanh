@@ -529,6 +529,71 @@ describe('Sessions access (e2e)', () => {
     });
   });
 
+  describe('teacherId / classId rỗng "" coi như không gửi', () => {
+    const createdIds: string[] = [];
+    let nextDay = 70;
+    const slot = () => {
+      const offset = nextDay++ * DAY;
+      return { startTime: at(offset), endTime: at(offset + HOUR) };
+    };
+    const fresh = async () => {
+      const res = await http()
+        .post('/sessions')
+        .set(as('admin'))
+        .send({ classId: ids.class1, teacherId: ids.teacherA, ...slot() })
+        .expect(201);
+      createdIds.push(res.body._id);
+      return res.body._id as string;
+    };
+
+    afterAll(async () => {
+      await sessions.deleteMany({ _id: { $in: createdIds.map((id) => new Types.ObjectId(id)) } });
+    });
+
+    it('POST admin teacherId "" => 201, buổi không có teacherId', async () => {
+      const res = await http()
+        .post('/sessions')
+        .set(as('admin'))
+        .send({ classId: ids.class1, teacherId: '', ...slot() })
+        .expect(201);
+      createdIds.push(res.body._id);
+      expect(res.body.teacherId ?? null).toBeNull();
+    });
+
+    it('PATCH admin teacherId "" / classId "" => 200, giữ nguyên GV và lớp', async () => {
+      const id = await fresh();
+      const res = await http()
+        .patch(`/sessions/${id}`)
+        .set(as('admin'))
+        .send({ teacherId: '', classId: '', note: 'x' })
+        .expect(200);
+      expect(res.body.teacherId).toBe(ids.teacherA);
+      expect(res.body.classId).toBe(ids.class1);
+      expect(res.body.note).toBe('x');
+    });
+
+    it('PATCH GV gửi teacherId "" => 200, không bị coi là đổi trường chỉ admin', async () => {
+      const id = await fresh();
+      const res = await http()
+        .patch(`/sessions/${id}`)
+        .set(as('teacherA'))
+        .send({ teacherId: '', note: 'y' })
+        .expect(200);
+      expect(res.body.note).toBe('y');
+      expect(res.body.teacherId).toBe(ids.teacherA);
+    });
+
+    it('teacherId sai định dạng vẫn 400', async () => {
+      await http()
+        .post('/sessions')
+        .set(as('admin'))
+        .send({ classId: ids.class1, teacherId: 'abc', ...slot() })
+        .expect(400);
+      const id = await fresh();
+      await http().patch(`/sessions/${id}`).set(as('admin')).send({ teacherId: 'abc' }).expect(400);
+    });
+  });
+
   describe('POST /sessions/check-conflict', () => {
     it('GV chỉ kiểm được lịch của chính mình', async () => {
       // Buổi s2 của GV B trùng giờ này; GV A truyền teacherId = GV B vẫn chỉ nhận lịch của GV A
