@@ -41,6 +41,11 @@ import {
   type AttendanceStreak,
 } from "@/lib/attendance/streak";
 import {
+  alertsFailure,
+  fetchAlerts,
+  SUMMARY_LIMIT,
+} from "@/lib/attendance/alerts";
+import {
   NO_VALUE,
   countDistinctStudents,
   countDistinctTeachers,
@@ -351,12 +356,16 @@ const getOverviewCards = (
   return baseCards[role as keyof typeof baseCards] || baseCards.student;
 };
 
+/** Teacher tile "Cảnh báo vắng": count null while loading or after an error. */
+type AbsenceAlertsTile = { available: boolean; count: number | null };
+
 // Role-specific quick actions
 const getQuickActions = (
   role: string,
   unreadCount: number,
   pendingPayments: number,
   unconfirmedPayouts: number = 0,
+  absenceAlerts: AbsenceAlertsTile = { available: false, count: null },
 ) => {
   const baseActions = {
     student: [
@@ -504,6 +513,28 @@ const getQuickActions = (
         badge: 0,
         onPress: () => router.push("/incidents-report"),
       },
+      // "Cảnh báo vắng": the teacher's classes only, no parent phone numbers.
+      // Hidden when the server has no /attendance/alerts yet.
+      ...(absenceAlerts.available
+        ? [
+            {
+              icon: "alert-circle" as const,
+              label: "Cảnh báo vắng",
+              subtitle:
+                absenceAlerts.count === null
+                  ? "HS vắng nhiều"
+                  : absenceAlerts.count > 0
+                    ? `${absenceAlerts.count} HS cần chú ý`
+                    : "Không có HS cần chú ý",
+              colors:
+                absenceAlerts.count !== null && absenceAlerts.count > 0
+                  ? ["#EF4444", "#DC2626"]
+                  : ["#10B981", "#059669"],
+              badge: absenceAlerts.count ?? 0,
+              onPress: () => router.push("/attendance/alerts" as any),
+            },
+          ]
+        : []),
     ],
     admin: [
       {
@@ -725,6 +756,21 @@ export default function HomeScreen() {
     };
   }, [classRankings]);
 
+  // Teacher tile "Cảnh báo vắng" (limit 1: only total is used).
+  const [absenceAlerts, setAbsenceAlerts] = useState<AbsenceAlertsTile>({
+    available: true,
+    count: null,
+  });
+  const loadAbsenceAlerts = useCallback(async () => {
+    try {
+      const data = await fetchAlerts({ limit: SUMMARY_LIMIT });
+      setAbsenceAlerts({ available: true, count: data.total });
+    } catch (e) {
+      const f = alertsFailure(e, false, "");
+      setAbsenceAlerts({ available: f.kind !== "unavailable", count: null });
+    }
+  }, []);
+
   useEffect(() => {
     loadData();
   }, [role]);
@@ -754,6 +800,7 @@ export default function HomeScreen() {
       await fetchMyRequests();
       await fetchMyIncidents();
     } else if (role === "teacher") {
+      loadAbsenceAlerts();
       await fetchClasses();
       await fetchMySessions();
       await fetchMyRatings();
@@ -762,7 +809,7 @@ export default function HomeScreen() {
     } else {
       await fetchClasses();
     }
-  }, [role, fetchChildrenData, fetchGrades, user?._id]);
+  }, [role, fetchChildrenData, fetchGrades, user?._id, loadAbsenceAlerts]);
 
   // Re-fetch data when selected child changes
   useEffect(() => {
@@ -822,7 +869,13 @@ export default function HomeScreen() {
     ratingCount: myRatings?.totalFeedbacks ?? 0,
   });
 
-  const quickActions = getQuickActions(role, unreadCount, pendingPayments, unconfirmedPayouts);
+  const quickActions = getQuickActions(
+    role,
+    unreadCount,
+    pendingPayments,
+    unconfirmedPayouts,
+    absenceAlerts,
+  );
 
   return (
     <SafeAreaView style={styles.container} edges={["left", "right"]}>

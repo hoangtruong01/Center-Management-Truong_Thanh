@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -18,8 +18,22 @@ import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
+import { router } from "expo-router";
 import api from "@/lib/api";
 import { formatTimeRangeVN, formatWeekdayDateVN } from "@/lib/format/date";
+import {
+  AlertsData,
+  alertsFailure,
+  ClassSummary,
+  countForClass,
+  fetchAlerts,
+  fetchClassSummary,
+  RATE_COLORS,
+  rateBand,
+  rateText,
+  ruleText,
+  SUMMARY_LIMIT,
+} from "@/lib/attendance/alerts";
 import {
   useClassesStore,
   useAttendanceStore,
@@ -56,6 +70,16 @@ const attendanceStatusConfig = {
 
 // View mode: 'classes' for class list view like web, 'sessions' for session-based view
 type ViewMode = "classes" | "sessions";
+
+/** "Cảnh báo vắng" card (GET /attendance/alerts, limit 1: only total and byClass are used). */
+type AlertCardState =
+  | { status: "loading" }
+  | { status: "ready"; data: AlertsData }
+  | { status: "unavailable" }
+  | { status: "error"; offline: boolean };
+
+/** 30-day rate per class (GET /attendance/class-summary). */
+type SummaryStatus = "loading" | "ready" | "error" | "unavailable";
 
 export default function AdminAttendanceScreen() {
   const { classes, fetchClasses } = useClassesStore();
@@ -112,9 +136,60 @@ export default function AdminAttendanceScreen() {
   const [todayRecorded, setTodayRecorded] = useState(0);
   const [todayRateFailed, setTodayRateFailed] = useState(false);
 
+  const [alertState, setAlertState] = useState<AlertCardState>({
+    status: "loading",
+  });
+  const [summaryStatus, setSummaryStatus] = useState<SummaryStatus>("loading");
+  const [summary, setSummary] = useState<Map<string, ClassSummary>>(
+    () => new Map(),
+  );
+  const insightsRequest = useRef(0);
+
   useEffect(() => {
     loadData();
   }, []);
+
+  // Alerts and 30-day rates follow the branch chip ("Tất cả" = no branchId).
+  const loadInsights = async (branchId: string | null) => {
+    const req = ++insightsRequest.current;
+    setAlertState({ status: "loading" });
+    setSummaryStatus("loading");
+    const [alerts, rates] = await Promise.allSettled([
+      fetchAlerts({ branchId, limit: SUMMARY_LIMIT }),
+      fetchClassSummary({ branchId }),
+    ]);
+    if (req !== insightsRequest.current) return;
+
+    if (alerts.status === "fulfilled") {
+      setAlertState({ status: "ready", data: alerts.value });
+    } else {
+      const f = alertsFailure(alerts.reason, false, "");
+      setAlertState(
+        f.kind === "unavailable"
+          ? { status: "unavailable" }
+          : { status: "error", offline: f.kind === "error" && f.offline },
+      );
+    }
+
+    if (rates.status === "fulfilled") {
+      setSummary(rates.value);
+      setSummaryStatus("ready");
+    } else {
+      const f = alertsFailure(rates.reason, false, "");
+      setSummaryStatus(f.kind === "unavailable" ? "unavailable" : "error");
+    }
+  };
+
+  useEffect(() => {
+    loadInsights(selectedBranch);
+  }, [selectedBranch]);
+
+  const openAlerts = (classId?: string) => {
+    const params: Record<string, string> = {};
+    if (selectedBranch) params.branchId = selectedBranch;
+    if (classId) params.classId = classId;
+    router.push({ pathname: "/attendance/alerts", params } as any);
+  };
 
   const loadData = async () => {
     await Promise.all([fetchClasses(), fetchSessions(), fetchBranches()]);
@@ -188,7 +263,7 @@ export default function AdminAttendanceScreen() {
 
   const onRefresh = async () => {
     setIsRefreshing(true);
-    await loadData();
+    await Promise.all([loadData(), loadInsights(selectedBranch)]);
     setIsRefreshing(false);
   };
 
@@ -223,9 +298,92 @@ export default function AdminAttendanceScreen() {
   const getClassAttendanceStats = (classData: StoreClass) => {
     const totalStudents =
       classData.students?.length || classData.studentIds?.length || 0;
-    // "3+ consecutive absences" alert is hidden until the backend has an API
-    // for it (in the BE backlog).
-    return { totalStudents };
+    const item = summary.get(classData._id);
+    const atRisk =
+      alertState.status === "ready"
+        ? countForClass(alertState.data.byClass, classData._id)
+        : 0;
+    return { totalStudents, summaryItem: item, atRisk };
+  };
+
+  const renderAlertCard = () => {
+    if (alertState.status === "unavailable") return null;
+
+    if (alertState.status === "loading") {
+      return (
+        <View
+          style={[styles.alertCard, styles.alertCardNeutral]}
+          accessibilityLabel="Đang tải cảnh báo vắng"
+        >
+          <View style={[styles.skeletonLine, { width: "45%" }]} />
+          <View style={[styles.skeletonLine, { width: "75%" }]} />
+        </View>
+      );
+    }
+
+    if (alertState.status === "error") {
+      return (
+        <View style={[styles.alertCard, styles.alertCardNeutral]}>
+          <View style={styles.alertCardRow}>
+            <Ionicons name="warning-outline" size={20} color="#9CA3AF" />
+            <Text style={[styles.alertCardTitle, { color: "#6B7280" }]}>
+              Cảnh báo vắng
+            </Text>
+            <Text style={[styles.alertCardCount, { color: "#6B7280" }]}>—</Text>
+          </View>
+          <View style={styles.alertCardRow}>
+            <Text style={[styles.alertCardSub, { flex: 1 }]}>
+              {alertState.offline
+                ? "Không có kết nối mạng"
+                : "Chưa tải được cảnh báo vắng"}
+            </Text>
+            {!alertState.offline && (
+              <TouchableOpacity
+                onPress={() => loadInsights(selectedBranch)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.alertCardRetry}>Thử lại</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      );
+    }
+
+    const { data } = alertState;
+    if (data.total === 0) {
+      return (
+        <View style={[styles.alertCard, styles.alertCardGood]}>
+          <View style={styles.alertCardRow}>
+            <Ionicons name="checkmark-circle" size={20} color="#059669" />
+            <Text style={[styles.alertCardTitle, { color: "#065F46" }]}>
+              Không có HS cần chú ý
+            </Text>
+          </View>
+          <Text style={[styles.alertCardSub, { color: "#047857" }]}>
+            {ruleText(data)}
+          </Text>
+        </View>
+      );
+    }
+
+    return (
+      <TouchableOpacity
+        style={[styles.alertCard, styles.alertCardWarn]}
+        onPress={() => openAlerts()}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={`Cảnh báo vắng: ${data.total} học sinh cần chú ý. Mở danh sách`}
+      >
+        <View style={styles.alertCardRow}>
+          <Ionicons name="warning" size={20} color="#D97706" />
+          <Text style={styles.alertCardTitle}>Cảnh báo vắng</Text>
+          <Text style={styles.alertCardCount}>{data.total} HS</Text>
+          <Ionicons name="chevron-forward" size={18} color="#B45309" />
+        </View>
+        <Text style={styles.alertCardSub}>{ruleText(data)}</Text>
+      </TouchableOpacity>
+    );
   };
 
   // Handle view class detail
@@ -419,28 +577,87 @@ export default function AdminAttendanceScreen() {
               <Text style={styles.statItemLabel}>HS</Text>
               <Text style={styles.statItemValue}>{stats.totalStudents}</Text>
             </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statItemLabel}>Điểm danh</Text>
-              <Text
-                style={[
-                  styles.statItemValue,
-                  { color: "#9CA3AF", fontSize: 11 },
-                ]}
-              >
-                Chọn để xem
-              </Text>
-            </View>
+            {summaryStatus === "unavailable" ? (
+              <View style={styles.statItem}>
+                <Text style={styles.statItemLabel}>Điểm danh</Text>
+                <Text
+                  style={[
+                    styles.statItemValue,
+                    { color: "#9CA3AF", fontSize: 11 },
+                  ]}
+                >
+                  Chọn để xem
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.statItem}>
+                <Text style={styles.statItemLabel}>Có mặt 30 ngày</Text>
+                <Text
+                  style={[
+                    styles.statItemValue,
+                    {
+                      color:
+                        RATE_COLORS[rateBand(stats.summaryItem?.rate ?? null)],
+                    },
+                  ]}
+                >
+                  {summaryStatus === "loading"
+                    ? "…"
+                    : rateText(stats.summaryItem?.rate ?? null)}
+                </Text>
+                {summaryStatus === "ready" &&
+                  stats.summaryItem &&
+                  stats.summaryItem.rate === null && (
+                    <Text style={styles.noRateText}>
+                      Chưa có buổi điểm danh
+                    </Text>
+                  )}
+              </View>
+            )}
           </View>
+          {typeof stats.summaryItem?.rate === "number" &&
+            summaryStatus === "ready" && (
+              <View
+                style={styles.rateTrack}
+                accessibilityLabel={`Có mặt 30 ngày ${stats.summaryItem.rate}%`}
+              >
+                <View
+                  style={[
+                    styles.rateFill,
+                    {
+                      width: `${Math.max(0, Math.min(100, stats.summaryItem.rate))}%`,
+                      backgroundColor:
+                        RATE_COLORS[rateBand(stats.summaryItem.rate)],
+                    },
+                  ]}
+                />
+              </View>
+            )}
         </View>
 
-        <TouchableOpacity
-          style={styles.viewDetailButton}
-          onPress={() => handleViewClassDetail(classData)}
-        >
-          <Ionicons name="eye-outline" size={16} color="#3B82F6" />
-          <Text style={styles.viewDetailText}>Xem chi tiết</Text>
-          <Ionicons name="chevron-forward" size={16} color="#D1D5DB" />
-        </TouchableOpacity>
+        <View style={styles.classCardFooter}>
+          {stats.atRisk > 0 && (
+            <TouchableOpacity
+              style={styles.riskPill}
+              onPress={() => openAlerts(classData._id)}
+              accessibilityRole="button"
+              accessibilityLabel={`${stats.atRisk} học sinh nguy cơ vắng. Mở danh sách`}
+            >
+              <Ionicons name="warning" size={14} color="#B45309" />
+              <Text style={styles.riskPillText}>
+                {stats.atRisk} HS nguy cơ
+              </Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={styles.viewDetailButton}
+            onPress={() => handleViewClassDetail(classData)}
+          >
+            <Ionicons name="eye-outline" size={16} color="#3B82F6" />
+            <Text style={styles.viewDetailText}>Xem chi tiết</Text>
+            <Ionicons name="chevron-forward" size={16} color="#D1D5DB" />
+          </TouchableOpacity>
+        </View>
       </TouchableOpacity>
     );
   };
@@ -610,6 +827,8 @@ export default function AdminAttendanceScreen() {
           <Text style={styles.statLabel}>Học sinh</Text>
         </View>
       </View>
+
+      {renderAlertCard()}
 
       {/* View Mode Toggle */}
       <View style={styles.viewModeContainer}>
@@ -1503,14 +1722,101 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#1F2937",
   },
+  classCardFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderTopWidth: 1,
+    borderTopColor: "#F3F4F6",
+    paddingLeft: 12,
+  },
   viewDetailButton: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
     gap: 6,
+  },
+  riskPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#FEF3C7",
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  riskPillText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#B45309",
+  },
+  noRateText: {
+    fontSize: 10,
+    color: "#9CA3AF",
+    marginTop: 2,
+  },
+  rateTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#E5E7EB",
+    marginTop: 10,
+    overflow: "hidden",
+  },
+  rateFill: {
+    height: 6,
+    borderRadius: 3,
+  },
+  // "Cảnh báo vắng" card
+  alertCard: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    gap: 6,
+  },
+  alertCardWarn: {
+    backgroundColor: "#FFFBEB",
+    borderColor: "#FDBA74",
+  },
+  alertCardGood: {
+    backgroundColor: "#ECFDF5",
+    borderColor: "#A7F3D0",
+  },
+  alertCardNeutral: {
+    backgroundColor: "#FFFFFF",
+    borderColor: "#E5E7EB",
+  },
+  alertCardRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  alertCardTitle: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#92400E",
+  },
+  alertCardCount: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#B45309",
+  },
+  alertCardSub: {
+    fontSize: 12,
+    color: "#92400E",
+  },
+  alertCardRetry: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#2563EB",
+  },
+  skeletonLine: {
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: "#E5E7EB",
   },
   viewDetailText: {
     fontSize: 14,
