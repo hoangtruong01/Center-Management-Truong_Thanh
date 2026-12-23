@@ -310,15 +310,6 @@ interface ScheduleActions {
   generateSessions: (
     data: GenerateSessionsData,
   ) => Promise<{ message: string; sessions: Session[] }>;
-  bulkCreateSessions: (
-    classId: string,
-    sessions: Array<{
-      startTime: string;
-      endTime: string;
-      type?: SessionType;
-      note?: string;
-    }>,
-  ) => Promise<Session[]>;
 
   // Utility
   checkConflict: (data: ConflictCheckData) => Promise<ConflictResult>;
@@ -515,37 +506,6 @@ export const useScheduleStore = create<ScheduleState & ScheduleActions>(
       } catch (error: any) {
         set({
           error: sessionErrorMessage(error, "Không tạo được lịch tự động"),
-          isLoading: false,
-        });
-        throw error;
-      }
-    },
-
-    bulkCreateSessions: async (
-      classId: string,
-      sessions: Array<{
-        startTime: string;
-        endTime: string;
-        type?: SessionType;
-        note?: string;
-      }>,
-    ) => {
-      set({ isLoading: true, error: null });
-      try {
-        const response = await api.post("/sessions/bulk", {
-          classId,
-          sessions,
-        });
-        const createdSessions = response.data;
-        set((state) => ({
-          sessions: [...state.sessions, ...createdSessions],
-          isLoading: false,
-        }));
-        return createdSessions;
-      } catch (error: any) {
-        set({
-          error:
-            sessionErrorMessage(error, "Không tạo được các buổi học. Chưa buổi nào được tạo."),
           isLoading: false,
         });
         throw error;

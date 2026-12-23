@@ -139,11 +139,6 @@ interface ClassesActions {
     failed: number;
     failures: Array<{ requestId: string; error: string }>;
   }>;
-  transferStudentToClass: (
-    toClassId: string,
-    fromClassId: string,
-    studentId: string,
-  ) => Promise<void>;
   removeStudentFromClass: (classId: string, studentId: string) => Promise<void>;
   setSelectedClass: (classData: Class | null) => void;
   clearError: () => void;
@@ -471,39 +466,6 @@ export const useClassesStore = create<ClassesState & ClassesActions>(
         const message =
           error.response?.data?.message ||
           "Lỗi khi từ chối hàng loạt yêu cầu chuyển lớp";
-        set({ isLoading: false, error: message });
-        throw new Error(message);
-      }
-    },
-
-    transferStudentToClass: async (
-      toClassId: string,
-      fromClassId: string,
-      studentId: string,
-    ) => {
-      set({ isLoading: true, error: null });
-      try {
-        await api.post(`/classes/${toClassId}/students/transfer`, {
-          fromClassId,
-          studentId,
-        });
-
-        const response = await api.get(`/classes/${toClassId}`);
-        const updatedClass = normalizeClass(response.data);
-
-        set((state) => ({
-          classes: state.classes.map((c) =>
-            c._id === toClassId ? updatedClass : c,
-          ),
-          selectedClass:
-            state.selectedClass?._id === toClassId
-              ? updatedClass
-              : state.selectedClass,
-          isLoading: false,
-        }));
-      } catch (error: any) {
-        const message =
-          error.response?.data?.message || "Lỗi khi chuyển học sinh sang lớp";
         set({ isLoading: false, error: message });
         throw new Error(message);
       }
