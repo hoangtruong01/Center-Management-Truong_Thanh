@@ -18,6 +18,9 @@ export interface DownloadableDocument {
 export const DOCUMENT_ERROR_TEXT: Record<string, string> = {
   DOCUMENT_INVALID_CLASS_IDS: "Danh sách lớp không hợp lệ, vui lòng chọn lại lớp",
   DOCUMENT_URL_REQUIRED: "Vui lòng nhập link tài liệu",
+  DOCUMENT_FILE_REQUIRED: "Vui lòng chọn file",
+  DOCUMENT_FILE_TYPE_UNSUPPORTED: "Loại file không được hỗ trợ",
+  DOCUMENT_FILE_CONTENT_MISMATCH: "Nội dung file không khớp với loại file",
 };
 
 export const isExternalDocument = (fileUrl: string) => /^https?:\/\//i.test(fileUrl);

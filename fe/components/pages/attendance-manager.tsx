@@ -4,7 +4,13 @@ import { useState, useEffect, useMemo } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useAttendanceStore } from "@/lib/stores/attendance-store";
+import {
+  describeAlert,
+  fetchAttendanceAlerts,
+  fetchClassAttendanceSummary,
+  type AttendanceAlertsResponse,
+  type ClassAttendanceSummary,
+} from "@/lib/services/attendance-insights";
 import { useClassesStore, type Class } from "@/lib/stores/classes-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import api from "@/lib/api";
@@ -202,13 +208,41 @@ export default function AttendanceManager() {
 
   const { classes, fetchClasses } = useClassesStore();
   const { branches, fetchBranches } = useBranchesStore();
-  const { highRiskStudents, fetchHighRiskStudents, isLoading: isStoreLoading } = useAttendanceStore();
+  /** GET /attendance/alerts; null = chưa tải xong hoặc lỗi. */
+  const [alerts, setAlerts] = useState<AttendanceAlertsResponse | null>(null);
+  /** GET /attendance/class-summary theo classId; null = chưa tải xong hoặc lỗi. */
+  const [classSummary, setClassSummary] = useState<Record<string, ClassAttendanceSummary> | null>(null);
 
   useEffect(() => {
     fetchClasses();
     fetchBranches();
-    fetchHighRiskStudents();
   }, []);
+
+  // Cảnh báo và tỉ lệ lớp tính ở BE (1 lệnh gọi mỗi loại), tải lại khi đổi cơ sở.
+  useEffect(() => {
+    let cancelled = false;
+    const branchId = selectedBranchFilter || undefined;
+    setAlerts(null);
+    setClassSummary(null);
+    fetchAttendanceAlerts({ branchId })
+      .then((data) => {
+        if (!cancelled) setAlerts(data);
+      })
+      .catch((error) => console.error("Error fetching attendance alerts:", error));
+    fetchClassAttendanceSummary({ branchId })
+      .then((data) => {
+        if (cancelled) return;
+        setClassSummary(Object.fromEntries(data.items.map((item) => [item.classId, item])));
+      })
+      .catch((error) => {
+        console.error("Error fetching class attendance summary:", error);
+        // Lỗi thì thôi báo "đang tải"; thẻ lớp hiện "—" và "chưa có số liệu".
+        if (!cancelled) setClassSummary({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedBranchFilter]);
 
   const filteredClasses = useMemo(() => {
     let result = classes;
@@ -225,30 +259,43 @@ export default function AttendanceManager() {
   return (
     <div className="space-y-8 pb-20">
       {/* Smart Alert Section */}
-      {highRiskStudents.length > 0 && (
+      {alerts && alerts.total > 0 && (
         <Card className="border-red-200 bg-red-50/50 shadow-sm overflow-hidden rounded-3xl">
           <div className="bg-red-600 px-6 py-3 flex items-center gap-2 text-white">
             <AlertCircle size={20} />
-            <h3 className="font-bold uppercase tracking-wider text-sm">Danh sách ưu tiên cần gọi điện ngay ({highRiskStudents.length})</h3>
+            <h3 className="font-bold uppercase tracking-wider text-sm">Danh sách ưu tiên cần gọi điện ngay ({alerts.total})</h3>
           </div>
           <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {highRiskStudents.slice(0, 6).map((student: any) => (
-              <div key={student._id} className="bg-white p-4 rounded-2xl border border-red-100 flex items-center justify-between shadow-xs">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center text-red-600 font-bold">
-                    {student.name.charAt(0)}
+            {alerts.items.slice(0, 6).map((alert) => (
+              <div key={`${alert.classId}-${alert.studentId}`} className="bg-white p-4 rounded-2xl border border-red-100 flex items-center justify-between gap-3 shadow-xs">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 shrink-0 rounded-full bg-red-100 flex items-center justify-center text-red-600 font-bold">
+                    {alert.studentName.charAt(0) || "?"}
                   </div>
-                  <div>
-                    <p className="font-bold text-gray-900 text-sm leading-tight">{student.name}</p>
-                    <p className="text-red-600 text-[11px] font-bold">Nghỉ {student.stats?.absent}/{student.stats?.total} buổi</p>
+                  <div className="min-w-0">
+                    <p className="font-bold text-gray-900 text-sm leading-tight truncate">{alert.studentName || "—"}</p>
+                    <p className="text-gray-500 text-[11px] truncate">Lớp {alert.className}</p>
+                    <p className="text-red-600 text-[11px] font-bold">{describeAlert(alert)}</p>
                   </div>
                 </div>
-                <Button size="sm" variant="ghost" className="text-emerald-600 hover:bg-emerald-50 rounded-full h-10 w-10 p-0">
-                  <Phone size={18} fill="currentColor" />
-                </Button>
+                {/* Chỉ admin nhận SĐT phụ huynh từ BE. */}
+                {alert.parentPhone ? (
+                  <a
+                    href={`tel:${alert.parentPhone}`}
+                    title={`Gọi phụ huynh: ${alert.parentPhone}`}
+                    aria-label={`Gọi phụ huynh của ${alert.studentName}`}
+                    className="shrink-0 text-emerald-600 hover:bg-emerald-50 rounded-full h-10 w-10 flex items-center justify-center"
+                  >
+                    <Phone size={18} fill="currentColor" />
+                  </a>
+                ) : null}
               </div>
             ))}
           </div>
+          <p className="px-6 pb-4 -mt-2 text-xs text-gray-500">
+            {alerts.total > 6 ? `Và ${alerts.total - 6} học sinh khác. ` : ""}
+            Tính trong {alerts.windowDays} ngày gần nhất: vắng từ {alerts.thresholds.consecutiveAbsences} buổi liên tiếp, hoặc nghỉ từ {alerts.thresholds.absentRatePercent}% số buổi. Buổi chưa điểm danh tính là vắng.
+          </p>
         </Card>
       )}
 
@@ -256,7 +303,7 @@ export default function AttendanceManager() {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         {[
           { label: "Tổng lớp học", value: classes.length, icon: "🏫", color: "blue" },
-          { label: "HS Nguy cơ", value: highRiskStudents.length, icon: "🚨", color: "red" },
+          { label: "HS Nguy cơ", value: alerts ? alerts.total : "—", icon: "🚨", color: "red" },
           { label: "Số lượng HS", value: classes.reduce((acc, c) => acc + (c.studentIds?.length || 0), 0), icon: "👥", color: "emerald" },
           { label: "Buổi học/Tuần", value: classes.reduce((acc, c) => acc + (c.schedule?.length || 0), 0), icon: "📅", color: "purple" },
         ].map((stat, i) => (
@@ -321,12 +368,21 @@ export default function AttendanceManager() {
           </div>
         ) : (
           filteredClasses.map((cls) => {
-            // BE chưa có tỉ lệ chuyên cần tổng hợp theo lớp (GET /attendance/statistics tính
-            // theo từng học sinh). Không dùng số giả: chưa có số thì hiện "—".
+            // Tỉ lệ 30 ngày gần nhất từ GET /attendance/class-summary. Lớp không có trong kết quả
+            // (lớp đã dừng, hoặc chưa tải xong) và lớp chưa có buổi nào thì hiện "—".
+            const summary = classSummary?.[cls._id];
             const stats: { rate: number | null; total: number } = {
-              rate: null,
+              rate: summary?.rate ?? null,
               total: cls.studentIds?.length || 0,
             };
+            const rateNote =
+              stats.rate !== null
+                ? `${ATTENDANCE_RATE_HINT}. Tính trong 30 ngày gần nhất.`
+                : classSummary === null
+                  ? "Đang tải tỉ lệ chuyên cần..."
+                  : summary
+                    ? "Chưa có buổi học nào trong 30 ngày gần nhất."
+                    : "Chưa có số liệu chuyên cần cho lớp này.";
             const statusColor =
               stats.rate === null
                 ? "gray"
@@ -363,11 +419,7 @@ export default function AttendanceManager() {
                           style={{ width: `${stats.rate ?? 0}%` }}
                         ></div>
                       </div>
-                      <p className="mt-1 text-[10px] text-gray-400">
-                        {stats.rate === null
-                          ? "Chưa có số tổng hợp cho lớp; xem từng học sinh trong mục Điểm danh."
-                          : ATTENDANCE_RATE_HINT}
-                      </p>
+                      <p className="mt-1 text-[10px] text-gray-400">{rateNote}</p>
                     </div>
                   </div>
 
