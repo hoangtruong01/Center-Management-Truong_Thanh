@@ -8,7 +8,7 @@ import { useAttendanceStore } from "@/lib/stores/attendance-store";
 import { useClassesStore, type Class } from "@/lib/stores/classes-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import api from "@/lib/api";
-import { AlertCircle, Phone, CheckCircle2, XCircle, Clock, UserCheck, AlertTriangle, FileSpreadsheet } from "lucide-react";
+import { AlertCircle, Phone, CheckCircle2, XCircle, Clock, UserCheck, CircleDashed, FileSpreadsheet } from "lucide-react";
 import { toLocalDateString } from "@/lib/date";
 import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
 import { ATTENDANCE_RATE_HINT, formatAttendanceRate } from "@/lib/attendance-rate";
@@ -21,19 +21,38 @@ interface AttendanceDetailModalProps {
   onExport: () => void;
 }
 
+type AttendanceStatus = "present" | "absent" | "late" | "excused";
+
 interface StudentAttendance {
   studentId: string;
   studentName: string;
   studentCode: string;
   parentPhone?: string;
-  hasApp?: boolean;
-  status: "present" | "absent" | "late" | "excused";
-  consecutiveAbsences: number;
+  /** null: chưa có bản ghi điểm danh cho ngày này. */
+  status: AttendanceStatus | null;
   totalAbsences: number;
   totalSessions: number;
   checkInTime?: string;
   notes?: string;
 }
+
+/** Icon, màu và nhãn theo trạng thái; chưa điểm danh thì xám. */
+const STATUS_VIEW: Record<
+  AttendanceStatus | "unmarked",
+  { label: string; icon: React.ReactNode; iconBox: string; pill: string }
+> = {
+  present: { label: "Có mặt", icon: <CheckCircle2 />, iconBox: "bg-emerald-100 text-emerald-600", pill: "bg-emerald-500 text-white" },
+  absent: { label: "Vắng học", icon: <XCircle />, iconBox: "bg-red-100 text-red-600", pill: "bg-red-500 text-white" },
+  late: { label: "Đi muộn", icon: <Clock />, iconBox: "bg-amber-100 text-amber-600", pill: "bg-amber-500 text-white" },
+  excused: { label: "Có phép", icon: <Clock />, iconBox: "bg-sky-100 text-sky-600", pill: "bg-sky-500 text-white" },
+  unmarked: { label: "Chưa điểm danh", icon: <CircleDashed />, iconBox: "bg-gray-100 text-gray-400", pill: "bg-gray-200 text-gray-600" },
+};
+
+const ATTENDANCE_STATUSES: readonly string[] = ["present", "absent", "late", "excused"];
+const toStatus = (value: unknown): AttendanceStatus | null =>
+  typeof value === "string" && ATTENDANCE_STATUSES.includes(value)
+    ? (value as AttendanceStatus)
+    : null;
 
 function AttendanceDetailModal({
   classData,
@@ -62,17 +81,12 @@ function AttendanceDetailModal({
               (r: any) => (r.studentId?._id || r.studentId) === student._id
             );
 
-            // Mock app status check - in reality, check if parent has a registered FCM token or account
-            const hasApp = !!(student as { parentPhone?: string }).parentPhone;
-
             return {
               studentId: student._id,
               studentName: student.name,
               studentCode: (student as any).studentCode || "N/A",
               parentPhone: (student as any).parentPhone,
-              hasApp,
-              status: record?.status || "present",
-              consecutiveAbsences: 0, // Would be calculated from logic
+              status: toStatus(record?.status),
               totalAbsences: stats.absent,
               totalSessions: stats.total,
               checkInTime: record?.createdAt ? new Date(record.createdAt).toLocaleTimeString("vi-VN") : undefined,
@@ -125,27 +139,20 @@ function AttendanceDetailModal({
               {attendanceData.map((student) => {
                 const absenceRate = student.totalSessions > 0 ? (student.totalAbsences / student.totalSessions) * 100 : 0;
                 const isHighRisk = absenceRate >= 20;
+                const view = STATUS_VIEW[student.status ?? "unmarked"];
 
                 return (
                   <div key={student.studentId} className={`group relative flex flex-col md:flex-row md:items-center justify-between p-5 rounded-2xl border-2 transition-all ${
                     student.status === "absent" ? "bg-red-50 border-red-100" : "bg-white border-gray-100 hover:border-emerald-200 shadow-xs"
                   }`}>
                     <div className="flex items-center gap-4 flex-1">
-                      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl shadow-sm ${
-                        student.status === "present" ? "bg-emerald-100 text-emerald-600" : 
-                        student.status === "absent" ? "bg-red-100 text-red-600" : "bg-amber-100 text-amber-600"
-                      }`}>
-                        {student.status === "present" ? <CheckCircle2 /> : student.status === "absent" ? <XCircle /> : <Clock />}
+                      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl shadow-sm ${view.iconBox}`}>
+                        {view.icon}
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
                           <h4 className="font-bold text-gray-900">{student.studentName}</h4>
                           <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">{student.studentCode}</span>
-                          {!student.hasApp && (
-                             <span className="flex items-center gap-1 px-2 py-0.5 bg-amber-100 text-amber-700 text-[10px] uppercase font-bold rounded-full">
-                               <AlertTriangle size={10} /> PH chưa có App
-                             </span>
-                          )}
                         </div>
                         <div className="flex flex-wrap gap-x-4 mt-1">
                           <p className="text-xs text-gray-500 flex items-center gap-1">
@@ -164,11 +171,8 @@ function AttendanceDetailModal({
                           <Phone size={14} /> Gọi ngay
                         </Button>
                       )}
-                      <div className={`px-4 py-1.5 rounded-xl text-sm font-bold shadow-xs ${
-                         student.status === "present" ? "bg-emerald-500 text-white" : 
-                         student.status === "absent" ? "bg-red-500 text-white" : "bg-amber-500 text-white"
-                      }`}>
-                        {student.status === "present" ? "Có mặt" : student.status === "absent" ? "Vắng học" : "Đi muộn"}
+                      <div className={`px-4 py-1.5 rounded-xl text-sm font-bold shadow-xs ${view.pill}`}>
+                        {view.label}
                       </div>
                     </div>
                   </div>

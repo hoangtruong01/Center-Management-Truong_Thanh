@@ -37,7 +37,6 @@ export interface StudentDashboardData {
       room?: string;
     }>;
     studentCount: number;
-    progress?: number;
   }>;
   upcomingSessions: Session[];
   recentGrades: Array<{
@@ -181,7 +180,6 @@ export const useStudentDashboardStore = create<
             schedule: c.schedule || [],
             studentCount: c.studentIds?.length || 0,
             status: c.status || "active",
-            progress: 75, // TODO: Calculate from sessions
           })),
           upcomingSessions,
           recentGrades,

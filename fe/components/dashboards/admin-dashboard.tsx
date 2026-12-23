@@ -88,76 +88,7 @@ type RankingCategory = "score" | "attendance";
 
 // Removed mock revenueByMonth - now using real data from API
 
-// Mock data này sẽ được thay thế bằng data thật từ API trong Tab Tài chính
 // financeSummary và financeChart đã bị xóa và thay bằng dữ liệu động
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const accounts = {
-  students: [
-    {
-      name: "Nguyễn Văn A",
-      email: "nguyenvana@email.com",
-      phone: "+84 123 456 789",
-      code: "HS001",
-      date: "2025-01-15",
-      avatar: "👨‍🎓",
-    },
-    {
-      name: "Trần Thị B",
-      email: "tranthib@email.com",
-      phone: "+84 987 654 321",
-      code: "HS002",
-      date: "2025-01-16",
-      avatar: "👩‍🎓",
-    },
-    {
-      name: "Lê Văn C",
-      email: "levanc@email.com",
-      phone: "+84 555 666 777",
-      code: "HS003",
-      date: "2025-01-17",
-      avatar: "👨‍🎓",
-    },
-  ],
-  parents: [
-    {
-      name: "Nguyễn Văn Anh",
-      email: "nguyenvanh@email.com",
-      phone: "+84 111 222 333",
-      children: "2 con",
-      date: "2025-01-10",
-      avatar: "👨",
-    },
-    {
-      name: "Trần Thị Mai",
-      email: "tranthimai@email.com",
-      phone: "+84 222 333 444",
-      children: "1 con",
-      date: "2025-01-12",
-      avatar: "👩",
-    },
-  ],
-  teachers: [
-    {
-      name: "Cô Nguyễn Thị C",
-      email: "cothic@email.com",
-      phone: "+84 444 555 666",
-      subject: "Toán",
-      experience: "5 năm kinh nghiệm",
-      date: "2025-01-05",
-      avatar: "👩‍🏫",
-    },
-    {
-      name: "Thầy Trần Văn D",
-      email: "thaytrand@email.com",
-      phone: "+84 777 888 999",
-      subject: "Anh Văn",
-      experience: "8 năm kinh nghiệm",
-      date: "2025-01-05",
-      avatar: "👨‍🏫",
-    },
-  ],
-};
 
 // Removed mock pieData - now using real studentsBySubject from API
 

@@ -28,12 +28,6 @@ interface LoginPageProps {
   }) => void;
 }
 
-const BRANCHES = [
-  { id: "cs1", name: "Cơ sở 1 - Quận 1" },
-  { id: "cs2", name: "Cơ sở 2 - Quận 3" },
-  { id: "cs3", name: "Cơ sở 3 - Thủ Đức" },
-];
-
 const ROLE_CONFIG = {
   student: {
     label: "Học sinh",
@@ -272,7 +266,11 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
 
   // Zustand stores
   const { login, logout } = useAuthStore();
-  const { branches, fetchBranches } = useBranchesStore();
+  const {
+    branches,
+    fetchBranches,
+    isLoading: branchesLoading,
+  } = useBranchesStore();
 
   // Fetch branches on mount
   useEffect(() => {
@@ -286,11 +284,8 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
     }
   }, [branches, branchId]);
 
-  // Get actual branches or fallback to demo branches
-  const displayBranches =
-    branches.length > 0
-      ? branches.map((b) => ({ id: b._id, name: b.name }))
-      : BRANCHES;
+  // Chỉ dùng cơ sở thật từ API; rỗng thì ô chọn báo lỗi kèm nút "Thử lại".
+  const displayBranches = branches.map((b) => ({ id: b._id, name: b.name }));
 
   const handleQuickLogin = async (role: Role) => {
     const credentials = buildQuickLoginAttempts(role);
@@ -738,6 +733,14 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     value: b.id,
                     label: b.name,
                   }))}
+                  placeholder={
+                    branchesLoading
+                      ? "Đang tải cơ sở..."
+                      : displayBranches.length === 0
+                        ? "Chưa có cơ sở"
+                        : undefined
+                  }
+                  disabled={displayBranches.length === 0}
                 />
 
                 {/* Role Select */}
@@ -770,6 +773,23 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                   placeholder=" Chọn vai trò "
                 />
               </div>
+
+              {/* Không tải được danh sách cơ sở: báo lỗi và cho thử lại (không dùng cơ sở giả). */}
+              {displayBranches.length === 0 && !branchesLoading && (
+                <div
+                  role="alert"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-amber-300/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-100"
+                >
+                  <span>Chưa tải được danh sách cơ sở.</span>
+                  <button
+                    type="button"
+                    onClick={() => fetchBranches().catch(console.error)}
+                    className="shrink-0 rounded-md border border-white/30 px-2 py-1 font-semibold text-white hover:bg-white/15"
+                  >
+                    Thử lại
+                  </button>
+                </div>
+              )}
 
               {/* Email Input */}
               <div className="space-y-1 sm:space-y-2">

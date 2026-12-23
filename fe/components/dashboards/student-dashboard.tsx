@@ -1040,8 +1040,13 @@ export default function StudentDashboard({
     };
   }, [classRankings]);
 
-  // Shadow actual data over mock 'grades'
-  const grades = processedSubjects.length > 0 ? processedSubjects : [];
+  const grades = processedSubjects;
+  /** Trung bình điểm các lớp (thang 10, 1 chữ số thập phân); chưa có điểm thì null. */
+  const gradesAverage = useMemo(() => {
+    if (processedSubjects.length === 0) return null;
+    const sum = processedSubjects.reduce((acc, s) => acc + s.score, 0);
+    return Math.round((sum / processedSubjects.length) * 10) / 10;
+  }, [processedSubjects]);
 
   useEffect(() => {
     const fetchFullUserDetails = async () => {
@@ -2535,7 +2540,9 @@ export default function StudentDashboard({
                 </div>
                 <div className="text-right">
                   <p className="text-xs text-gray-500">Điểm trung bình</p>
-                  <p className="text-2xl font-bold text-blue-600">78.3</p>
+                  <p className="text-2xl font-bold text-blue-600">
+                    {gradesAverage !== null ? gradesAverage.toFixed(1) : "—"}
+                  </p>
                 </div>
               </div>
               <div className="space-y-3">
