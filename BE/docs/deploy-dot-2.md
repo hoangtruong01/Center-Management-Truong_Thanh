@@ -21,6 +21,12 @@ Những gì Đợt 2 thay đổi:
 | `DOCUMENT_FILES_DIR` | bỏ trống, hoặc đường dẫn ổ đĩa gắn thêm (ví dụ `/var/data/documents`) | Nơi lưu file tài liệu. Mặc định là `uploads/documents` trong thư mục backend. |
 | `SUBMISSION_FILES_DIR` | bỏ trống, hoặc ví dụ `/var/data/submissions` | Nơi lưu file bài nộp (đã có ở Đợt 1). |
 | `EXPO_ACCESS_TOKEN` | bỏ trống, hoặc token dự án Expo | Chỉ cần khi bật "Enhanced Security for Push Notifications". |
+| `CLOUDINARY_CLOUD_NAME` | `dtwbakrv7` | Ảnh đại diện chỉ được nhận khi nằm trên tài khoản Cloudinary này. Không phải bí mật. Bỏ trống thì nhận mọi ảnh trên `res.cloudinary.com` và log cảnh báo lúc khởi động. |
+
+**Cloudinary (chủ dự án tự làm trong trang quản trị Cloudinary, không cần code):** web và app tải ảnh đại diện thẳng lên Cloudinary bằng upload preset không ký, nên ai có tên preset cũng tải lên được. Nên siết preset đó:
+- Chỉ nhận `jpg`, `png`, `webp`; dung lượng tối đa khoảng 2–5 MB.
+- Thêm incoming transformation, ví dụ giới hạn 512×512. Cách này đồng thời xoá dữ liệu vị trí (EXIF/GPS) trong ảnh chụp từ điện thoại.
+- Lưu vào thư mục `avatars/`, tắt ghi đè, bật tên file ngẫu nhiên.
 
 > Render **xoá ổ đĩa sau mỗi lần deploy**. Nếu không gắn Persistent Disk và trỏ 2 biến trên vào đó, file tài liệu và file bài nộp sẽ mất khi deploy lại. Muốn giữ file lâu dài thì cần chọn dịch vụ lưu trữ đám mây (backlog STORAGE-01).
 
@@ -208,6 +214,8 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
   - Kiểm trùng phòng ở `check-conflict` và form tạo buổi. Luồng `cancel-and-makeup` đã kiểm phòng.
   - Index `classes.studentIds` cho kiểm trùng lịch học sinh khi số lớp lớn.
   - CSP cho web.
+  - Tải ảnh đại diện có chữ ký từ BE (signed upload), sau đó tắt preset không ký. Cần `CLOUDINARY_API_SECRET`, chủ dự án quyết.
+  - Chi nhánh có cả `status` và `isActive`, chưa đồng bộ ở BE. Web đọc `status`; app mới gửi cả hai.
   - Mobile: `expo-clipboard`, `expo-screen-capture`, cài cùng đợt build EAS.
   - Mobile: thông báo "thiết bị cũ sẽ bị đăng xuất" sau khi có thu hồi phiên (SEC-03 3.2).
   - BE-16: quy tắc chia lương.
