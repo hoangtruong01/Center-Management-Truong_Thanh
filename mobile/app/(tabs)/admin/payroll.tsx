@@ -15,14 +15,22 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useFinanceStore, ClassPayrollSummary, PayrollBlock } from "@/lib/stores/finance-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
+import { Redirect } from "expo-router";
+import { ADMIN_PAYROLL_ENABLED } from "@/lib/finance/flags";
 
 const { width } = Dimensions.get("window");
+
+/** Hidden until the backend route and the split rule exist (see flags.ts). */
+export default function AdminPayrollRoute() {
+  if (!ADMIN_PAYROLL_ENABLED) return <Redirect href="/(tabs)/admin" />;
+  return <PayrollScreen />;
+}
 
 const formatCurrency = (amount: number): string => {
   return amount.toLocaleString("vi-VN") + " ₫";
 };
 
-export default function PayrollScreen() {
+function PayrollScreen() {
   const {
     payrollSummaries,
     isLoading,

@@ -30,13 +30,6 @@ export interface TuitionRecord {
   };
 }
 
-interface TuitionSummary {
-  totalPending: number;
-  totalPaid: number;
-  totalOverdue: number;
-  totalAmount: number;
-}
-
 interface FetchTuitionParams {
   studentId?: string;
   classId?: string;
@@ -48,16 +41,11 @@ interface TuitionState {
   records: TuitionRecord[];
   isLoading: boolean;
   error: string | null;
-  summary: TuitionSummary | null;
 
   // Actions
   fetchTuition: (params?: FetchTuitionParams) => Promise<void>;
   fetchMyTuition: () => Promise<void>;
   fetchChildrenTuition: () => Promise<void>;
-  fetchSummary: (params?: {
-    studentId?: string;
-    classId?: string;
-  }) => Promise<void>;
   clearError: () => void;
 }
 
@@ -65,7 +53,6 @@ export const useTuitionStore = create<TuitionState>((set) => ({
   records: [],
   isLoading: false,
   error: null,
-  summary: null,
 
   fetchTuition: async (params?: FetchTuitionParams) => {
     set({ isLoading: true, error: null });
@@ -120,15 +107,6 @@ export const useTuitionStore = create<TuitionState>((set) => ({
       const message =
         error.response?.data?.message || "Lỗi khi tải học phí con";
       set({ isLoading: false, error: message });
-    }
-  },
-
-  fetchSummary: async (params?: { studentId?: string; classId?: string }) => {
-    try {
-      const response = await api.get("/tuition/summary", { params });
-      set({ summary: response.data });
-    } catch (error: any) {
-      console.error("Error fetching tuition summary:", error);
     }
   },
 

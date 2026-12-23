@@ -222,11 +222,9 @@ export default function AdminAttendanceScreen() {
   const getClassAttendanceStats = (classData: StoreClass) => {
     const totalStudents =
       classData.students?.length || classData.studentIds?.length || 0;
-    // No data source for "3+ consecutive absences" here yet, so no alert flag.
-    return {
-      totalStudents,
-      hasConsecutiveAbsent: false,
-    };
+    // "3+ consecutive absences" alert is hidden until the backend has an API
+    // for it (in the BE backlog).
+    return { totalStudents };
   };
 
   // Handle view class detail
@@ -403,10 +401,7 @@ export default function AdminAttendanceScreen() {
 
     return (
       <TouchableOpacity
-        style={[
-          styles.classCard,
-          stats.hasConsecutiveAbsent && styles.classCardAlert,
-        ]}
+        style={styles.classCard}
         onPress={() => handleViewClassDetail(classData)}
         activeOpacity={0.7}
       >
@@ -1463,10 +1458,6 @@ const styles = StyleSheet.create({
     borderColor: "#F3F4F6",
     overflow: "hidden",
   },
-  classCardAlert: {
-    borderColor: "#FEE2E2",
-    backgroundColor: "#FFF5F5",
-  },
   classCardContent: {
     padding: 16,
   },
@@ -1495,20 +1486,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     color: "#1F2937",
-  },
-  alertBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#EF4444",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    gap: 4,
-  },
-  alertBadgeText: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: "#FFFFFF",
   },
   classCardTeacher: {
     fontSize: 12,

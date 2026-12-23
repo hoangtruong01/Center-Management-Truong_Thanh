@@ -28,6 +28,7 @@ import {
 } from "@/lib/stores";
 import { router } from "expo-router";
 import api from "@/lib/api";
+import { ADMIN_PAYROLL_ENABLED } from "@/lib/finance/flags";
 
 const { width } = Dimensions.get("window");
 
@@ -128,14 +129,19 @@ const adminMenuItems = [
     colors: ["#EC4899", "#DB2777"],
     onPress: () => router.push("/(tabs)/admin/evaluations"),
   },
-  {
-    id: "payroll",
-    icon: "cash" as const,
-    label: "Tính lương",
-    subtitle: "Thanh toán (70/30)",
-    colors: ["#8B5CF6", "#7C3AED"],
-    onPress: () => router.push("/(tabs)/admin/payroll" as any),
-  },
+  // Hidden while ADMIN_PAYROLL_ENABLED is false (no backend route yet).
+  ...(ADMIN_PAYROLL_ENABLED
+    ? [
+        {
+          id: "payroll",
+          icon: "cash" as const,
+          label: "Tính lương",
+          subtitle: "Thanh toán lương giáo viên",
+          colors: ["#8B5CF6", "#7C3AED"],
+          onPress: () => router.push("/(tabs)/admin/payroll" as any),
+        },
+      ]
+    : []),
 ];
 
 // Format currency helper
