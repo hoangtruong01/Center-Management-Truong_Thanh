@@ -18,6 +18,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
+import { CurrentActor, type Actor } from '../common/authz';
 
 @ApiTags('Payment Requests')
 @ApiBearerAuth()
@@ -93,8 +94,12 @@ export class PaymentRequestsController {
 
   // ==================== COMMON ====================
 
+  /** Admin, HS chủ yêu cầu, PH của HS đó. Người khác (kể cả GV): 404. */
   @Get(':id')
-  async getStudentPaymentRequestById(@Param('id') id: string) {
-    return this.service.getStudentPaymentRequestById(id);
+  async getStudentPaymentRequestById(
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+  ) {
+    return this.service.getStudentPaymentRequestById(actor, id);
   }
 }

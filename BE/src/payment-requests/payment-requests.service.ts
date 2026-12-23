@@ -19,17 +19,27 @@ import {
 import { CreateClassPaymentRequestDto } from './dto/create-class-payment-request.dto';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
-import { NOT_FOUND_MESSAGE, isObjectIdString } from '../common/authz';
+import {
+  AccessPolicyService,
+  Actor,
+  NOT_FOUND_MESSAGE,
+  isObjectIdString,
+  sameId,
+  toIdString,
+} from '../common/authz';
+import { UserRole } from '../common/enums/role.enum';
+
+function notFound(): never {
+  throw new NotFoundException({
+    statusCode: 404,
+    code: 'NOT_FOUND',
+    message: NOT_FOUND_MESSAGE,
+  });
+}
 
 /** id trên URL sai định dạng: trả 404 như không có, thay vì để Mongoose ném CastError (500). */
 function assertRequestId(id: string): void {
-  if (!isObjectIdString(id)) {
-    throw new NotFoundException({
-      statusCode: 404,
-      code: 'NOT_FOUND',
-      message: NOT_FOUND_MESSAGE,
-    });
-  }
+  if (!isObjectIdString(id)) notFound();
 }
 
 interface FinancialInputs {
@@ -73,6 +83,7 @@ export class PaymentRequestsService {
     private studentRequestModel: Model<StudentPaymentRequestDocument>,
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     @InjectModel(ClassEntity.name) private classModel: Model<ClassDocument>,
+    private readonly authz: AccessPolicyService,
   ) {}
 
   // ==================== ADMIN METHODS ====================
@@ -371,15 +382,34 @@ export class PaymentRequestsService {
       .sort({ createdAt: -1 });
   }
 
+  /**
+   * GET /payment-requests/:id (SEC-04): admin xem mọi yêu cầu; HS chỉ yêu cầu của mình;
+   * PH chỉ yêu cầu của con (childrenIds + childEmail). GV và người khác: 404.
+   * Không có và không được xem trả cùng một 404 để không lộ yêu cầu có tồn tại hay không.
+   */
   async getStudentPaymentRequestById(
+    actor: Actor,
     id: string,
   ): Promise<StudentPaymentRequest> {
     assertRequestId(id);
     const request = await this.studentRequestModel.findById(id);
-    if (!request) {
-      throw new NotFoundException('Không tìm thấy yêu cầu');
+    if (!request || !(await this.canViewStudentRequest(actor, request.studentId))) {
+      notFound();
     }
     return request;
+  }
+
+  private async canViewStudentRequest(
+    actor: Actor,
+    studentId: unknown,
+  ): Promise<boolean> {
+    if (this.authz.isAdmin(actor)) return true;
+    if (actor.role === UserRole.Student) return sameId(actor.id, studentId);
+    if (actor.role === UserRole.Parent) {
+      const id = toIdString(studentId);
+      return !!id && (await this.authz.getChildIds(actor)).has(id);
+    }
+    return false;
   }
 
   // ==================== PARENT METHODS ====================
