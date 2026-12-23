@@ -8,13 +8,16 @@ import { useAttendanceStore } from "@/lib/stores/attendance-store";
 import { useClassesStore, type Class } from "@/lib/stores/classes-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import api from "@/lib/api";
-import { AlertCircle, Phone, CheckCircle2, XCircle, Clock, UserCheck, AlertTriangle } from "lucide-react";
+import { AlertCircle, Phone, CheckCircle2, XCircle, Clock, UserCheck, AlertTriangle, FileSpreadsheet } from "lucide-react";
 import { toLocalDateString } from "@/lib/date";
+import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
 
 interface AttendanceDetailModalProps {
   classData: Class;
   date: string;
   onClose: () => void;
+  /** Mở hộp xuất Excel điểm danh của lớp này. */
+  onExport: () => void;
 }
 
 interface StudentAttendance {
@@ -35,6 +38,7 @@ function AttendanceDetailModal({
   classData,
   date,
   onClose,
+  onExport,
 }: AttendanceDetailModalProps) {
   const [attendanceData, setAttendanceData] = useState<StudentAttendance[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -95,9 +99,17 @@ function AttendanceDetailModal({
               <h2 className="text-2xl font-bold">Chi tiết điểm danh</h2>
               <p className="opacity-90">{classData.name} • {new Date(date).toLocaleDateString("vi-VN")}</p>
             </div>
-            <button onClick={onClose} className="p-2 hover:bg-white/20 rounded-full transition-colors">
-              <XCircle size={28} />
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={onExport}
+                className="flex items-center gap-2 px-3 py-2 rounded-full bg-white/15 hover:bg-white/25 text-sm font-semibold transition-colors"
+              >
+                <FileSpreadsheet size={18} /> Xuất tháng này
+              </button>
+              <button onClick={onClose} aria-label="Đóng" className="p-2 hover:bg-white/20 rounded-full transition-colors">
+                <XCircle size={28} />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -178,6 +190,7 @@ export default function AttendanceManager() {
   const [selectedBranchFilter, setSelectedBranchFilter] = useState("");
   const [selectedClassDetail, setSelectedClassDetail] = useState<Class | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [exportTarget, setExportTarget] = useState<{ classes: Class[] } | null>(null);
 
   const { classes, fetchClasses } = useClassesStore();
   const { branches, fetchBranches } = useBranchesStore();
@@ -273,15 +286,23 @@ export default function AttendanceManager() {
           </select>
 
           <div className="flex-1 w-full relative">
-            <input 
-              type="text" 
-              placeholder="Tìm lớp hoặc giáo viên..." 
+            <input
+              type="text"
+              placeholder="Tìm lớp hoặc giáo viên..."
               className="w-full bg-gray-50 border-gray-100 rounded-2xl pl-10 text-sm font-medium h-[42px] focus:ring-emerald-500"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
             <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">🔍</span>
           </div>
+
+          <Button
+            variant="outline"
+            onClick={() => setExportTarget({ classes: filteredClasses })}
+            className="w-full md:w-auto rounded-2xl h-10.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50 font-bold"
+          >
+            <FileSpreadsheet className="mr-2" size={18} /> Xuất Excel
+          </Button>
       </div>
 
       {/* Class List */}
@@ -348,10 +369,18 @@ export default function AttendanceManager() {
       </div>
 
       {selectedClassDetail && (
-        <AttendanceDetailModal 
+        <AttendanceDetailModal
           classData={selectedClassDetail}
           date={selectedDate}
           onClose={() => setSelectedClassDetail(null)}
+          onExport={() => setExportTarget({ classes: [selectedClassDetail] })}
+        />
+      )}
+
+      {exportTarget && (
+        <ExportAttendanceDialog
+          classes={exportTarget.classes.map((c) => ({ _id: c._id, name: c.name }))}
+          onClose={() => setExportTarget(null)}
         />
       )}
     </div>

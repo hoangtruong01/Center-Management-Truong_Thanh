@@ -13,7 +13,7 @@ import {
   LineChart,
   Line,
 } from "recharts";
-import { ChevronDown, Camera } from "lucide-react";
+import { ChevronDown, Camera, FileSpreadsheet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -30,6 +30,7 @@ import { useFinanceStore } from "@/lib/stores/finance-store";
 import api, { API_BASE_URL } from "@/lib/api";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import TeacherGradingTab from "@/components/teacher-grading-tab";
+import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
 import TeacherRatingsTab from "@/components/teacher-ratings-tab";
 import {
   teacherGradingService,
@@ -1339,6 +1340,7 @@ export default function TeacherDashboard({
     role: string;
   } | null>(null);
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
+  const [exportAttendanceClass, setExportAttendanceClass] = useState<Class | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<StudentItem | null>(
     null,
   );
@@ -2158,9 +2160,20 @@ export default function TeacherDashboard({
                 {selectedClass && (
                   <Card className="p-4 space-y-3">
                     <div className="rounded-lg bg-blue-50 border border-blue-100 p-4">
-                      <p className="font-semibold text-gray-900">
-                        {selectedClass.name}
-                      </p>
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="font-semibold text-gray-900">
+                          {selectedClass.name}
+                        </p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setExportAttendanceClass(selectedClass)}
+                          className="shrink-0 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                        >
+                          <FileSpreadsheet className="w-4 h-4 mr-1.5" />
+                          Xuất điểm danh
+                        </Button>
+                      </div>
                       <p className="text-xs text-gray-600">
                         Môn: {selectedClass.subject || "Chưa xác định"} | Khối:{" "}
                         {selectedClass.grade || "Chưa xác định"} | Số học sinh:{" "}
@@ -2233,6 +2246,14 @@ export default function TeacherDashboard({
                   </Card>
                 )}
               </>
+            )}
+            {exportAttendanceClass && (
+              <ExportAttendanceDialog
+                classes={[
+                  { _id: exportAttendanceClass._id, name: exportAttendanceClass.name },
+                ]}
+                onClose={() => setExportAttendanceClass(null)}
+              />
             )}
           </TabsContent>
 
