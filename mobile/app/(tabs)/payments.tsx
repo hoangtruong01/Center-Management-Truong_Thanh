@@ -315,13 +315,20 @@ export default function PaymentsScreen() {
     // Reload data to reflect new payment status
     loadData();
 
-    // Send notification
-    if (selectedRequest) {
-      notificationService.send({
-        title: "Thanh toán thành công",
-        body: `Bạn đã thanh toán thành công số tiền ${formatCurrency(selectedRequest.finalAmount)} cho ${selectedRequest.title}`,
-        type: "success"
-      }).catch(err => console.error("Failed to send payment notification:", err));
+    // Notify only the signed-in payer. Without userId, POST /notifications
+    // would reach every user.
+    const payerId = useAuthStore.getState().user?._id;
+    if (selectedRequest && payerId) {
+      notificationService
+        .send({
+          userId: payerId,
+          title: "Thanh toán thành công",
+          body: `Bạn đã thanh toán thành công số tiền ${formatCurrency(selectedRequest.finalAmount)} cho ${selectedRequest.title}`,
+          type: "success",
+        })
+        .catch((err) =>
+          console.error("Failed to send payment notification:", err),
+        );
     }
   };
 
