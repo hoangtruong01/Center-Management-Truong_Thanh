@@ -245,8 +245,18 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
 
       set({ isLoading: false });
       return response.data as ImportResponse;
-    } catch (error: any) {
-      const message = translateErrorMessage(error, "Lỗi khi import người dùng");
+    } catch (error: unknown) {
+      // Lỗi file import (IMPORT_FILE_*...) đã có câu tiếng Việt rõ ràng từ BE:
+      // dùng nguyên câu đó, các lỗi khác vẫn qua translateErrorMessage.
+      const data = (
+        error as { response?: { data?: { code?: unknown; message?: unknown } } }
+      )?.response?.data;
+      const message =
+        typeof data?.code === "string" &&
+        data.code.startsWith("IMPORT_") &&
+        typeof data.message === "string"
+          ? data.message
+          : translateErrorMessage(error, "Lỗi khi import người dùng");
       set({ isLoading: false, error: message });
       throw new Error(message);
     }
