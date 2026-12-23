@@ -40,6 +40,16 @@ import {
   streakLine,
   type AttendanceStreak,
 } from "@/lib/attendance/streak";
+import {
+  NO_VALUE,
+  countDistinctStudents,
+  countDistinctTeachers,
+  countSessionsThisMonth,
+  countTaughtSessions,
+  formatRating,
+  formatScore,
+  gradeBand,
+} from "@/lib/home/overview";
 
 const { width } = Dimensions.get("window");
 
@@ -203,8 +213,24 @@ const getOverviewCards = (
     pendingPayments: number;
     pendingPaymentAmount: number;
     incidentsCount: number;
+    /** Out of 10, null when there are no grades yet */
+    averageScore: number | null;
+    studentCount: number;
+    teacherCount: number;
+    activeClassCount: number;
+    sessionsThisMonth: number;
+    rating: number | null;
+    ratingCount: number;
   },
 ) => {
+  const band = gradeBand(data.averageScore);
+  const scoreCard = {
+    label: "Điểm TB",
+    value: formatScore(data.averageScore),
+    note: band ? `Xếp loại ${band}` : "Chưa có điểm",
+    icon: "star" as const,
+    colors: ["#F59E0B", "#D97706"],
+  };
   const baseCards = {
     student: [
       {
@@ -224,13 +250,7 @@ const getOverviewCards = (
             ? ["#EF4444", "#DC2626"]
             : ["#10B981", "#059669"],
       },
-      {
-        label: "Điểm TB",
-        value: "8.2",
-        note: "Kết quả tốt",
-        icon: "star" as const,
-        colors: ["#F59E0B", "#D97706"],
-      },
+      scoreCard,
       {
         label: "Sự cố",
         value: data.incidentsCount.toString(),
@@ -257,17 +277,11 @@ const getOverviewCards = (
             ? ["#EF4444", "#DC2626"]
             : ["#10B981", "#059669"],
       },
-      {
-        label: "Điểm TB",
-        value: "8.2",
-        note: "Kết quả tốt",
-        icon: "star" as const,
-        colors: ["#F59E0B", "#D97706"],
-      },
+      scoreCard,
       {
         label: "Xếp loại",
-        value: "Tốt",
-        note: "Đánh giá chung",
+        value: band ?? NO_VALUE,
+        note: band ? "Theo điểm TB" : "Chưa có điểm",
         icon: "trophy" as const,
         colors: ["#8B5CF6", "#7C3AED"],
       },
@@ -282,22 +296,22 @@ const getOverviewCards = (
       },
       {
         label: "Học sinh",
-        value: "45",
-        note: "Tổng số",
+        value: data.studentCount.toString(),
+        note: "Trong các lớp",
         icon: "people" as const,
         colors: ["#3B82F6", "#2563EB"],
       },
       {
         label: "Buổi dạy",
-        value: "12",
+        value: data.sessionsThisMonth.toString(),
         note: "Tháng này",
         icon: "calendar" as const,
         colors: ["#F59E0B", "#D97706"],
       },
       {
         label: "Đánh giá",
-        value: "4.8",
-        note: "Từ học sinh",
+        value: formatRating(data.rating),
+        note: data.ratingCount > 0 ? `${data.ratingCount} lượt đánh giá` : "Chưa có đánh giá",
         icon: "star" as const,
         colors: ["#8B5CF6", "#7C3AED"],
       },
@@ -305,22 +319,22 @@ const getOverviewCards = (
     admin: [
       {
         label: "Lớp học",
-        value: data.classCount.toString(),
+        value: data.activeClassCount.toString(),
         note: "Đang hoạt động",
         icon: "school" as const,
         colors: ["#8B5CF6", "#7C3AED"],
       },
       {
         label: "Học sinh",
-        value: "120",
-        note: "Tổng số",
+        value: data.studentCount.toString(),
+        note: "Trong các lớp",
         icon: "people" as const,
         colors: ["#3B82F6", "#2563EB"],
       },
       {
         label: "Giáo viên",
-        value: "15",
-        note: "Đang dạy",
+        value: data.teacherCount.toString(),
+        note: "Đang phụ trách lớp",
         icon: "person" as const,
         colors: ["#10B981", "#059669"],
       },
@@ -783,6 +797,13 @@ export default function HomeScreen() {
     pendingPayments,
     pendingPaymentAmount,
     incidentsCount: pendingIncidents,
+    averageScore: gradesData.length > 0 ? averageScore : null,
+    studentCount: countDistinctStudents(classes as any[]),
+    teacherCount: countDistinctTeachers(classes as any[]),
+    activeClassCount: classes.filter((c: any) => c.status === "active").length,
+    sessionsThisMonth: countSessionsThisMonth(sessions),
+    rating: myRatings?.stats?.averageRating ?? null,
+    ratingCount: myRatings?.totalFeedbacks ?? 0,
   });
 
   const quickActions = getQuickActions(role, unreadCount, pendingPayments, unconfirmedPayouts);
@@ -1298,10 +1319,7 @@ export default function HomeScreen() {
                     <Ionicons name="calendar" size={18} color="#FFFFFF" />
                   </LinearGradient>
                   <Text style={styles.teacherStatValue}>
-                    {
-                      sessions.filter((s) => new Date(s.endTime) < new Date())
-                        .length
-                    }
+                    {countTaughtSessions(sessions)}
                   </Text>
                   <Text style={styles.teacherStatLabel}>Buổi đã dạy</Text>
                 </View>

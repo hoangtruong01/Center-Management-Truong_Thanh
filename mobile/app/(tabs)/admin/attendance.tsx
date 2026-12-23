@@ -95,14 +95,21 @@ export default function AdminAttendanceScreen() {
   const [classAttendanceData, setClassAttendanceData] = useState<
     StoreAttendanceRecord[]
   >([]);
+  const [classUnrecorded, setClassUnrecorded] = useState(0);
+  const [classAttendanceError, setClassAttendanceError] = useState<
+    string | null
+  >(null);
 
   // Stats
   const [stats, setStats] = useState({
     totalClasses: 0,
     totalStudents: 0,
-    presentRate: 0,
-    alertCount: 0,
   });
+  // Today's real attendance rate, summed over today's classes (null = no
+  // attendance recorded today yet, or it could not be loaded).
+  const [todayRate, setTodayRate] = useState<number | null>(null);
+  const [todayRecorded, setTodayRecorded] = useState(0);
+  const [todayRateFailed, setTodayRateFailed] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -111,6 +118,48 @@ export default function AdminAttendanceScreen() {
   const loadData = async () => {
     await Promise.all([fetchClasses(), fetchSessions(), fetchBranches()]);
     calculateStats();
+    await loadTodayRate();
+  };
+
+  const loadTodayRate = async () => {
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const classIds = new Set<string>();
+    for (const s of useSessionsStore.getState().sessions) {
+      if ((s as any).status === "cancelled" || !s.startTime) continue;
+      const d = new Date(s.startTime);
+      if (
+        d.getFullYear() !== now.getFullYear() ||
+        d.getMonth() !== now.getMonth() ||
+        d.getDate() !== now.getDate()
+      ) {
+        continue;
+      }
+      const id = typeof s.classId === "object" ? s.classId?._id : s.classId;
+      if (id) classIds.add(String(id));
+    }
+    const results = await Promise.allSettled(
+      [...classIds].map((classId) =>
+        api.get("/attendance/by-class-date", { params: { classId, date: today } }),
+      ),
+    );
+    let attended = 0;
+    let total = 0;
+    let failed = false;
+    for (const r of results) {
+      if (r.status !== "fulfilled") {
+        failed = true;
+        continue;
+      }
+      const records = Array.isArray(r.value.data) ? r.value.data : [];
+      for (const rec of records) {
+        total += 1;
+        if (rec?.status === "present" || rec?.status === "late") attended += 1;
+      }
+    }
+    setTodayRecorded(total);
+    setTodayRateFailed(failed && total === 0);
+    setTodayRate(total > 0 ? Math.round((attended / total) * 100) : null);
   };
 
   const calculateStats = () => {
@@ -121,10 +170,16 @@ export default function AdminAttendanceScreen() {
     setStats({
       totalClasses: classes.length,
       totalStudents,
-      presentRate: 100, // Will be updated from actual attendance data
-      alertCount: 0, // Students with 3+ consecutive absences
     });
   };
+
+  const todayRateText = todayRate === null ? "—" : `${todayRate}%`;
+  const todayRateSubtitle =
+    todayRate !== null
+      ? `Tỷ lệ có mặt hôm nay · ${todayRecorded} lượt điểm danh`
+      : todayRateFailed
+        ? "Không tải được điểm danh hôm nay"
+        : "Hôm nay chưa có điểm danh";
 
   useEffect(() => {
     calculateStats();
@@ -167,6 +222,7 @@ export default function AdminAttendanceScreen() {
   const getClassAttendanceStats = (classData: StoreClass) => {
     const totalStudents =
       classData.students?.length || classData.studentIds?.length || 0;
+    // No data source for "3+ consecutive absences" here yet, so no alert flag.
     return {
       totalStudents,
       hasConsecutiveAbsent: false,
@@ -179,6 +235,9 @@ export default function AdminAttendanceScreen() {
     setIsDetailVisible(true);
     setIsLoadingAttendance(true);
 
+    setClassAttendanceError(null);
+    setClassUnrecorded(0);
+    setClassAttendanceData([]);
     try {
       // Use the dedicated endpoint that finds sessions + attendance for the class on the given day
       const attendanceRes = await api.get("/attendance/by-class-date", {
@@ -190,63 +249,24 @@ export default function AdminAttendanceScreen() {
         ? attendanceRes.data
         : [];
 
-      if (attendanceRecords.length > 0) {
-        // Merge real records + auto-absent for unrecorded students
-        const recordedIds = new Set(
-          attendanceRecords.map((r) =>
-            String(
-              typeof r.studentId === "object" ? r.studentId._id : r.studentId,
-            ),
+      // Only real records. Students without a record are counted, not shown
+      // as absent: the day may have no session, be in the future, or not be
+      // marked yet (the server records absences for past sessions itself).
+      const recordedIds = new Set(
+        attendanceRecords.map((r) =>
+          String(
+            typeof r.studentId === "object" ? r.studentId._id : r.studentId,
           ),
-        );
-        const autoAbsentRecords = (classData.students || [])
-          .filter((student) => !recordedIds.has(String(student._id)))
-          .map((student) => ({
-            _id: `auto-absent-${student._id}`,
-            studentId: {
-              _id: student._id,
-              fullName: student.fullName || student.name || "Học sinh",
-            },
-            status: "absent" as const,
-            sessionId: "",
-            notes: "Chưa điểm danh - Tự động ghi vắng",
-          }));
-        setClassAttendanceData([
-          ...attendanceRecords,
-          ...autoAbsentRecords,
-        ] as unknown as StoreAttendanceRecord[]);
-      } else {
-        // No attendance recorded yet — default all students to absent
-        const studentAttendance = (classData.students || []).map((student) => ({
-          _id: student._id,
-          studentId: {
-            _id: student._id,
-            fullName: student.fullName || student.name || "Học sinh",
-          },
-          status: "absent" as const,
-          sessionId: "",
-          notes: "Chưa điểm danh - Tự động ghi vắng",
-        }));
-        setClassAttendanceData(
-          studentAttendance as unknown as StoreAttendanceRecord[],
-        );
-      }
-    } catch (error) {
-      console.error("Error fetching attendance:", error);
-      // Fallback: auto-absent
-      const studentAttendance = (classData.students || []).map((student) => ({
-        _id: student._id,
-        studentId: {
-          _id: student._id,
-          fullName: student.fullName || student.name || "Học sinh",
-        },
-        status: "absent" as const,
-        sessionId: "",
-        notes: "Chưa điểm danh - Tự động ghi vắng",
-      }));
-      setClassAttendanceData(
-        studentAttendance as unknown as StoreAttendanceRecord[],
+        ),
       );
+      const roster = classData.students?.length
+        ? classData.students.map((s) => String(s._id))
+        : (classData.studentIds || []).map((id) => String(id));
+      setClassUnrecorded(roster.filter((id) => !recordedIds.has(id)).length);
+      setClassAttendanceData(attendanceRecords);
+    } catch (error) {
+      console.warn("[attendance] by-class-date failed", (error as any)?.message);
+      setClassAttendanceError("Không tải được điểm danh. Kéo xuống để thử lại.");
     } finally {
       setIsLoadingAttendance(false);
     }
@@ -559,8 +579,8 @@ export default function AdminAttendanceScreen() {
         <View style={styles.headerContent}>
           <Ionicons name="checkbox" size={28} color="rgba(255,255,255,0.9)" />
           <View style={styles.headerInfo}>
-            <Text style={styles.headerValue}>{stats.presentRate}%</Text>
-            <Text style={styles.headerSubtitle}>Tỷ lệ có mặt hôm nay</Text>
+            <Text style={styles.headerValue}>{todayRateText}</Text>
+            <Text style={styles.headerSubtitle}>{todayRateSubtitle}</Text>
           </View>
         </View>
       </LinearGradient>
@@ -587,9 +607,9 @@ export default function AdminAttendanceScreen() {
             <Ionicons name="checkmark" size={14} color="#FFFFFF" />
           </LinearGradient>
           <Text style={[styles.statValue, { color: "#10B981" }]}>
-            {stats.presentRate}%
+            {todayRateText}
           </Text>
-          <Text style={styles.statLabel}>Có mặt</Text>
+          <Text style={styles.statLabel}>Có mặt hôm nay</Text>
         </View>
         <View style={styles.statCard}>
           <LinearGradient
@@ -1069,20 +1089,38 @@ export default function AdminAttendanceScreen() {
                   <View style={styles.loadingContainer}>
                     <ActivityIndicator size="small" color="#14B8A6" />
                   </View>
+                ) : classAttendanceError ? (
+                  <View style={styles.emptyAttendance}>
+                    <Ionicons name="cloud-offline-outline" size={40} color="#D1D5DB" />
+                    <Text style={styles.emptyAttendanceText}>
+                      {classAttendanceError}
+                    </Text>
+                  </View>
                 ) : classAttendanceData.length === 0 ? (
                   <View style={styles.emptyAttendance}>
                     <Ionicons name="people-outline" size={40} color="#D1D5DB" />
                     <Text style={styles.emptyAttendanceText}>
-                      Lớp chưa có học sinh
+                      {(selectedClassDetail.students?.length ||
+                        selectedClassDetail.studentIds?.length ||
+                        0) === 0
+                        ? "Lớp chưa có học sinh"
+                        : "Ngày này chưa có điểm danh (không có buổi học hoặc giáo viên chưa điểm danh)"}
                     </Text>
                   </View>
                 ) : (
-                  <FlatList
-                    data={classAttendanceData}
-                    renderItem={renderAttendanceItem}
-                    keyExtractor={(item) => item._id}
-                    scrollEnabled={false}
-                  />
+                  <>
+                    <FlatList
+                      data={classAttendanceData}
+                      renderItem={renderAttendanceItem}
+                      keyExtractor={(item) => item._id}
+                      scrollEnabled={false}
+                    />
+                    {classUnrecorded > 0 && (
+                      <Text style={styles.emptyAttendanceText}>
+                        {classUnrecorded} học sinh chưa có điểm danh ngày này
+                      </Text>
+                    )}
+                  </>
                 )}
               </>
             )}

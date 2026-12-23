@@ -31,38 +31,6 @@ import api from "@/lib/api";
 
 const { width } = Dimensions.get("window");
 
-// Overview stats matching web
-const overviewStats = [
-  {
-    label: "Học sinh",
-    value: "248",
-    trend: "+12% so với tháng trước",
-    icon: "people" as const,
-    colors: ["#3B82F6", "#2563EB"],
-  },
-  {
-    label: "Giáo viên",
-    value: "18",
-    trend: "Hoạt động",
-    icon: "person" as const,
-    colors: ["#10B981", "#059669"],
-  },
-  {
-    label: "Doanh thu",
-    value: "75 Tr",
-    trend: "+29% so với tháng trước",
-    icon: "cash" as const,
-    colors: ["#F59E0B", "#D97706"],
-  },
-  {
-    label: "Khóa học",
-    value: "12",
-    trend: "Đang mở",
-    icon: "book" as const,
-    colors: ["#8B5CF6", "#7C3AED"],
-  },
-];
-
 // Admin menu items matching web tabs
 const adminMenuItems = [
   {
@@ -352,14 +320,14 @@ export default function AdminDashboardScreen() {
     {
       label: "Giáo viên",
       value: stats.teachers.toString(),
-      trend: "Đang hoạt động",
+      trend: "Tổng số",
       icon: "person" as const,
       colors: ["#10B981", "#059669"],
     },
     {
       label: "Khóa học",
-      value: classes.length.toString(),
-      trend: "Đang mở",
+      value: classes.filter((c) => c.isActive).length.toString(),
+      trend: `Đang mở · ${classes.length} tổng`,
       icon: "book" as const,
       colors: ["#F59E0B", "#D97706"],
     },
@@ -1065,7 +1033,9 @@ export default function AdminDashboardScreen() {
 
           <View style={styles.branchesCard}>
             <View style={styles.branchesInfo}>
-              <Text style={styles.branchesCount}>{branches.length}</Text>
+              <Text style={styles.branchesCount}>
+                {branches.filter((b) => b.isActive).length}
+              </Text>
               <Text style={styles.branchesLabel}>Cơ sở đang hoạt động</Text>
             </View>
             <LinearGradient
