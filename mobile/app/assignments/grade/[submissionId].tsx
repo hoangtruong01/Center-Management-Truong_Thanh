@@ -20,6 +20,7 @@ import {
   fetchAssignmentSubmissions,
   formatScore,
   formatShort,
+  gradeErrorMessage,
   gradeSubmission,
   REGRADE_ENABLED,
 } from "@/lib/assignments/api";
@@ -50,6 +51,8 @@ export default function GradeSubmissionScreen() {
   const [scoreText, setScoreText] = useState("");
   const [feedback, setFeedback] = useState("");
   const [saving, setSaving] = useState(false);
+  // Changing the grade of a submission already graded
+  const [editing, setEditing] = useState(false);
 
   const load = useCallback(async () => {
     if (!assignmentId) return;
@@ -71,6 +74,7 @@ export default function GradeSubmissionScreen() {
   useEffect(() => {
     setScoreText("");
     setFeedback("");
+    setEditing(false);
   }, [submissionId]);
 
   if (loading || !data) {
@@ -109,6 +113,10 @@ export default function GradeSubmissionScreen() {
 
   const max = assignment.maxScore;
   const grade = grades.get(submission.studentId);
+  const currentScore = grade?.score ?? submission.grade ?? 0;
+  const currentFeedback = grade?.feedback ?? submission.feedback ?? "";
+  const regrading = submission.graded && editing;
+  const showForm = !submission.graded || regrading;
   const score = parseScore(scoreText);
   const scoreError =
     scoreText.trim() === ""
@@ -132,7 +140,22 @@ export default function GradeSubmissionScreen() {
     }
     setSaving(true);
     try {
-      await gradeSubmission({ submissionId: submission._id, score, feedback });
+      const result = await gradeSubmission({
+        submissionId: submission._id,
+        score,
+        feedback,
+        regrade: regrading,
+      });
+      if (regrading) {
+        const before = result.previousScore ?? currentScore;
+        Alert.alert(
+          "Đã cập nhật điểm",
+          `Điểm cũ ${formatScore(before)} → điểm mới ${formatScore(score)} / ${formatScore(max)}.`,
+        );
+        setEditing(false);
+        load();
+        return;
+      }
       if (nextUngraded) {
         // The next screen loads fresh data, this one included as graded
         goTo(nextUngraded._id);
@@ -142,12 +165,16 @@ export default function GradeSubmissionScreen() {
         ]);
       }
     } catch (e: any) {
-      // Backend code once available; English text kept as a fallback.
+      // Server without regrade: ALREADY_GRADED (English text kept as a fallback).
       if (hasErrorCode(e, "ALREADY_GRADED", /already been graded/i)) {
         Alert.alert("Bài này đã được chấm", "Điểm đã có được hiển thị bên dưới.");
+        setEditing(false);
         load();
       } else {
-        Alert.alert("Chưa lưu được điểm", friendlyError(e, "Vui lòng thử lại."));
+        Alert.alert(
+          "Chưa lưu được điểm",
+          gradeErrorMessage(e) ?? friendlyError(e, "Vui lòng thử lại."),
+        );
       }
     } finally {
       setSaving(false);
@@ -181,18 +208,37 @@ export default function GradeSubmissionScreen() {
           ) : null}
         </View>
 
-        {submission.graded ? (
+        {!showForm ? (
           <View style={ui.card}>
             <Text style={local.sectionTitle}>
-              Điểm: {formatScore(grade?.score ?? submission.grade ?? 0)} / {formatScore(max)}
+              Điểm: {formatScore(currentScore)} / {formatScore(max)}
             </Text>
-            {grade?.feedback ? <Text style={local.body}>{grade.feedback}</Text> : null}
-            {!REGRADE_ENABLED && (
+            {currentFeedback ? <Text style={local.body}>{currentFeedback}</Text> : null}
+            {REGRADE_ENABLED ? (
+              <TouchableOpacity
+                onPress={() => {
+                  setScoreText(formatScore(currentScore));
+                  setFeedback(currentFeedback);
+                  setEditing(true);
+                }}
+                disabled={offline}
+                style={[local.editButton, offline && local.disabled]}
+                accessibilityRole="button"
+              >
+                <Text style={local.editText}>Sửa điểm</Text>
+              </TouchableOpacity>
+            ) : (
               <Text style={local.muted}>Sửa điểm sẽ có khi hệ thống hỗ trợ.</Text>
             )}
           </View>
         ) : (
           <View style={ui.card}>
+            {regrading && (
+              <Text style={local.regradeNote}>
+                Điểm hiện tại: {formatScore(currentScore)}/{formatScore(max)}. Lưu sẽ thay điểm
+                cũ.
+              </Text>
+            )}
             <Text style={local.sectionTitle} nativeID="scoreLabel">
               Điểm (tối đa {formatScore(max)})
             </Text>
@@ -226,15 +272,26 @@ export default function GradeSubmissionScreen() {
       </ScrollView>
 
       <View style={local.footer}>
-        <TouchableOpacity
-          onPress={() => previous && goTo(previous._id)}
-          disabled={!previous}
-          style={[local.secondary, !previous && local.disabled]}
-          accessibilityRole="button"
-        >
-          <Text style={local.secondaryText}>Bài trước</Text>
-        </TouchableOpacity>
-        {submission.graded ? (
+        {regrading ? (
+          <TouchableOpacity
+            onPress={() => setEditing(false)}
+            disabled={saving}
+            style={local.secondary}
+            accessibilityRole="button"
+          >
+            <Text style={local.secondaryText}>Hủy sửa</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            onPress={() => previous && goTo(previous._id)}
+            disabled={!previous}
+            style={[local.secondary, !previous && local.disabled]}
+            accessibilityRole="button"
+          >
+            <Text style={local.secondaryText}>Bài trước</Text>
+          </TouchableOpacity>
+        )}
+        {!showForm ? (
           <TouchableOpacity
             onPress={() => (nextUngraded ? goTo(nextUngraded._id) : router.back())}
             style={local.primary}
@@ -253,7 +310,13 @@ export default function GradeSubmissionScreen() {
               <ActivityIndicator color="#FFFFFF" />
             ) : (
               <Text style={local.primaryText}>
-                {offline ? "Mất kết nối" : nextUngraded ? "Lưu và chấm bài tiếp" : "Lưu điểm"}
+                {offline
+                  ? "Mất kết nối"
+                  : regrading
+                    ? "Lưu điểm mới"
+                    : nextUngraded
+                      ? "Lưu và chấm bài tiếp"
+                      : "Lưu điểm"}
               </Text>
             )}
           </TouchableOpacity>
@@ -322,4 +385,23 @@ const local = StyleSheet.create({
   },
   primaryText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF" },
   disabled: { opacity: 0.5 },
+  editButton: {
+    alignSelf: "flex-start",
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#BFDBFE",
+    backgroundColor: "#EFF6FF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  editText: { fontSize: 14, fontWeight: "600", color: "#1D4ED8" },
+  regradeNote: {
+    fontSize: 13,
+    color: "#92400E",
+    backgroundColor: "#FEF3C7",
+    borderRadius: 8,
+    padding: 10,
+  },
 });

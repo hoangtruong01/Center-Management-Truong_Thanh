@@ -7,13 +7,12 @@ import api from "@/lib/api";
  * see ./files.ts).
  * STUDENT_FEEDBACK_ENABLED: the teacher's comment is shown to the student and
  * parent (GET /assignments/my and submissions carry score + feedback).
- *
- * Waiting on the backend (keep false until it ships):
- * - REGRADE_ENABLED: changing a grade (today a second grade is refused).
+ * REGRADE_ENABLED: the teacher can change a grade (POST /grades/assignment
+ * again replaces it).
  */
 export const UPLOAD_ENABLED = true;
 export const STUDENT_FEEDBACK_ENABLED = true;
-export const REGRADE_ENABLED = false;
+export const REGRADE_ENABLED = true;
 
 export const SUBMISSION_MAX_FILES = 5;
 export const SUBMISSION_CONTENT_MAX = 5000;
@@ -445,17 +444,47 @@ export async function fetchAssignmentSubmissions(
   };
 }
 
+export interface GradeResult {
+  /** true when an existing grade was replaced */
+  regraded: boolean;
+  previousScore?: number;
+}
+
+/**
+ * POST /grades/assignment. A submission already graded gets its grade
+ * replaced. Feedback: omitted = keep the old comment, "" = remove it; so a
+ * regrade always sends it (the teacher may have cleared it on purpose).
+ */
 export async function gradeSubmission(input: {
   submissionId: string;
   score: number;
   feedback?: string;
-}) {
+  regrade?: boolean;
+}): Promise<GradeResult> {
   const body: Record<string, unknown> = {
     submissionId: input.submissionId,
     score: input.score,
   };
-  const feedback = input.feedback?.trim();
-  if (feedback) body.feedback = feedback;
+  const feedback = input.feedback?.trim() ?? "";
+  if (feedback || input.regrade) body.feedback = feedback;
   const res = await api.post("/grades/assignment", body);
-  return res.data;
+  const d = res.data || {};
+  return {
+    regraded: !!d.regraded,
+    previousScore: typeof d.previousScore === "number" ? d.previousScore : undefined,
+  };
+}
+
+/** Message for a refused grade chosen from the code/status, or null (use friendlyError). */
+export function gradeErrorMessage(error: any): string | null {
+  const data = error?.response?.data;
+  if (data?.code === "SCORE_EXCEEDS_MAX") {
+    return typeof data.maxScore === "number"
+      ? `Điểm không được lớn hơn ${formatScore(data.maxScore)}.`
+      : "Điểm vượt quá điểm tối đa của bài.";
+  }
+  if (error?.response?.status === 404) {
+    return "Không tìm thấy bài nộp, hoặc bạn không dạy lớp của bài này.";
+  }
+  return null;
 }
