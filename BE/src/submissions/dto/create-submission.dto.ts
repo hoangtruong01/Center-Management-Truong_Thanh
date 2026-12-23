@@ -6,15 +6,34 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  IsUrl,
   MaxLength,
+  ValidateBy,
+  isURL,
+  type ValidationOptions,
 } from 'class-validator';
 import {
   SUBMISSION_CONTENT_MAX,
   SUBMISSION_MAX_FILES,
 } from '../schemas/submission.schema';
+import { SUBMISSION_FILE_REF } from '../schemas/submission-file.schema';
 
 const URL_OPTIONS = { protocols: ['http', 'https'], require_protocol: true };
+
+/** Link http(s), hoặc đường dẫn file đã tải lên: /submissions/files/<id>. */
+function IsSubmissionFileUrl(options?: ValidationOptions) {
+  return ValidateBy(
+    {
+      name: 'isSubmissionFileUrl',
+      validator: {
+        validate: (v: unknown) =>
+          typeof v === 'string' &&
+          v.length <= 2048 &&
+          (SUBMISSION_FILE_REF.test(v) || isURL(v, URL_OPTIONS)),
+      },
+    },
+    options,
+  );
+}
 
 /**
  * Bài nộp cần có ít nhất một trong hai: nội dung chữ (content) hoặc file (fileUrls).
@@ -38,11 +57,11 @@ export class CreateSubmissionDto {
   @ArrayMaxSize(SUBMISSION_MAX_FILES, {
     message: `Tối đa ${SUBMISSION_MAX_FILES} file cho một bài nộp`,
   })
-  @IsUrl(URL_OPTIONS, { each: true, message: 'Đường dẫn file không hợp lệ' })
+  @IsSubmissionFileUrl({ each: true, message: 'Đường dẫn file không hợp lệ' })
   fileUrls?: string[];
 
   /** Cũ: 1 file. Dùng fileUrls cho client mới. */
   @IsOptional()
-  @IsUrl(URL_OPTIONS, { message: 'Đường dẫn file không hợp lệ' })
+  @IsSubmissionFileUrl({ message: 'Đường dẫn file không hợp lệ' })
   fileUrl?: string;
 }

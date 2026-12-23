@@ -11,6 +11,11 @@ import {
   SubmissionStatus,
   SUBMISSION_MAX_FILES,
 } from './schemas/submission.schema';
+import {
+  SubmissionFile,
+  SubmissionFileDocument,
+  SUBMISSION_FILE_REF,
+} from './schemas/submission-file.schema';
 import { CreateSubmissionDto } from './dto/create-submission.dto';
 import { Assignment, AssignmentDocument } from '../assignments/schemas/assignment.schema';
 import { UserRole } from '../common/enums/role.enum';
@@ -39,6 +44,8 @@ export class SubmissionsService {
     private readonly submissionModel: Model<SubmissionDocument>,
     @InjectModel(Assignment.name)
     private readonly assignmentModel: Model<AssignmentDocument>,
+    @InjectModel(SubmissionFile.name)
+    private readonly fileModel: Model<SubmissionFileDocument>,
     private readonly authz: AccessPolicyService,
   ) {}
 
@@ -89,7 +96,8 @@ export class SubmissionsService {
     return filter;
   }
 
-  private async canViewSubmission(
+  /** Dùng chung cho xem bài nộp và tải file bài nộp. */
+  async canViewSubmission(
     a: Actor,
     sub: { studentId: unknown; assignmentId: unknown },
   ): Promise<boolean> {
@@ -115,25 +123,34 @@ export class SubmissionsService {
    * Nộp bài - Logic xác định submitted hoặc late.
    * Học sinh chỉ nộp được bài tập của lớp mình đang học.
    */
-  async create(actor: Actor, dto: CreateSubmissionDto) {
-    // 1. Lấy bài tập và kiểm học sinh thuộc lớp của bài tập
-    const assignment = await this.loadAssignmentClass(dto.assignmentId);
+  /**
+   * Bài tập học sinh được nộp: phải thuộc lớp học sinh đang học, nếu không => 404.
+   * Dùng cho nộp bài và tải file bài nộp.
+   */
+  async loadSubmittableAssignment(actor: Actor, assignmentId: unknown) {
+    const assignment = await this.loadAssignmentClass(assignmentId);
     if (!assignment) this.notFound();
     const classId = toIdString(assignment.classId);
     if (!classId || !(await this.authz.isStudentInClass(actor.id, classId, actor))) {
       this.notFound();
     }
+    return assignment;
+  }
+
+  async hasSubmitted(studentId: string, assignmentId: Types.ObjectId): Promise<boolean> {
+    const found = await this.submissionModel
+      .exists({ assignmentId, studentId: new Types.ObjectId(studentId) })
+      .exec();
+    return !!found;
+  }
+
+  async create(actor: Actor, dto: CreateSubmissionDto) {
+    // 1. Lấy bài tập và kiểm học sinh thuộc lớp của bài tập
+    const assignment = await this.loadSubmittableAssignment(actor, dto.assignmentId);
     const studentId = new Types.ObjectId(actor.id);
 
     // 2. Check xem học sinh đã nộp bài này chưa
-    const existing = await this.submissionModel
-      .findOne({
-        assignmentId: assignment._id,
-        studentId,
-      })
-      .exec();
-
-    if (existing) {
+    if (await this.hasSubmitted(actor.id, assignment._id)) {
       throw new BadRequestException('You have already submitted this assignment');
     }
 
@@ -151,6 +168,27 @@ export class SubmissionsService {
       throw new BadRequestException(
         'Bài nộp cần có nội dung bài làm hoặc ít nhất một file',
       );
+    }
+
+    // File tải lên qua /submissions/upload: phải của chính học sinh, đúng bài tập, chưa gắn bài nộp khác
+    const uploadedIds = fileUrls
+      .map((u) => SUBMISSION_FILE_REF.exec(u)?.[1])
+      .filter((id): id is string => !!id)
+      .map((id) => new Types.ObjectId(id));
+    if (uploadedIds.length > 0) {
+      const owned = await this.fileModel
+        .countDocuments({
+          _id: { $in: uploadedIds },
+          ownerId: studentId,
+          assignmentId: assignment._id,
+          submissionId: { $exists: false },
+        })
+        .exec();
+      if (owned !== uploadedIds.length) {
+        throw new BadRequestException(
+          'File đính kèm không hợp lệ. Hãy tải file lên lại cho bài tập này',
+        );
+      }
     }
 
     // 4. Xác định status: submitted (đúng hạn) hoặc late (trễ)
@@ -172,6 +210,12 @@ export class SubmissionsService {
     });
 
     await submission.save();
+
+    if (uploadedIds.length > 0) {
+      await this.fileModel
+        .updateMany({ _id: { $in: uploadedIds } }, { $set: { submissionId: submission._id } })
+        .exec();
+    }
 
     // 6. Populate và trả về
     return this.submissionModel
