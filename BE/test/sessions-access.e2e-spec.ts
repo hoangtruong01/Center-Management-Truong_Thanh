@@ -9,6 +9,10 @@ import { AppModule } from '../src/app.module';
 import { User, UserDocument } from '../src/users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../src/classes/schemas/class.schema';
 import { Session, SessionDocument } from '../src/sessions/schemas/session.schema';
+import {
+  Notification,
+  NotificationDocument,
+} from '../src/notifications/schemas/notification.schema';
 import { UserRole } from '../src/common/enums/role.enum';
 import { UserStatus } from '../src/common/enums/user-status.enum';
 
@@ -294,6 +298,106 @@ describe('Sessions access (e2e)', () => {
 
     it('id sai định dạng => 404', async () => {
       await http().patch('/sessions/abc').set(as('admin')).send({ note: 'x' }).expect(404);
+    });
+  });
+
+  describe('Duyệt / không duyệt buổi chờ: thông báo cho GV', () => {
+    let notifications: Model<NotificationDocument>;
+    let nextDay = 20;
+    const createdIds: string[] = [];
+    // Dọn để các test "Đọc lịch" phía sau không thấy buổi tạo thêm ở đây.
+    afterAll(async () => {
+      await sessions.deleteMany({ _id: { $in: createdIds.map((id) => new Types.ObjectId(id)) } });
+    });
+    const pending = async (teacherId?: string) => {
+      // Mỗi buổi một ngày để không đụng unique index lớp + ngày + giờ.
+      const offset = nextDay++ * DAY;
+      const s = await sessions.create({
+        classId: new Types.ObjectId(ids.class1),
+        teacherId: teacherId ? new Types.ObjectId(teacherId) : undefined,
+        startTime: new Date(Date.now() + offset),
+        endTime: new Date(Date.now() + offset + HOUR),
+        status: 'pending',
+        createdBy: new Types.ObjectId(ids.teacherA),
+      });
+      createdIds.push(s._id.toString());
+      return s._id.toString();
+    };
+    const notesFor = (userId: string, sessionId: string) =>
+      notifications
+        .find({ userId: new Types.ObjectId(userId), dedupeKey: new RegExp(`^session:${sessionId}:`) })
+        .lean()
+        .exec();
+
+    beforeAll(() => {
+      notifications = app.get<Model<NotificationDocument>>(getModelToken(Notification.name));
+    });
+
+    it('admin duyệt: GV của lớp nhận 1 thông báo, gọi lại không gửi trùng', async () => {
+      const id = await pending();
+      await http().patch(`/sessions/${id}`).set(as('admin')).send({ status: 'approved' }).expect(200);
+      const notes = await notesFor(ids.teacherA, id);
+      expect(notes).toHaveLength(1);
+      expect(notes[0].body).toMatch(/^Buổi Lớp 1 \d{2}:\d{2} \d{2}\/\d{2}\/\d{4} đã được duyệt\.$/);
+      expect(notes[0].dedupeKey).toBe(`session:${id}:approved`);
+
+      // Đã duyệt rồi thì PATCH status lần nữa không phải chuyển từ "chờ duyệt": không gửi thêm.
+      await http().patch(`/sessions/${id}`).set(as('admin')).send({ status: 'approved' }).expect(200);
+      expect(await notesFor(ids.teacherA, id)).toHaveLength(1);
+    });
+
+    it('admin không duyệt kèm lý do: lưu lý do, báo GV dạy thay (teacherId của buổi)', async () => {
+      const id = await pending(ids.teacherB);
+      const res = await http()
+        .patch(`/sessions/${id}`)
+        .set(as('admin'))
+        .send({ status: 'cancelled', cancelReason: '  Trùng lịch phòng  ' })
+        .expect(200);
+      expect(res.body.status).toBe('cancelled');
+      expect(res.body.cancelReason).toBe('Trùng lịch phòng');
+      expect(res.body.cancelledBy).toBe(ids.admin);
+      expect(await notesFor(ids.teacherA, id)).toHaveLength(0);
+      const notes = await notesFor(ids.teacherB, id);
+      expect(notes).toHaveLength(1);
+      expect(notes[0].body).toMatch(/không được duyệt\. Lý do: Trùng lịch phòng$/);
+      expect(notes[0].dedupeKey).toBe(`session:${id}:cancelled`);
+    });
+
+    it('không duyệt không kèm lý do: thông báo không có phần lý do', async () => {
+      const id = await pending();
+      await http().patch(`/sessions/${id}`).set(as('admin')).send({ status: 'cancelled' }).expect(200);
+      const notes = await notesFor(ids.teacherA, id);
+      expect(notes).toHaveLength(1);
+      expect(notes[0].body).toMatch(/không được duyệt\.$/);
+    });
+
+    it('cancelReason không đi kèm status "cancelled" => 400 SESSION_REASON_WITHOUT_CANCEL', async () => {
+      const id = await pending();
+      const res = await http()
+        .patch(`/sessions/${id}`)
+        .set(as('admin'))
+        .send({ status: 'approved', cancelReason: 'x' })
+        .expect(400);
+      expect(res.body.code).toBe('SESSION_REASON_WITHOUT_CANCEL');
+    });
+
+    it('GV gửi cancelReason => 403 SESSION_FIELD_ADMIN_ONLY', async () => {
+      const id = await pending();
+      const res = await http()
+        .patch(`/sessions/${id}`)
+        .set(as('teacherA'))
+        .send({ cancelReason: 'x' })
+        .expect(403);
+      expect(res.body.fields).toEqual(['cancelReason']);
+    });
+
+    it('cancelReason quá 500 ký tự => 400', async () => {
+      const id = await pending();
+      await http()
+        .patch(`/sessions/${id}`)
+        .set(as('admin'))
+        .send({ status: 'cancelled', cancelReason: 'a'.repeat(501) })
+        .expect(400);
     });
   });
 

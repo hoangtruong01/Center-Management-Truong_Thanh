@@ -4,7 +4,9 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Logger,
 } from '@nestjs/common';
+import { NotificationsService } from '../notifications/notifications.service';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Session, SessionDocument } from './schemas/session.schema';
@@ -38,10 +40,12 @@ import {
 } from '../common/authz';
 import {
   addDaysToDateKey,
+  formatVnDate,
   normalizeTimeKey,
   vnDateKey,
   vnDateTime,
   vnDayOfWeek,
+  vnTimeKey,
 } from '../utils/vn-time';
 
 const DUPLICATE_SLOT_MESSAGE =
@@ -60,6 +64,8 @@ export const SESSION_ERROR = {
   CLASS_REQUIRED: 'SESSION_CLASS_REQUIRED',
   /** GV đổi trạng thái, lớp, giáo viên hoặc cờ xung đột của buổi. 403 */
   FIELD_ADMIN_ONLY: 'SESSION_FIELD_ADMIN_ONLY',
+  /** Gửi cancelReason mà không đổi status sang "cancelled". 400 */
+  REASON_WITHOUT_CANCEL: 'SESSION_REASON_WITHOUT_CANCEL',
 } as const;
 
 /** Trường của buổi học chỉ admin được đổi. */
@@ -69,6 +75,7 @@ const ADMIN_ONLY_SESSION_FIELDS = [
   'teacherId',
   'conflictResolutionRequired',
   'conflictResolutionStatus',
+  'cancelReason',
 ] as const;
 
 /** Populate cho HS/PH: chỉ tên, không email, không danh sách học sinh. */
@@ -129,11 +136,14 @@ type MakeupConflictReport = {
 
 @Injectable()
 export class SessionsService {
+  private readonly logger = new Logger(SessionsService.name);
+
   constructor(
     @InjectModel(Session.name) private model: Model<SessionDocument>,
     @InjectModel(ClassEntity.name) private classModel: Model<ClassDocument>,
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     private readonly authz: AccessPolicyService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ---------- Kiểm quyền (SEC-04 / BE-02) ----------
@@ -1166,6 +1176,26 @@ export class SessionsService {
     } else if (dto.status) {
       updatePayload.approvedBy = new Types.ObjectId(actor.id);
     }
+
+    if (dto.cancelReason !== undefined) {
+      if (dto.status !== SessionStatus.Cancelled) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: SESSION_ERROR.REASON_WITHOUT_CANCEL,
+          message: 'Chỉ nhập lý do khi huỷ hoặc không duyệt buổi học.',
+        });
+      }
+      const reason = dto.cancelReason.trim();
+      if (reason) updatePayload.cancelReason = reason;
+      else delete updatePayload.cancelReason;
+    }
+    if (
+      dto.status === SessionStatus.Cancelled &&
+      current.status !== SessionStatus.Cancelled
+    ) {
+      updatePayload.cancelledBy = new Types.ObjectId(actor.id);
+      updatePayload.cancelledAt = new Date();
+    }
     if (dto.startTime) updatePayload.startTime = new Date(dto.startTime);
     if (dto.endTime) updatePayload.endTime = new Date(dto.endTime);
     for (const field of ['classId', 'teacherId'] as const) {
@@ -1181,7 +1211,60 @@ export class SessionsService {
       this.model.findByIdAndUpdate(id, updatePayload, { new: true }).exec(),
     );
     if (!updated) throw new NotFoundException('Session not found');
+
+    if (
+      current.status === SessionStatus.Pending &&
+      (updated.status === SessionStatus.Approved ||
+        updated.status === SessionStatus.Cancelled) &&
+      dto.status === updated.status
+    ) {
+      await this.notifyReviewResult(updated);
+    }
     return updated;
+  }
+
+  /**
+   * Báo GV của buổi khi admin duyệt / không duyệt buổi đang chờ.
+   * Dedupe theo buổi + trạng thái. Lỗi chỉ ghi log, không làm hỏng PATCH.
+   */
+  private async notifyReviewResult(session: SessionDocument): Promise<void> {
+    try {
+      const sessionId = session._id.toString();
+      const cls = session.classId
+        ? await this.classModel
+            .findById(session.classId, { name: 1, teacherId: 1 })
+            .lean<{ name?: string; teacherId?: unknown }>()
+            .exec()
+        : null;
+      const teacherId =
+        toIdString(session.teacherId) ?? toIdString(cls?.teacherId);
+      if (!teacherId) return;
+
+      const label = [
+        'Buổi',
+        cls?.name,
+        `${vnTimeKey(session.startTime)} ${formatVnDate(session.startTime)}`,
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const approved = session.status === SessionStatus.Approved;
+      const reason = session.cancelReason?.trim();
+      await this.notifications.createOnce(
+        {
+          userId: teacherId,
+          title: approved ? 'Buổi học đã được duyệt' : 'Buổi học không được duyệt',
+          body: approved
+            ? `${label} đã được duyệt.`
+            : `${label} không được duyệt.${reason ? ` Lý do: ${reason}` : ''}`,
+          type: approved ? 'success' : 'warning',
+        },
+        `session:${sessionId}:${session.status}`,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Không gửi được thông báo duyệt buổi: ${(error as Error).message}`,
+      );
+    }
   }
 
   async remove(id: string) {
