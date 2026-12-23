@@ -28,6 +28,8 @@ import ReconciliationTab, {
   paymentMethodLabel,
   useReconciliation,
 } from "@/components/admin/payments/reconciliation-tab";
+import CancelCashDialog from "@/components/admin/payments/cancel-cash-dialog";
+import { PaymentApiError } from "@/lib/payment-config";
 
 interface ClassInfo {
   _id: string;
@@ -50,12 +52,32 @@ interface StudentInfo {
 interface PaymentWithStudent {
   _id: string;
   studentId?: StudentInfo;
+  paidBy?: string | { _id?: string; name?: string } | null;
   amount: number;
   method: string;
   status: string;
+  failReason?: string;
   createdAt: string;
   branchName?: string;
   subjectName?: string;
+}
+
+function paymentStatusBadge(status: string): { label: string; className: string } {
+  switch (status) {
+    case "success":
+      return { label: "Thành công", className: "bg-green-100 text-green-800" };
+    case "pending":
+    case "init":
+      return { label: "Đang xử lý", className: "bg-yellow-100 text-yellow-800" };
+    case "pending_cash":
+      return { label: "Chờ nộp tiền mặt", className: "bg-amber-100 text-amber-800" };
+    case "cancelled":
+      return { label: "Đã huỷ", className: "bg-gray-100 text-gray-700" };
+    case "failed":
+      return { label: "Thất bại", className: "bg-red-100 text-red-800" };
+    default:
+      return { label: status, className: "bg-red-100 text-red-800" };
+  }
 }
 
 interface StudentPaymentStatus {
@@ -93,7 +115,10 @@ export default function AdminPaymentRequestsPage() {
     fetchPendingCashPayments,
     fetchAllPayments,
     confirmCashPayment,
+    cancelCashPayment,
   } = usePaymentsStore();
+  const [cancellingCash, setCancellingCash] =
+    useState<PaymentWithStudent | null>(null);
   const { branches, fetchBranches } = useBranchesStore();
 
   const [classes, setClasses] = useState<ClassInfo[]>([]);
@@ -412,13 +437,13 @@ export default function AdminPaymentRequestsPage() {
   };
 
   const handleCancelRequest = async (id: string) => {
-    if (!confirm("Ban co chac muon huy yeu cau nay?")) {
+    if (!confirm("Bạn có chắc muốn huỷ yêu cầu này?")) {
       return;
     }
 
     try {
       await cancelClassRequest(id);
-      notify.success("Da huy yeu cau thanh cong");
+      notify.success("Đã huỷ yêu cầu thành công");
       fetchClassRequests();
     } catch (err) {
       notify.error(err instanceof Error ? err.message : "Có lỗi xảy ra");
@@ -426,14 +451,33 @@ export default function AdminPaymentRequestsPage() {
   };
 
   const handleConfirmCash = async (paymentId: string) => {
-    if (!confirm("Xac nhan da thu tien?")) return;
+    if (!confirm("Xác nhận trung tâm đã nhận đủ tiền mặt cho khoản này?")) return;
 
     try {
       await confirmCashPayment(paymentId);
-      notify.success("Da xac nhan thanh cong!");
+      notify.success("Đã xác nhận thanh toán tiền mặt");
       fetchPendingCashPayments();
     } catch (err) {
       notify.error(err instanceof Error ? err.message : "Có lỗi xảy ra");
+    }
+  };
+
+  const handleCancelCash = async (reason: string) => {
+    if (!cancellingCash) return;
+    try {
+      await cancelCashPayment(cancellingCash._id, reason);
+      notify.success("Đã huỷ yêu cầu nộp tiền mặt");
+      setCancellingCash(null);
+      fetchAllPayments();
+    } catch (err) {
+      if (err instanceof PaymentApiError && (err.status === 409 || err.status === 404)) {
+        // Admin khác đã xác nhận hoặc huỷ trước: làm mới danh sách.
+        notify.warning("Yêu cầu này đã được xác nhận hoặc huỷ trước đó");
+        setCancellingCash(null);
+        fetchPendingCashPayments();
+        return;
+      }
+      throw err; // hộp thoại hiện lỗi và cho thử lại
     }
   };
 
@@ -870,6 +914,13 @@ export default function AdminPaymentRequestsPage() {
                         {payment.amount.toLocaleString("vi-VN")} đ
                       </p>
                       <Button
+                        variant="outline"
+                        onClick={() => setCancellingCash(payment)}
+                        className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700 mr-4"
+                      >
+                        Huỷ yêu cầu
+                      </Button>
+                      <Button
                         onClick={() => handleConfirmCash(payment._id)}
                         className="bg-green-600 hover:bg-green-700"
                       >
@@ -880,6 +931,14 @@ export default function AdminPaymentRequestsPage() {
                   </div>
                 ))}
               </div>
+            )}
+
+            {cancellingCash && (
+              <CancelCashDialog
+                target={cancellingCash}
+                onConfirm={handleCancelCash}
+                onClose={() => setCancellingCash(null)}
+              />
             )}
           </Card>
         )}
@@ -942,19 +1001,20 @@ export default function AdminPaymentRequestsPage() {
                         {paymentMethodLabel(p.method)}
                       </td>
                       <td className="px-4 py-3">
-                        {p.status === "success" ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
-                            Thành công
-                          </span>
-                        ) : p.status === "pending" ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">
-                            Đang xử lý
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800">
-                            {p.status}
-                          </span>
-                        )}
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${paymentStatusBadge(p.status).className}`}
+                        >
+                          {paymentStatusBadge(p.status).label}
+                        </span>
+                        {(p.status === "cancelled" || p.status === "failed") &&
+                          p.failReason && (
+                            <p
+                              className="mt-1 max-w-55 text-xs text-gray-500 line-clamp-2"
+                              title={p.failReason}
+                            >
+                              {p.failReason}
+                            </p>
+                          )}
                       </td>
                       <td className="px-4 py-3 text-gray-500">
                         {new Date(p.createdAt).toLocaleString("vi-VN")}

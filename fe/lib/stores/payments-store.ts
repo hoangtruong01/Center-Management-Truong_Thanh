@@ -75,6 +75,8 @@ interface PaymentsState {
   fetchAllPayments: () => Promise<void>;
   fetchFinanceOverview: (from?: string, to?: string) => Promise<void>;
   confirmCashPayment: (paymentId: string) => Promise<void>;
+  /** Huỷ yêu cầu tiền mặt đang chờ. Lỗi ném PaymentApiError (409 = đã được xử lý trước đó). */
+  cancelCashPayment: (paymentId: string, reason: string) => Promise<void>;
 
   // Common
   fetchMyPayments: () => Promise<void>;
@@ -162,6 +164,24 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
         (error as ApiErrorShape).response?.data?.message || "Lỗi xác nhận";
       set({ isLoading: false, error: message });
       throw new Error(message);
+    }
+  },
+
+  cancelCashPayment: async (paymentId: string, reason: string) => {
+    try {
+      await api.post(`/payments/cash/${paymentId}/cancel`, { reason });
+      set((state) => ({
+        pendingCashPayments: state.pendingCashPayments.filter(
+          (p) => p._id !== paymentId,
+        ),
+      }));
+    } catch (error: unknown) {
+      const res = (error as ApiErrorShape).response;
+      const raw = res?.data?.message as string | string[] | undefined;
+      const message =
+        (Array.isArray(raw) ? raw.join(", ") : raw) ||
+        "Không huỷ được yêu cầu tiền mặt";
+      throw new PaymentApiError(message, res?.status);
     }
   },
 
