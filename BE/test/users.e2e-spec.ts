@@ -104,7 +104,47 @@ describe('Users API (e2e)', () => {
       expect(res.body.name).toBe('New Student');
       expect(res.body.email).toBe('newstudent@test.com');
       expect(res.body.role).toBe(UserRole.Student);
+      // SEC-07: tài khoản admin tạo phải đổi mật khẩu ở lần đăng nhập đầu
+      expect(res.body.mustChangePassword).toBe(true);
+      expect(res.body.passwordHash).toBeUndefined();
       userId = res.body._id;
+    });
+
+    it('client cannot turn off mustChangePassword when admin creates user (SEC-07)', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/users')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          name: 'No Bypass',
+          email: 'nobypass@test.com',
+          password: '123456',
+          role: UserRole.Student,
+          mustChangePassword: false,
+        })
+        .expect(201);
+      expect(res.body.mustChangePassword).toBe(true);
+
+      const userModel = app.get<typeof mongoose.Model<UserDocument>>(
+        getModelToken(User.name),
+      );
+      const saved = (await userModel.findById(res.body._id).lean()) as {
+        mustChangePassword?: boolean;
+      } | null;
+      expect(saved?.mustChangePassword).toBe(true);
+
+      // Đăng nhập được, nhưng bị chặn ở route thường cho tới khi đổi mật khẩu
+      const login = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: 'nobypass@test.com', password: '123456' })
+        .expect(201);
+      expect(login.body.mustChangePassword).toBe(true);
+
+      // JwtAuthGuard chạy trước RolesGuard nên mã lỗi phải là MUST_CHANGE_PASSWORD
+      const blocked = await request(app.getHttpServer())
+        .get('/users')
+        .set('Authorization', `Bearer ${login.body.accessToken}`);
+      expect(blocked.status).toBe(403);
+      expect(blocked.body.code).toBe('MUST_CHANGE_PASSWORD');
     });
 
     it('admin should create teacher', async () => {

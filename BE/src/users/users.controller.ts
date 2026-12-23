@@ -31,8 +31,19 @@ export class UsersController {
 
   @Post()
   @Roles(UserRole.Admin)
-  create(@Body() dto: CreateUserDto) {
-    return this.usersService.create(dto);
+  async create(@Body() dto: CreateUserDto) {
+    // SEC-07: tài khoản do admin tạo (mật khẩu do admin đặt/mặc định) luôn phải
+    // đổi mật khẩu ở lần đăng nhập đầu. Ghi đè giá trị client gửi, không cho tắt.
+    const created = await this.usersService.create({
+      ...dto,
+      mustChangePassword: true,
+    });
+    // Không trả passwordHash ra ngoài (các route đọc khác đều đã select('-passwordHash')).
+    const plain = (
+      created as unknown as { toObject?: () => Record<string, unknown> }
+    ).toObject?.() ?? { ...(created as unknown as Record<string, unknown>) };
+    delete plain.passwordHash;
+    return plain;
   }
 
   @Get()
