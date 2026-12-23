@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   RefreshControl,
   ScrollView,
@@ -14,7 +13,6 @@ import {
   View,
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useChildrenStore } from "@/lib/stores/children-store";
@@ -24,7 +22,6 @@ import {
   Assignment,
   fetchAssignment,
   fetchOwnSubmission,
-  fileNameOf,
   formatDue,
   formatScore,
   formatShort,
@@ -33,9 +30,13 @@ import {
   Submission,
   submitAssignment,
   SUBMISSION_CONTENT_MAX,
+  SUBMISSION_MAX_FILES,
   typeLabel,
   UPLOAD_ENABLED,
 } from "@/lib/assignments/api";
+import { SUBMISSION_FILE_MAX_MB } from "@/lib/assignments/files";
+import { useSubmissionAttachments } from "@/lib/assignments/use-attachments";
+import { AttachmentPicker, AttachmentRow } from "@/components/assignments/files";
 import {
   COLORS,
   LoadingState,
@@ -47,12 +48,6 @@ import {
 
 const draftKey = (userId: string, assignmentId: string) =>
   `assignment-draft:${userId}:${assignmentId}`;
-
-const openFile = (url: string) => {
-  Linking.openURL(url).catch(() =>
-    Alert.alert("Không mở được tệp", "Vui lòng thử lại sau."),
-  );
-};
 
 export default function AssignmentDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -72,6 +67,9 @@ export default function AssignmentDetailScreen() {
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const draftLoaded = useRef(false);
+  // Names of the files just submitted (the server does not send them back yet)
+  const [fileNames, setFileNames] = useState<Record<string, string>>({});
+  const attachments = useSubmissionAttachments(user?._id, id, UPLOAD_ENABLED && isStudent);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -122,13 +120,29 @@ export default function AssignmentDetailScreen() {
     return () => clearTimeout(timer);
   }, [content, isStudent, user?._id, id]);
 
+  // Already submitted (e.g. from another phone): files kept here are not needed
+  const { clear: clearAttachments, items: attachmentItems } = attachments;
+  useEffect(() => {
+    if (submission && attachmentItems.length > 0) clearAttachments();
+  }, [submission, attachmentItems.length, clearAttachments]);
+
   const doSubmit = async () => {
     if (!assignment || !user?._id) return;
     setSubmitting(true);
     try {
-      const created = await submitAssignment({ assignmentId: assignment._id, content });
+      const created = await submitAssignment({
+        assignmentId: assignment._id,
+        content,
+        fileUrls: attachments.fileUrls,
+      });
+      const names: Record<string, string> = {};
+      attachments.items.forEach((d) => {
+        if (d.uploaded) names[d.uploaded.fileUrl] = d.uploaded.fileName;
+      });
+      setFileNames(names);
       setSubmission(created);
       AsyncStorage.removeItem(draftKey(user._id, assignment._id)).catch(() => {});
+      attachments.clear();
       setContent("");
       Alert.alert(
         "Đã nộp bài",
@@ -157,8 +171,24 @@ export default function AssignmentDetailScreen() {
   };
 
   const confirmSubmit = () => {
-    if (!content.trim()) {
-      Alert.alert("Chưa có bài làm", "Em hãy nhập bài làm trước khi nộp.");
+    if (attachments.uploading) {
+      Alert.alert("Đang tải tệp lên", "Em đợi tải xong rồi hãy nộp bài.");
+      return;
+    }
+    if (attachments.failed > 0) {
+      Alert.alert(
+        "Còn tệp chưa tải lên được",
+        "Em hãy tải lại hoặc bỏ tệp đó trước khi nộp bài.",
+      );
+      return;
+    }
+    if (!content.trim() && attachments.fileUrls.length === 0) {
+      Alert.alert(
+        "Chưa có bài làm",
+        UPLOAD_ENABLED
+          ? "Em hãy nhập bài làm hoặc đính kèm ảnh/file trước khi nộp."
+          : "Em hãy nhập bài làm trước khi nộp.",
+      );
       return;
     }
     Alert.alert(
@@ -248,8 +278,8 @@ export default function AssignmentDetailScreen() {
           {assignment.description ? (
             <Text style={local.body}>{assignment.description}</Text>
           ) : null}
-          {assignment.attachments.map((url) => (
-            <FileRow key={url} url={url} />
+          {assignment.attachments.map((url, i) => (
+            <AttachmentRow key={url} url={url} index={i} />
           ))}
         </View>
 
@@ -258,6 +288,7 @@ export default function AssignmentDetailScreen() {
             assignment={assignment}
             submission={submission}
             ownerLabel={isParent ? `Bài ${childName} đã nộp` : "Bài em đã nộp"}
+            fileNames={fileNames}
           />
         ) : isParent ? (
           <View style={[ui.card, local.row]}>
@@ -267,6 +298,9 @@ export default function AssignmentDetailScreen() {
         ) : canSubmit ? (
           <View style={ui.card}>
             <Text style={local.sectionTitle}>Bài làm của em</Text>
+            {UPLOAD_ENABLED && (
+              <Text style={local.meta}>Trả lời (không bắt buộc nếu đã đính kèm ảnh/file)</Text>
+            )}
             <TextInput
               value={content}
               onChangeText={setContent}
@@ -279,8 +313,18 @@ export default function AssignmentDetailScreen() {
               accessibilityLabel="Bài làm"
             />
             <Text style={local.counter}>
-              {content.length}/{SUBMISSION_CONTENT_MAX} ký tự · Bài đang làm được lưu nháp trên máy.
+              {content.length}/{SUBMISSION_CONTENT_MAX} ký tự
+              {UPLOAD_ENABLED ? "" : " · Bài đang làm được lưu nháp trên máy."}
             </Text>
+            {UPLOAD_ENABLED && (
+              <>
+                <AttachmentPicker attachments={attachments} disabled={offline || submitting} />
+                <Text style={local.counter}>
+                  Tối đa {SUBMISSION_MAX_FILES} ảnh hoặc file, mỗi file đến{" "}
+                  {SUBMISSION_FILE_MAX_MB} MB. Bài đang làm được lưu nháp trên máy.
+                </Text>
+              </>
+            )}
             {!UPLOAD_ENABLED && (
               <Text style={local.note}>
                 Gửi kèm ảnh hoặc file bài làm sẽ có trong bản cập nhật tới.
@@ -308,7 +352,9 @@ export default function AssignmentDetailScreen() {
           <Text style={local.footerNote}>
             {offline
               ? "Mất kết nối máy chủ. Bài làm vẫn được giữ, nộp lại khi có mạng."
-              : "Nộp rồi sẽ không sửa được bài làm."}
+              : attachments.uploading
+                ? "Đang tải tệp lên, đợi xong rồi hãy nộp bài."
+                : "Nộp rồi sẽ không sửa được bài làm."}
           </Text>
         </View>
       )}
@@ -320,10 +366,12 @@ function SubmissionView({
   assignment,
   submission,
   ownerLabel,
+  fileNames,
 }: {
   assignment: Assignment;
   submission: Submission;
   ownerLabel: string;
+  fileNames?: Record<string, string>;
 }) {
   const max = submission.maxScore ?? assignment.maxScore;
   return (
@@ -360,32 +408,14 @@ function SubmissionView({
       <View style={ui.card}>
         <Text style={local.sectionTitle}>{ownerLabel}</Text>
         {submission.content ? <Text style={local.body}>{submission.content}</Text> : null}
-        {submission.fileUrls.map((url) => (
-          <FileRow key={url} url={url} />
+        {submission.fileUrls.map((url, i) => (
+          <AttachmentRow key={url} url={url} index={i} name={fileNames?.[url]} />
         ))}
         {!submission.content && submission.fileUrls.length === 0 ? (
           <Text style={local.meta}>Không có nội dung.</Text>
         ) : null}
       </View>
     </>
-  );
-}
-
-function FileRow({ url }: { url: string }) {
-  const name = fileNameOf(url);
-  return (
-    <TouchableOpacity
-      onPress={() => openFile(url)}
-      style={local.file}
-      accessibilityRole="link"
-      accessibilityLabel={`Mở tệp ${name}`}
-    >
-      <Ionicons name="document-attach-outline" size={20} color="#DC2626" />
-      <Text style={local.fileName} numberOfLines={1}>
-        {name}
-      </Text>
-      <Text style={local.fileOpen}>Mở</Text>
-    </TouchableOpacity>
   );
 }
 
@@ -405,17 +435,6 @@ const local = StyleSheet.create({
   body: { fontSize: 14, color: "#374151", lineHeight: 21 },
   sectionTitle: { fontSize: 15, fontWeight: "700", color: COLORS.text },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
-  file: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "#F9FAFB",
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    minHeight: 44,
-  },
-  fileName: { flex: 1, fontSize: 13, color: COLORS.text },
-  fileOpen: { fontSize: 13, fontWeight: "600", color: COLORS.primary },
   input: {
     minHeight: 140,
     borderWidth: 1,

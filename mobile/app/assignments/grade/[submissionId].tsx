@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -13,13 +12,12 @@ import {
   View,
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { AttachmentRow } from "@/components/assignments/files";
 import { useNetworkStatus } from "@/lib/network-status";
 import { friendlyError, hasErrorCode } from "@/lib/errors";
 import {
   AssignmentSubmissions,
   fetchAssignmentSubmissions,
-  fileNameOf,
   formatScore,
   formatShort,
   gradeSubmission,
@@ -169,23 +167,8 @@ export default function GradeSubmissionScreen() {
         <View style={ui.card}>
           <Text style={local.sectionTitle}>Bài làm</Text>
           {submission.content ? <Text style={local.body}>{submission.content}</Text> : null}
-          {submission.fileUrls.map((url) => (
-            <TouchableOpacity
-              key={url}
-              style={local.file}
-              onPress={() =>
-                Linking.openURL(url).catch(() =>
-                  Alert.alert("Không mở được tệp", "Vui lòng thử lại sau."),
-                )
-              }
-              accessibilityRole="link"
-            >
-              <Ionicons name="document-attach-outline" size={20} color="#DC2626" />
-              <Text style={local.fileName} numberOfLines={1}>
-                {fileNameOf(url)}
-              </Text>
-              <Text style={local.fileOpen}>Mở</Text>
-            </TouchableOpacity>
+          {submission.fileUrls.map((url, i) => (
+            <AttachmentRow key={url} url={url} index={i} />
           ))}
           {!submission.content && submission.fileUrls.length === 0 ? (
             <Text style={local.muted}>Không có nội dung.</Text>
@@ -280,17 +263,6 @@ const local = StyleSheet.create({
   sectionTitle: { fontSize: 15, fontWeight: "700", color: COLORS.text },
   body: { fontSize: 14, color: "#374151", lineHeight: 21 },
   muted: { fontSize: 13, color: COLORS.muted },
-  file: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "#F9FAFB",
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    minHeight: 44,
-  },
-  fileName: { flex: 1, fontSize: 13, color: COLORS.text },
-  fileOpen: { fontSize: 13, fontWeight: "600", color: COLORS.primary },
   scoreRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   scoreInput: {
     width: 96,

@@ -42,7 +42,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Ứng dụng cần truy cập thư viện ảnh để bạn chọn ảnh đại diện và ảnh bài làm.",
-          "cameraPermission": false,
+          "cameraPermission": "Ứng dụng cần dùng camera để bạn chụp ảnh bài làm và nộp cho giáo viên.",
           "microphonePermission": false
         }
       ]

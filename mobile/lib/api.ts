@@ -184,6 +184,27 @@ const refreshAccessToken = (): Promise<string> => {
   return refreshPromise;
 };
 
+/** Access token of the current session (null when logged out). */
+export const getAccessToken = async (): Promise<string | null> =>
+  (await getAuthData())?.state?.accessToken ?? null;
+
+/**
+ * For requests made outside axios (file downloads with a Bearer header):
+ * after a 401, get a new access token through the same single-flight refresh.
+ * Returns null when the session could not be refreshed.
+ */
+export const refreshAccessTokenForDownload = async (): Promise<string | null> => {
+  try {
+    return await refreshAccessToken();
+  } catch (error: any) {
+    if (isRefreshRejected(error) && error?.message !== SESSION_CHANGED) {
+      await clearAuthData();
+      sessionListeners.onSessionExpired?.();
+    }
+    return null;
+  }
+};
+
 // Response interceptor - handle errors and token refresh
 api.interceptors.response.use(
   (response) => {

@@ -3,14 +3,15 @@ import api from "@/lib/api";
 /**
  * Assignments and submissions (BE/src/assignments, BE/src/submissions).
  *
+ * UPLOAD_ENABLED: students attach photos/files (POST /submissions/upload,
+ * see ./files.ts).
+ *
  * Waiting on the backend (keep false until it ships):
- * - UPLOAD_ENABLED: an endpoint where students upload photos/files and get
- *   back the URLs to send in `fileUrls`.
  * - STUDENT_FEEDBACK_ENABLED: the teacher's comment readable by the student
  *   and parent (today it only lives in the grades collection).
  * - REGRADE_ENABLED: changing a grade (today a second grade is refused).
  */
-export const UPLOAD_ENABLED = false;
+export const UPLOAD_ENABLED = true;
 export const STUDENT_FEEDBACK_ENABLED = false;
 export const REGRADE_ENABLED = false;
 
