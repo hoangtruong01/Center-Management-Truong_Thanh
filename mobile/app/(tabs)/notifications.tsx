@@ -13,9 +13,14 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import { useNotificationsStore, Notification } from "@/lib/stores";
+import {
+  useNotificationsStore,
+  Notification,
+  canDeleteNotification,
+} from "@/lib/stores";
 import { Swipeable } from "react-native-gesture-handler";
 import { Alert } from "react-native";
+import { friendlyError } from "@/lib/errors";
 
 const { width } = Dimensions.get("window");
 
@@ -122,12 +127,19 @@ export default function NotificationsScreen() {
     setSelectedNotification(null);
   };
 
+  // "Xóa hết" only removes the user's own notifications on the server;
+  // general notifications from the center stay.
+  const personalCount = notifications.filter((n) => !n.isBroadcast).length;
+  const hasBroadcasts = personalCount < notifications.length;
+
   const handleDeleteAll = () => {
-    if (notifications.length === 0) return;
-    
+    if (personalCount === 0) return;
+
     Alert.alert(
       "Xác nhận xóa",
-      "Bạn có chắc chắn muốn xóa tất cả thông báo không?",
+      hasBroadcasts
+        ? `Xóa ${personalCount} thông báo của bạn? Thông báo chung của trung tâm vẫn được giữ lại.`
+        : "Bạn có chắc chắn muốn xóa tất cả thông báo không?",
       [
         { text: "Hủy", style: "cancel" },
         { 
@@ -139,11 +151,24 @@ export default function NotificationsScreen() {
     );
   };
 
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteNotification(id);
+    } catch (error) {
+      Alert.alert(
+        "Chưa xóa được thông báo",
+        friendlyError(error, "Không thể xóa thông báo. Vui lòng thử lại."),
+      );
+    }
+  };
+
   const renderRightActions = (id: string) => {
     return (
       <TouchableOpacity
         style={styles.deleteAction}
-        onPress={() => deleteNotification(id)}
+        onPress={() => handleDelete(id)}
+        accessibilityRole="button"
+        accessibilityLabel="Xóa thông báo"
       >
         <Ionicons name="trash-outline" size={24} color="#FFFFFF" />
         <Text style={styles.deleteActionText}>Xóa</Text>
@@ -153,12 +178,7 @@ export default function NotificationsScreen() {
 
   const renderNotification = ({ item }: { item: Notification }) => {
     const config = getNotificationConfig(item.type);
-    return (
-      <Swipeable
-        renderRightActions={() => renderRightActions(item._id)}
-        friction={2}
-        rightThreshold={40}
-      >
+    const card = (
         <TouchableOpacity
           style={[
             styles.notificationCard,
@@ -198,6 +218,18 @@ export default function NotificationsScreen() {
           </View>
           <Ionicons name="chevron-forward" size={20} color="#D1D5DB" />
         </TouchableOpacity>
+    );
+
+    // General notifications can only be deleted by admins
+    if (!canDeleteNotification(item)) return card;
+
+    return (
+      <Swipeable
+        renderRightActions={() => renderRightActions(item._id)}
+        friction={2}
+        rightThreshold={40}
+      >
+        {card}
       </Swipeable>
     );
   };
@@ -246,13 +278,15 @@ export default function NotificationsScreen() {
             </TouchableOpacity>
           )}
           
-          <TouchableOpacity
-            onPress={handleDeleteAll}
-            style={[styles.markAllButton, { backgroundColor: "#FEE2E2", marginLeft: 8 }]}
-          >
-            <Ionicons name="trash" size={18} color="#EF4444" />
-            <Text style={[styles.markAllRead, { color: "#EF4444" }]}>Xóa hết</Text>
-          </TouchableOpacity>
+          {personalCount > 0 && (
+            <TouchableOpacity
+              onPress={handleDeleteAll}
+              style={[styles.markAllButton, { backgroundColor: "#FEE2E2", marginLeft: 8 }]}
+            >
+              <Ionicons name="trash" size={18} color="#EF4444" />
+              <Text style={[styles.markAllRead, { color: "#EF4444" }]}>Xóa hết</Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 
