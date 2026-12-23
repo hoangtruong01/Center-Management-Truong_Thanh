@@ -392,7 +392,7 @@ describe('Auth API (e2e)', () => {
     let userModel: mongoose.Model<UserDocument>;
 
     beforeAll(() => {
-      userModel = app.get<typeof mongoose.Model<UserDocument>>(
+      userModel = app.get<mongoose.Model<UserDocument>>(
         getModelToken(User.name),
       );
     });
