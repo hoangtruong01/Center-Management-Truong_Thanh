@@ -14,7 +14,7 @@ export interface Session {
     fullName: string;
     name?: string;
   };
-  date: string;
+  /** ISO date-times; the server has no separate `date` field. */
   startTime: string;
   endTime: string;
   topic?: string;

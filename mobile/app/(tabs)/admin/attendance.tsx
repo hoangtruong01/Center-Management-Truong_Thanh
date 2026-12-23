@@ -19,6 +19,7 @@ import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
 import api from "@/lib/api";
+import { formatTimeRangeVN, formatWeekdayDateVN } from "@/lib/format/date";
 import {
   useClassesStore,
   useAttendanceStore,
@@ -385,16 +386,6 @@ export default function AdminAttendanceScreen() {
     return "Chưa phân công";
   };
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString("vi-VN", {
-      weekday: "long",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    });
-  };
-
   // Render class card (new web-like view)
   const renderClassCard = ({ item: classData }: { item: StoreClass }) => {
     const stats = getClassAttendanceStats(classData);
@@ -476,9 +467,9 @@ export default function AdminAttendanceScreen() {
 
         <View style={styles.sessionInfo}>
           <Text style={styles.sessionClass}>{getClassName(session)}</Text>
-          <Text style={styles.sessionDate}>{formatDate(session.date)}</Text>
+          <Text style={styles.sessionDate}>{formatWeekdayDateVN(session.startTime)}</Text>
           <Text style={styles.sessionTime}>
-            {session.startTime} - {session.endTime}
+            {formatTimeRangeVN(session.startTime, session.endTime)}
           </Text>
         </View>
 
@@ -1135,10 +1126,10 @@ export default function AdminAttendanceScreen() {
                     {getClassName(selectedSession)}
                   </Text>
                   <Text style={styles.detailInfoDate}>
-                    {formatDate(selectedSession.date)}
+                    {formatWeekdayDateVN(selectedSession.startTime)}
                   </Text>
                   <Text style={styles.detailInfoTime}>
-                    🕐 {selectedSession.startTime} - {selectedSession.endTime}
+                    🕐 {formatTimeRangeVN(selectedSession.startTime, selectedSession.endTime)}
                   </Text>
                   {getTeacherName(selectedSession) && (
                     <Text style={styles.detailInfoTeacher}>
