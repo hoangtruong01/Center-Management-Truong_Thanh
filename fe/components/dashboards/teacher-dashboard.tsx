@@ -174,35 +174,6 @@ interface TeacherDashboardProps {
   onLogout: () => void;
 }
 
-const evaluationSummary = {
-  total: 3,
-  average: 4.7,
-  five: 2,
-  four: 1,
-  list: [
-    {
-      id: 1,
-      title: "Giáo viên giải thích rất rõ ràng, dễ hiểu.",
-      detail: "Thích cách dạy của cô.",
-      stars: 5,
-      date: "15/1/2024",
-    },
-    {
-      id: 2,
-      title: "Bài giảng hay, nhưng muốn có nhiều bài tập thực hành hơn.",
-      detail: "",
-      stars: 4,
-      date: "10/1/2024",
-    },
-    {
-      id: 3,
-      title: "Giáo viên nhiệt tình và tận tâm. Trả lời câu hỏi rất chi tiết.",
-      detail: "",
-      stars: 5,
-      date: "5/1/2024",
-    },
-  ],
-};
 
 interface StudentItem {
   _id: string;
@@ -892,69 +863,6 @@ function TimetableAttendanceModal({
   );
 }
 
-function TeacherEvaluationModal({ onClose }: { onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center px-3">
-      <Card className="w-full max-w-2xl p-6 bg-white">
-        <div className="flex justify-between items-start mb-4">
-          <h2 className="text-lg font-bold text-gray-900">
-            Đánh giá từ học sinh (Ẩn danh)
-          </h2>
-          <button
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-700 text-lg"
-          >
-            ×
-          </button>
-        </div>
-        <div className="grid grid-cols-4 gap-3 mb-6 text-center text-sm">
-          <Card className="p-3">
-            <p className="text-gray-600">Tổng đánh giá</p>
-            <p className="text-2xl font-bold text-gray-900">
-              {evaluationSummary.total}
-            </p>
-          </Card>
-          <Card className="p-3">
-            <p className="text-gray-600">Điểm TB</p>
-            <p className="text-2xl font-bold text-amber-500">
-              {evaluationSummary.average} ★
-            </p>
-          </Card>
-          <Card className="p-3">
-            <p className="text-gray-600">Đánh giá 5 sao</p>
-            <p className="text-2xl font-bold text-gray-900">
-              {evaluationSummary.five}
-            </p>
-          </Card>
-          <Card className="p-3">
-            <p className="text-gray-600">Đánh giá 4 sao</p>
-            <p className="text-2xl font-bold text-gray-900">
-              {evaluationSummary.four}
-            </p>
-          </Card>
-        </div>
-        <div className="space-y-3">
-          {evaluationSummary.list.map((item) => (
-            <Card key={item.id} className="p-3">
-              <div className="flex justify-between items-start">
-                <div>
-                  <p className="font-semibold text-gray-900">{item.title}</p>
-                  <p className="text-xs text-gray-500 mt-1">{item.date}</p>
-                </div>
-                <p className="text-amber-500 text-sm">
-                  {"★".repeat(item.stars)}
-                </p>
-              </div>
-              {item.detail && (
-                <p className="text-sm text-gray-700 mt-2">{item.detail}</p>
-              )}
-            </Card>
-          ))}
-        </div>
-      </Card>
-    </div>
-  );
-}
 
 function SettingsModal({
   user,
@@ -1450,7 +1358,6 @@ export default function TeacherDashboard({
     classData: Class;
     fullDate: Date;
   } | null>(null);
-  const [showEvaluation, setShowEvaluation] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -3059,9 +2966,6 @@ export default function TeacherDashboard({
           onClose={() => setTimetableAttendance(null)}
           onSave={handleSaveTimetableAttendance}
         />
-      )}
-      {showEvaluation && (
-        <TeacherEvaluationModal onClose={() => setShowEvaluation(false)} />
       )}
       {showSettings && (
         <SettingsModal

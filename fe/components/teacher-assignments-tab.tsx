@@ -9,6 +9,7 @@ import {
 } from '@/lib/services/teacher-assignment.service';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { parseScore, scoreError } from '@/lib/validation';
 
 export default function TeacherAssignmentsTab() {
     const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -290,6 +291,16 @@ function CreateAssignmentModal({
             return;
         }
 
+        if (new Date(formData.dueDate).getTime() <= Date.now()) {
+            alert('Hạn nộp phải sau thời điểm hiện tại');
+            return;
+        }
+
+        if (!Number.isFinite(formData.maxScore) || formData.maxScore <= 0) {
+            alert('Điểm tối đa phải lớn hơn 0');
+            return;
+        }
+
         try {
             setLoading(true);
 
@@ -548,15 +559,22 @@ function GradeModal({
     onClose: () => void;
     onSubmit: (score: number, feedback?: string) => Promise<void>;
 }) {
-    const [score, setScore] = useState<number>(0);
+    // Giữ chuỗi gõ vào để nhận cả dấu phẩy ("8,5").
+    const [scoreText, setScoreText] = useState('');
     const [feedback, setFeedback] = useState('');
     const [loading, setLoading] = useState(false);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (score < 0 || score > maxScore) {
-            alert(`Điểm phải từ 0 đến ${maxScore}`);
+        const score = parseScore(scoreText);
+        if (score === null) {
+            alert('Vui lòng nhập điểm');
+            return;
+        }
+        const err = scoreError(score, maxScore);
+        if (err) {
+            alert(`${err} (điểm từ 0 đến ${maxScore}, có thể dùng dấu phẩy, vd 8,5)`);
             return;
         }
 
@@ -588,12 +606,11 @@ function GradeModal({
                                 <span className="text-gray-500 ml-2">(Tối đa: {maxScore})</span>
                             </label>
                             <input
-                                type="number"
-                                min="0"
-                                max={maxScore}
-                                step="0.5"
-                                value={score}
-                                onChange={(e) => setScore(parseFloat(e.target.value))}
+                                type="text"
+                                inputMode="decimal"
+                                placeholder={`0 – ${maxScore}`}
+                                value={scoreText}
+                                onChange={(e) => setScoreText(e.target.value)}
                                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 required
                             />

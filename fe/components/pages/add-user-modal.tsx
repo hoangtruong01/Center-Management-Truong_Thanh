@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SUBJECT_LIST, getSubjectColor } from "@/lib/constants/subjects";
 import { useUsersStore } from "@/lib/stores/users-store";
+import { phoneError } from "@/lib/validation";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { useBranchesStore, Branch } from "@/lib/stores/branches-store";
 
@@ -122,9 +123,6 @@ export default function AddUserModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    console.log("=== FORM SUBMITTED ==="); // Debug
-    console.log("Form data:", formData); // Debug
-    console.log("User type:", userType); // Debug
 
     setError(null);
     setIsLoading(true);
@@ -144,6 +142,10 @@ export default function AddUserModal({
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(formData.email.trim())) {
         throw new Error("Email không hợp lệ");
+      }
+      const phoneErr = phoneError(formData.phone);
+      if (phoneErr) {
+        throw new Error(phoneErr);
       }
       // Validate teacher subjects
       if (
@@ -183,11 +185,7 @@ export default function AddUserModal({
         }
       }
 
-      console.log("=== CALLING API ==="); // Debug
-      console.log("Creating user with data:", apiData);
       const newUser = await createUser(apiData);
-      console.log("=== API SUCCESS ==="); // Debug
-      console.log("User created successfully:", newUser);
 
       // Gọi onAdd để refresh list
       const newUserPayload: NewUserPayload = {
@@ -199,14 +197,10 @@ export default function AddUserModal({
       onAdd(newUserPayload);
       onClose();
     } catch (err: unknown) {
-      console.error("=== API ERROR ==="); // Debug
       const error = err as {
         response?: { data?: { message?: string | string[] } };
         message?: string;
       };
-      console.error("Error creating user:", error);
-      console.error("Error response:", error?.response); // Debug
-      console.error("Error response data:", error?.response?.data); // Debug
       // Lấy message từ nhiều nguồn có thể
       const message =
         error?.response?.data?.message ||
@@ -227,13 +221,6 @@ export default function AddUserModal({
 
   // Early return PHẢI sau tất cả hooks
   if (!isOpen) return null;
-
-  console.log("=== AddUserModal RENDERED ===", {
-    userType,
-    isOpen,
-    formData,
-    branches,
-  });
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -575,10 +562,6 @@ export default function AddUserModal({
               type="submit"
               className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-semibold disabled:opacity-60"
               disabled={isLoading}
-              onClick={() => {
-                console.log("=== BUTTON CLICKED ===");
-                console.log("Form data at click:", formData);
-              }}
             >
               {isLoading ? "Đang thêm..." : "Thêm"}
             </button>

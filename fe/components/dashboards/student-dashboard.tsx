@@ -188,35 +188,12 @@ type DaySchedule = {
 
 type RankingCategory = "score" | "attendance";
 
+// Hiện khi chưa tải được dữ liệu: KHÔNG dùng số bịa.
 const overviewCards = [
-  {
-    label: "Khóa học",
-    value: 3,
-    note: "Đang theo học",
-    icon: "📚",
-    color: "from-blue-500 to-blue-600",
-  },
-  {
-    label: "Buổi học tới",
-    value: 2,
-    note: "Tuần này",
-    icon: "📅",
-    color: "from-emerald-500 to-emerald-600",
-  },
-  {
-    label: "Điểm TB",
-    value: 78.3,
-    note: "Đạt kết quả tốt",
-    icon: "⭐",
-    color: "from-amber-500 to-orange-500",
-  },
-  {
-    label: "Bài tập",
-    value: 12,
-    note: "Chưa nộp",
-    icon: "📝",
-    color: "from-purple-500 to-purple-600",
-  },
+  { label: "Khóa học", value: "—", note: "Đang theo học", icon: "📚", color: "from-blue-500 to-blue-600" },
+  { label: "Buổi học tới", value: "—", note: "Tuần này", icon: "📅", color: "from-emerald-500 to-emerald-600" },
+  { label: "Điểm TB", value: "—", note: "Kết quả học tập", icon: "⭐", color: "from-amber-500 to-orange-500" },
+  { label: "Chuyên cần", value: "—", note: "Tỉ lệ tham gia", icon: "✅", color: "from-purple-500 to-purple-600" },
 ];
 
 // streakCards removed - now using dynamic attendance streak data
@@ -242,138 +219,8 @@ const tabIcons: Record<RankingCategory, string> = {
 
 // contacts sẽ được tính động từ dashboardData.classes (giáo viên thật)
 
-const gradeBreakdown = {
-  assignments: [
-    {
-      name: "Bài kiểm tra giữa kỳ",
-      score: 8.5,
-      weight: "30%",
-      date: "15/01/2025",
-    },
-    { name: "Bài tập về nhà 1", score: 9.0, weight: "10%", date: "20/01/2025" },
-    { name: "Bài tập về nhà 2", score: 8.0, weight: "10%", date: "25/01/2025" },
-    { name: "Kiểm tra 15 phút", score: 7.5, weight: "20%", date: "28/01/2025" },
-    { name: "Thi cuối kỳ", score: 8.8, weight: "30%", date: "05/02/2025" },
-  ],
-  attendance: "28/30 buổi (93.3%)",
-  behavior: "Tốt - Em rất chăm chỉ và tích cực trong lớp",
-  teacherComment:
-    "Em học tập tốt, có tinh thần tự giác cao. Cần chú ý thêm vào phần bài tập nâng cao để phát triển tư duy.",
-};
 
-const classDetail = {
-  subject: "Toán",
-  day: "Thứ 2",
-  time: "17:00-18:30",
-  room: "Phòng A1",
-  teacher: "Cô Trần Thị B",
-  email: "teacher@daythempro.com",
-  phone: "0123 456 789",
-  content: [
-    "Ôn tập kiến thức tuần trước",
-    "Giới thiệu chuyên đề mới",
-    "Bài tập thực hành",
-    "Kiểm tra kiến thức",
-  ],
-  requirements: [
-    "Mang theo vở ghi chép và bút chì",
-    "Ôn tập bài cũ trước khi đến lớp",
-    "Chuẩn bị máy tính (nếu cần thiết)",
-    "Đến lớp 5 phút trước giờ bắt đầu",
-  ],
-  stats: { total: 12, attended: 11, absent: 1 },
-};
 
-function ClassDetailModal({ onClose }: { onClose: () => void }) {
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-3">
-      <Card className="w-full max-w-3xl p-6 max-h-[90vh] overflow-y-auto bg-white">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-bold text-gray-900">Chi tiết lớp học</h2>
-          <button
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-700 text-lg"
-          >
-            ×
-          </button>
-        </div>
-
-        <div className="space-y-4">
-          <div className="rounded-lg border border-gray-200 p-4 bg-blue-50">
-            <h3 className="font-semibold text-gray-900 mb-2">
-              Thông tin cơ bản
-            </h3>
-            <div className="grid grid-cols-2 gap-2 text-sm text-gray-700">
-              <p>Môn học: {classDetail.subject}</p>
-              <p>Ngày dạy: {classDetail.day}</p>
-              <p>Giờ học: {classDetail.time}</p>
-              <p>Phòng học: {classDetail.room}</p>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-gray-200 p-4 bg-purple-50">
-            <h3 className="font-semibold text-gray-900 mb-2">
-              Thông tin giáo viên
-            </h3>
-            <p className="text-sm text-gray-700">{classDetail.teacher}</p>
-            <p className="text-sm text-gray-700">Email: {classDetail.email}</p>
-            <p className="text-sm text-gray-700">SĐT: {classDetail.phone}</p>
-          </div>
-
-          <div className="rounded-lg border border-gray-200 p-4 bg-green-50">
-            <h3 className="font-semibold text-gray-900 mb-2">
-              Nội dung bài học
-            </h3>
-            <ul className="list-disc list-inside text-sm text-gray-700 space-y-1">
-              {classDetail.content.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="rounded-lg border border-gray-200 p-4 bg-yellow-50">
-            <h3 className="font-semibold text-gray-900 mb-2">
-              Yêu cầu chuẩn bị
-            </h3>
-            <ul className="list-disc list-inside text-sm text-gray-700 space-y-1">
-              {classDetail.requirements.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <Card className="p-4 text-center">
-              <p className="text-sm text-gray-500">Tổng buổi học</p>
-              <p className="text-2xl font-bold text-gray-900">
-                {classDetail.stats.total}
-              </p>
-            </Card>
-            <Card className="p-4 text-center">
-              <p className="text-sm text-gray-500">Buổi đã học</p>
-              <p className="text-2xl font-bold text-green-600">
-                {classDetail.stats.attended}
-              </p>
-            </Card>
-            <Card className="p-4 text-center">
-              <p className="text-sm text-gray-500">Vắng mặt</p>
-              <p className="text-2xl font-bold text-red-600">
-                {classDetail.stats.absent}
-              </p>
-            </Card>
-          </div>
-
-          <Button
-            className="w-full bg-blue-600 hover:bg-blue-700"
-            onClick={onClose}
-          >
-            Đóng
-          </Button>
-        </div>
-      </Card>
-    </div>
-  );
-}
 
 function GradeDetailModal({
   subject,
@@ -877,7 +724,6 @@ export default function StudentDashboard({
     name: string;
     role: string;
   } | null>(null);
-  const [showClassDetail, setShowClassDetail] = useState(false);
   const [selectedGrade, setSelectedGrade] = useState<{
     subject: string;
     score: number;
@@ -3334,10 +3180,6 @@ export default function StudentDashboard({
           currentUserName={user.name}
           onClose={() => setChatWith(null)}
         />
-      )}
-
-      {showClassDetail && (
-        <ClassDetailModal onClose={() => setShowClassDetail(false)} />
       )}
       {selectedGrade && (
         <GradeDetailModal

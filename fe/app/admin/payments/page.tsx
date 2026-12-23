@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import api from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { toLocalDateString } from "@/lib/date";
+import { amountError, futureDateError } from "@/lib/validation";
 
 interface ClassInfo {
   _id: string;
@@ -302,6 +304,16 @@ export default function AdminPaymentRequestsPage() {
       return;
     }
 
+    // Số tiền để trống = dùng học phí lớp; nếu có nhập thì phải là số nguyên > 0.
+    const validationMsg =
+      (amount !== "" ? amountError(amount) : null) ??
+      futureDateError(dueDate, "Hạn thanh toán");
+    if (validationMsg) {
+      setError(validationMsg);
+      notify.warning(validationMsg);
+      return;
+    }
+
     try {
       setError(null);
       setIsCreatingMultiple(true);
@@ -325,9 +337,22 @@ export default function AdminPaymentRequestsPage() {
         }
       }
 
-      notify.success(
-        `Da tao ${successCount} yeu cau dong tien cho ${totalStudents} hoc sinh!`,
-      );
+      const failedCount = classesToProcess.length - successCount;
+      if (successCount === 0) {
+        const msg = `Không tạo được yêu cầu đóng tiền cho lớp nào (${failedCount} lớp lỗi). Kiểm tra học phí của lớp hoặc nhập số tiền.`;
+        setError(msg);
+        notify.error(msg);
+        return;
+      }
+      if (failedCount > 0) {
+        notify.warning(
+          `Đã tạo ${successCount} yêu cầu cho ${totalStudents} học sinh; ${failedCount} lớp bị lỗi, chưa tạo.`,
+        );
+      } else {
+        notify.success(
+          `Đã tạo ${successCount} yêu cầu đóng tiền cho ${totalStudents} học sinh.`,
+        );
+      }
       setShowCreateForm(false);
       resetForm();
       fetchClassRequests();
@@ -1149,6 +1174,7 @@ export default function AdminPaymentRequestsPage() {
                 <Input
                   type="date"
                   value={dueDate}
+                  min={toLocalDateString()}
                   onChange={(e) => setDueDate(e.target.value)}
                 />
               </div>

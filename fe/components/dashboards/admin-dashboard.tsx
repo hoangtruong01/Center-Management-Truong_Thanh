@@ -38,6 +38,7 @@ import { useFinanceStore } from "@/lib/stores/finance-store";
 import { useLeaderboardStore } from "@/lib/stores/leaderboard-store";
 import { useAdminStatsStore } from "@/lib/stores/admin-stats-store";
 import { uploadToCloudinary } from "@/lib/cloudinary";
+import { phoneError } from "@/lib/validation";
 
 // Tab Components
 import OverviewTab from "@/components/admin/tabs/OverviewTab";
@@ -51,6 +52,12 @@ import PayrollTab from "@/components/admin/tabs/PayrollTab";
  * theo block (chỉ có báo chi lương / giáo viên xác nhận). Bật lại khi API được duyệt và làm xong.
  */
 const PAYROLL_TAB_ENABLED = false;
+
+/**
+ * Tạm ẩn tab Cài đặt: form đang điền sẵn thông tin bịa (SĐT, địa chỉ) và nút Lưu không gọi
+ * API nào (backend chưa có API cài đặt trung tâm).
+ */
+const SETTINGS_TAB_ENABLED = false;
 import BranchesTab from "@/components/admin/tabs/BranchesTab";
 import LeaderboardTab from "@/components/admin/tabs/LeaderboardTab";
 import PaymentsTab from "@/components/admin/tabs/PaymentsTab";
@@ -714,7 +721,15 @@ function EditUserModal({
     }
   };
 
+  const phoneErr = phoneError(formData.phone);
+  const parentPhoneErr = isStudent ? phoneError(formData.parentPhone) : null;
+
   const handleSubmit = async () => {
+    if (phoneErr || parentPhoneErr) {
+      toast.warning(phoneErr ?? parentPhoneErr ?? "");
+      return;
+    }
+
     const updateData: Record<string, unknown> = {
       name: formData.name.trim(),
       phone: formData.phone.trim() || undefined,
@@ -848,8 +863,11 @@ function EditUserModal({
               onChange={(e) =>
                 setFormData({ ...formData, phone: e.target.value })
               }
-              className="rounded-xl border-gray-200"
+              inputMode="tel"
+              aria-invalid={!!phoneErr}
+              className={`rounded-xl ${phoneErr ? "border-red-500" : "border-gray-200"}`}
             />
+            {phoneErr && <p className="text-xs text-red-600">{phoneErr}</p>}
           </div>
 
           {/* Ngày sinh + Giới tính (không cho phụ huynh) */}
@@ -940,9 +958,14 @@ function EditUserModal({
                           parentPhone: e.target.value,
                         })
                       }
-                      className="rounded-lg border-gray-200 text-sm"
+                      inputMode="tel"
+                      aria-invalid={!!parentPhoneErr}
+                      className={`rounded-lg text-sm ${parentPhoneErr ? "border-red-500" : "border-gray-200"}`}
                       placeholder="Nhập SĐT"
                     />
+                    {parentPhoneErr && (
+                      <p className="text-xs text-red-600">{parentPhoneErr}</p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2828,12 +2851,14 @@ export default function AdminDashboard({
             >
               ⭐ Đánh giá GV
             </TabsTrigger>
+            {SETTINGS_TAB_ENABLED && (
             <TabsTrigger
               value="settings"
               className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
             >
               ⚙️ Cài đặt
             </TabsTrigger>
+            )}
           </TabsList>
 
           {/* Tab Tổng quan */}
@@ -2988,9 +3013,11 @@ export default function AdminDashboard({
             <EvaluationsTab />
           </TabsContent>
 
+          {SETTINGS_TAB_ENABLED && (
           <TabsContent value="settings" className="mt-6">
             <SettingsTab />
           </TabsContent>
+          )}
 
           <TabsContent value="attendance" className="mt-6">
             <AttendanceTab />

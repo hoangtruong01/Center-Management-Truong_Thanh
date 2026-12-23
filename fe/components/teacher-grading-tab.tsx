@@ -11,6 +11,7 @@ import {
 } from '@/lib/services/teacher-grading.service';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { parseScore, scoreError } from '@/lib/validation';
 
 export default function TeacherGradingTab() {
     const [gradingSheets, setGradingSheets] = useState<GradingSheet[]>([]);
@@ -255,6 +256,11 @@ function CreateGradingSheetModal({
             return;
         }
 
+        if (!Number.isFinite(formData.maxScore) || formData.maxScore <= 0) {
+            alert('Điểm tối đa phải lớn hơn 0');
+            return;
+        }
+
         try {
             setLoading(true);
             await teacherGradingService.createGradingSheet(formData);
@@ -396,22 +402,24 @@ function GradingModal({
     onClose: () => void;
     onSuccess: () => void;
 }) {
-    const [grades, setGrades] = useState<{ [key: string]: { score: number | null; feedback: string } }>({});
+    // Giữ nguyên chuỗi người dùng gõ (có thể là "8,5"), chỉ đổi sang số khi lưu.
+    const [grades, setGrades] = useState<{ [key: string]: { scoreText: string; feedback: string } }>({});
     const [loading, setLoading] = useState(false);
+    const maxScore = gradingSheet.maxScore;
 
     // Initialize grades from students data
     useEffect(() => {
-        const initialGrades: { [key: string]: { score: number | null; feedback: string } } = {};
+        const initialGrades: { [key: string]: { scoreText: string; feedback: string } } = {};
         students.forEach((student) => {
             initialGrades[student._id] = {
-                score: student.score,
+                scoreText: student.score === null || student.score === undefined ? '' : String(student.score),
                 feedback: student.feedback || '',
             };
         });
         setGrades(initialGrades);
     }, [students]);
 
-    const updateGrade = (studentId: string, field: 'score' | 'feedback', value: any) => {
+    const updateGrade = (studentId: string, field: 'scoreText' | 'feedback', value: string) => {
         setGrades((prev) => ({
             ...prev,
             [studentId]: {
@@ -421,15 +429,27 @@ function GradingModal({
         }));
     };
 
+    const errorFor = (studentId: string) =>
+        scoreError(parseScore(grades[studentId]?.scoreText), maxScore);
+
     const handleSubmit = async () => {
-        // Filter students with scores
+        const invalid = students.filter((s) => errorFor(s._id));
+        if (invalid.length > 0) {
+            alert(
+                `Điểm chưa hợp lệ (0 đến ${maxScore}, có thể dùng dấu phẩy, vd 8,5):\n` +
+                invalid.map((s) => `- ${s.name}: ${errorFor(s._id)}`).join('\n'),
+            );
+            return;
+        }
+
+        // Chỉ gửi học sinh đã có điểm
         const gradesToSubmit = Object.entries(grades)
-            .filter(([_, data]) => data.score !== null && data.score !== undefined)
             .map(([studentId, data]) => ({
                 studentId,
-                score: data.score as number,
+                score: parseScore(data.scoreText),
                 feedback: data.feedback || undefined,
-            }));
+            }))
+            .filter((g): g is { studentId: string; score: number; feedback: string | undefined } => g.score !== null);
 
         if (gradesToSubmit.length === 0) {
             alert('Vui lòng nhập điểm cho ít nhất một học sinh');
@@ -493,19 +513,24 @@ function GradingModal({
                                             )}
                                         </div>
                                         <div className="flex flex-col md:flex-row gap-3">
-                                            <div className="flex items-center gap-2">
-                                                <label className="text-sm text-gray-600">Điểm:</label>
-                                                <input
-                                                    type="number"
-                                                    min="0"
-                                                    max={gradingSheet.maxScore}
-                                                    step="0.5"
-                                                    value={grades[student._id]?.score ?? ''}
-                                                    onChange={(e) => updateGrade(student._id, 'score', e.target.value ? parseFloat(e.target.value) : null)}
-                                                    className="w-20 px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                                    placeholder="--"
-                                                />
-                                                <span className="text-sm text-gray-500">/{gradingSheet.maxScore}</span>
+                                            <div className="flex flex-col gap-1">
+                                                <div className="flex items-center gap-2">
+                                                    <label className="text-sm text-gray-600" htmlFor={`score-${student._id}`}>Điểm:</label>
+                                                    <input
+                                                        id={`score-${student._id}`}
+                                                        type="text"
+                                                        inputMode="decimal"
+                                                        value={grades[student._id]?.scoreText ?? ''}
+                                                        onChange={(e) => updateGrade(student._id, 'scoreText', e.target.value)}
+                                                        aria-invalid={!!errorFor(student._id)}
+                                                        className={`w-20 px-2 py-1 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500 ${errorFor(student._id) ? 'border-red-500' : 'border-gray-300'}`}
+                                                        placeholder="--"
+                                                    />
+                                                    <span className="text-sm text-gray-500">/{maxScore}</span>
+                                                </div>
+                                                {errorFor(student._id) && (
+                                                    <p className="text-xs text-red-600">{errorFor(student._id)}</p>
+                                                )}
                                             </div>
                                             <input
                                                 type="text"

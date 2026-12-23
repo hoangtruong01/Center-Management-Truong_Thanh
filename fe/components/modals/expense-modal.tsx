@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toLocalDateString } from "@/lib/date";
+import { amountError } from "@/lib/validation";
 
 interface ExpenseModalProps {
   isOpen: boolean;
@@ -37,8 +38,9 @@ export default function ExpenseModal({
 
     // Validation
     const amount = Number(formData.amount);
-    if (!amount || amount <= 0) {
-      setError("Số tiền phải lớn hơn 0");
+    const amountErr = amountError(formData.amount === "" ? "" : amount);
+    if (amountErr) {
+      setError(amountErr);
       return;
     }
 

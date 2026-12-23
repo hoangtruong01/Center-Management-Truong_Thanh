@@ -11,7 +11,6 @@ import {
 } from "recharts";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import ChatWindow from "@/components/chat-window";
 import NotificationCenter from "@/components/notification-center";
@@ -174,166 +173,15 @@ interface ParentDashboardProps {
   onLogout: () => void;
 }
 
+// Hiện khi chưa tải được dữ liệu: KHÔNG dùng số bịa.
 const overviewStats = [
-  {
-    label: "Khóa học",
-    value: 3,
-    note: "Đang theo học",
-    icon: "📚",
-    color: "from-blue-500 to-blue-600",
-  },
-  {
-    label: "Điểm TB",
-    value: 8.2,
-    note: "Kết quả tốt",
-    icon: "⭐",
-    color: "from-emerald-500 to-emerald-600",
-  },
-  {
-    label: "Buổi học",
-    value: 28,
-    note: "Tổng buổi",
-    icon: "📅",
-    color: "from-amber-500 to-orange-500",
-  },
-  {
-    label: "Xếp loại",
-    value: "Tốt",
-    note: "Đánh giá chung",
-    icon: "🏆",
-    color: "from-purple-500 to-purple-600",
-  },
+  { label: "Khóa học", value: "—", note: "Đang theo học", icon: "📚", color: "from-blue-500 to-blue-600" },
+  { label: "Điểm TB", value: "—", note: "Kết quả học tập", icon: "⭐", color: "from-emerald-500 to-emerald-600" },
+  { label: "Buổi học", value: "—", note: "Tổng buổi", icon: "📅", color: "from-amber-500 to-orange-500" },
+  { label: "Chuyên cần", value: "—", note: "Tỉ lệ tham gia", icon: "🏆", color: "from-purple-500 to-purple-600" },
 ];
 
-const child = {
-  name: "Nguyễn Thị C",
-  grade: "Lớp 10",
-  classCount: 3,
-  avgScore: 8.2,
-  rating: "Tốt",
-  tuition: 2_500_000,
-  paid: true,
-};
-
-const courses = [
-  {
-    subject: "Toán",
-    total: 12,
-    attended: 11,
-    score: 8.5,
-    teacher: "Cô Trần Thị B",
-  },
-  {
-    subject: "Anh văn",
-    total: 10,
-    attended: 9,
-    score: 7.8,
-    teacher: "Thầy Lê Văn E",
-  },
-  {
-    subject: "Văn",
-    total: 8,
-    attended: 8,
-    score: 8.2,
-    teacher: "Cô Trần Thị B",
-  },
-];
-
-// progressData sẽ được tính từ childGrades thật
-
-const weeklySchedule = [
-  {
-    day: "MON",
-    date: "06/01",
-    code: "MATH101",
-    time: "17:00-18:30",
-    room: "Phòng 604",
-    teacher: "Cô Trần Thị B",
-    status: "confirmed",
-    attendanceStatus: "present" as const,
-  },
-  {
-    day: "TUE",
-    date: "07/01",
-    code: "ENG102",
-    time: "18:00-19:30",
-    room: "Phòng 417",
-    teacher: "Thầy Lê Văn E",
-    status: "confirmed",
-    attendanceStatus: "present" as const,
-  },
-  {
-    day: "WED",
-    date: "08/01",
-    code: "-",
-    time: "-",
-    room: "",
-    teacher: "",
-    status: "empty",
-    attendanceStatus: null,
-  },
-  {
-    day: "THU",
-    date: "09/01",
-    code: "PHY103",
-    time: "17:00-18:30",
-    room: "Phòng 506",
-    teacher: "Thầy Nguyễn Văn F",
-    status: "pending",
-    attendanceStatus: "absent" as const,
-  },
-  {
-    day: "FRI",
-    date: "10/01",
-    code: "MATH101",
-    time: "17:00-18:30",
-    room: "Phòng 604",
-    teacher: "Cô Trần Thị B",
-    status: "confirmed",
-    attendanceStatus: null, // Chưa diễn ra
-  },
-  {
-    day: "SAT",
-    date: "11/01",
-    code: "-",
-    time: "-",
-    room: "",
-    teacher: "",
-    status: "empty",
-    attendanceStatus: null,
-  },
-  {
-    day: "SUN",
-    date: "12/01",
-    code: "-",
-    time: "-",
-    room: "",
-    teacher: "",
-    status: "empty",
-    attendanceStatus: null,
-  },
-];
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const teacherNotes = [
-  {
-    teacher: "Cô Trần Thị B",
-    subject: "Toán",
-    note: "Em học rất chăm chỉ, có tiến bộ rõ rệt. Kiến thức nền tảng tốt, cần luyện tập thêm các bài toán khó.",
-    date: "15/1/2024",
-  },
-  {
-    teacher: "Thầy Lê Văn E",
-    subject: "Anh văn",
-    note: "Em phát âm tốt, tuy nhiên cần cải thiện kỹ năng viết. Gợi ý luyện tập thêm writing skill.",
-    date: "14/1/2024",
-  },
-];
-
-const contacts = [
-  { name: "Cô Trần Thị B", subject: "Dạy môn Toán" },
-  { name: "Thầy Lê Văn E", subject: "Dạy môn Anh văn" },
-];
+// (Đã bỏ dữ liệu mẫu: con, khoá học, lịch tuần, nhận xét, danh bạ giáo viên bịa.)
 
 function SettingsModal({
   user,
@@ -1219,24 +1067,47 @@ export default function ParentDashboard({
     setSelectedWeekStart(currentWeekStartMemo);
   };
 
-  // Use real data or fallback to mock data
-  const childData = dashboardData?.child || child;
-  const classesData = dashboardData?.classes?.length
-    ? dashboardData.classes.map((c) => ({
-      subject: c.name,
-      total: 12,
-      attended: 10,
-      score: 8.0,
-      teacher: c.teacherName,
-    }))
-    : courses;
+  // Chỉ dùng dữ liệu thật; chưa có thì để trống (không dùng dữ liệu mẫu).
+  const childData = dashboardData?.child ?? null;
+  const classesData = (dashboardData?.classes ?? []).map((c) => {
+    // Điểm TB của lớp từ các bài đã chấm (thang 10); chưa có bài nào thì "—".
+    const graded = (dashboardData?.recentGrades ?? []).filter(
+      (g) =>
+        g.percentage != null &&
+        ((g.classId && g.classId === c._id) || g.className === c.name),
+    );
+    const score = graded.length
+      ? (
+          graded.reduce((acc, g) => acc + (g.percentage ?? 0), 0) /
+          graded.length /
+          10
+        ).toFixed(1)
+      : "—";
+    return { key: c._id, subject: c.name, score, teacher: c.teacherName };
+  });
+
+  // Giáo viên các lớp của con (không trùng), cho tab Liên hệ.
+  const teacherContacts = Array.from(
+    new Map(
+      (dashboardData?.classes ?? [])
+        .filter((c) => c.teacherName)
+        .map((c) => [
+          c.teacherId || c.teacherName,
+          {
+            key: c.teacherId || c.teacherName,
+            name: c.teacherName,
+            subject: c.subject ? `Dạy môn ${c.subject}` : c.name,
+          },
+        ]),
+    ).values(),
+  );
 
   const attendanceStats = dashboardData?.attendanceStats || {
-    present: 28,
-    absent: 2,
+    present: 0,
+    absent: 0,
     late: 0,
-    total: 30,
-    rate: 93,
+    total: 0,
+    rate: 0,
   };
 
   // Dynamic overview stats
@@ -1552,14 +1423,8 @@ export default function ParentDashboard({
         attendanceStatus: s.attendanceStatus,
       };
     })
-    : weeklySchedule;
+    : [];
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const paidBadge = child.paid ? (
-    <Badge variant="success">Đã thanh toán</Badge>
-  ) : (
-    <Badge variant="warning">Chưa thanh toán</Badge>
-  );
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -1814,9 +1679,10 @@ export default function ParentDashboard({
                         Thông tin con
                       </p>
                       <p className="text-sm text-gray-500">
-                        {childData.name} -{" "}
-                        {((childData as Record<string, unknown>)
-                          .grade as string) || "Lớp 10"}
+                        {childData?.name ?? "Chưa liên kết tài khoản con"}
+                        {(childData as unknown as { grade?: string } | null)?.grade
+                          ? ` - ${(childData as unknown as { grade: string }).grade}`
+                          : ""}
                       </p>
                     </div>
                     <Button
@@ -1827,8 +1693,13 @@ export default function ParentDashboard({
                     </Button>
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    {classesData.length === 0 && (
+                      <p className="col-span-full text-sm text-gray-500">
+                        Con chưa có lớp đang học.
+                      </p>
+                    )}
                     {classesData.map((course) => (
-                      <Card key={course.subject} className="p-3 bg-gray-50">
+                      <Card key={course.key} className="p-3 bg-gray-50">
                         <p className="font-semibold text-gray-900">
                           {course.subject}
                         </p>
@@ -2332,9 +2203,14 @@ export default function ParentDashboard({
               <p className="font-semibold text-gray-900">
                 Liên hệ với giáo viên
               </p>
-              {contacts.map((c) => (
+              {teacherContacts.length === 0 && (
+                <p className="text-sm text-gray-500">
+                  Chưa có giáo viên nào (con chưa được xếp lớp).
+                </p>
+              )}
+              {teacherContacts.map((c) => (
                 <div
-                  key={c.name}
+                  key={c.key}
                   className="flex items-center justify-between rounded-lg border border-gray-200 px-4 py-3"
                 >
                   <div>
@@ -2375,7 +2251,7 @@ export default function ParentDashboard({
           onClose={() => setChatWith(null)}
         />
       )}
-      {showDetail && (
+      {showDetail && childData && (
         <DetailModal
           onClose={() => setShowDetail(false)}
           childInfo={childData as ChildInfo & Record<string, unknown>}
