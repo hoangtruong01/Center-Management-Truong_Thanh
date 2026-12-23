@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { branchIdVariants } from '../utils/branch-id';
@@ -74,6 +74,8 @@ export interface ClassFinancialHealthItem {
 
 @Injectable()
 export class FinanceService {
+  private readonly logger = new Logger(FinanceService.name);
+
   constructor(
     @InjectModel(Payment.name) private paymentModel: Model<PaymentDocument>,
     @InjectModel(Expense.name) private expenseModel: Model<ExpenseDocument>,
@@ -475,13 +477,24 @@ export class FinanceService {
       },
       { upsert: true, new: true },
     );
-    // 2. Send notification to teacher
-    await this.notificationsService.create({
-      userId: teacherId,
-      title: '💰 Thông báo nhận lương (Tiền mặt)',
-      body: `Chào thầy/cô, lương đợt ${blockNumber} của lớp đã có (Số tiền: ${amount.toLocaleString('vi-VN')} VNĐ). Thầy/cô vui lòng gặp Admin nhận tiền mặt và ấn "Xác nhận" trên app sau khi đã nhận đủ.`,
-      type: 'info',
-    });
+    // 2. Báo giáo viên. dedupeKey payout:* để push chỉ hiện câu chung (không lộ số tiền
+    // trên màn hình khoá); kèm số tiền để admin bấm trùng không gửi lại, đổi số tiền thì báo lại.
+    try {
+      await this.notificationsService.createOnce(
+        {
+          userId: teacherId,
+          title: '💰 Thông báo nhận lương (Tiền mặt)',
+          body: `Chào thầy/cô, lương đợt ${blockNumber} của lớp đã có (Số tiền: ${amount.toLocaleString('vi-VN')} VNĐ). Thầy/cô vui lòng gặp Admin nhận tiền mặt và ấn "Xác nhận" trên app sau khi đã nhận đủ.`,
+          type: 'info',
+          link: '/payroll',
+        },
+        `payout:${payout._id.toString()}:${amount}`,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Không tạo được thông báo lương ${payout._id.toString()}: ${(error as Error).message}`,
+      );
+    }
 
     return payout;
   }

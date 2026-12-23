@@ -12,6 +12,11 @@ import { UserStatus } from '../src/common/enums/user-status.enum';
 import { PushToken, PushTokenDocument } from '../src/push/schemas/push-token.schema';
 import { EXPO_PUSH_URL, ExpoPushMessage, PushService } from '../src/push/push.service';
 import { NotificationsService } from '../src/notifications/notifications.service';
+import { FinanceService } from '../src/finance/finance.service';
+import {
+  Notification,
+  NotificationDocument,
+} from '../src/notifications/schemas/notification.schema';
 
 /**
  * Push lên điện thoại: đăng ký / huỷ token (POST, DELETE /push/tokens) và gửi qua
@@ -283,6 +288,36 @@ describe('Push notifications (e2e)', () => {
         studentId: ids.student,
         route: '/(tabs)/payments',
       });
+    });
+
+    it('thông báo lương: push ẩn số tiền, trong app giữ nguyên; bấm trùng không báo lại', async () => {
+      await register('teacher', T('t1')).expect(201);
+      const finance = app.get(FinanceService);
+      const notifModel = app.get<Model<NotificationDocument>>(getModelToken(Notification.name));
+      const classId = new Types.ObjectId().toString();
+
+      const payout = await finance.notifyTeacherPayout(ids.admin, ids.teacher, classId, 1, 2500000);
+      await finance.notifyTeacherPayout(ids.admin, ids.teacher, classId, 1, 2500000);
+      await push.idle();
+
+      const messages = allMessages();
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toMatchObject({
+        title: 'Thông báo lương',
+        body: 'Có cập nhật về lương. Mở ứng dụng để xem chi tiết.',
+        data: { route: '/payroll' },
+      });
+      const inApp = await notifModel
+        .find({ userId: new Types.ObjectId(ids.teacher), dedupeKey: /^payout:/ })
+        .lean();
+      expect(inApp).toHaveLength(1);
+      expect(inApp[0].body).toContain('2.500.000 VNĐ');
+      expect(inApp[0].dedupeKey).toBe(`payout:${payout._id.toString()}:2500000`);
+
+      // Admin sửa số tiền: báo lại
+      await finance.notifyTeacherPayout(ids.admin, ids.teacher, classId, 1, 2600000);
+      await push.idle();
+      expect(allMessages()).toHaveLength(2);
     });
 
     it('báo admin (notifyAdmins): admin có token nhận push', async () => {

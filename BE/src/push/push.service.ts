@@ -55,6 +55,7 @@ export function pushRouteFor(n: PushableNotification): string | undefined {
   const key = n.dedupeKey ?? '';
   if (key.startsWith('payment:')) return '/(tabs)/payments';
   if (key.startsWith('session:')) return '/(tabs)/schedule';
+  if (key.startsWith('payout:')) return '/payroll';
   return undefined;
 }
 
@@ -68,6 +69,12 @@ export function pushTextFor(n: PushableNotification): { title: string; body: str
     return {
       title: 'Thông báo học phí',
       body: 'Có cập nhật về học phí. Mở ứng dụng để xem chi tiết.',
+    };
+  }
+  if (key.startsWith('payout:')) {
+    return {
+      title: 'Thông báo lương',
+      body: 'Có cập nhật về lương. Mở ứng dụng để xem chi tiết.',
     };
   }
   if (key.startsWith('attendance:chronic:')) {
