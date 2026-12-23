@@ -1,12 +1,26 @@
 import { io, Socket } from 'socket.io-client';
 import { API_BASE_URL } from './config';
 
+type Listener = (...args: any[]) => void;
+
 class SocketService {
     private socket: Socket | null = null;
     private token: string | null = null;
+    /** Listeners that survive a new socket being created (see subscribe). */
+    private persistent = new Map<string, Set<Listener>>();
 
+    /**
+     * One shared connection for chat and live notifications. A socket that is
+     * reconnecting is reused (it re-sends `auth`), never replaced: a second
+     * socket would leak and lose its listeners.
+     */
     connect(token: string): Socket | null {
-        if (this.socket?.connected) {
+        if (this.socket) {
+            this.updateToken(token);
+            if (!this.socket.active) {
+                // Closed by the server (e.g. rejected token): try again.
+                this.socket.connect();
+            }
             return this.socket;
         }
 
@@ -34,7 +48,31 @@ class SocketService {
             console.error('[Socket] Connection error:', error);
         });
 
+        const socket = this.socket;
+        this.persistent.forEach((listeners, event) =>
+            listeners.forEach((listener) => socket.on(event, listener)),
+        );
+
         return this.socket;
+    }
+
+    /**
+     * Listens to `event` on the current socket and on any socket created
+     * later (after logout/login). Returns the function that stops listening.
+     */
+    subscribe(event: string, listener: Listener): () => void {
+        let listeners = this.persistent.get(event);
+        if (!listeners) {
+            listeners = new Set();
+            this.persistent.set(event, listeners);
+        }
+        listeners.add(listener);
+        this.socket?.on(event, listener);
+
+        return () => {
+            this.persistent.get(event)?.delete(listener);
+            this.socket?.off(event, listener);
+        };
     }
 
     /**

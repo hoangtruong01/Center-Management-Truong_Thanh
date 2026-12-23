@@ -9,11 +9,9 @@ export interface Notification {
   content: string;
   type: "info" | "warning" | "success" | "error";
   userId: string | null;
-  /**
-   * General notification for everyone (no userId). The server keeps a single
-   * shared read flag for it, so it cannot be marked read per user there, and
-   * only admins may delete it.
-   */
+  /** Set when the notification is about one student (e.g. a parent's child). */
+  studentId: string | null;
+  /** General notification for everyone (no userId). Only admins may delete it. */
   isBroadcast: boolean;
   isRead: boolean;
   createdAt: Date;
@@ -25,7 +23,10 @@ interface NotificationsState {
   isLoading: boolean;
   error: string | null;
 
-  fetchNotifications: () => Promise<void>;
+  /** `silent`: refresh in the background without the loading spinner. */
+  fetchNotifications: (options?: { silent?: boolean }) => Promise<void>;
+  /** A notification pushed by the server over the socket. */
+  addIncoming: (raw: any) => void;
   markAsRead: (id: string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
   /** Throws when the server refuses (e.g. 403 on a general notification). */
@@ -38,48 +39,44 @@ interface NotificationsState {
 export const canDeleteNotification = (n: Notification) =>
   !n.isBroadcast || useAuthStore.getState().user?.role === "admin";
 
-// Read state of general notifications is kept on this device, per account,
-// because the server flag is shared by every user.
-const readBroadcastsKey = (userId: string) =>
-  `notifications:readBroadcasts:${userId}`;
-
-const currentUserId = () => useAuthStore.getState().user?._id;
-
-const loadReadBroadcasts = async (userId: string): Promise<Set<string>> => {
-  try {
-    const raw = await AsyncStorage.getItem(readBroadcastsKey(userId));
-    const ids = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(ids) ? ids : []);
-  } catch {
-    return new Set();
-  }
+const toId = (value: any): string | null => {
+  if (!value) return null;
+  if (typeof value === "object") return value._id ? String(value._id) : null;
+  return String(value);
 };
 
-const saveReadBroadcasts = async (userId: string, ids: string[]) => {
-  try {
-    await AsyncStorage.setItem(readBroadcastsKey(userId), JSON.stringify(ids));
-  } catch (e) {
-    console.error("[notifications] save read state failed", e);
-  }
-};
-
-/** Remembers every general notification currently marked read in the list. */
-const persistBroadcastReads = (notifications: Notification[]) => {
-  const userId = currentUserId();
-  if (!userId) return;
-  const ids = notifications
-    .filter((n) => n.isBroadcast && n.isRead)
-    .map((n) => n._id);
-  saveReadBroadcasts(userId, ids);
+const mapNotification = (n: any): Notification => {
+  const ownerId = toId(n.userId);
+  return {
+    ...n,
+    _id: String(n._id),
+    userId: ownerId,
+    studentId: toId(n.studentId),
+    isBroadcast: !ownerId,
+    // Backend uses 'read', frontend uses 'isRead'. Since BE-18 it is the
+    // caller's own read state, general notifications included.
+    isRead: !!(n.read !== undefined ? n.read : n.isRead),
+    // Backend uses 'body', frontend uses 'content'
+    content: n.body || n.content,
+    createdAt: new Date(n.createdAt),
+  };
 };
 
 const countUnread = (notifications: Notification[]) =>
   notifications.filter((n) => !n.isRead).length;
 
-const toId = (value: any): string | null => {
-  if (!value) return null;
-  if (typeof value === "object") return value._id ? String(value._id) : null;
-  return String(value);
+const byNewest = (a: Notification, b: Notification) =>
+  b.createdAt.getTime() - a.createdAt.getTime();
+
+// When each socket notification arrived, so a list fetched at the same time
+// (which may not contain it yet) does not wipe it out.
+const liveReceivedAt = new Map<string, number>();
+
+// Read state used to be kept on the device before BE-18; drop that leftover.
+const clearLegacyReadState = (userId: string) => {
+  AsyncStorage.removeItem(`notifications:readBroadcasts:${userId}`).catch(
+    () => {},
+  );
 };
 
 export const useNotificationsStore = create<NotificationsState>((set, get) => ({
@@ -88,67 +85,65 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
   isLoading: false,
   error: null,
 
-  fetchNotifications: async () => {
-    set({ isLoading: true, error: null });
+  fetchNotifications: async (options) => {
+    const silent = !!options?.silent;
+    const startedAt = Date.now();
+    if (silent) set({ error: null });
+    else set({ isLoading: true, error: null });
     try {
-      const userId = currentUserId();
-      const [response, readBroadcasts] = await Promise.all([
-        api.get("/notifications"),
-        userId ? loadReadBroadcasts(userId) : Promise.resolve(new Set<string>()),
-      ]);
+      const response = await api.get("/notifications");
       const dataNotifications = Array.isArray(response.data)
         ? response.data
         : response.data.notifications || [];
 
-      // Map backend data to frontend notification interface
-      const notifications: Notification[] = dataNotifications.map((n: any) => {
-        const ownerId = toId(n.userId);
-        const isBroadcast = !ownerId;
-        // Backend uses 'read', frontend uses 'isRead'
-        const serverRead = n.read !== undefined ? n.read : n.isRead;
-        return {
-          ...n,
-          userId: ownerId,
-          isBroadcast,
-          isRead: isBroadcast
-            ? !!serverRead || readBroadcasts.has(String(n._id))
-            : !!serverRead,
-          // Backend uses 'body', frontend uses 'content'
-          content: n.body || n.content,
-          // Parse date
-          createdAt: new Date(n.createdAt),
-        };
-      });
+      const fetched: Notification[] = dataNotifications.map(mapNotification);
+      const fetchedIds = new Set(fetched.map((n) => n._id));
+      // Socket notifications that arrived while this request was in flight
+      const arrivedMeanwhile = get().notifications.filter(
+        (n) =>
+          !fetchedIds.has(n._id) &&
+          (liveReceivedAt.get(n._id) ?? 0) >= startedAt,
+      );
+      fetched.forEach((n) => liveReceivedAt.delete(n._id));
 
+      const notifications = [...arrivedMeanwhile, ...fetched].sort(byNewest);
       set({
         notifications,
         unreadCount: countUnread(notifications),
         isLoading: false,
       });
-      // Drops ids of general notifications that no longer exist
-      persistBroadcastReads(notifications);
+
+      const userId = useAuthStore.getState().user?._id;
+      if (userId) clearLegacyReadState(userId);
     } catch (error: any) {
       const errorMessage = translateErrorMessage(
         error,
         "Không thể tải thông báo"
       );
-      set({ error: errorMessage, isLoading: false });
+      set({ error: silent ? null : errorMessage, isLoading: false });
     }
+  },
+
+  addIncoming: (raw: any) => {
+    if (!raw?._id) return;
+    const incoming = mapNotification(raw);
+    const { notifications } = get();
+    if (notifications.some((n) => n._id === incoming._id)) return;
+
+    liveReceivedAt.set(incoming._id, Date.now());
+    const updated = [incoming, ...notifications];
+    set({ notifications: updated, unreadCount: countUnread(updated) });
   },
 
   markAsRead: async (id: string) => {
     const target = get().notifications.find((n) => n._id === id);
     if (!target || target.isRead) return;
     try {
-      // The server ignores read on general notifications: keep it on device.
-      if (!target.isBroadcast) {
-        await api.patch(`/notifications/${id}/read`);
-      }
+      await api.patch(`/notifications/${id}/read`);
       const updated = get().notifications.map((n) =>
         n._id === id ? { ...n, isRead: true } : n
       );
       set({ notifications: updated, unreadCount: countUnread(updated) });
-      if (target.isBroadcast) persistBroadcastReads(updated);
     } catch (error: any) {
       console.error("Error marking notification as read:", error);
     }
@@ -156,11 +151,9 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
 
   markAllAsRead: async () => {
     try {
-      // Server marks the user's own notifications only.
       await api.patch("/notifications/read-all");
       const updated = get().notifications.map((n) => ({ ...n, isRead: true }));
       set({ notifications: updated, unreadCount: 0 });
-      persistBroadcastReads(updated);
     } catch (error: any) {
       console.error("Error marking all notifications as read:", error);
     }
