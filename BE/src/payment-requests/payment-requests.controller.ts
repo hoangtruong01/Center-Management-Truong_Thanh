@@ -13,6 +13,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { PaymentRequestsService } from './payment-requests.service';
 import { CreateClassPaymentRequestDto } from './dto/create-class-payment-request.dto';
+import { RejectExceptionDto } from './dto/reject-exception.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -67,9 +68,9 @@ export class PaymentRequestsController {
   async rejectClassRequestException(
     @Param('id') id: string,
     @Request() req,
-    @Body() body: { reason?: string },
+    @Body() dto: RejectExceptionDto,
   ) {
-    return this.service.rejectException(id, req.user._id, body?.reason);
+    return this.service.rejectException(id, req.user._id, dto.reason);
   }
 
   @Get('my')
