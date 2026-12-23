@@ -188,7 +188,12 @@ export default function AccountsManagementScreen() {
         role: newUserForm.role,
       });
 
-      Alert.alert("Thành công", "Đã tạo tài khoản mới");
+      // Accounts created by an admin must change this password at first
+      // login (server sets mustChangePassword; app/change-password).
+      Alert.alert(
+        "Thành công",
+        "Đã tạo tài khoản mới.\nNgười dùng sẽ phải đổi mật khẩu ở lần đăng nhập đầu.",
+      );
       setIsCreateModalVisible(false);
       resetCreateForm();
       fetchUsers();
