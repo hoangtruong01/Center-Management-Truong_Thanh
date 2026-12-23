@@ -9,6 +9,7 @@ import { resetSessionStores } from "./session-reset";
 import socketService from "@/lib/socket";
 import { router } from "expo-router";
 import { serverText } from "@/lib/errors";
+import { unregisterPushToken } from "@/lib/push/push";
 
 export type UserRole = "student" | "teacher" | "parent" | "admin";
 
@@ -197,6 +198,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
+    // While the session still exists: stop this phone getting the account's pushes
+    await unregisterPushToken();
     await clearAuthData();
     resetSessionStores();
     set({

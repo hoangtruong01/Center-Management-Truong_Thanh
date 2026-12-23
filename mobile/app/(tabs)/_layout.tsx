@@ -9,6 +9,7 @@ import { useUiStore } from "@/lib/stores/ui-store";
 import { useAttendanceSync } from "@/lib/offline/use-attendance-sync";
 import { usePendingPaymentsCheck } from "@/lib/payments/use-pending-payments-check";
 import { useNotificationsRealtime } from "@/lib/notifications/use-notifications-realtime";
+import { usePushSetup } from "@/lib/push/use-push";
 import {
   View,
   Platform,
@@ -31,6 +32,8 @@ export default function TabsLayout() {
   usePendingPaymentsCheck();
   // Live notifications ("notification:new" on the shared socket)
   useNotificationsRealtime();
+  // Push: register this phone after login, open the right screen on tap
+  usePushSetup();
 
   // Wait for the stored session before deciding (avoids a flash to login on cold start)
   if (isLoading && !isAuthenticated) {

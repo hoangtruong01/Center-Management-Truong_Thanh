@@ -45,6 +45,12 @@
           "cameraPermission": "Ứng dụng cần dùng camera để bạn chụp ảnh bài làm và nộp cho giáo viên.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "default"
+        }
       ]
     ],
     "experiments": {

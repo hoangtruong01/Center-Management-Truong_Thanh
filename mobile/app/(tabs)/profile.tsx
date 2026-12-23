@@ -20,6 +20,8 @@ import { useAuthStore, getUserDisplayName } from "@/lib/stores";
 import { useUiStore } from "@/lib/stores/ui-store";
 import api from "@/lib/api";
 import * as ImagePicker from "expo-image-picker";
+import PushSettingsRow from "@/components/push/PushSettingsRow";
+import { usePushStore } from "@/lib/push/use-push";
 
 const CLOUDINARY_CLOUD_NAME = "dtwbakrv7";
 const CLOUDINARY_UPLOAD_PRESET = "sdn_upload";
@@ -73,6 +75,9 @@ const getRoleConfig = (role: string) => {
 
 export default function ProfileScreen() {
   const { user, logout, updateUser } = useAuthStore();
+  const pushVisible = usePushStore(
+    (s) => s.permission !== "unavailable" && !!user && s.userId === user._id,
+  );
   const roleConfig = getRoleConfig(user?.role || "");
   const { theme, setTheme, isDark } = useUiStore();
 
@@ -401,6 +406,13 @@ export default function ProfileScreen() {
             </View>
           </View>
         </View>
+
+        {pushVisible && (
+          <View style={styles.menuSection}>
+            <Text style={styles.menuSectionTitle}>Thông báo</Text>
+            <PushSettingsRow isDark={isDark} />
+          </View>
+        )}
 
         {menuSections.map((section, sectionIndex) => (
           <View key={sectionIndex} style={styles.menuSection}>

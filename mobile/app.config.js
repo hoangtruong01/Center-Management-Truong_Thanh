@@ -21,10 +21,18 @@ if (PROFILE === "production" || PROFILE === "preview") {
   }
 }
 
+// EAS project id, needed for Expo push tokens. `eas init` writes it into
+// app.json (extra.eas.projectId); EXPO_PUBLIC_EAS_PROJECT_ID can set it too.
+// It is an identifier, not a secret.
+const EAS_PROJECT_ID = process.env.EXPO_PUBLIC_EAS_PROJECT_ID || "";
+
 module.exports = ({ config }) => ({
   ...config,
   extra: {
     ...config.extra,
     buildProfile: PROFILE || "local",
+    ...(EAS_PROJECT_ID && !config.extra?.eas?.projectId
+      ? { eas: { ...(config.extra?.eas || {}), projectId: EAS_PROJECT_ID } }
+      : {}),
   },
 });

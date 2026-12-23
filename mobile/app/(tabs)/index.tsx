@@ -34,6 +34,7 @@ import {
   StudentRankInfo,
 } from "@/lib/services/grading.service";
 import ChildSelector from "@/components/ChildSelector";
+import PushPromptCard from "@/components/push/PushPromptCard";
 
 const { width } = Dimensions.get("window");
 
@@ -871,6 +872,9 @@ export default function HomeScreen() {
             </View>
           </>
         )}
+
+        {/* Invitation to turn on push (shown only when it can be asked) */}
+        <PushPromptCard />
 
         {/* Quick Actions */}
         <View style={styles.section}>
