@@ -17,10 +17,9 @@ export function branchIdVariants(
     : [asString];
 }
 
-/** So sánh 2 mã bất kể dạng chuỗi hay ObjectId. */
-export function sameId(a: unknown, b: unknown): boolean {
-  if (a === null || a === undefined || b === null || b === undefined) {
-    return false;
-  }
-  return String(a) === String(b);
-}
+/**
+ * So sánh 2 mã bất kể dạng chuỗi, ObjectId hay document đã populate.
+ * Dùng bản chung của bộ kiểm quyền: bản cũ ở đây dùng String(object) nên 2 document
+ * khác nhau cùng ra "[object Object]" và bị coi là bằng nhau.
+ */
+export { sameId } from '../common/authz/id.util';
