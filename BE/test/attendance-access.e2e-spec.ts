@@ -18,6 +18,14 @@ import { UserStatus } from '../src/common/enums/user-status.enum';
 
 const DAY = 24 * 3600 * 1000;
 const HOUR = 3600 * 1000;
+
+/** HS vào lớp từ trước mọi buổi trong test (mốc vào lớp chắc chắn). */
+const enrolledLongAgo = (studentIds: Types.ObjectId[]) =>
+  studentIds.map((studentId) => ({
+    studentId,
+    enrolledAt: new Date(Date.now() - 365 * DAY),
+    enrolledAtSource: 'exact' as const,
+  }));
 const VN_OFFSET = 7 * HOUR;
 
 /** Ngày theo giờ VN (YYYY-MM-DD) của một thời điểm. */
@@ -103,11 +111,17 @@ describe('Attendance access (e2e)', () => {
         name: 'Lớp 1',
         teacherId: oid('teacherA'),
         studentIds: [oid('student1'), oid('student3'), oid('student4')],
+        enrollments: enrolledLongAgo([
+          oid('student1'),
+          oid('student3'),
+          oid('student4'),
+        ]),
       },
       {
         name: 'Lớp 2',
         teacherId: oid('teacherB'),
         studentIds: [oid('student2'), oid('student4')],
+        enrollments: enrolledLongAgo([oid('student2'), oid('student4')]),
       },
     ]);
     ids.class1 = c1._id.toString();
@@ -509,11 +523,18 @@ describe('Attendance access (e2e)', () => {
         },
       ]);
       ids.student5 = s5._id.toString();
-      await classes.updateOne({ _id: ids.class1 }, { $addToSet: { studentIds: s5._id } });
+      await classes.updateOne(
+        { _id: ids.class1 },
+        {
+          $addToSet: { studentIds: s5._id },
+          $push: { enrollments: { $each: enrolledLongAgo([s5._id]) } },
+        },
+      );
       const c4 = await classes.create({
         name: 'Lớp 4',
         teacherId: new Types.ObjectId(ids.teacherA),
         studentIds: [s5._id],
+        enrollments: enrolledLongAgo([s5._id]),
       });
       ids.class4 = c4._id.toString();
 

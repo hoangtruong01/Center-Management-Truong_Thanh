@@ -8,6 +8,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ClassEntity, ClassDocument } from './schemas/class.schema';
+import { exactEnrollment } from './enrollment-dates';
 import { CreateClassDto } from './dto/create-class.dto';
 import { UpdateClassDto } from './dto/update-class.dto';
 import { UserRole } from '../common/enums/role.enum';
@@ -89,9 +90,53 @@ export class ClassesService {
    * Dùng thẳng collection vì Mongoose ép kiểu điều kiện $pull về ObjectId.
    */
   private async pullStudent(classId: string, studentId: string): Promise<void> {
+    // Bỏ cả dòng ngày vào lớp: vào lại sau thì nhận ngày mới.
     await this.classModel.collection.updateOne(
       { _id: new Types.ObjectId(classId) },
-      { $pull: { studentIds: { $in: idVariants(studentId) } } } as Record<string, unknown>,
+      {
+        $pull: {
+          studentIds: { $in: idVariants(studentId) },
+          enrollments: { studentId: { $in: idVariants(studentId) } },
+        },
+      } as Record<string, unknown>,
+    );
+  }
+
+  /** HS đã có trong lớp (khớp cả id lưu dạng chuỗi). */
+  private memberIds(classDoc: { studentIds?: unknown[] }): Set<string> {
+    return new Set((classDoc.studentIds ?? []).map((id) => String(id)));
+  }
+
+  /**
+   * Ghi ngày vào lớp (nguồn exact) cho HS VỪA được thêm (nơi gọi chỉ truyền HS chưa có
+   * trong lớp). Dòng cũ còn sót của HS đó (bị gỡ bằng đường khác) được thay bằng dòng mới.
+   */
+  private async recordEnrollments(
+    classId: string,
+    studentIds: string[],
+    at: Date = new Date(),
+  ): Promise<void> {
+    const unique = [...new Set(studentIds)];
+    if (unique.length === 0) return;
+    const _id = new Types.ObjectId(classId);
+    await this.classModel.collection.bulkWrite(
+      unique.flatMap((sid) => [
+        {
+          updateOne: {
+            filter: { _id },
+            update: {
+              $pull: { enrollments: { studentId: { $in: idVariants(sid) } } },
+            },
+          },
+        },
+        {
+          updateOne: {
+            filter: { _id },
+            update: { $push: { enrollments: exactEnrollment(sid, at) } },
+          },
+        },
+      ]) as never,
+      { ordered: true },
     );
   }
 
@@ -209,6 +254,11 @@ export class ClassesService {
     if (dto.studentIds && dto.studentIds.length > 0) {
       data.studentIds = dto.studentIds.map((id) => new Types.ObjectId(id));
     }
+    // Ngày vào lớp do server ghi, không nhận từ client.
+    const now = new Date();
+    data.enrollments = [...new Set(dto.studentIds ?? [])].map((id) =>
+      exactEnrollment(id, now),
+    );
 
     const doc = new this.classModel(data);
     await doc.save();
@@ -246,6 +296,28 @@ export class ClassesService {
     }
     if (dto.studentIds && dto.studentIds.length > 0) {
       data.studentIds = dto.studentIds.map((sid) => new Types.ObjectId(sid));
+    }
+    delete data.enrollments;
+    if (dto.studentIds !== undefined) {
+      // Thay cả danh sách: HS mới nhận ngày hôm nay, HS giữ nguyên giữ ngày cũ (dữ liệu cũ
+      // chưa có dòng thì để trống, vẫn suy như trước), HS bị bỏ ra thì xoá dòng.
+      const current = await this.classModel
+        .findById(id)
+        .select('studentIds +enrollments')
+        .lean()
+        .exec();
+      if (!current) throw new NotFoundException('Class not found');
+      const before = this.memberIds(current);
+      const rowOf = new Map(
+        (current.enrollments ?? []).map((r) => [String(r.studentId), r]),
+      );
+      const now = new Date();
+      const enrollments: ClassEntity['enrollments'] = [];
+      for (const sid of new Set(dto.studentIds)) {
+        if (!before.has(sid)) enrollments.push(exactEnrollment(sid, now));
+        else if (rowOf.has(sid)) enrollments.push(rowOf.get(sid)!);
+      }
+      data.enrollments = enrollments;
     }
 
     const updated = await this.classModel
@@ -407,6 +479,7 @@ export class ClassesService {
         { new: true },
       )
       .exec();
+    await this.recordEnrollments(classId, [studentId]);
 
     return this.findOne(classId);
   }
@@ -444,6 +517,12 @@ export class ClassesService {
         { new: true },
       )
       .exec();
+    // Chỉ HS thật sự mới vào; HS đã trong lớp (kể cả dữ liệu cũ chưa có dòng) giữ nguyên.
+    const before = this.memberIds(classDoc);
+    await this.recordEnrollments(
+      classId,
+      studentIds.filter((sid) => !before.has(sid)),
+    );
 
     return this.findOne(classId);
   }
@@ -515,6 +594,9 @@ export class ClassesService {
         { new: true },
       )
       .exec();
+    if (!this.memberIds(toClass).has(studentId)) {
+      await this.recordEnrollments(toClassId, [studentId]);
+    }
 
     return this.findOne(toClassId);
   }

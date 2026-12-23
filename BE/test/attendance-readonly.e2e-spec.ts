@@ -171,6 +171,12 @@ describe('Attendance GET chỉ đọc + cron ghi vắng tự động (e2e)', () 
       subject: 'Toán',
       teacherId: ids.teacher,
       studentIds: [ids.studentA, ids.studentB],
+      // HS vào lớp từ trước mọi buổi trong test (mốc vào lớp chắc chắn).
+      enrollments: [ids.studentA, ids.studentB].map((studentId) => ({
+        studentId,
+        enrolledAt: new Date(Date.now() - 365 * DAY),
+        enrolledAtSource: 'exact',
+      })),
     });
     classId = cls._id.toString();
 

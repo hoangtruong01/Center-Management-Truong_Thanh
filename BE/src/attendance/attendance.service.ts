@@ -23,6 +23,18 @@ import {
 import { Session, SessionDocument } from '../sessions/schemas/session.schema';
 import { SessionStatus, SessionType } from '../sessions/dto/create-session.dto';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
+import {
+  ClassForEnrollment,
+  EnrollmentMark,
+  isTrustedEnrollmentMark,
+  loadEnrollmentMarks,
+} from '../classes/enrollment-dates';
+import {
+  ApprovalRequest,
+  ApprovalRequestDocument,
+  ApprovalStatus,
+  ApprovalType,
+} from '../approvals/schemas/approval-request.schema';
 import { Cron } from '@nestjs/schedule';
 import { NotificationsService } from '../notifications/notifications.service';
 import { User, UserDocument } from '../users/schemas/user.schema';
@@ -138,6 +150,8 @@ export class AttendanceService {
     private readonly classModel: Model<ClassDocument>,
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
+    @InjectModel(ApprovalRequest.name)
+    private readonly approvalModel: Model<ApprovalRequestDocument>,
     private readonly notificationsService: NotificationsService,
     @InjectConnection()
     private readonly connection: Connection,
@@ -950,14 +964,61 @@ export class AttendanceService {
     return this.findAutoAbsentGaps(sessions, now, studentId);
   }
 
+  /** Mốc vào lớp của HS trong các lớp: classId -> studentId -> mốc. */
+  private enrollmentMarks(
+    classes: ClassForEnrollment[],
+  ): Promise<Map<string, Map<string, EnrollmentMark>>> {
+    return loadEnrollmentMarks(classes, {
+      userCreatedAt: async (studentIds) => {
+        const users = await this.userModel
+          .find({ _id: { $in: studentIds.map((id) => new Types.ObjectId(id)) } })
+          .select('createdAt')
+          .lean<Array<{ _id: Types.ObjectId; createdAt?: Date }>>()
+          .exec();
+        const map = new Map<string, Date>();
+        for (const u of users) {
+          if (u.createdAt) map.set(u._id.toString(), u.createdAt);
+        }
+        return map;
+      },
+      transferApprovals: async (classIds, studentIds) => {
+        const rows = await this.approvalModel
+          .find({
+            type: ApprovalType.ClassTransfer,
+            status: ApprovalStatus.Approved,
+            'metadata.toClassId': { $in: classIds },
+            'metadata.studentId': { $in: studentIds },
+          })
+          .select('metadata')
+          .lean()
+          .exec();
+        return rows.flatMap((r) => {
+          const m = r.metadata ?? {};
+          return m.approvedAt && m.studentId && m.toClassId
+            ? [
+                {
+                  studentId: String(m.studentId),
+                  toClassId: String(m.toClassId),
+                  approvedAt: new Date(m.approvedAt as string),
+                },
+              ]
+            : [];
+        });
+      },
+    });
+  }
+
   /**
    * Chỉ đọc: các cặp (buổi, HS) mà buổi đã duyệt, đã kết thúc nhưng HS chưa có bản ghi.
    * Cron dùng kết quả này để ghi; GET dùng để trả bản ghi tạm.
+   * Chỉ tính buổi bắt đầu từ lúc HS vào lớp. `trustedOnly`: bỏ các cặp có mốc vào lớp
+   * chỉ là đoán từ createdAt (dùng khi bù vắng vào DB, không ghi vắng hàng loạt theo mốc đoán).
    */
   private async findAutoAbsentGaps(
     sessions: GapSession[],
     now: Date,
     onlyStudentId?: string,
+    opts: { trustedOnly?: boolean } = {},
   ): Promise<AutoAbsentGap[]> {
     const eligible = sessions.filter(
       (session) =>
@@ -972,9 +1033,10 @@ export class AttendanceService {
     ].map((id) => new Types.ObjectId(id));
     const classes = await this.classModel
       .find({ _id: { $in: classIds } })
-      .select('_id studentIds')
+      .select('_id studentIds +enrollments')
       .lean()
       .exec();
+    const marks = await this.enrollmentMarks(classes);
 
     const studentIdsByClass = new Map<string, string[]>();
     for (const classDoc of classes) {
@@ -1010,8 +1072,14 @@ export class AttendanceService {
 
     const gaps: AutoAbsentGap[] = [];
     for (const session of eligible) {
-      const studentIds = studentIdsByClass.get(session.classId!.toString());
+      const classKey = session.classId!.toString();
+      const studentIds = studentIdsByClass.get(classKey);
+      const startedAt = new Date(session.startTime ?? session.endTime).getTime();
       for (const studentId of studentIds ?? []) {
+        const mark = marks.get(classKey)?.get(studentId);
+        // Không có mốc (tài khoản không còn) hoặc buổi diễn ra trước khi HS vào lớp.
+        if (!mark || startedAt < mark.at.getTime()) continue;
+        if (opts.trustedOnly && !isTrustedEnrollmentMark(mark)) continue;
         const key = `${session._id.toString()}_${studentId}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -1069,6 +1137,8 @@ export class AttendanceService {
   /**
    * Bù vắng tự động cho các buổi kết thúc trong AUTO_ABSENT_BACKFILL_DAYS ngày, trước
    * mốc `before` (cron lỡ lượt, hoặc dữ liệu trước khi GET thôi ghi). Không gửi thông báo.
+   * Chỉ ghi cho cặp có mốc vào lớp chắc chắn (exact / approval); cặp có mốc đoán từ
+   * createdAt vẫn chỉ hiện bản ghi tạm ở GET.
    */
   async backfillAutoAbsent(before: Date, now: Date = new Date()) {
     const since = new Date(
@@ -1083,7 +1153,9 @@ export class AttendanceService {
       .select('_id classId startTime endTime status')
       .lean<GapSession[]>()
       .exec();
-    const gaps = await this.findAutoAbsentGaps(sessions, now);
+    const gaps = await this.findAutoAbsentGaps(sessions, now, undefined, {
+      trustedOnly: true,
+    });
     await this.writeAutoAbsent(gaps);
     return gaps.length;
   }
@@ -1140,25 +1212,31 @@ export class AttendanceService {
       .populate('classId')
       .exec();
 
+    // 1. Đánh vắng tự động cho HS chưa có bản ghi, chỉ ở buổi bắt đầu từ lúc HS vào lớp
+    // (cùng logic với bản ghi tạm của GET). Buổi vừa kết thúc: ghi cho mọi mốc vào lớp.
+    const windowGaps = await this.findAutoAbsentGaps(
+      sessions.flatMap((session) => {
+        const classDoc = session.classId as unknown as ClassDocument | null;
+        return classDoc
+          ? [
+              {
+                _id: session._id,
+                classId: classDoc._id,
+                startTime: session.startTime,
+                endTime: session.endTime,
+                status: session.status,
+              },
+            ]
+          : [];
+      }),
+      now,
+    );
+    await this.writeAutoAbsent(windowGaps);
+
     for (const session of sessions) {
       const classDoc = session.classId as unknown as ClassDocument | null;
       if (!classDoc || !classDoc.studentIds || classDoc.studentIds.length === 0)
         continue;
-
-      const studentIds = classDoc.studentIds.map((id) => id.toString());
-
-      // 1. Đánh vắng tự động cho học sinh chưa có bản ghi.
-      const existing = await this.model
-        .find({ sessionId: session._id })
-        .select('studentId')
-        .lean()
-        .exec();
-      const marked = new Set(existing.map((r) => r.studentId.toString()));
-      await this.bulkWriteWithRetry(
-        studentIds
-          .filter((id) => !marked.has(id))
-          .map((id) => this.autoAbsentOp(session._id, id)),
-      );
 
       // 2. Báo cho mọi bản ghi vắng tự động của buổi (kể cả bản do lượt trước tạo).
       const autoAbsent = await this.model

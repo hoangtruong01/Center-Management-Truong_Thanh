@@ -59,6 +59,12 @@ describe('Attendance idempotency (BE-08a) + VN time (BE-05) (e2e)', () => {
       subject: 'Toán',
       teacherId,
       studentIds: [student1Id, student2Id],
+      // HS vào lớp từ trước mọi buổi trong test (mốc vào lớp chắc chắn).
+      enrollments: [student1Id, student2Id].map((studentId) => ({
+        studentId,
+        enrolledAt: new Date(Date.now() - 365 * 24 * 3600 * 1000),
+        enrolledAtSource: 'exact',
+      })),
       // Thứ 3 (dayOfWeek = 2) học 18:00-19:30
       schedule: [
         { dayOfWeek: 2, startTime: '18:00', endTime: '19:30', room: 'P1' },

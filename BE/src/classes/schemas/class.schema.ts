@@ -3,6 +3,40 @@ import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type ClassDocument = HydratedDocument<ClassEntity>;
 
+/**
+ * Nguồn của ngày vào lớp:
+ * - exact: ghi đúng lúc thêm HS vào lớp (code từ đợt này trở đi).
+ * - approval: lấy từ ngày duyệt chuyển lớp (approvedAt), cho dữ liệu cũ.
+ * - createdAt: suy từ ngày tạo tài khoản HS, cho dữ liệu cũ không có nguồn nào tốt hơn.
+ */
+export const ENROLLMENT_SOURCE = {
+  Exact: 'exact',
+  Approval: 'approval',
+  CreatedAt: 'createdAt',
+} as const;
+export type EnrollmentSource =
+  (typeof ENROLLMENT_SOURCE)[keyof typeof ENROLLMENT_SOURCE];
+
+/** Ngày HS vào lớp. studentIds vẫn là nguồn sự thật về "ai đang trong lớp". */
+@Schema({ _id: false })
+export class ClassEnrollment {
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
+  studentId: Types.ObjectId;
+
+  @Prop({ required: true })
+  enrolledAt: Date;
+
+  @Prop({
+    required: true,
+    type: String,
+    enum: Object.values(ENROLLMENT_SOURCE),
+  })
+  enrolledAtSource: EnrollmentSource;
+}
+
+export const ClassEnrollmentSchema =
+  SchemaFactory.createForClass(ClassEnrollment);
+
 @Schema({ timestamps: true })
 export class ClassEntity {
   @Prop({ required: true })
@@ -45,6 +79,13 @@ export class ClassEntity {
 
   @Prop({ type: [{ type: MongooseSchema.Types.ObjectId, ref: 'User' }], default: [] })
   studentIds: Types.ObjectId[];
+
+  /**
+   * Ngày vào lớp của từng HS. Thiếu dòng (dữ liệu cũ) thì suy từ nguồn khác.
+   * Không trả ra API (select: false); code cần thì đọc tường minh '+enrollments'.
+   */
+  @Prop({ type: [ClassEnrollmentSchema], default: [], select: false })
+  enrollments: ClassEnrollment[];
 
   @Prop()
   startDate?: Date;

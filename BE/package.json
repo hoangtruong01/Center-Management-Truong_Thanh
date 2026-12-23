@@ -17,6 +17,7 @@
     "seed:admin": "node dist/scripts/seed-admin.js",
     "drop-test-db": "node dist/scripts/drop-test-db.js",
     "attendance:dedupe": "node dist/scripts/attendance-dedupe.js",
+    "classes:backfill-enrollments": "node dist/scripts/backfill-class-enrollments.js",
     "db:indexes": "node dist/scripts/sync-indexes.js",
     "db:normalize-refs": "node dist/scripts/normalize-refs.js",
     "documents:orphans": "node dist/scripts/document-orphans.js",
