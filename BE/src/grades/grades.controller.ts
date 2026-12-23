@@ -20,6 +20,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { UserDocument } from '../users/schemas/user.schema';
+import { CurrentActor, type Actor } from '../common/authz';
 
 @ApiTags('Grades')
 @ApiBearerAuth()
@@ -79,12 +80,15 @@ export class GradesController {
 
   @Post('assignment')
   @Roles(UserRole.Admin, UserRole.Teacher)
-  @ApiOperation({ summary: 'Chấm bài tập/kiểm tra' })
+  @ApiOperation({
+    summary:
+      'Chấm hoặc chấm lại bài tập/kiểm tra (admin, giáo viên dạy lớp của bài). Đã có điểm thì cập nhật.',
+  })
   gradeAssignment(
-    @CurrentUser() teacher: UserDocument,
+    @CurrentActor() actor: Actor,
     @Body() dto: GradeAssignmentDto,
   ) {
-    return this.gradesService.gradeAssignment(teacher, dto);
+    return this.gradesService.gradeAssignment(actor, dto);
   }
 
   @Get('assignment/:assignmentId')

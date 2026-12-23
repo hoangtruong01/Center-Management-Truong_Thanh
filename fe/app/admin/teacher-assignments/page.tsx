@@ -75,7 +75,12 @@ export default function TeacherAssignmentsPage() {
             setSelectedSubmission(null);
         } catch (error) {
             console.error('Failed to grade submission:', error);
-            alert('Không thể chấm bài. Vui lòng thử lại.');
+            const message = error instanceof Error ? error.message : '';
+            alert(
+                message && !message.startsWith('Request failed')
+                    ? `Không lưu được điểm: ${message}`
+                    : 'Không thể chấm bài. Vui lòng thử lại.',
+            );
         }
     };
 
@@ -506,14 +511,16 @@ function SubmissionsModal({
                                             )}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                            {!submission.graded && (
-                                                <button
-                                                    onClick={() => onGrade(submission)}
-                                                    className="text-green-600 hover:text-green-900"
-                                                >
-                                                    Chấm Điểm
-                                                </button>
-                                            )}
+                                            <button
+                                                onClick={() => onGrade(submission)}
+                                                className={
+                                                    submission.graded
+                                                        ? 'text-gray-600 hover:text-gray-900'
+                                                        : 'text-green-600 hover:text-green-900'
+                                                }
+                                            >
+                                                {submission.graded ? 'Chấm lại' : 'Chấm Điểm'}
+                                            </button>
                                         </td>
                                     </tr>
                                 ))}
@@ -538,8 +545,13 @@ function GradeModal({
     onClose: () => void;
     onSubmit: (score: number, feedback?: string) => void;
 }) {
-    const [score, setScore] = useState<number>(maxScore);
-    const [feedback, setFeedback] = useState('');
+    // Chấm lại: điền sẵn điểm và nhận xét cũ.
+    const isRegrade = submission.graded;
+    const previousScore = submission.score ?? submission.grade;
+    const [score, setScore] = useState<number>(
+        isRegrade && typeof previousScore === 'number' ? previousScore : maxScore,
+    );
+    const [feedback, setFeedback] = useState(submission.feedback ?? '');
     const [loading, setLoading] = useState(false);
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -558,9 +570,14 @@ function GradeModal({
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div className="bg-white rounded-lg p-8 max-w-md w-full">
-                <h2 className="text-2xl font-bold mb-4">Chấm Bài</h2>
+                <h2 className="text-2xl font-bold mb-4">{isRegrade ? 'Chấm lại' : 'Chấm Bài'}</h2>
                 <p className="text-gray-600 mb-6">
                     Học sinh: <span className="font-medium">{submission.studentId.name}</span>
+                    {isRegrade && typeof previousScore === 'number' && (
+                        <span className="block text-sm">
+                            Điểm hiện tại: {previousScore}/{submission.maxScore ?? maxScore}. Lưu sẽ thay điểm cũ.
+                        </span>
+                    )}
                 </p>
 
                 <form onSubmit={handleSubmit} className="space-y-4">

@@ -35,9 +35,25 @@ import {
   Attendance,
   AttendanceDocument,
 } from '../attendance/schemas/attendance.schema';
+import {
+  AccessPolicyService,
+  Actor,
+  NOT_FOUND_MESSAGE,
+  isObjectIdString,
+  toIdString,
+} from '../common/authz';
+
+/** Mã lỗi cố định trong body { statusCode, code, message } để app không dựa vào câu chữ. */
+export const GRADE_ERROR = {
+  SCORE_EXCEEDS_MAX: 'SCORE_EXCEEDS_MAX',
+} as const;
 
 @Injectable()
 export class GradesService {
+  private notFound(): never {
+    throw new NotFoundException(NOT_FOUND_MESSAGE);
+  }
+
   constructor(
     @InjectModel(Grade.name)
     private readonly gradeModel: Model<GradeDocument>,
@@ -53,6 +69,7 @@ export class GradesService {
     private readonly userModel: Model<UserDocument>,
     @InjectModel(Attendance.name)
     private readonly attendanceModel: Model<AttendanceDocument>,
+    private readonly authz: AccessPolicyService,
   ) {}
 
   // ==================== GRADING SHEET METHODS ====================
@@ -270,65 +287,103 @@ export class GradesService {
   }
 
   /**
-   * Chấm bài - Tạo grade record + update submission
+   * Chấm bài tập/kiểm tra (POST /grades/assignment). Chấm lần đầu thì tạo điểm;
+   * đã có điểm thì cập nhật (chấm lại).
+   * Quyền: admin, hoặc giáo viên dạy lớp của bài tập. Không có quyền hoặc id sai => 404.
+   * feedback không gửi thì giữ nhận xét cũ; gửi chuỗi rỗng thì xoá nhận xét.
    */
-  async gradeAssignment(teacher: UserDocument, dto: GradeAssignmentDto) {
-    const submission = await this.submissionModel
-      .findById(dto.submissionId)
-      .populate('assignmentId')
+  async gradeAssignment(
+    actor: Actor,
+    dto: GradeAssignmentDto,
+  ): Promise<Record<string, unknown> & { regraded: boolean; previousScore: number | null }> {
+    if (!isObjectIdString(dto.submissionId)) this.notFound();
+    const submission = await this.submissionModel.findById(dto.submissionId).exec();
+    if (!submission) this.notFound();
+
+    const assignment = await this.assignmentModel
+      .findById(submission.assignmentId, { classId: 1, subjectId: 1, maxScore: 1 })
+      .lean<{
+        _id: Types.ObjectId;
+        classId: Types.ObjectId;
+        subjectId?: Types.ObjectId;
+        maxScore: number;
+      }>()
       .exec();
-
-    if (!submission) {
-      throw new NotFoundException('Submission not found');
+    if (!assignment) this.notFound();
+    if (!this.authz.isAdmin(actor)) {
+      const classId = toIdString(assignment.classId);
+      if (!classId) this.notFound();
+      await this.authz.assertCanTeachClass(actor, classId);
     }
-
-    const assignment = submission.assignmentId as any;
 
     if (dto.score > assignment.maxScore) {
-      throw new BadRequestException(
-        `Score cannot exceed maxScore (${assignment.maxScore})`,
-      );
+      throw new BadRequestException({
+        statusCode: 400,
+        code: GRADE_ERROR.SCORE_EXCEEDS_MAX,
+        message: `Điểm không được lớn hơn điểm tối đa của bài (${assignment.maxScore})`,
+        maxScore: assignment.maxScore,
+      });
     }
 
-    const existingGrade = await this.gradeModel
-      .findOne({
-        studentId: submission.studentId,
-        assignmentId: assignment._id,
-      })
+    const filter = {
+      studentId: submission.studentId,
+      assignmentId: assignment._id,
+    };
+    const existing = await this.gradeModel
+      .findOne(filter, { _id: 1, score: 1 })
+      .sort({ gradedAt: -1 })
+      .lean<{ _id: Types.ObjectId; score: number }>()
       .exec();
 
-    if (existingGrade) {
-      throw new BadRequestException('This assignment has already been graded');
-    }
-
-    const grade = new this.gradeModel({
-      studentId: submission.studentId,
+    const now = new Date();
+    const set: Record<string, unknown> = {
       classId: assignment.classId,
       subjectId: assignment.subjectId,
-      assignmentId: assignment._id,
       score: dto.score,
       maxScore: assignment.maxScore,
-      type: 'assignment',
-      gradedBy: teacher._id,
-      gradedAt: new Date(),
-      feedback: dto.feedback,
-    });
+      type: GradeType.Assignment,
+      gradedBy: new Types.ObjectId(actor.id),
+      gradedAt: now,
+    };
+    const feedback = dto.feedback?.trim();
+    if (dto.feedback !== undefined) set.feedback = feedback || undefined;
 
-    await grade.save();
+    let gradeId: Types.ObjectId;
+    if (existing) {
+      const update: Record<string, unknown> = { $set: set };
+      if (dto.feedback !== undefined && !feedback) {
+        delete set.feedback;
+        update.$unset = { feedback: 1 };
+      }
+      await this.gradeModel.updateOne({ _id: existing._id }, update).exec();
+      gradeId = existing._id;
+    } else {
+      const created = await this.gradeModel.create({
+        ...filter,
+        ...set,
+        feedback: feedback || undefined,
+      });
+      gradeId = created._id;
+    }
 
     submission.graded = true;
     submission.grade = dto.score;
     submission.maxScore = assignment.maxScore;
     await submission.save();
 
-    return this.gradeModel
-      .findById(grade._id)
+    const grade = await this.gradeModel
+      .findById(gradeId)
       .populate('studentId', 'name email')
       .populate('assignmentId', 'title type')
       .populate('classId', 'name')
       .populate('subjectId', 'name')
       .populate('gradedBy', 'name email')
       .exec();
+    return {
+      ...(grade?.toJSON() ?? {}),
+      regraded: !!existing,
+      previousScore: existing ? existing.score : null,
+    };
   }
 
   /**

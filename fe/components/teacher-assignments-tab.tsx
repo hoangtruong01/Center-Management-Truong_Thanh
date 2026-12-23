@@ -78,7 +78,12 @@ export default function TeacherAssignmentsTab() {
             setSelectedSubmission(null);
         } catch (error) {
             console.error('Failed to grade submission:', error);
-            alert('Không thể chấm bài. Vui lòng thử lại.');
+            const message = error instanceof Error ? error.message : '';
+            alert(
+                message && !message.startsWith('Request failed')
+                    ? `Không lưu được điểm: ${message}`
+                    : 'Không thể chấm bài. Vui lòng thử lại.',
+            );
         }
     };
 
@@ -521,9 +526,17 @@ function SubmissionsModal({
                                                 </button>
                                             )}
                                             {submission.graded && (
-                                                <div className="px-3 py-1 text-sm bg-green-100 text-green-800 rounded">
-                                                    Điểm: {submission.score ?? submission.grade}/{submission.maxScore}
-                                                </div>
+                                                <>
+                                                    <div className="px-3 py-1 text-sm bg-green-100 text-green-800 rounded">
+                                                        Điểm: {submission.score ?? submission.grade}/{submission.maxScore}
+                                                    </div>
+                                                    <button
+                                                        onClick={() => onGrade(submission)}
+                                                        className="px-3 py-1 text-sm border border-gray-300 rounded hover:bg-gray-100"
+                                                    >
+                                                        Chấm lại
+                                                    </button>
+                                                </>
                                             )}
                                         </div>
                                     </div>
@@ -555,9 +568,14 @@ function GradeModal({
     onClose: () => void;
     onSubmit: (score: number, feedback?: string) => Promise<void>;
 }) {
+    // Chấm lại: điền sẵn điểm và nhận xét cũ.
+    const isRegrade = submission.graded;
+    const previousScore = submission.score ?? submission.grade;
     // Giữ chuỗi gõ vào để nhận cả dấu phẩy ("8,5").
-    const [scoreText, setScoreText] = useState('');
-    const [feedback, setFeedback] = useState('');
+    const [scoreText, setScoreText] = useState(
+        isRegrade && typeof previousScore === 'number' ? String(previousScore).replace('.', ',') : '',
+    );
+    const [feedback, setFeedback] = useState(submission.feedback ?? '');
     const [loading, setLoading] = useState(false);
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -588,11 +606,18 @@ function GradeModal({
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
             <Card className="max-w-md w-full">
                 <div className="p-6">
-                    <h3 className="text-xl font-bold text-gray-900 mb-4">Chấm Điểm</h3>
+                    <h3 className="text-xl font-bold text-gray-900 mb-4">
+                        {isRegrade ? 'Chấm lại' : 'Chấm Điểm'}
+                    </h3>
 
                     <div className="mb-4 p-3 bg-gray-50 rounded">
                         <p className="text-sm font-medium text-gray-900">{submission.studentId.name}</p>
                         <p className="text-xs text-gray-600">{submission.studentId.email}</p>
+                        {isRegrade && typeof previousScore === 'number' && (
+                            <p className="mt-1 text-xs text-gray-600">
+                                Điểm hiện tại: {previousScore}/{submission.maxScore ?? maxScore}. Lưu sẽ thay điểm cũ.
+                            </p>
+                        )}
                     </div>
 
                     <form onSubmit={handleSubmit} className="space-y-4">
