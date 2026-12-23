@@ -2,6 +2,7 @@ import { create } from "zustand";
 import api from "../api";
 import { friendlyError } from "@/lib/errors";
 import { expenseBody } from "@/lib/finance/expense";
+import { ADMIN_PAYROLL_ENABLED } from "@/lib/finance/flags";
 
 export interface FinanceDashboard {
   branchId: string;
@@ -144,7 +145,6 @@ interface FinanceState {
   fetchPayroll: (branchId: string, month?: number, year?: number) => Promise<void>;
   fetchMyPayouts: () => Promise<void>;
   confirmPayout: (payoutId: string) => Promise<void>;
-  payTeacher: (data: any) => Promise<void>;
   createExpense: (data: CreateExpenseDto) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
   clearError: () => void;
@@ -225,6 +225,12 @@ export const useFinanceStore = create<FinanceState>((set) => ({
   },
 
   fetchPayroll: async (branchId, month, year) => {
+    // GET /admin/finance/payroll does not exist on the server yet (404).
+    // The screen is already hidden by the flag; never call it while off.
+    if (!ADMIN_PAYROLL_ENABLED) {
+      set({ payrollSummaries: [] });
+      return;
+    }
     set({ isLoading: true, error: null });
     try {
       const params: any = { branchId };
@@ -279,20 +285,6 @@ export const useFinanceStore = create<FinanceState>((set) => ({
       set({
         isLoading: false,
         error: friendlyError(error, "Lỗi khi xác nhận nhận tiền"),
-      });
-      throw error;
-    }
-  },
-
-  payTeacher: async (data) => {
-    set({ isLoading: true, error: null });
-    try {
-      await api.post("/admin/finance/payroll/payout", data);
-      set({ isLoading: false });
-    } catch (error: any) {
-      set({
-        isLoading: false,
-        error: friendlyError(error, "Lỗi khi thông báo lương"),
       });
       throw error;
     }

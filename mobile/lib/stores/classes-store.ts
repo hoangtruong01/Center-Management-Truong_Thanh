@@ -98,20 +98,6 @@ interface CreateClassData {
   endDate?: string;
 }
 
-interface UpdateClassData {
-  name?: string;
-  description?: string;
-  subject?: string;
-  grade?: string;
-  teacherId?: string;
-  branchId?: string;
-  schedule?: ClassSchedule[];
-  maxStudents?: number;
-  status?: "active" | "inactive" | "completed";
-  startDate?: string;
-  endDate?: string;
-}
-
 interface ClassesState {
   classes: Class[];
   currentClass: Class | null;
@@ -121,7 +107,6 @@ interface ClassesState {
   fetchClasses: (branchId?: string, studentId?: string) => Promise<void>;
   fetchClassById: (id: string) => Promise<void>;
   createClass: (data: CreateClassData) => Promise<Class>;
-  updateClass: (id: string, data: UpdateClassData) => Promise<Class>;
   deleteClass: (id: string) => Promise<void>;
   checkStudentScheduleConflicts: (
     classId: string,
@@ -251,28 +236,6 @@ export const useClassesStore = create<ClassesState>((set, get) => ({
       return newClass;
     } catch (error: any) {
       const errorMessage = translateErrorMessage(error, "Lỗi khi tạo lớp học");
-      set({ error: errorMessage, isLoading: false });
-      throw new Error(errorMessage);
-    }
-  },
-
-  updateClass: async (id: string, data: UpdateClassData) => {
-    set({ isLoading: true, error: null });
-    try {
-      const response = await api.patch(`/classes/${id}`, data);
-      const updatedClass = normalizeClass(response.data);
-      set((state) => ({
-        classes: state.classes.map((c) => (c._id === id ? updatedClass : c)),
-        currentClass:
-          state.currentClass?._id === id ? updatedClass : state.currentClass,
-        isLoading: false,
-      }));
-      return updatedClass;
-    } catch (error: any) {
-      const errorMessage = translateErrorMessage(
-        error,
-        "Lỗi khi cập nhật lớp học",
-      );
       set({ error: errorMessage, isLoading: false });
       throw new Error(errorMessage);
     }

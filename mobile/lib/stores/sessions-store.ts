@@ -39,7 +39,6 @@ interface SessionsState {
   }) => Promise<void>;
   fetchSessionById: (id: string) => Promise<Session>;
   createSession: (data: Partial<Session>) => Promise<Session>;
-  updateSession: (id: string, data: Partial<Session>) => Promise<void>;
   setSelectedSession: (session: Session | null) => void;
   clearError: () => void;
 }
@@ -99,32 +98,6 @@ export const useSessionsStore = create<SessionsState>((set, get) => ({
       const errorMessage = translateErrorMessage(
         error,
         "Không thể tạo buổi học"
-      );
-      set({ error: errorMessage, isLoading: false });
-      throw new Error(errorMessage);
-    }
-  },
-
-  updateSession: async (id: string, data: Partial<Session>) => {
-    set({ isLoading: true, error: null });
-    try {
-      const response = await api.patch(`/sessions/${id}`, data);
-      const updatedSession = response.data;
-
-      set((state) => ({
-        sessions: state.sessions.map((s) =>
-          s._id === id ? updatedSession : s
-        ),
-        selectedSession:
-          state.selectedSession?._id === id
-            ? updatedSession
-            : state.selectedSession,
-        isLoading: false,
-      }));
-    } catch (error: any) {
-      const errorMessage = translateErrorMessage(
-        error,
-        "Không thể cập nhật buổi học"
       );
       set({ error: errorMessage, isLoading: false });
       throw new Error(errorMessage);

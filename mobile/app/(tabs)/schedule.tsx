@@ -146,10 +146,6 @@ export default function ScheduleScreen() {
   >(null);
   const [isCreatingSession, setIsCreatingSession] = useState(false);
   const [isDeletingSession, setIsDeletingSession] = useState(false);
-  const [showDeleteOccurrenceForm, setShowDeleteOccurrenceForm] =
-    useState(false);
-  const [deleteOccurrenceReason, setDeleteOccurrenceReason] = useState("");
-  const [isDeletingOccurrence, setIsDeletingOccurrence] = useState(false);
 
   const isAdmin = user?.role === "admin";
   const isTeacher = user?.role === "teacher";
@@ -1038,8 +1034,6 @@ export default function ScheduleScreen() {
   // Handle class detail click
   const handleClassPress = (cls: any) => {
     setSelectedScheduleItem(null);
-    setShowDeleteOccurrenceForm(false);
-    setDeleteOccurrenceReason("");
     setSelectedClassDetail(cls);
     setShowClassDetailModal(true);
   };
@@ -1373,8 +1367,6 @@ export default function ScheduleScreen() {
             const cls = adminClassList.find((c) => c._id === item.classId);
             if (cls) {
               setSelectedClassDetail(cls);
-              setShowDeleteOccurrenceForm(false);
-              setDeleteOccurrenceReason("");
               setShowClassDetailModal(true);
             }
           }
@@ -1604,88 +1596,6 @@ export default function ScheduleScreen() {
         },
       ],
     );
-  };
-
-  const handleDeleteSelectedOccurrence = async () => {
-    if (!selectedScheduleItem || selectedScheduleItem.isIrregular) {
-      return;
-    }
-
-    const reason = deleteOccurrenceReason.trim();
-    if (!reason) {
-      Alert.alert("Thiếu thông tin", "Vui lòng nhập lý do xóa buổi học.");
-      return;
-    }
-
-    const [startHour, startMinute] = selectedScheduleItem.startTime
-      .split(":")
-      .map(Number);
-    const [endHour, endMinute] = selectedScheduleItem.endTime
-      .split(":")
-      .map(Number);
-
-    const startDate = new Date(selectedDate);
-    startDate.setHours(startHour, startMinute, 0, 0);
-    const endDate = new Date(selectedDate);
-    endDate.setHours(endHour, endMinute, 0, 0);
-
-    const existingSession = adminDaySessions.find((session: any) => {
-      const classId =
-        typeof session.classId === "object"
-          ? session.classId?._id
-          : session.classId;
-
-      if (classId !== selectedScheduleItem.classId) return false;
-
-      const sStart = new Date(session.startTime);
-      const sEnd = new Date(session.endTime);
-      return (
-        sStart.getTime() === startDate.getTime() &&
-        sEnd.getTime() === endDate.getTime()
-      );
-    });
-
-    try {
-      setIsDeletingOccurrence(true);
-
-      if (existingSession) {
-        if ((existingSession.status || "").toLowerCase() !== "cancelled") {
-          await api.patch(`/sessions/${existingSession._id}`, {
-            status: "cancelled",
-            note: reason,
-          });
-        }
-      } else {
-        const createdRes = await api.post("/sessions", {
-          classId: selectedScheduleItem.classId,
-          startTime: startDate.toISOString(),
-          endTime: endDate.toISOString(),
-          room: selectedScheduleItem.room,
-          type: "regular",
-          note: reason,
-        });
-
-        const createdSessionId = createdRes?.data?._id;
-        if (createdSessionId) {
-          await api.patch(`/sessions/${createdSessionId}`, {
-            status: "cancelled",
-            note: reason,
-          });
-        }
-      }
-
-      setShowDeleteOccurrenceForm(false);
-      setDeleteOccurrenceReason("");
-      Alert.alert("Thành công", "Đã xóa buổi học của ngày đã chọn.");
-      await loadSchedule();
-    } catch (error: any) {
-      Alert.alert(
-        "Lỗi",
-        sessionErrorMessage(error, "Không thể xóa buổi học đã chọn."),
-      );
-    } finally {
-      setIsDeletingOccurrence(false);
-    }
   };
 
   // Admin View

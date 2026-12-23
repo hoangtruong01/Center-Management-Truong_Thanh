@@ -83,7 +83,7 @@ const getSubjectColors = (subject: string): [string, string] => {
 };
 
 export default function ClassesScreen() {
-  const { classes, isLoading, fetchClasses, updateClass, createClass } =
+  const { classes, isLoading, fetchClasses, createClass } =
     useClassesStore();
   const { branches, fetchBranches } = useBranchesStore();
   const { users, fetchUsers } = useUsersStore();

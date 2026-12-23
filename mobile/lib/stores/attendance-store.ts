@@ -27,15 +27,11 @@ interface AttendanceState {
     studentId?: string;
   }) => Promise<void>;
   fetchSessionAttendance: (sessionId: string) => Promise<AttendanceRecord[]>;
-  updateAttendance: (
-    sessionId: string,
-    studentId: string,
-    status: AttendanceRecord["status"]
-  ) => Promise<void>;
   clearError: () => void;
 }
 
-export const useAttendanceStore = create<AttendanceState>((set, get) => ({
+// Marking attendance goes through lib/offline/attendance-queue.ts (with ?notify=1).
+export const useAttendanceStore = create<AttendanceState>((set) => ({
   attendance: [],
   isLoading: false,
   error: null,
@@ -68,25 +64,6 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
       );
       set({ error: errorMessage, isLoading: false });
       return [];
-    }
-  },
-
-  updateAttendance: async (sessionId, studentId, status) => {
-    try {
-      // ?notify=1: the server warns the student/parents of an absence or a late arrival.
-      await api.post(
-        "/attendance",
-        { sessionId, studentId, status },
-        { params: { notify: "1" } },
-      );
-      // Refresh attendance after update
-      await get().fetchAttendance({ sessionId });
-    } catch (error: any) {
-      const errorMessage = translateErrorMessage(
-        error,
-        "Không thể cập nhật điểm danh"
-      );
-      set({ error: errorMessage });
     }
   },
 

@@ -172,8 +172,10 @@ const test = async (name, fn) => {
         assert.match(call, /notify: "1"/, `${f}: POST ${m[0]} without ?notify=1`);
       }
     }
+    // attendance-store's unused updateAttendance was removed (#D): marking goes
+    // through the offline queue only; any POST /attendance left must carry notify=1 (loop above).
     const store = fs.readFileSync(path.join(mobile, "lib/stores/attendance-store.ts"), "utf8");
-    assert.match(store, /api\.post\(\s*"\/attendance",[\s\S]{0,120}\{ params: \{ notify: "1" \} \}/);
+    assert.ok(!/api\.post\(/.test(store), "attendance-store posts attendance again: add ?notify=1 and a test");
   });
 
   console.log(`${passed} passed`);
