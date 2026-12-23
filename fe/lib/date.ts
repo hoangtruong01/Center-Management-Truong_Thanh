@@ -1,0 +1,20 @@
+/**
+ * Ngày theo lịch của máy người dùng (ở Việt Nam là giờ UTC+7).
+ *
+ * Không dùng `date.toISOString().split("T")[0]`: toISOString là giờ UTC, nên ở Việt Nam
+ * mọi thời điểm từ 00:00 đến 06:59 sáng bị tính sang NGÀY HÔM TRƯỚC. Giống mobile/lib/date.ts.
+ */
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** "YYYY-MM-DD" theo ngày của máy cho `date` (mặc định hôm nay). */
+export function toLocalDateString(date: Date = new Date()): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** Như toLocalDateString nhưng nhận chuỗi/Date tuỳ ý; trả "" nếu không hợp lệ. */
+export function toLocalDateInput(value: string | Date | undefined | null): string {
+  if (!value) return "";
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : toLocalDateString(date);
+}

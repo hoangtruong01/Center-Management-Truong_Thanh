@@ -37,6 +37,7 @@ import {
   StudentRankInfo,
 } from "@/lib/services/student-grading.service";
 import { GRADE_CATEGORY_LABELS } from "@/lib/services/teacher-grading.service";
+import { toLocalDateInput } from "@/lib/date";
 
 // Helper functions for week navigation
 const getStartOfWeek = (date: Date): Date => {
@@ -494,7 +495,7 @@ function SettingsModal({
     name: user.name,
     phone: user.phone || "",
     dateOfBirth: user.dateOfBirth
-      ? new Date(user.dateOfBirth).toISOString().split("T")[0]
+      ? toLocalDateInput(user.dateOfBirth)
       : "",
     gender: user.gender || "",
   });
@@ -831,7 +832,7 @@ function SettingsModal({
                       name: user.name,
                       phone: user.phone || "",
                       dateOfBirth: user.dateOfBirth
-                        ? new Date(user.dateOfBirth).toISOString().split("T")[0]
+                        ? toLocalDateInput(user.dateOfBirth)
                         : "",
                       gender: user.gender || "",
                     });

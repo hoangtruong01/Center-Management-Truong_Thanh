@@ -9,6 +9,7 @@ import { useClassesStore, type Class } from "@/lib/stores/classes-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import api from "@/lib/api";
 import { AlertCircle, Phone, CheckCircle2, XCircle, Clock, UserCheck, AlertTriangle } from "lucide-react";
+import { toLocalDateString } from "@/lib/date";
 
 interface AttendanceDetailModalProps {
   classData: Class;
@@ -173,7 +174,7 @@ function AttendanceDetailModal({
 }
 
 export default function AttendanceManager() {
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0]);
+  const [selectedDate, setSelectedDate] = useState(() => toLocalDateString());
   const [selectedBranchFilter, setSelectedBranchFilter] = useState("");
   const [selectedClassDetail, setSelectedClassDetail] = useState<Class | null>(null);
   const [searchQuery, setSearchQuery] = useState("");

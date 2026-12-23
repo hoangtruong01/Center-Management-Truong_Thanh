@@ -52,6 +52,7 @@ import {
   EvaluationCriteria,
 } from "@/lib/services/feedback.service";
 import api from "@/lib/api";
+import { toLocalDateString } from "@/lib/date";
 
 interface Branch {
   _id: string;
@@ -180,7 +181,7 @@ export default function AdminEvaluationManager() {
     setPeriodForm({
       name: "",
       description: "",
-      startDate: new Date().toISOString().split("T")[0],
+      startDate: toLocalDateString(),
       endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
         .toISOString()
         .split("T")[0],

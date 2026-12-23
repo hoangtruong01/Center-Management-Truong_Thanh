@@ -15,6 +15,7 @@ import { Branch, useBranchesStore } from "@/lib/stores/branches-store";
 import { SUBJECT_LIST } from "@/lib/constants/subjects";
 import { notificationService } from "@/lib/services/notificationService.service";
 import { toast } from "react-toastify";
+import { toLocalDateString } from "@/lib/date";
 
 interface SessionFormModalProps {
   session: Session | null;
@@ -223,7 +224,7 @@ export default function SessionFormModal({
         grade,
         title: session.title || "",
         room: session.room || "",
-        date: startDate.toISOString().split("T")[0],
+        date: toLocalDateString(startDate),
         startTime: startDate.toTimeString().slice(0, 5),
         endTime: endDate.toTimeString().slice(0, 5),
         type: session.type,

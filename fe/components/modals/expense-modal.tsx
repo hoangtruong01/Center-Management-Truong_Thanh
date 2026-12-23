@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { toLocalDateString } from "@/lib/date";
 
 interface ExpenseModalProps {
   isOpen: boolean;
@@ -25,7 +26,7 @@ export default function ExpenseModal({
   const [formData, setFormData] = useState({
     amount: "",
     description: "",
-    expenseDate: new Date().toISOString().split("T")[0],
+    expenseDate: toLocalDateString(),
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -58,7 +59,7 @@ export default function ExpenseModal({
       setFormData({
         amount: "",
         description: "",
-        expenseDate: new Date().toISOString().split("T")[0],
+        expenseDate: toLocalDateString(),
       });
       onClose();
     } catch (err: any) {
@@ -72,7 +73,7 @@ export default function ExpenseModal({
     setFormData({
       amount: "",
       description: "",
-      expenseDate: new Date().toISOString().split("T")[0],
+      expenseDate: toLocalDateString(),
     });
     setError("");
     onClose();
