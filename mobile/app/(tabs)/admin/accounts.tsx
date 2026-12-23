@@ -11,12 +11,28 @@ import {
   Alert,
   FlatList,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/lib/api";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import {
+  canReset,
+  createAccount,
+  isDisabledAccount,
+  MSG_CREATE_NOTE,
+  MSG_DISABLED_NOTE,
+  MSG_USER_GONE,
+  resetConfirmText,
+  resetErrorMessage,
+  resetPassword,
+} from "@/lib/accounts/temp-password";
+import TempPasswordSheet, {
+  TempPasswordInfo,
+} from "@/components/accounts/TempPasswordSheet";
 
 type UserRole = "student" | "parent" | "teacher" | "admin";
 
@@ -28,6 +44,7 @@ interface User {
   role: UserRole;
   phone?: string;
   isActive?: boolean;
+  status?: string;
   createdAt?: string;
 }
 
@@ -80,9 +97,19 @@ export default function AccountsManagementScreen() {
     fullName: "",
     email: "",
     phone: "",
-    password: "",
     role: "student" as UserRole,
   });
+
+  // Temporary password box: the password stays here only while it is open.
+  const currentUserId = useAuthStore((s) => s.user?._id);
+  const [tempInfo, setTempInfo] = useState<TempPasswordInfo | null>(null);
+  const [isResetting, setIsResetting] = useState(false);
+
+  // iOS cannot present a modal while another one is closing: wait for it.
+  const showTempPassword = (info: TempPasswordInfo) => {
+    if (Platform.OS === "ios") setTimeout(() => setTempInfo(info), 450);
+    else setTempInfo(info);
+  };
 
   // Stats
   const [stats, setStats] = useState({
@@ -173,30 +200,22 @@ export default function AccountsManagementScreen() {
       Alert.alert("Lỗi", "Vui lòng nhập email");
       return;
     }
-    if (!newUserForm.password.trim() || newUserForm.password.length < 6) {
-      Alert.alert("Lỗi", "Mật khẩu phải có ít nhất 6 ký tự");
-      return;
-    }
+    if (isCreating) return;
 
     setIsCreating(true);
     try {
-      await api.post("/users", {
-        name: newUserForm.fullName.trim(),
-        email: newUserForm.email.trim().toLowerCase(),
-        phone: newUserForm.phone.trim() || undefined,
-        password: newUserForm.password,
-        role: newUserForm.role,
-      });
-
-      // Accounts created by an admin must change this password at first
-      // login (server sets mustChangePassword; app/change-password).
-      Alert.alert(
-        "Thành công",
-        "Đã tạo tài khoản mới.\nNgười dùng sẽ phải đổi mật khẩu ở lần đăng nhập đầu.",
-      );
+      // No password is sent: the server makes a temporary one and returns
+      // it once. The user must change it at first login.
+      const created = await createAccount(newUserForm);
       setIsCreateModalVisible(false);
       resetCreateForm();
       fetchUsers();
+      showTempPassword({
+        title: "Đã tạo tài khoản",
+        name: created.name,
+        email: created.email,
+        password: created.tempPassword,
+      });
     } catch (error: any) {
       Alert.alert("Lỗi", friendlyError(error, "Không thể tạo tài khoản"));
     } finally {
@@ -209,9 +228,41 @@ export default function AccountsManagementScreen() {
       fullName: "",
       email: "",
       phone: "",
-      password: "",
       role: "student",
     });
+  };
+
+  const handleResetPassword = (user: User) => {
+    if (isResetting) return;
+    const name = getDisplayName(user);
+    Alert.alert("Cấp lại mật khẩu", resetConfirmText(name), [
+      { text: "Huỷ", style: "cancel" },
+      {
+        text: "Cấp lại",
+        onPress: async () => {
+          setIsResetting(true);
+          try {
+            const password = await resetPassword(user._id);
+            setIsDetailVisible(false);
+            showTempPassword({
+              title: "Đã cấp mật khẩu tạm mới",
+              name,
+              email: user.email,
+              password,
+            });
+          } catch (error) {
+            const message = resetErrorMessage(error);
+            Alert.alert("Lỗi", message);
+            if (message === MSG_USER_GONE) {
+              setIsDetailVisible(false);
+              fetchUsers();
+            }
+          } finally {
+            setIsResetting(false);
+          }
+        },
+      },
+    ]);
   };
 
   const renderUserCard = ({ item: user }: { item: User }) => {
@@ -525,6 +576,35 @@ export default function AccountsManagementScreen() {
               </View>
 
               <View style={styles.actionButtons}>
+                {canReset(selectedUser._id, currentUserId) && (
+                  <View>
+                    <TouchableOpacity
+                      style={[
+                        styles.actionButton,
+                        { backgroundColor: "#EEF2FF" },
+                        isResetting && { opacity: 0.6 },
+                      ]}
+                      onPress={() => handleResetPassword(selectedUser)}
+                      disabled={isResetting}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Cấp lại mật khẩu cho ${getDisplayName(selectedUser)}`}
+                    >
+                      {isResetting ? (
+                        <ActivityIndicator color="#4F46E5" />
+                      ) : (
+                        <Ionicons name="key-outline" size={20} color="#4F46E5" />
+                      )}
+                      <Text
+                        style={[styles.actionButtonText, { color: "#4F46E5" }]}
+                      >
+                        Cấp lại mật khẩu
+                      </Text>
+                    </TouchableOpacity>
+                    {isDisabledAccount(selectedUser) && (
+                      <Text style={styles.resetNote}>{MSG_DISABLED_NOTE}</Text>
+                    )}
+                  </View>
+                )}
                 <TouchableOpacity
                   style={[
                     styles.actionButton,
@@ -681,20 +761,14 @@ export default function AccountsManagementScreen() {
               />
             </View>
 
-            {/* Password */}
-            <Text style={styles.formLabel}>Mật khẩu *</Text>
-            <View style={styles.inputContainer}>
-              <Ionicons name="lock-closed-outline" size={20} color="#6B7280" />
-              <TextInput
-                style={styles.formInput}
-                placeholder="Nhập mật khẩu (ít nhất 6 ký tự)"
-                placeholderTextColor="#9CA3AF"
-                secureTextEntry
-                value={newUserForm.password}
-                onChangeText={(text) =>
-                  setNewUserForm((prev) => ({ ...prev, password: text }))
-                }
+            {/* No password field: the server makes a temporary one. */}
+            <View style={styles.createNote}>
+              <Ionicons
+                name="information-circle-outline"
+                size={18}
+                color="#4F46E5"
               />
+              <Text style={styles.createNoteText}>{MSG_CREATE_NOTE}</Text>
             </View>
 
             {/* Submit Button */}
@@ -718,6 +792,8 @@ export default function AccountsManagementScreen() {
           </ScrollView>
         </SafeAreaView>
       </Modal>
+
+      <TempPasswordSheet info={tempInfo} onClose={() => setTempInfo(null)} />
     </SafeAreaView>
   );
 }
@@ -1038,6 +1114,26 @@ const styles = StyleSheet.create({
   actionButtonText: {
     fontSize: 15,
     fontWeight: "600",
+  },
+  resetNote: {
+    fontSize: 12,
+    color: "#B45309",
+    marginTop: 6,
+    textAlign: "center",
+  },
+  createNote: {
+    flexDirection: "row",
+    gap: 8,
+    backgroundColor: "#EEF2FF",
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 20,
+  },
+  createNoteText: {
+    flex: 1,
+    fontSize: 13,
+    color: "#3730A3",
+    lineHeight: 19,
   },
   // Add Button in Header
   addButton: {
