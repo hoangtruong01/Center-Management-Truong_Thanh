@@ -1,0 +1,463 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import { useChildrenStore } from "@/lib/stores/children-store";
+import { useNetworkStatus } from "@/lib/network-status";
+import { friendlyError } from "@/lib/errors";
+import {
+  Assignment,
+  fetchAssignment,
+  fetchOwnSubmission,
+  fileNameOf,
+  formatDue,
+  formatScore,
+  formatShort,
+  pillFor,
+  stateOf,
+  Submission,
+  submitAssignment,
+  SUBMISSION_CONTENT_MAX,
+  typeLabel,
+  UPLOAD_ENABLED,
+} from "@/lib/assignments/api";
+import {
+  COLORS,
+  LoadingState,
+  MessageState,
+  Pill,
+  ScreenHeader,
+  styles as ui,
+} from "@/components/assignments/ui";
+
+const draftKey = (userId: string, assignmentId: string) =>
+  `assignment-draft:${userId}:${assignmentId}`;
+
+const openFile = (url: string) => {
+  Linking.openURL(url).catch(() =>
+    Alert.alert("Không mở được tệp", "Vui lòng thử lại sau."),
+  );
+};
+
+export default function AssignmentDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const user = useAuthStore((s) => s.user);
+  const isParent = user?.role === "parent";
+  const isStudent = user?.role === "student";
+  const selectedChild = useChildrenStore((s) => s.selectedChild);
+  const studentId = isParent ? selectedChild?._id : user?._id;
+  const offline = useNetworkStatus((s) => s.offline);
+
+  const [assignment, setAssignment] = useState<Assignment | null>(null);
+  const [submission, setSubmission] = useState<Submission | undefined>();
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [content, setContent] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const draftLoaded = useRef(false);
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    try {
+      setError(null);
+      const [a, s] = await Promise.all([
+        fetchAssignment(id),
+        studentId ? fetchOwnSubmission(studentId, id) : Promise.resolve(undefined),
+      ]);
+      setAssignment(a);
+      setSubmission(s);
+    } catch (e: any) {
+      setError(
+        e?.response?.status === 404
+          ? "Không tìm thấy bài tập, hoặc bạn không có quyền xem bài này."
+          : friendlyError(e, "Không tải được bài tập."),
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [id, studentId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Draft kept on the phone so a closed app or lost connection loses nothing
+  useEffect(() => {
+    if (!isStudent || !user?._id || !id) return;
+    AsyncStorage.getItem(draftKey(user._id, id))
+      .then((saved) => {
+        if (saved) setContent((current) => current || saved);
+      })
+      .finally(() => {
+        draftLoaded.current = true;
+      });
+  }, [isStudent, user?._id, id]);
+
+  useEffect(() => {
+    if (!isStudent || !user?._id || !id || !draftLoaded.current) return;
+    const key = draftKey(user._id, id);
+    const timer = setTimeout(() => {
+      (content.trim() ? AsyncStorage.setItem(key, content) : AsyncStorage.removeItem(key)).catch(
+        () => {},
+      );
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [content, isStudent, user?._id, id]);
+
+  const doSubmit = async () => {
+    if (!assignment || !user?._id) return;
+    setSubmitting(true);
+    try {
+      const created = await submitAssignment({ assignmentId: assignment._id, content });
+      setSubmission(created);
+      AsyncStorage.removeItem(draftKey(user._id, assignment._id)).catch(() => {});
+      setContent("");
+      Alert.alert(
+        "Đã nộp bài",
+        created.status === "late"
+          ? "Bài của em đã được ghi nhận là nộp muộn."
+          : "Bài của em đã được gửi cho giáo viên.",
+      );
+    } catch (e: any) {
+      // Submitted already (e.g. from another phone): show that submission
+      const message = String(e?.response?.data?.message ?? "");
+      if (e?.response?.status === 400 && /already submitted/i.test(message)) {
+        Alert.alert("Bài này đã được nộp", "Bài nộp trước đó được hiển thị bên dưới.");
+        load();
+        return;
+      }
+      Alert.alert(
+        "Chưa nộp được bài",
+        `${friendlyError(e, "Vui lòng thử lại.")}\nBài làm vẫn được giữ trên máy.`,
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const confirmSubmit = () => {
+    if (!content.trim()) {
+      Alert.alert("Chưa có bài làm", "Em hãy nhập bài làm trước khi nộp.");
+      return;
+    }
+    Alert.alert(
+      "Nộp bài?",
+      "Sau khi nộp sẽ không sửa được bài làm.",
+      [
+        { text: "Xem lại", style: "cancel" },
+        { text: "Nộp bài", onPress: doSubmit },
+      ],
+    );
+  };
+
+  if (loading) {
+    return (
+      <View style={local.container}>
+        <ScreenHeader title="Chi tiết bài tập" />
+        <LoadingState />
+      </View>
+    );
+  }
+
+  if (error || !assignment) {
+    return (
+      <View style={local.container}>
+        <ScreenHeader title="Chi tiết bài tập" />
+        <MessageState
+          icon="alert-circle-outline"
+          title="Không mở được bài tập"
+          text={error || undefined}
+          actionLabel="Thử lại"
+          onAction={() => {
+            setLoading(true);
+            load();
+          }}
+        />
+      </View>
+    );
+  }
+
+  const state = stateOf(assignment, submission);
+  const canSubmit = isStudent && !submission;
+  const childName = selectedChild?.fullName || selectedChild?.name || "Con";
+
+  return (
+    <KeyboardAvoidingView
+      style={local.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <ScreenHeader title="Chi tiết bài tập" />
+      <ScrollView
+        contentContainerStyle={local.content}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              load();
+            }}
+          />
+        }
+      >
+        {canSubmit && state === "overdue" && (
+          <Text style={local.banner}>
+            Đã quá hạn. Em vẫn nộp được, bài sẽ được ghi là nộp muộn.
+          </Text>
+        )}
+
+        <View style={ui.card}>
+          <Pill
+            pill={{
+              label: `${typeLabel(assignment.type)} · ${assignment.className}`,
+              color: "#1D4ED8",
+              background: "#DBEAFE",
+            }}
+          />
+          <Text style={local.title}>{assignment.title}</Text>
+          <Text style={local.meta}>
+            {[
+              assignment.teacherName,
+              `Hạn ${formatDue(assignment.dueDate)}`,
+              `Tối đa ${formatScore(assignment.maxScore)} điểm`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Text>
+          {assignment.description ? (
+            <Text style={local.body}>{assignment.description}</Text>
+          ) : null}
+          {assignment.attachments.map((url) => (
+            <FileRow key={url} url={url} />
+          ))}
+        </View>
+
+        {submission ? (
+          <SubmissionView
+            assignment={assignment}
+            submission={submission}
+            ownerLabel={isParent ? `Bài ${childName} đã nộp` : "Bài em đã nộp"}
+          />
+        ) : isParent ? (
+          <View style={[ui.card, local.row]}>
+            <Pill pill={pillFor({ assignment, state })} />
+            <Text style={local.meta}>{childName} chưa nộp bài này</Text>
+          </View>
+        ) : canSubmit ? (
+          <View style={ui.card}>
+            <Text style={local.sectionTitle}>Bài làm của em</Text>
+            <TextInput
+              value={content}
+              onChangeText={setContent}
+              placeholder="Nhập bài làm…"
+              placeholderTextColor="#9CA3AF"
+              multiline
+              maxLength={SUBMISSION_CONTENT_MAX}
+              style={local.input}
+              textAlignVertical="top"
+              accessibilityLabel="Bài làm"
+            />
+            <Text style={local.counter}>
+              {content.length}/{SUBMISSION_CONTENT_MAX} ký tự · Bài đang làm được lưu nháp trên máy.
+            </Text>
+            {!UPLOAD_ENABLED && (
+              <Text style={local.note}>
+                Gửi kèm ảnh hoặc file bài làm sẽ có trong bản cập nhật tới.
+              </Text>
+            )}
+          </View>
+        ) : null}
+      </ScrollView>
+
+      {canSubmit && (
+        <View style={local.footer}>
+          <TouchableOpacity
+            onPress={confirmSubmit}
+            disabled={submitting || offline}
+            style={[local.submit, (submitting || offline) && local.submitDisabled]}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: submitting || offline }}
+          >
+            {submitting ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={local.submitText}>Nộp bài</Text>
+            )}
+          </TouchableOpacity>
+          <Text style={local.footerNote}>
+            {offline
+              ? "Mất kết nối máy chủ. Bài làm vẫn được giữ, nộp lại khi có mạng."
+              : "Nộp rồi sẽ không sửa được bài làm."}
+          </Text>
+        </View>
+      )}
+    </KeyboardAvoidingView>
+  );
+}
+
+function SubmissionView({
+  assignment,
+  submission,
+  ownerLabel,
+}: {
+  assignment: Assignment;
+  submission: Submission;
+  ownerLabel: string;
+}) {
+  const max = submission.maxScore ?? assignment.maxScore;
+  return (
+    <>
+      {submission.graded ? (
+        <View style={[ui.card, local.scoreCard]}>
+          <View style={local.scoreCircle}>
+            <Text style={local.scoreValue}>{formatScore(submission.grade ?? 0)}</Text>
+            <Text style={local.scoreMax}>/ {formatScore(max)}</Text>
+          </View>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={local.sectionTitle}>Đã chấm</Text>
+            <Text style={local.meta}>
+              {submission.status === "late" ? "Nộp muộn" : "Nộp đúng hạn"} lúc{" "}
+              {formatShort(submission.submittedAt)}
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <View style={[ui.card, local.row]}>
+          <Pill
+            pill={
+              submission.status === "late"
+                ? { label: "Nộp muộn", color: "#92400E", background: "#FEF3C7" }
+                : { label: "Đã nộp", color: "#047857", background: "#D1FAE5" }
+            }
+          />
+          <Text style={[local.meta, { flex: 1 }]}>
+            Nộp lúc {formatShort(submission.submittedAt)} · Đang chờ giáo viên chấm
+          </Text>
+        </View>
+      )}
+
+      <View style={ui.card}>
+        <Text style={local.sectionTitle}>{ownerLabel}</Text>
+        {submission.content ? <Text style={local.body}>{submission.content}</Text> : null}
+        {submission.fileUrls.map((url) => (
+          <FileRow key={url} url={url} />
+        ))}
+        {!submission.content && submission.fileUrls.length === 0 ? (
+          <Text style={local.meta}>Không có nội dung.</Text>
+        ) : null}
+      </View>
+    </>
+  );
+}
+
+function FileRow({ url }: { url: string }) {
+  const name = fileNameOf(url);
+  return (
+    <TouchableOpacity
+      onPress={() => openFile(url)}
+      style={local.file}
+      accessibilityRole="link"
+      accessibilityLabel={`Mở tệp ${name}`}
+    >
+      <Ionicons name="document-attach-outline" size={20} color="#DC2626" />
+      <Text style={local.fileName} numberOfLines={1}>
+        {name}
+      </Text>
+      <Text style={local.fileOpen}>Mở</Text>
+    </TouchableOpacity>
+  );
+}
+
+const local = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.background },
+  content: { padding: 16, gap: 10, paddingBottom: 24 },
+  banner: {
+    backgroundColor: "#FEF3C7",
+    color: "#92400E",
+    borderRadius: 12,
+    padding: 12,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  title: { fontSize: 18, fontWeight: "700", color: COLORS.text },
+  meta: { fontSize: 13, color: COLORS.muted },
+  body: { fontSize: 14, color: "#374151", lineHeight: 21 },
+  sectionTitle: { fontSize: 15, fontWeight: "700", color: COLORS.text },
+  row: { flexDirection: "row", alignItems: "center", gap: 10 },
+  file: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: "#F9FAFB",
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    minHeight: 44,
+  },
+  fileName: { flex: 1, fontSize: 13, color: COLORS.text },
+  fileOpen: { fontSize: 13, fontWeight: "600", color: COLORS.primary },
+  input: {
+    minHeight: 140,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 10,
+    padding: 10,
+    fontSize: 15,
+    color: COLORS.text,
+  },
+  counter: { fontSize: 12, color: COLORS.muted },
+  note: {
+    fontSize: 12,
+    color: "#1E3A8A",
+    backgroundColor: "#EFF6FF",
+    borderRadius: 8,
+    padding: 8,
+  },
+  scoreCard: { flexDirection: "row", alignItems: "center", gap: 16 },
+  scoreCircle: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: "#D1FAE5",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  scoreValue: { fontSize: 28, fontWeight: "800", color: "#047857" },
+  scoreMax: { fontSize: 12, color: "#065F46" },
+  footer: {
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 20,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    gap: 6,
+  },
+  submit: {
+    minHeight: 50,
+    borderRadius: 12,
+    backgroundColor: COLORS.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  submitDisabled: { opacity: 0.5 },
+  submitText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+  footerNote: { fontSize: 12, color: COLORS.muted, textAlign: "center" },
+});

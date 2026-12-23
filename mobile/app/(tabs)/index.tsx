@@ -357,6 +357,14 @@ const getQuickActions = (
         onPress: () => router.push("/(tabs)/classes"),
       },
       {
+        icon: "document-text" as const,
+        label: "Bài tập",
+        subtitle: "Làm và nộp bài",
+        colors: ["#8B5CF6", "#7C3AED"],
+        badge: 0,
+        onPress: () => router.push("/assignments"),
+      },
+      {
         icon: "wallet" as const,
         label: "Thanh toán",
         subtitle:
@@ -385,6 +393,14 @@ const getQuickActions = (
         colors: ["#10B981", "#059669"],
         badge: 0,
         onPress: () => router.push("/(tabs)/classes"),
+      },
+      {
+        icon: "document-text" as const,
+        label: "Bài tập của con",
+        subtitle: "Tình trạng nộp, điểm",
+        colors: ["#8B5CF6", "#7C3AED"],
+        badge: 0,
+        onPress: () => router.push("/assignments"),
       },
       {
         icon: "chatbubbles" as const,
@@ -427,6 +443,14 @@ const getQuickActions = (
         colors: ["#6366F1", "#4F46E5"],
         badge: 0,
         onPress: () => router.push("/(tabs)/classes"),
+      },
+      {
+        icon: "create" as const,
+        label: "Chấm bài",
+        subtitle: "Bài nộp của lớp",
+        colors: ["#8B5CF6", "#7C3AED"],
+        badge: 0,
+        onPress: () => router.push("/assignments"),
       },
       {
         icon: "document-text" as const,

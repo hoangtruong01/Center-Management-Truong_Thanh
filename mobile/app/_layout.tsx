@@ -32,6 +32,16 @@ export default function RootLayout() {
             options={{ headerShown: false, gestureEnabled: false }}
           />
           <Stack.Screen name="grades/index" options={{ headerShown: false }} />
+          <Stack.Screen name="assignments/index" options={{ headerShown: false }} />
+          <Stack.Screen name="assignments/[id]" options={{ headerShown: false }} />
+          <Stack.Screen
+            name="assignments/submissions/[id]"
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="assignments/grade/[submissionId]"
+            options={{ headerShown: false }}
+          />
           <Stack.Screen name="leaderboard" options={{ headerShown: false }} />
           <Stack.Screen
             name="incidents-report"
