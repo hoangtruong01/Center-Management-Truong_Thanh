@@ -83,27 +83,45 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+/**
+ * Đăng nhập nhanh chỉ dùng khi phát triển. Bản build production (NODE_ENV=production)
+ * luôn tắt, kể cả khi lỡ đặt NEXT_PUBLIC_ENABLE_QUICK_LOGIN=true trên Vercel.
+ */
 const QUICK_LOGIN_ENABLED =
+  process.env.NODE_ENV !== "production" &&
   process.env.NEXT_PUBLIC_ENABLE_QUICK_LOGIN === "true";
 
-const QUICK_LOGIN_CREDENTIALS: Record<Role, QuickLoginConfig> = {
-  student: {
-    email: process.env.NEXT_PUBLIC_QUICK_LOGIN_STUDENT_EMAIL || "",
-    password: process.env.NEXT_PUBLIC_QUICK_LOGIN_STUDENT_PASSWORD || "",
-  },
-  teacher: {
-    email: process.env.NEXT_PUBLIC_QUICK_LOGIN_TEACHER_EMAIL || "",
-    password: process.env.NEXT_PUBLIC_QUICK_LOGIN_TEACHER_PASSWORD || "",
-  },
-  parent: {
-    email: process.env.NEXT_PUBLIC_QUICK_LOGIN_PARENT_EMAIL || "",
-    password: process.env.NEXT_PUBLIC_QUICK_LOGIN_PARENT_PASSWORD || "",
-  },
-  admin: {
-    email: process.env.NEXT_PUBLIC_QUICK_LOGIN_ADMIN_EMAIL || "",
-    password: process.env.NEXT_PUBLIC_QUICK_LOGIN_ADMIN_PASSWORD || "",
-  },
-};
+/**
+ * Next.js chép thẳng giá trị NEXT_PUBLIC_* vào mã gửi cho trình duyệt. Đọc mật khẩu
+ * sau nhánh "production" để bản build production loại bỏ hẳn đoạn này (không lộ mật khẩu).
+ */
+function quickLoginCredential(role: Role): QuickLoginConfig {
+  if (process.env.NODE_ENV === "production") return { email: "", password: "" };
+  switch (role) {
+    case "student":
+      return {
+        email: process.env.NEXT_PUBLIC_QUICK_LOGIN_STUDENT_EMAIL || "",
+        password: process.env.NEXT_PUBLIC_QUICK_LOGIN_STUDENT_PASSWORD || "",
+      };
+    case "teacher":
+      return {
+        email: process.env.NEXT_PUBLIC_QUICK_LOGIN_TEACHER_EMAIL || "",
+        password: process.env.NEXT_PUBLIC_QUICK_LOGIN_TEACHER_PASSWORD || "",
+      };
+    case "parent":
+      return {
+        email: process.env.NEXT_PUBLIC_QUICK_LOGIN_PARENT_EMAIL || "",
+        password: process.env.NEXT_PUBLIC_QUICK_LOGIN_PARENT_PASSWORD || "",
+      };
+    case "admin":
+      return {
+        email: process.env.NEXT_PUBLIC_QUICK_LOGIN_ADMIN_EMAIL || "",
+        password: process.env.NEXT_PUBLIC_QUICK_LOGIN_ADMIN_PASSWORD || "",
+      };
+    default:
+      return { email: "", password: "" };
+  }
+}
 
 const QUICK_LOGIN_FALLBACKS: Record<Role, QuickLoginConfig[]> = {
   student: [],
@@ -113,7 +131,8 @@ const QUICK_LOGIN_FALLBACKS: Record<Role, QuickLoginConfig[]> = {
 };
 
 function buildQuickLoginAttempts(role: Role): QuickLoginConfig[] {
-  const envCredential = QUICK_LOGIN_CREDENTIALS[role];
+  if (!QUICK_LOGIN_ENABLED) return [];
+  const envCredential = quickLoginCredential(role);
   const fallbacks = QUICK_LOGIN_FALLBACKS[role];
   const unique = new Map<string, QuickLoginConfig>();
 
@@ -252,7 +271,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
   const [contactSuccess, setContactSuccess] = useState(false);
 
   // Zustand stores
-  const { login } = useAuthStore();
+  const { login, logout } = useAuthStore();
   const { branches, fetchBranches } = useBranchesStore();
 
   // Fetch branches on mount
@@ -393,6 +412,8 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
             transition: Bounce,
           });
         }
+        // login() đã lưu token: phải đăng xuất, nếu không tài khoản vẫn ở trạng thái đăng nhập.
+        logout();
         setIsLoading(false);
         return false;
       }
@@ -418,6 +439,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
             transition: Bounce,
           });
         }
+        logout();
         setIsLoading(false);
         return false;
       }
