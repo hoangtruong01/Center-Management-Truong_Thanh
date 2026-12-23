@@ -65,12 +65,26 @@ db.feedbacks.aggregate([
 | C2 | **Tạo index mới (bắt buộc)** | `npm run db:indexes -- --all` | Mọi dòng ✓, không có ✖. Nếu dòng Feedback báo có đánh giá trùng: các bảng khác vẫn được tạo index, riêng index chống trùng đánh giá thì chưa. Gửi danh sách lệnh in ra cho dev, xử lý xong thì chạy lại lệnh. |
 | C3 | Kiểm tra lại index | `npm run db:indexes -- --check --all` | Mọi dòng `đủ index` |
 | C4 | Xác nhận index chống trùng đánh giá | mongosh: `db.feedbacks.getIndexes().filter(i => i.name === "uniq_submitted_feedback")` | Có 1 kết quả |
-| C5 | (Tuỳ chọn, chỉ khi database có dữ liệu cũ) Duyệt các buổi học do admin tạo trước đây đang ở trạng thái chờ | `npm run sessions:approve-admin` (chạy thử), đọc kết quả, rồi `npm run sessions:approve-admin -- --apply --confirm <tên db>` | Học sinh và phụ huynh thấy lại các buổi đó |
-| C6 | Kiểm tra sau triển khai (mục 3) | | |
+| C5 | (Nên làm khi database có dữ liệu cũ) Ghi ngày vào lớp cho học sinh đang có trong lớp | `npm run classes:backfill-enrollments -- --fix-auto-absent` (chạy thử), đọc `reports/class-enrollments-*.json`, rồi `npm run classes:backfill-enrollments -- --fix-auto-absent --apply --confirm <tên db>` | Chạy thử lại lần nữa thì báo 0 dòng cần ghi, 0 bản cần gỡ |
+| C6 | (Tuỳ chọn, chỉ khi database có dữ liệu cũ) Duyệt các buổi học do admin tạo trước đây đang ở trạng thái chờ | `npm run sessions:approve-admin` (chạy thử), đọc kết quả, rồi `npm run sessions:approve-admin -- --apply --confirm <tên db>` | Học sinh và phụ huynh thấy lại các buổi đó |
+| C7 | (Tuỳ chọn) Liệt kê file tài liệu mồ côi, xem mục 2.1 | `npm run documents:orphans -- --out ./reports/document-orphans.json` | Có báo cáo, script không xoá gì |
+| C8 | Kiểm tra sau triển khai (mục 3) | | |
+
+Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, với `.env` của đúng môi trường đó. Lệnh nào có `--apply` thì **chủ dự án tự chạy** sau khi đã đọc kết quả chạy thử.
 
 **Lượt quét điểm danh đầu tiên sau deploy** (tự chạy trong vòng 15 phút) sẽ ghi "vắng tự động" cho học sinh chưa được điểm danh ở các buổi đã duyệt, đã kết thúc trong 30 ngày qua. Lượt bù này không gửi thông báo nào. Trước Đợt 2, hệ thống chỉ ghi những bản này khi có người mở xem. Vì vậy báo cáo điểm danh của 30 ngày đó có thể tăng số "vắng tự động". Số mới khớp với những gì người dùng đã thấy trên app.
 
-**Vì sao C5:** trước Đợt 2, buổi học do admin tạo có thể còn ở trạng thái "chờ duyệt". Buổi chờ duyệt thì học sinh và phụ huynh không thấy, và hệ thống không tự ghi vắng. Lệnh mặc định chỉ chạy thử, và chỉ xét buổi trong tương lai. Muốn xét cả buổi đã qua thì thêm `--include-past`. Database mới thì bỏ qua bước này.
+**Ngày vào lớp:** hệ thống chỉ tính vắng ở các buổi bắt đầu từ ngày học sinh vào lớp. Học sinh vào lớp từ Đợt 2 trở đi được ghi đúng ngày. Với dữ liệu cũ, hệ thống suy ngày vào lớp từ ngày duyệt chuyển lớp, hoặc ngày tạo tài khoản nếu không có lần chuyển lớp nào. Lượt bù 30 ngày chỉ ghi vào database khi ngày vào lớp là ngày thật hoặc ngày duyệt chuyển lớp. Nếu ngày vào lớp chỉ suy từ ngày tạo tài khoản, app vẫn hiện "vắng tự động" nhưng không ghi vào database. Bước C5 lưu các ngày suy ra này vào database. Với `--fix-auto-absent`, bước này còn gỡ các bản "vắng tự động" nằm trước ngày vào lớp, sao lưu chúng vào file `.applied.json`, và không bao giờ đụng bản do người điểm danh. Database mới thì bỏ qua C5.
+
+### 2.1 Dọn file tài liệu mồ côi (tuỳ chọn, chủ dự án quyết định)
+
+1. Chạy lệnh ở bước C7. Script chỉ đọc. Xem 3 phần trong báo cáo:
+   - **"mồ côi"**: file không có tài liệu nào trỏ tới. Thường do upload bị từ chối trước bản sửa kiểm tra file, hoặc server dừng giữa lúc ghi file và lúc lưu dữ liệu.
+   - **"app KHÔNG đọc thư mục này"**: thư mục cũ, không còn được dùng sau khi đã đặt `DOCUMENT_FILES_DIR`.
+   - **"Document trỏ tới file không còn trên đĩa"**: tải về sẽ báo không tìm thấy. Nhờ giáo viên tải lại, hoặc xoá tài liệu đó.
+2. Muốn xoá: sao lưu thư mục tài liệu trước. Chỉ xoá tay các file có tên trong báo cáo vừa chạy, và chỉ file đã cũ hơn vài giờ (để không xoá file của upload đang chạy dở). Xong thì chạy lại script để đối chiếu.
+
+**Vì sao C6:** trước Đợt 2, buổi học do admin tạo có thể còn ở trạng thái "chờ duyệt". Buổi chờ duyệt thì học sinh và phụ huynh không thấy, và hệ thống không tự ghi vắng. Lệnh mặc định chỉ chạy thử, và chỉ xét buổi trong tương lai. Muốn xét cả buổi đã qua thì thêm `--include-past`. Database mới thì bỏ qua bước này.
 
 ---
 
@@ -82,6 +96,8 @@ db.feedbacks.aggregate([
 - [ ] **Buổi bù.** Giáo viên gửi yêu cầu buổi bù trên app. Admin duyệt trên web. Học sinh và phụ huynh của lớp nhận đúng **1** thông báo "Lịch học bù".
 - [ ] **Báo cáo Excel.** Admin xuất được 3 báo cáo: điểm danh, công nợ học phí, bảng điểm. Trong file không có số điện thoại hay email.
 - [ ] **Đánh giá giáo viên.** Màn "Đánh giá về tôi" trên web chỉ hiện số tổng hợp. Lớp dưới 3 lượt đánh giá thì hiện "—" và dòng "Cần ít nhất 3 đánh giá".
+- [ ] **Ngày vào lớp.** Thêm một học sinh vào lớp hôm nay. Các buổi trước hôm nay không hiện "vắng tự động" cho học sinh đó.
+- [ ] **Nhập người dùng.** Nhập file `.xlsx` thật thì thành công. Đổi đuôi một file khác thành `.xlsx` rồi nhập thì bị từ chối kèm câu hướng dẫn.
 - [ ] **Log Render.** Không có lỗi `E11000` lúc khởi động.
 
 ---
@@ -96,6 +112,8 @@ db.feedbacks.aggregate([
 | Tài khoản do admin tạo, hoặc vừa được admin đặt lại mật khẩu, phải đổi mật khẩu ở lần đăng nhập đầu. | Mọi người |
 | Học sinh và phụ huynh chỉ thấy tối đa 20 dòng trên bảng xếp hạng, trong cơ sở của mình. | Học sinh, phụ huynh |
 | Tab "Lương" của admin tạm ẩn cho tới khi chốt quy tắc chia lương. | Admin |
+| Học sinh mới vào lớp không còn bị tính vắng ở các buổi trước ngày vào lớp. Tỉ lệ chuyên cần của các em có thể tăng. | Học sinh, phụ huynh, giáo viên, admin |
+| Nhập danh sách người dùng chỉ nhận file `.xlsx`. File `.xls` hoặc `.csv` cần mở bằng Excel rồi lưu lại dạng `.xlsx`. Trước đây các file này cũng chưa từng nhập được. | Admin |
 
 ---
 
@@ -121,7 +139,7 @@ db.feedbacks.aggregate([
 - **Chat:** client phải cập nhật token và kết nối lại socket khi access token hết hạn. Mobile đã làm. Web phải có bản sửa `fe/lib/socket.ts` trong cùng đợt deploy.
 - Backlog còn mở:
   - STORAGE-01: lưu trữ đám mây.
-  - SEC-05: file mồ côi khi validation từ chối body upload, và chưa kiểm magic bytes.
+  - Bộ đọc CSV cho nhập người dùng (hiện chỉ đọc được `.xlsx`).
   - BE-16: quy tắc chia lương.
   - API cảnh báo vắng kéo dài.
   - Tỉ lệ chuyên cần tổng hợp theo lớp.
