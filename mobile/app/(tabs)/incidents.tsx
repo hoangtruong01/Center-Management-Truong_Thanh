@@ -18,6 +18,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import ComposerNote from "@/components/chat/ComposerNote";
+import { CHAT_MAX_LENGTH, validateChatText } from "@/lib/chat/send";
 import {
   useAuthStore,
   useChatStore,
@@ -150,9 +152,12 @@ function ChatDetailModal({
     markAsRead,
   } = useChatStore();
   const [inputText, setInputText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const scrollViewRef = useRef<FlatList>(null);
 
   useEffect(() => {
+    setSendError(null);
     if (visible && recipient && accessToken) {
       initializeSocket(accessToken);
       setCurrentConversation(recipient._id);
@@ -172,10 +177,21 @@ function ChatDetailModal({
     : [];
 
   const handleSend = async () => {
-    if (!inputText.trim() || !recipient) return;
-    await sendMessage(recipient._id, inputText.trim());
-    setInputText("");
+    if (!recipient || sending) return;
+    const invalid = validateChatText(inputText);
+    if (invalid) {
+      setSendError(invalid);
+      return;
+    }
+    setSending(true);
+    setSendError(null);
+    const result = await sendMessage(recipient._id, inputText);
+    setSending(false);
+    // A refused message keeps its text so it can be fixed and sent again
+    if (result.ok) setInputText("");
+    else setSendError(result.error);
   };
+  const canSend = !!inputText.trim() && !sending;
 
   const isOnline = recipient ? onlineUsers.includes(recipient._id) : false;
 
@@ -307,30 +323,40 @@ function ChatDetailModal({
           )}
 
           {/* Input */}
+          <ComposerNote error={sendError} text={inputText} />
           <View style={styles.inputContainer}>
             <TextInput
               style={styles.chatInput}
               placeholder="Nhập tin nhắn..."
               value={inputText}
-              onChangeText={setInputText}
+              onChangeText={(t) => {
+                setInputText(t);
+                if (sendError) setSendError(null);
+              }}
+              maxLength={CHAT_MAX_LENGTH}
               multiline
               placeholderTextColor="#9CA3AF"
             />
             <TouchableOpacity
               style={[
                 styles.sendButton,
-                !inputText.trim() && styles.sendButtonDisabled,
+                !canSend && styles.sendButtonDisabled,
               ]}
               onPress={handleSend}
-              disabled={!inputText.trim()}
+              disabled={!canSend}
               accessibilityRole="button"
               accessibilityLabel="Gửi"
+              accessibilityState={{ disabled: !canSend, busy: sending }}
             >
-              <Ionicons
-                name="send"
-                size={20}
-                color={inputText.trim() ? "#FFFFFF" : "#9CA3AF"}
-              />
+              {sending ? (
+                <ActivityIndicator size="small" color="#9CA3AF" />
+              ) : (
+                <Ionicons
+                  name="send"
+                  size={20}
+                  color={canSend ? "#FFFFFF" : "#9CA3AF"}
+                />
+              )}
             </TouchableOpacity>
           </View>
         </SafeAreaView>

@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import api from '../api';
 import socketService from '../socket';
+import {
+    appendUnique,
+    conversationOf,
+    hasSavedCopy,
+    sendChatMessage,
+    type SendResult,
+} from '../chat/send';
 
 export interface Message {
     _id: string;
@@ -50,10 +57,12 @@ interface ChatState {
     // Actions
     fetchConversations: () => Promise<void>;
     fetchMessages: (otherUserId: string) => Promise<void>;
-    sendMessage: (receiverId: string, content: string) => Promise<void>;
+    /** Sends once; ok=false carries a Vietnamese message and nothing is shown as sent. */
+    sendMessage: (receiverId: string, content: string) => Promise<SendResult>;
     setCurrentConversation: (conversationId: string | null) => void;
     fetchAvailableUsers: () => Promise<void>;
-    addMessage: (message: Message) => void;
+    /** `mine`: from "messageSent" (I sent it) rather than "newMessage". */
+    addMessage: (message: Message, mine?: boolean) => void;
     setUserTyping: (userId: string, isTyping: boolean) => void;
     setUserOnline: (userId: string, isOnline: boolean) => void;
     initializeSocket: (token: string) => void;
@@ -107,22 +116,32 @@ export const useChatStore = create<ChatState>((set, get) => ({
     },
 
     sendMessage: async (receiverId: string, content: string) => {
-        try {
-            // Send via socket for real-time
-            socketService.sendMessage(receiverId, content);
+        // Messages fetched to check for a saved copy after a lost ack
+        const checked: { list: Message[] | null } = { list: null };
+        const result = await sendChatMessage(receiverId, content, {
+            isConnected: () => socketService.isConnected(),
+            emitWithAck: (payload, timeoutMs) => socketService.sendMessageWithAck(payload, timeoutMs),
+            reconnect: () => socketService.reconnectWithFreshToken(),
+            postHttp: (payload) => api.post('/chat/messages', payload),
+            wasSaved: async (payload, sinceMs) => {
+                const res = await api.get(`/chat/messages?with=${receiverId}`);
+                checked.list = Array.isArray(res.data) ? res.data : null;
+                return hasSavedCopy(res.data, payload.receiverId, payload.content, sinceMs);
+            },
+        });
 
-            // Also send via HTTP as backup
-            await api.post('/chat/messages', { receiverId, content });
-
-            // Refresh messages for this conversation after a short delay
-            setTimeout(() => {
-                get().fetchMessages(receiverId);
-            }, 500);
-
-        } catch (error: any) {
-            console.error('[Chat] Error sending message:', error);
-            set({ error: error.message });
+        if (result.ok && result.via === 'http') {
+            // Saved without the socket: show it from the server's copy, and
+            // bring the socket back for live messages.
+            get().fetchMessages(receiverId);
+            get().fetchConversations();
+            if (!socketService.isConnected()) socketService.reconnectWithFreshToken().catch(() => {});
+        } else if (result.ok && checked.list) {
+            // The ack was lost but the message is saved: show the server's list.
+            const list = checked.list;
+            set((state) => ({ messages: { ...state.messages, [receiverId]: list } }));
         }
+        return result;
     },
 
     setCurrentConversation: (conversationId: string | null) => {
@@ -156,22 +175,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
         }
     },
 
-    addMessage: (message: Message) => {
-        const state = get();
-        const currentConversation = state.currentConversation;
-
-        let otherUserId: string;
-
-        if (currentConversation) {
-            otherUserId = currentConversation;
-        } else {
-            otherUserId = message.senderId._id;
-        }
+    addMessage: (message: Message, mine = false) => {
+        // Filed under the other person, not the open conversation: a message
+        // from someone else must not appear in the chat that is on screen.
+        const otherUserId = conversationOf(message, mine);
+        if (!otherUserId) return;
 
         set(state => ({
             messages: {
                 ...state.messages,
-                [otherUserId]: [...(state.messages[otherUserId] || []), message],
+                [otherUserId]: appendUnique(state.messages[otherUserId], message),
             },
         }));
 
@@ -219,7 +232,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
             // Listen for sent message confirmation
             socketService.onMessageSent((message: Message) => {
-                get().addMessage(message);
+                get().addMessage(message, true);
             });
 
             // Listen for typing events
