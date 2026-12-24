@@ -20,7 +20,8 @@ import {
 /**
  * Admin đổi trạng thái sự cố => BE tự báo người đã báo (không còn do web/mobile gọi
  * POST /notifications). Bản ghi trong app có ghi chú của admin; push trên màn hình
- * khoá chỉ hiện câu chung. Mỗi (sự cố, trạng thái) một thông báo.
+ * khoá chỉ hiện câu chung. Mỗi lần đổi trạng thái (hoặc đổi ghi chú khi không còn chờ
+ * xử lý) là 1 thông báo; PATCH không đổi gì thì không báo.
  */
 describe('Sự cố: BE tự báo người báo khi admin cập nhật (e2e)', () => {
   let app: INestApplication;
@@ -49,7 +50,12 @@ describe('Sự cố: BE tự báo người báo khi admin cập nhật (e2e)', (
   const patch = (id: string, body: Record<string, unknown>, who = 'admin') =>
     http().patch(`/incidents/${id}`).set(as(who)).send(body);
   const updates = (id: string) =>
-    notifModel.find({ dedupeKey: new RegExp(`^incident-update:${id}:`) }).lean();
+    notifModel
+      .find({ dedupeKey: new RegExp(`^incident-update:${id}:`) })
+      .sort({ createdAt: 1, _id: 1 })
+      .lean();
+  /** Trạng thái trong khoá incident-update:<id>:<status>:<oid>. */
+  const statusOf = (key?: string) => key?.split(':')[2];
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
@@ -137,8 +143,8 @@ describe('Sự cố: BE tự báo người báo khi admin cập nhật (e2e)', (
       title: '[Phản hồi sự cố] Đã giải quyết',
       body: `Phản hồi: ${NOTE}`,
       type: 'success',
-      dedupeKey: `incident-update:${id}:resolved`,
     });
+    expect(rows[0].dedupeKey).toMatch(new RegExp(`^incident-update:${id}:resolved:[0-9a-f]{24}$`));
 
     expect(messages).toHaveLength(1);
     expect(messages[0].title).toBe('Cập nhật sự cố');
@@ -152,13 +158,13 @@ describe('Sự cố: BE tự báo người báo khi admin cập nhật (e2e)', (
     await patch(id, { status: IncidentStatus.InProgress, adminNote: 'Đang kiểm tra' }).expect(200);
     await patch(id, { status: IncidentStatus.Rejected, adminNote: 'Không tái hiện được' }).expect(200);
 
-    const by = Object.fromEntries((await updates(id)).map((n) => [n.dedupeKey, n]));
-    expect(by[`incident-update:${id}:in_progress`]).toMatchObject({
+    const by = Object.fromEntries((await updates(id)).map((n) => [statusOf(n.dedupeKey), n]));
+    expect(by.in_progress).toMatchObject({
       title: '[Phản hồi sự cố] Đang xử lý',
       body: 'Phản hồi: Đang kiểm tra',
       type: 'info',
     });
-    expect(by[`incident-update:${id}:rejected`]).toMatchObject({
+    expect(by.rejected).toMatchObject({
       title: '[Phản hồi sự cố] Từ chối',
       body: 'Phản hồi: Không tái hiện được',
       type: 'error',
@@ -166,13 +172,48 @@ describe('Sự cố: BE tự báo người báo khi admin cập nhật (e2e)', (
     expect(Object.keys(by)).toHaveLength(2);
   });
 
-  it('PATCH lại cùng trạng thái không tạo thông báo trùng', async () => {
+  it('PATCH y hệt (không đổi trạng thái, không đổi ghi chú) không báo lại', async () => {
     const id = await report();
     await patch(id, { status: IncidentStatus.Resolved, adminNote: 'Lần 1' }).expect(200);
-    await patch(id, { status: IncidentStatus.Resolved, adminNote: 'Lần 2' }).expect(200);
+    await patch(id, { status: IncidentStatus.Resolved, adminNote: 'Lần 1' }).expect(200);
+    await patch(id, { status: IncidentStatus.Resolved }).expect(200);
+    await patch(id, { adminNote: '  Lần 1  ' }).expect(200);
     const rows = await updates(id);
     expect(rows).toHaveLength(1);
     expect(rows[0].body).toBe('Phản hồi: Lần 1');
+  });
+
+  it('đổi ghi chú khi đã giải quyết: báo lại với ghi chú mới', async () => {
+    const id = await report();
+    await patch(id, { status: IncidentStatus.Resolved, adminNote: 'Lần 1' }).expect(200);
+    await patch(id, { status: IncidentStatus.Resolved, adminNote: 'Lần 2' }).expect(200);
+    await patch(id, { adminNote: 'Lần 3' }).expect(200);
+    const rows = await updates(id);
+    expect(rows.map((r) => r.body)).toEqual(['Phản hồi: Lần 1', 'Phản hồi: Lần 2', 'Phản hồi: Lần 3']);
+    expect(rows.every((r) => statusOf(r.dedupeKey) === 'resolved')).toBe(true);
+  });
+
+  it('mở lại: resolved → in_progress → resolved báo đủ 3 lần, lần cuối mang ghi chú mới', async () => {
+    const id = await report();
+    await patch(id, { status: IncidentStatus.Resolved, adminNote: 'Đã sửa' }).expect(200);
+    await patch(id, { status: IncidentStatus.InProgress, adminNote: 'Lỗi tái diễn' }).expect(200);
+    await patch(id, { status: IncidentStatus.Resolved, adminNote: 'Đã sửa hẳn' }).expect(200);
+    const rows = await updates(id);
+    expect(rows.map((r) => statusOf(r.dedupeKey))).toEqual(['resolved', 'in_progress', 'resolved']);
+    expect(rows[2].body).toBe('Phản hồi: Đã sửa hẳn');
+    expect(new Set(rows.map((r) => r.dedupeKey)).size).toBe(3);
+  });
+
+  it('mở lại sau từ chối: rejected → in_progress → rejected báo đủ 3 lần', async () => {
+    const id = await report();
+    await patch(id, { status: IncidentStatus.Rejected }).expect(200);
+    await patch(id, { status: IncidentStatus.InProgress }).expect(200);
+    await patch(id, { status: IncidentStatus.Rejected }).expect(200);
+    expect((await updates(id)).map((r) => statusOf(r.dedupeKey))).toEqual([
+      'rejected',
+      'in_progress',
+      'rejected',
+    ]);
   });
 
   it('chỉ sửa ghi chú hoặc chuyển về chờ xử lý thì không báo; đổi trạng thái sau đó dùng ghi chú đã lưu', async () => {
@@ -239,7 +280,7 @@ describe('Sự cố: BE tự báo người báo khi admin cập nhật (e2e)', (
     ).toBe('Sự cố mới');
   });
 
-  it('app mobile cũ còn gọi POST /notifications: vẫn chạy (trùng tạm thời), push không có khoá nên giữ chữ cũ', async () => {
+  it('app admin cũ còn gọi POST /notifications "[Phản hồi sự cố] …": 201 skipped, không tạo bản trùng / lộ ghi chú', async () => {
     const id = await report();
     await patch(id, { status: IncidentStatus.Resolved, adminNote: NOTE }).expect(200);
     const legacy = await http()
@@ -251,8 +292,48 @@ describe('Sự cố: BE tự báo người báo khi admin cập nhật (e2e)', (
         body: `Phản hồi: ${NOTE}`,
         type: 'success',
       });
-    expect([200, 201]).toContain(legacy.status);
-    // Bản của BE vẫn đúng 1; bản của app cũ là bản ghi riêng (không dedupeKey).
+    expect(legacy.status).toBe(201);
+    expect(legacy.body).toEqual({ skipped: true });
     expect(await updates(id)).toHaveLength(1);
+    expect(
+      await notifModel.countDocuments({
+        userId: new Types.ObjectId(ids.student),
+        title: '[Phản hồi sự cố] Đã giải quyết',
+        dedupeKey: { $exists: false },
+      }),
+    ).toBe(0);
+  });
+
+  it('admin gửi tiêu đề khác qua POST /notifications vẫn tạo như cũ', async () => {
+    const res = await http()
+      .post('/notifications')
+      .set(as('admin'))
+      .send({ userId: ids.student, title: 'Nhắc lịch học', body: 'Mai học 18h' })
+      .expect(201);
+    expect(res.body._id).toBeDefined();
+    expect(await notifModel.countDocuments({ title: 'Nhắc lịch học' })).toBe(1);
+  });
+
+  it('app cũ gọi notify-admin sau POST /incidents ("Sự cố mới: …" / "[Báo cáo sự cố] …"): count 0, admin chỉ có bản của BE', async () => {
+    const id = await report();
+    for (const title of ['Sự cố mới: Lỗi đăng nhập', '[Báo cáo sự cố] Lỗi giao diện']) {
+      const res = await http()
+        .post('/notifications/notify-admin')
+        .set(as('parent'))
+        .send({ title, body: 'Mô tả SĐT 0901234567' })
+        .expect(201);
+      expect(res.body.count).toBe(0);
+    }
+    expect(await notifModel.countDocuments({ dedupeKey: /^admin-report:/ })).toBe(0);
+    expect(
+      await notifModel.countDocuments({ userId: new Types.ObjectId(ids.admin), dedupeKey: `incident:${id}` }),
+    ).toBe(1);
+
+    const other = await http()
+      .post('/notifications/notify-admin')
+      .set(as('parent'))
+      .send({ title: 'Cần hỗ trợ', body: 'x' })
+      .expect(201);
+    expect(other.body.count).toBe(1);
   });
 });

@@ -46,6 +46,20 @@ export const NOTIFY_ADMIN_TITLE_MAX = 100;
 export const NOTIFY_ADMIN_BODY_MAX = 500;
 export const NOTIFY_ADMIN_RATE_LIMITED = 'NOTIFY_ADMIN_RATE_LIMITED';
 
+/**
+ * Tiêu đề do app/web CŨ tự gửi sau khi BE đã tự tạo thông báo tương ứng. Bỏ qua để
+ * người nhận không bị 2 bản, và bản của app cũ (không có khoá) không lộ nội dung lên
+ * màn hình khoá.
+ * - Admin PATCH sự cố => BE báo người báo (incident-update:…); app admin cũ còn gửi
+ *   POST /notifications "[Phản hồi sự cố] …".
+ * - POST /incidents => BE báo admin (incident:…); app cũ còn gọi notify-admin với
+ *   "Sự cố mới: …" (mobile) hoặc "[Báo cáo sự cố] …" (web).
+ */
+export const LEGACY_INCIDENT_REPLY_PREFIX = '[Phản hồi sự cố]';
+export const LEGACY_INCIDENT_REPORT_PREFIXES = ['Sự cố mới:', '[Báo cáo sự cố]'] as const;
+const startsWithAny = (s: unknown, prefixes: readonly string[]) =>
+  typeof s === 'string' && prefixes.some((p) => s.trim().startsWith(p));
+
 const clip = (s: string, max: number) => {
   const t = (s ?? '').trim();
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
@@ -178,6 +192,10 @@ export class NotificationsService {
 
     switch (sender.role) {
       case UserRole.Admin:
+        // App admin cũ gửi lại phản hồi sự cố mà BE đã tự báo: bỏ qua, trả 201.
+        if (dto.userId && startsWithAny(dto.title, [LEGACY_INCIDENT_REPLY_PREFIX])) {
+          return { skipped: true };
+        }
         return this.create(dto);
 
       case UserRole.Teacher: {
@@ -347,6 +365,10 @@ export class NotificationsService {
    */
   async notifyAdminsFromUser(dto: CreateNotificationDto, sender: UserDocument) {
     this.takeNotifyAdminSlot(sender._id.toString());
+    // App cũ báo lại sự cố mà POST /incidents đã tự báo admin: không tạo bản trùng.
+    if (startsWithAny(dto.title, LEGACY_INCIDENT_REPORT_PREFIXES)) {
+      return { message: 'Gửi thông báo cho Admin thành công', count: 0 };
+    }
     return this.notifyAdmins(
       {
         title: clip(dto.title, NOTIFY_ADMIN_TITLE_MAX) || 'Báo cáo mới',

@@ -152,6 +152,15 @@ export class IncidentsService {
     adminId?: string,
   ): Promise<Incident> {
     if (!isObjectIdString(id)) notFound();
+    // Đọc bản cũ để chỉ báo người báo khi có thay đổi thật (trạng thái hoặc ghi chú).
+    const before = await this.incidentModel
+      .findById(id)
+      .select('status adminNote')
+      .lean<{ status?: IncidentStatus; adminNote?: string }>()
+      .exec();
+    if (!before) {
+      throw new NotFoundException('Không tìm thấy sự cố');
+    }
     const updateData: any = { ...dto };
 
     // Nếu status thay đổi thành resolved, cập nhật resolvedBy và resolvedAt
@@ -170,16 +179,23 @@ export class IncidentsService {
       throw new NotFoundException('Không tìm thấy sự cố');
     }
 
-    if (dto.status) await this.notifyReporterOfUpdate(updated);
+    const statusChanged = dto.status !== undefined && dto.status !== before.status;
+    const noteChanged =
+      dto.adminNote !== undefined &&
+      (dto.adminNote ?? '').trim() !== (before.adminNote ?? '').trim();
+    if (statusChanged || (noteChanged && updated.status !== IncidentStatus.Pending)) {
+      await this.notifyReporterOfUpdate(updated);
+    }
 
     return updated;
   }
 
   /**
-   * Báo người đã báo sự cố khi admin đổi sang đang xử lý / đã giải quyết / từ chối.
-   * Mỗi (sự cố, trạng thái) một lần (khoá incident-update:<id>:<status>), PATCH lại cùng
-   * trạng thái không tạo thêm. Bản ghi trong app kèm ghi chú của admin; push chỉ hiện câu
-   * chung (xem pushTextFor). Lỗi chỉ ghi log, không làm hỏng việc cập nhật sự cố.
+   * Báo người đã báo sự cố khi admin đổi trạng thái (đang xử lý / đã giải quyết / từ chối)
+   * hoặc sửa ghi chú khi sự cố không còn chờ xử lý. Mỗi lần thay đổi là 1 thông báo
+   * (khoá incident-update:<id>:<status>:<oid>), nên mở lại rồi giải quyết lần nữa vẫn báo.
+   * PATCH không đổi gì thì update() không gọi tới đây. Bản ghi trong app kèm ghi chú của
+   * admin; push chỉ hiện câu chung (xem pushTextFor). Lỗi chỉ ghi log.
    */
   private async notifyReporterOfUpdate(incident: IncidentDocument): Promise<void> {
     const notice = REPORTER_NOTICE[incident.status];
@@ -198,7 +214,7 @@ export class IncidentsService {
           body: note ? `Phản hồi: ${note}` : notice.fallback,
           type: notice.type,
         },
-        `${INCIDENT_UPDATE_KEY_PREFIX}${String(incident._id)}:${incident.status}`,
+        `${INCIDENT_UPDATE_KEY_PREFIX}${String(incident._id)}:${incident.status}:${new Types.ObjectId().toString()}`,
       );
     } catch (error) {
       this.logger.warn(`Không gửi được thông báo cập nhật sự cố: ${(error as Error).message}`);
