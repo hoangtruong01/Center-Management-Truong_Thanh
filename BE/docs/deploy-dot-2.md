@@ -212,6 +212,8 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
 - **Chat:** client phải cập nhật token và kết nối lại socket khi access token hết hạn. Mobile đã làm. Web phải có bản sửa `fe/lib/socket.ts` trong cùng đợt deploy.
 - Backlog còn mở:
   - STORAGE-01: lưu trữ đám mây.
+  - `OrdersModule` (chưa import vào app): `orders.service.ts` populate `studentId` không chọn trường, nên lộ cả `passwordHash`; `GET /orders/:id` không có `@Roles`. Phải sửa cả hai trước khi bật module.
+  - Code chết: `payment-requests.service.ts` `getClassPaymentRequestById`; mobile `tuition-store` (sẽ xoá).
   - Bộ đọc CSV cho nhập người dùng (hiện chỉ đọc được `.xlsx`).
   - Kiểm trùng phòng ở `check-conflict` và form tạo buổi. Luồng `cancel-and-makeup` đã kiểm phòng.
   - Index `classes.studentIds` cho kiểm trùng lịch học sinh khi số lớp lớn.
