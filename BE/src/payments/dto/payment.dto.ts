@@ -7,8 +7,16 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsInt,
+  Matches,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
+import { Type } from 'class-transformer';
+
+/** Trần limit của GET /payments/admin/all. */
+export const ADMIN_PAYMENTS_MAX_LIMIT = 2000;
 
 export const CREATABLE_PAYMENT_METHODS = ['PAYOS', 'CASH', 'FAKE'] as const;
 export type CreatablePaymentMethod = (typeof CREATABLE_PAYMENT_METHODS)[number];
@@ -65,4 +73,26 @@ export class FakeCallbackDto {
 
   @IsIn(['SUCCESS', 'CANCELLED'])
   status: 'SUCCESS' | 'CANCELLED';
+}
+
+/**
+ * GET /payments/admin/all: lọc tuỳ chọn. Không gửi param nào thì trả hết như cũ
+ * (app mobile bản cũ không gửi gì). from/to là ngày theo giờ VN (YYYY-MM-DD), tính theo createdAt.
+ */
+export class AdminPaymentsQueryDto {
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from phải có dạng YYYY-MM-DD' })
+  from?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to phải có dạng YYYY-MM-DD' })
+  to?: string;
+
+  /** Số giao dịch tối đa, mới nhất trước. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'limit phải là số nguyên' })
+  @Min(1)
+  @Max(ADMIN_PAYMENTS_MAX_LIMIT)
+  limit?: number;
 }

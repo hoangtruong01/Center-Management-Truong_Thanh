@@ -34,6 +34,7 @@ import { AccessPolicyService } from '../common/authz/access-policy.service';
 import { ActorSource, toActor } from '../common/authz/actor';
 import { sameId, toIdString } from '../common/authz/id.util';
 import { NotificationsService } from '../notifications/notifications.service';
+import { vnDayRange } from '../utils/vn-time';
 
 interface PayosReturnQuery {
   orderCode?: string;
@@ -1083,12 +1084,45 @@ export class PaymentsService {
     return this.findByStudent(userId);
   }
 
-  async getAllPayments(): Promise<Payment[]> {
-    return this.paymentModel
-      .find()
+  /**
+   * Danh sách giao dịch cho admin, mới nhất trước.
+   * Không truyền gì thì trả hết như cũ (app mobile bản cũ). from/to: ngày VN theo createdAt.
+   */
+  async getAllPayments(
+    query: { from?: string; to?: string; limit?: number } = {},
+  ): Promise<Payment[]> {
+    // Ngày không có thật (VD 2026-02-30) → 400, không để tràn sang ngày khác hay lỗi 500.
+    const dayOf = (value: string) => {
+      let range: ReturnType<typeof vnDayRange> | null = null;
+      try {
+        range = vnDayRange(`${value}T12:00:00+07:00`);
+      } catch {
+        range = null;
+      }
+      if (!range || range.dateKey !== value) {
+        throw new BadRequestException(`Ngày không hợp lệ: ${value}`);
+      }
+      return range;
+    };
+    const createdAt: { $gte?: Date; $lte?: Date } = {};
+    if (query.from) createdAt.$gte = dayOf(query.from).start;
+    if (query.to) createdAt.$lte = dayOf(query.to).end;
+    if (
+      createdAt.$gte &&
+      createdAt.$lte &&
+      createdAt.$gte.getTime() > createdAt.$lte.getTime()
+    ) {
+      throw new BadRequestException('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc');
+    }
+    const filter: FilterQuery<PaymentDocument> =
+      Object.keys(createdAt).length > 0 ? { createdAt } : {};
+    const find = this.paymentModel
+      .find(filter)
       .populate('studentId', 'name email studentCode')
       .populate('paidBy', 'name email')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1, _id: -1 });
+    if (query.limit) find.limit(query.limit);
+    return find;
   }
 
   async getFinanceOverview(

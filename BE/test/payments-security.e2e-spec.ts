@@ -524,6 +524,67 @@ describe('Payments security (e2e)', () => {
     expect(resolved!.reconciliationResolvedBy).toBeDefined();
   });
 
+  // ---------------- Danh sách admin: lọc ngày / giới hạn ----------------
+
+  it('GET /payments/admin/all: không param trả hết; from/to theo ngày VN; limit lấy mới nhất', async () => {
+    // Ghi thẳng qua driver để đặt createdAt (timestamps của mongoose sẽ ghi đè).
+    // Mốc ở năm 2020 để không trùng giao dịch các test khác tạo hôm nay.
+    const vn = (iso: string) => new Date(`${iso}+07:00`);
+    const mk = (createdAt: Date) => ({
+      _id: new Types.ObjectId(),
+      requestIds: [new Types.ObjectId()],
+      paidBy: studentA._id,
+      studentId: studentA._id,
+      amount: 100_000,
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.SUCCESS,
+      createdAt,
+      updatedAt: createdAt,
+    });
+    const rows = [
+      mk(vn('2020-01-09T23:59:00')), // trước khoảng
+      mk(vn('2020-01-10T00:00:00')), // đầu ngày 10/1 giờ VN
+      mk(vn('2020-01-11T23:59:00')), // cuối ngày 11/1 giờ VN
+      mk(vn('2020-01-12T00:00:00')), // sau khoảng
+    ];
+    await paymentModel.collection.insertMany(rows);
+    const list = (query: Record<string, string | number>, token = adminToken) =>
+      request(app.getHttpServer())
+        .get('/payments/admin/all')
+        .query(query)
+        .set('Authorization', `Bearer ${token}`);
+
+    const all = await list({}).expect(200);
+    expect(all.body).toHaveLength(await paymentModel.countDocuments());
+
+    const ranged = await list({ from: '2020-01-10', to: '2020-01-11' }).expect(200);
+    expect(ranged.body.map((p: { _id: string }) => p._id)).toEqual([
+      rows[2]._id.toString(),
+      rows[1]._id.toString(),
+    ]);
+
+    const fromOnly = await list({ from: '2020-01-11', limit: 1000 }).expect(200);
+    const fromIds = fromOnly.body.map((p: { _id: string }) => p._id);
+    expect(fromIds).toContain(rows[3]._id.toString());
+    expect(fromIds).not.toContain(rows[1]._id.toString());
+
+    const newest = await list({ from: '2020-01-01', to: '2020-01-31', limit: 1 }).expect(200);
+    expect(newest.body.map((p: { _id: string }) => p._id)).toEqual([rows[3]._id.toString()]);
+
+    const badQueries: Array<Record<string, string | number>> = [
+      { from: '2020-01-12', to: '2020-01-10' },
+      { from: '2020-02-30' },
+      { from: '10/01/2020' },
+      { limit: 0 },
+      { limit: 'abc' },
+      { limit: 100_000 },
+    ];
+    for (const bad of badQueries) {
+      await list(bad).expect(400);
+    }
+    await list({}, studentAToken).expect(403);
+  });
+
   // ---------------- Legacy data: id lưu dạng chuỗi ----------------
 
   it('ownership check works even when legacy rows store paidBy/studentId as strings', async () => {

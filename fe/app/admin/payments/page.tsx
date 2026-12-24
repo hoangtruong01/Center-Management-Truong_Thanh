@@ -4,7 +4,7 @@ import { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
-import { usePaymentsStore } from "@/lib/stores/payments-store";
+import { defaultPaymentsRange, usePaymentsStore } from "@/lib/stores/payments-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -114,6 +114,7 @@ export default function AdminPaymentRequestsPage() {
   const {
     pendingCashPayments,
     allPayments,
+    allPaymentsRange,
     fetchPendingCashPayments,
     fetchAllPayments,
     confirmCashPayment,
@@ -981,6 +982,46 @@ export default function AdminPaymentRequestsPage() {
 
         {activeTab === "history" && (
           <Card className="p-0 overflow-hidden">
+            {/* Khoảng ngày giao dịch (mặc định 90 ngày gần nhất), lọc ở BE */}
+            <div className="flex flex-wrap items-end gap-3 px-4 py-3 border-b border-gray-100">
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Từ ngày
+                </label>
+                <Input
+                  type="date"
+                  value={allPaymentsRange.from}
+                  max={allPaymentsRange.to}
+                  onChange={(e) =>
+                    e.target.value &&
+                    fetchAllPayments({ ...allPaymentsRange, from: e.target.value })
+                  }
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Đến ngày
+                </label>
+                <Input
+                  type="date"
+                  value={allPaymentsRange.to}
+                  min={allPaymentsRange.from}
+                  onChange={(e) =>
+                    e.target.value &&
+                    fetchAllPayments({ ...allPaymentsRange, to: e.target.value })
+                  }
+                />
+              </div>
+              <Button
+                variant="outline"
+                onClick={() => fetchAllPayments(defaultPaymentsRange())}
+              >
+                90 ngày gần nhất
+              </Button>
+              <p className="text-xs text-gray-500">
+                {filteredAllPayments.length} giao dịch
+              </p>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
                 <thead className="bg-gray-50 text-gray-700 uppercase">

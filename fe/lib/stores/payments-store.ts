@@ -1,6 +1,21 @@
 import { create } from "zustand";
 import api from "../api";
 import { PaymentApiError } from "@/lib/payment-config";
+import { toLocalDateString } from "@/lib/date";
+
+/** Khoảng ngày (YYYY-MM-DD, giờ VN) của danh sách giao dịch admin. */
+export interface PaymentsRange {
+  from: string;
+  to: string;
+}
+
+/** Mặc định 90 ngày gần nhất (tính cả hôm nay). */
+export const ADMIN_PAYMENTS_DEFAULT_DAYS = 90;
+export function defaultPaymentsRange(now: Date = new Date()): PaymentsRange {
+  const from = new Date(now);
+  from.setDate(from.getDate() - (ADMIN_PAYMENTS_DEFAULT_DAYS - 1));
+  return { from: toLocalDateString(from), to: toLocalDateString(now) };
+}
 
 interface ApiErrorShape {
   response?: {
@@ -53,6 +68,8 @@ export interface FinanceOverview {
 interface PaymentsState {
   payments: Payment[];
   allPayments: Payment[];
+  /** Khoảng ngày đang xem ở tab lịch sử giao dịch (gửi from/to lên BE). */
+  allPaymentsRange: PaymentsRange;
   pendingCashPayments: Payment[];
   financeOverview: FinanceOverview | null;
   isLoading: boolean;
@@ -72,7 +89,8 @@ interface PaymentsState {
 
   // Admin
   fetchPendingCashPayments: () => Promise<void>;
-  fetchAllPayments: () => Promise<void>;
+  /** Tải giao dịch theo khoảng ngày; không truyền thì dùng khoảng đang xem (mặc định 90 ngày). */
+  fetchAllPayments: (range?: PaymentsRange) => Promise<void>;
   fetchFinanceOverview: (from?: string, to?: string) => Promise<void>;
   confirmCashPayment: (paymentId: string) => Promise<void>;
   /** Huỷ yêu cầu tiền mặt đang chờ. Lỗi ném PaymentApiError (409 = đã được xử lý trước đó). */
@@ -84,9 +102,10 @@ interface PaymentsState {
   clearError: () => void;
 }
 
-export const usePaymentsStore = create<PaymentsState>((set) => ({
+export const usePaymentsStore = create<PaymentsState>((set, get) => ({
   payments: [],
   allPayments: [],
+  allPaymentsRange: defaultPaymentsRange(),
   pendingCashPayments: [],
   financeOverview: null,
   isLoading: false,
@@ -109,10 +128,13 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
     }
   },
 
-  fetchAllPayments: async () => {
-    set({ isLoading: true, error: null });
+  fetchAllPayments: async (range?: PaymentsRange) => {
+    const params = range ?? get().allPaymentsRange;
+    set({ isLoading: true, error: null, allPaymentsRange: params });
     try {
-      const response = await api.get("/payments/admin/all");
+      const response = await api.get("/payments/admin/all", {
+        params: { from: params.from, to: params.to },
+      });
       set({ allPayments: response.data, isLoading: false });
     } catch (error: unknown) {
       const message =
