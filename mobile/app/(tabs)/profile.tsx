@@ -26,6 +26,7 @@ import { router } from "expo-router";
 import { useAuthStore, getUserDisplayName } from "@/lib/stores";
 import { useUiStore } from "@/lib/stores/ui-store";
 import api from "@/lib/api";
+import { saveTokensFromResponse } from "@/lib/auth/session-tokens";
 import * as ImagePicker from "expo-image-picker";
 import PushSettingsRow from "@/components/push/PushSettingsRow";
 import { usePushStore } from "@/lib/push/use-push";
@@ -210,10 +211,13 @@ export default function ProfileScreen() {
 
     setIsUpdating(true);
     try {
-      await api.post("/auth/change-password", {
+      const res = await api.post("/auth/change-password", {
         currentPassword: passwordForm.currentPassword,
         newPassword: passwordForm.newPassword,
       });
+      // SEC-03 (3.2): đổi mật khẩu thu hồi mọi token cũ, kể cả của máy này.
+      // Lưu token mới server trả về để không bị đăng xuất.
+      await saveTokensFromResponse(res.data, useAuthStore.getState().applyTokens);
 
       Alert.alert("Thành công", "Đã đổi mật khẩu thành công");
       setShowPasswordModal(false);

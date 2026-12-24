@@ -2,6 +2,11 @@ import axios from "axios";
 import * as SecureStore from "expo-secure-store";
 import { API_BASE_URL } from "./config";
 import { reportNetworkFailure, reportNetworkSuccess } from "./network-status";
+import {
+  isSessionRevoked,
+  MSG_SESSION_REVOKED,
+  revokedAction,
+} from "./auth/session-tokens";
 
 export { API_BASE_URL };
 
@@ -101,7 +106,8 @@ api.interceptors.request.use(
 // in sync without importing the store (which would create an import cycle).
 type SessionListeners = {
   onTokensRefreshed?: (accessToken: string, refreshToken: string) => void;
-  onSessionExpired?: () => void;
+  /** message: câu báo cho màn đăng nhập (vd. phiên bị thu hồi). */
+  onSessionExpired?: (message?: string) => void;
   /** Server refused the request until the default password is changed. */
   onMustChangePassword?: () => void;
 };
@@ -199,7 +205,9 @@ export const refreshAccessTokenForDownload = async (): Promise<string | null> =>
   } catch (error: any) {
     if (isRefreshRejected(error) && error?.message !== SESSION_CHANGED) {
       await clearAuthData();
-      sessionListeners.onSessionExpired?.();
+      sessionListeners.onSessionExpired?.(
+        isSessionRevoked(error) ? MSG_SESSION_REVOKED : undefined,
+      );
     }
     return null;
   }
@@ -225,6 +233,32 @@ api.interceptors.response.use(
     if (isMustChangePassword(error)) {
       sessionListeners.onMustChangePassword?.();
       return Promise.reject(error);
+    }
+
+    // SEC-03 (3.2): phiên đã bị thu hồi (đổi mật khẩu, reset, khoá, đăng xuất mọi
+    // thiết bị). Không refresh: refresh token cũng đã bị thu hồi.
+    if (
+      isSessionRevoked(error) &&
+      originalRequest &&
+      !isAuthEndpoint(originalRequest.url)
+    ) {
+      const current = (await getAuthData())?.state?.accessToken ?? null;
+      const action = revokedAction(
+        originalRequest.headers?.Authorization,
+        current,
+        !!originalRequest._revokedRetry,
+      );
+      if (action === "retry") {
+        // Request chạy song song lúc vừa đổi mật khẩu: gửi lại bằng token mới
+        // (request interceptor gắn token hiện tại).
+        originalRequest._revokedRetry = true;
+        return api(originalRequest);
+      }
+      await clearAuthData();
+      sessionListeners.onSessionExpired?.(MSG_SESSION_REVOKED);
+      return isStaleRequest(originalRequest)
+        ? dropForEndedSession()
+        : Promise.reject(error);
     }
 
     // If 401 and not already retrying, try to refresh token
@@ -254,7 +288,9 @@ api.interceptors.response.use(
         }
         // Refresh token rejected/missing: end the session everywhere.
         await clearAuthData();
-        sessionListeners.onSessionExpired?.();
+        sessionListeners.onSessionExpired?.(
+          isSessionRevoked(refreshError) ? MSG_SESSION_REVOKED : undefined,
+        );
         // onSessionExpired reset the stores (and the session): the screens
         // that made these requests are going away.
         return isStaleRequest(originalRequest)

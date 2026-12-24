@@ -331,7 +331,17 @@ export const useAuthStore = create<AuthState & AuthActions>()(
       changePassword: async (newPassword: string) => {
         set({ error: null });
         try {
-          await api.post("/auth/change-password", { newPassword });
+          const res = await api.post<{
+            accessToken?: string;
+            refreshToken?: string;
+          }>("/auth/change-password", { newPassword });
+          // SEC-03 (3.2): server mới trả token mới (tự đổi mật khẩu thu hồi token cũ).
+          // Server cũ không trả: giữ token hiện tại.
+          const { accessToken, refreshToken } = res.data ?? {};
+          if (accessToken && refreshToken) {
+            set({ accessToken, refreshToken });
+            socketService.updateToken(accessToken);
+          }
           set({
             mustChangePassword: false,
             user: get().user

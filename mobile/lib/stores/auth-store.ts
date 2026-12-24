@@ -140,6 +140,11 @@ interface AuthState {
   /** scope: vai trò/cơ sở đã chọn; BE từ chối (403) nếu không khớp tài khoản. */
   login: (email: string, password: string, scope?: LoginScope) => Promise<User>;
   logout: () => Promise<void>;
+  /**
+   * SEC-03 (3.2): lưu token mới (POST /auth/change-password trả về). Tự đổi mật khẩu
+   * thu hồi mọi token cũ, kể cả của máy này.
+   */
+  applyTokens: (accessToken: string, refreshToken: string) => Promise<void>;
   /** Mark the forced change as done (after POST /auth/change-password). */
   completePasswordChange: () => Promise<void>;
   loadAuthFromStorage: () => Promise<void>;
@@ -222,6 +227,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
+  applyTokens: async (accessToken: string, refreshToken: string) => {
+    const authData = await getAuthData();
+    if (authData?.state) {
+      await setAuthData({
+        state: { ...authData.state, accessToken, refreshToken },
+      });
+    }
+    set({ accessToken, refreshToken });
+    socketService.updateToken(accessToken);
+  },
+
   completePasswordChange: async () => {
     set({ mustChangePassword: false });
     const authData = await getAuthData();
@@ -278,7 +294,7 @@ setSessionListeners({
     useAuthStore.setState({ accessToken, refreshToken });
     socketService.updateToken(accessToken);
   },
-  onSessionExpired: () => {
+  onSessionExpired: (message?: string) => {
     if (!useAuthStore.getState().isAuthenticated) return;
     resetSessionStores();
     useAuthStore.setState({
@@ -287,7 +303,7 @@ setSessionListeners({
       refreshToken: null,
       isAuthenticated: false,
       mustChangePassword: false,
-      error: "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại",
+      error: message ?? "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại",
     });
     // (tabs)/_layout's <Redirect> only fires while the tabs are focused; on
     // root screens (payroll, grades, leaderboard…) navigate explicitly.
