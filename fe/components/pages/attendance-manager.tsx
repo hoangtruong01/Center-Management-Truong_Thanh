@@ -10,6 +10,7 @@ import {
   fetchClassAttendanceSummary,
   type AttendanceAlertsResponse,
   type ClassAttendanceSummary,
+  type StudentAttendanceSummary,
 } from "@/lib/services/attendance-insights";
 import { useClassesStore, type Class } from "@/lib/stores/classes-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
@@ -38,8 +39,9 @@ interface StudentAttendance {
   status: AttendanceStatus | null;
   /** Vắng do hệ thống tự ghi khi buổi kết thúc mà chưa điểm danh (source "auto"), không do GV đánh. */
   autoAbsent: boolean;
-  totalAbsences: number;
-  totalSessions: number;
+  /** Trong lớp này, 30 ngày gần nhất (GET /attendance/class-summary?perStudent=1); null = không tải được. */
+  totalAbsences: number | null;
+  totalSessions: number | null;
   checkInTime?: string;
   notes?: string;
 }
@@ -74,35 +76,44 @@ function AttendanceDetailModal({
   useEffect(() => {
     const fetchAttendanceData = async () => {
       try {
-        const response = await api.get("/attendance/by-class-date", {
-          params: { classId: classData._id, date },
-        });
-        const existingRecords = response.data || [];
-
-        const studentsWithStats = await Promise.all(
-          (classData.students || []).map(async (student) => {
-            const statsRes = await api.get(`/attendance/statistics`, {
-              params: { studentId: student._id },
-            });
-            const stats = statsRes.data;
-            const record = existingRecords.find(
-              (r: any) => (r.studentId?._id || r.studentId) === student._id
-            );
-
-            return {
-              studentId: student._id,
-              studentName: student.name,
-              studentCode: (student as any).studentCode || "—",
-              parentPhone: (student as any).parentPhone,
-              status: toStatus(record?.status),
-              autoAbsent: record?.status === "absent" && record?.source === "auto",
-              totalAbsences: stats.absent,
-              totalSessions: stats.total,
-              checkInTime: record?.createdAt ? new Date(record.createdAt).toLocaleTimeString("vi-VN") : undefined,
-            };
-          })
+        // 2 lệnh gọi cho cả lớp (trước đây mỗi HS 1 lệnh /attendance/statistics, lại tính mọi lớp).
+        const [recordsRes, summaryRes] = await Promise.allSettled([
+          api.get("/attendance/by-class-date", {
+            params: { classId: classData._id, date },
+          }),
+          fetchClassAttendanceSummary({ classId: classData._id, perStudent: true }),
+        ]);
+        if (recordsRes.status === "rejected") throw recordsRes.reason;
+        const existingRecords = recordsRes.value.data || [];
+        if (summaryRes.status === "rejected") {
+          console.error("Error fetching per-student summary:", summaryRes.reason);
+        }
+        const statsByStudent = new Map<string, StudentAttendanceSummary>(
+          summaryRes.status === "fulfilled"
+            ? (summaryRes.value.items[0]?.studentStats ?? []).map((s) => [s.studentId, s])
+            : [],
         );
-        
+        const summaryLoaded = summaryRes.status === "fulfilled";
+
+        const studentsWithStats: StudentAttendance[] = (classData.students || []).map((student) => {
+          const stats = statsByStudent.get(student._id);
+          const record = existingRecords.find(
+            (r: any) => (r.studentId?._id || r.studentId) === student._id
+          );
+
+          return {
+            studentId: student._id,
+            studentName: student.name,
+            studentCode: (student as any).studentCode || "—",
+            parentPhone: (student as any).parentPhone,
+            status: toStatus(record?.status),
+            autoAbsent: record?.status === "absent" && record?.source === "auto",
+            totalAbsences: summaryLoaded ? (stats?.absent ?? 0) : null,
+            totalSessions: summaryLoaded ? (stats?.total ?? 0) : null,
+            checkInTime: record?.createdAt ? new Date(record.createdAt).toLocaleTimeString("vi-VN") : undefined,
+          };
+        });
+
         setAttendanceData(studentsWithStats);
       } catch (error) {
         console.error("Error fetching attendance details:", error);
@@ -146,7 +157,10 @@ function AttendanceDetailModal({
           ) : (
             <div className="space-y-4">
               {attendanceData.map((student) => {
-                const absenceRate = student.totalSessions > 0 ? (student.totalAbsences / student.totalSessions) * 100 : 0;
+                const absenceRate =
+                  student.totalSessions && student.totalAbsences !== null
+                    ? (student.totalAbsences / student.totalSessions) * 100
+                    : 0;
                 const isHighRisk = absenceRate >= 20;
                 const view = STATUS_VIEW[student.status ?? "unmarked"];
 
@@ -168,7 +182,12 @@ function AttendanceDetailModal({
                              <Phone size={12} className="text-gray-400" /> {student.parentPhone || "Không có SĐT"}
                           </p>
                           <p className={`text-xs font-medium ${isHighRisk ? "text-red-600" : "text-gray-500"}`}>
-                            Tỷ lệ nghỉ: {absenceRate.toFixed(0)}% ({student.totalAbsences}/{student.totalSessions})
+                            Tỷ lệ nghỉ trong lớp này, 30 ngày gần nhất:{" "}
+                            {student.totalSessions === null
+                              ? "—"
+                              : student.totalSessions === 0
+                                ? "chưa có buổi"
+                                : `${absenceRate.toFixed(0)}% (${student.totalAbsences}/${student.totalSessions})`}
                           </p>
                         </div>
                       </div>

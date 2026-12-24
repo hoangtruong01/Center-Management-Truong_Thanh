@@ -142,7 +142,10 @@ export class AttendanceController {
     });
   }
 
-  /** Tỉ lệ chuyên cần tổng hợp theo lớp (mặc định 30 ngày gần nhất). */
+  /**
+   * Tỉ lệ chuyên cần tổng hợp theo lớp (mặc định 30 ngày gần nhất).
+   * perStudent=1 (cần classId): thêm studentStats theo từng HS của lớp.
+   */
   @Get('class-summary')
   @Roles(UserRole.Admin, UserRole.Teacher)
   getClassSummary(
@@ -151,12 +154,14 @@ export class AttendanceController {
     @Query('classId') classId?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('perStudent') perStudent?: string,
   ) {
     return this.attendanceService.getClassSummaryForActor(actor, {
       branchId,
       classId,
       from,
       to,
+      perStudent,
     });
   }
 

@@ -88,6 +88,7 @@ export const ATTENDANCE_ERROR = {
   INVALID_DATE: 'ATTENDANCE_INVALID_DATE',
   INVALID_RANGE: 'ATTENDANCE_INVALID_RANGE',
   RANGE_TOO_LARGE: 'ATTENDANCE_RANGE_TOO_LARGE',
+  PER_STUDENT_NEEDS_CLASS: 'ATTENDANCE_PER_STUDENT_NEEDS_CLASS',
 } as const;
 
 /** Khoảng ngày tối đa khi lọc điểm danh theo from/to. */
@@ -1723,6 +1724,11 @@ export class AttendanceService {
     };
   }
 
+  /** (có mặt + muộn) / tổng lượt, làm tròn; không có lượt nào thì null. */
+  private static summaryRate(c: { present: number; late: number; total: number }) {
+    return c.total > 0 ? Math.round(((c.present + c.late) / c.total) * 100) : null;
+  }
+
   /**
    * GET /attendance/alerts: HS vắng >= 3 buổi liên tiếp (buổi có phép bỏ qua, không cắt
    * chuỗi) hoặc vắng >= 20% (ít nhất 2 buổi) trong 30 ngày, theo từng cặp (lớp, HS).
@@ -1883,12 +1889,29 @@ export class AttendanceService {
    * GET /attendance/class-summary: tỉ lệ chuyên cần theo lớp = (có mặt + muộn) / tổng lượt
    * (buổi × HS hiện tại, buổi chưa điểm danh tính vắng từ khi HS vào lớp). Mặc định 30 ngày
    * gần nhất; from/to theo ngày giờ VN. Không có lượt nào thì rate = null.
+   *
+   * perStudent=1 (bắt buộc kèm classId): thêm items[i].studentStats = số theo từng HS hiện tại
+   * của lớp, cùng cửa sổ ngày và cùng cách tính. HS chưa có lượt nào: total 0, rate null.
    */
   async getClassSummaryForActor(
     actor: Actor,
-    query: { branchId?: string; classId?: string; from?: string; to?: string },
+    query: {
+      branchId?: string;
+      classId?: string;
+      from?: string;
+      to?: string;
+      perStudent?: string;
+    },
     now: Date = new Date(),
   ) {
+    const perStudent = query.perStudent === '1' || query.perStudent === 'true';
+    if (perStudent && (query.classId === undefined || query.classId === '')) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: ATTENDANCE_ERROR.PER_STUDENT_NEEDS_CLASS,
+        message: 'perStudent chỉ dùng được khi có classId',
+      });
+    }
     const range = this.parseDateRange(query.from, query.to);
     const to = range?.$lte ?? now;
     const from =
@@ -1907,20 +1930,32 @@ export class AttendanceService {
 
     const items = classes.map((cls) => {
       const classKey = cls._id.toString();
-      const perStudent = entries.get(classKey) ?? new Map();
-      const all = [...perStudent.values()].flat();
+      const perStudentMap: Map<string, MatrixEntry[]> =
+        entries.get(classKey) ?? new Map();
+      const all = [...perStudentMap.values()].flat();
       const c = AttendanceService.countStatuses(all);
       return {
         classId: classKey,
         className: cls.name,
         branchId: cls.branchId ? String(cls.branchId) : null,
         sessions: (sessionsByClass.get(classKey) ?? []).length,
-        students: perStudent.size,
+        students: perStudentMap.size,
         ...c,
-        rate:
-          c.total > 0
-            ? Math.round(((c.present + c.late) / c.total) * 100)
-            : null,
+        rate: AttendanceService.summaryRate(c),
+        ...(perStudent
+          ? {
+              studentStats: [...perStudentMap].map(
+                ([studentId, list]) => {
+                  const s = AttendanceService.countStatuses(list);
+                  return {
+                    studentId,
+                    ...s,
+                    rate: AttendanceService.summaryRate(s),
+                  };
+                },
+              ),
+            }
+          : {}),
       };
     });
     items.sort((a, b) => a.className.localeCompare(b.className, 'vi'));

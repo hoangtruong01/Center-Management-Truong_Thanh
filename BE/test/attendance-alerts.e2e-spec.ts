@@ -60,6 +60,15 @@ type SummaryItem = {
   excused: number;
   total: number;
   rate: number | null;
+  studentStats?: Array<{
+    studentId: string;
+    present: number;
+    late: number;
+    absent: number;
+    excused: number;
+    total: number;
+    rate: number | null;
+  }>;
 };
 
 describe('Cảnh báo vắng + tỉ lệ chuyên cần theo lớp (e2e)', () => {
@@ -403,6 +412,74 @@ describe('Cảnh báo vắng + tỉ lệ chuyên cần theo lớp (e2e)', () => 
       const res = await get('teacherA', `/attendance/class-summary?classId=${ids.B1}`);
       expect(res.status).toBe(404);
       expect(res.body.code).toBe('NOT_FOUND');
+    });
+
+    it('perStudent=1: số theo từng HS của lớp, cùng cửa sổ 30 ngày', async () => {
+      const body = await summary('admin', `?classId=${ids.A1}&perStudent=1`);
+      expect(body.items).toHaveLength(1);
+      const by = Object.fromEntries(
+        (body.items[0].studentStats ?? []).map((s) => [s.studentId, s]),
+      );
+      expect(Object.keys(by).sort()).toEqual([ids.s1, ids.s2, ids.s3, ids.s4].sort());
+      // s1: P A E A A.
+      expect(by[ids.s1]).toEqual({
+        studentId: ids.s1,
+        present: 1,
+        late: 0,
+        absent: 3,
+        excused: 1,
+        total: 5,
+        rate: 20,
+      });
+      // s2: buổi vắng 40 ngày trước nằm ngoài cửa sổ.
+      expect(by[ids.s2]).toMatchObject({ present: 4, absent: 1, total: 5, rate: 80 });
+      // s4: chưa điểm danh buổi nào -> vắng tạm cả 5.
+      expect(by[ids.s4]).toMatchObject({ present: 0, absent: 5, total: 5, rate: 0 });
+      // Tổng theo HS khớp số của lớp.
+      const sum = Object.values(by).reduce((n, s) => n + s.total, 0);
+      expect(sum).toBe(body.items[0].total);
+
+      // Không có perStudent: giữ nguyên hình dạng cũ.
+      const plain = await summary('admin', `?classId=${ids.A1}`);
+      expect(plain.items[0].studentStats).toBeUndefined();
+    });
+
+    it('perStudent: HS vào lớp giữa chừng không bị tính vắng trước ngày vào', async () => {
+      const body = await summary('admin', `?classId=${ids.A2}&perStudent=1`);
+      const by = Object.fromEntries(
+        (body.items[0].studentStats ?? []).map((s) => [s.studentId, s]),
+      );
+      // s5 vào sau buổi đầu: 10 lượt, vắng 2. s6 đủ 11 lượt, vắng 2.
+      expect(by[ids.s5]).toMatchObject({ total: 10, absent: 2, present: 8, rate: 80 });
+      expect(by[ids.s6]).toMatchObject({ total: 11, absent: 2, present: 9, rate: 82 });
+
+      // Chỉ xét ngày buổi đầu (trước khi s5 vào lớp): s5 không có lượt nào -> rate null.
+      const day = vnDateKey(new Date(now - 25 * DAY));
+      const early = await summary(
+        'admin',
+        `?classId=${ids.A2}&perStudent=1&from=${day}&to=${day}`,
+      );
+      const s5 = early.items[0].studentStats?.find((s) => s.studentId === ids.s5);
+      expect(s5).toMatchObject({ total: 0, absent: 0, rate: null });
+    });
+
+    it('perStudent không kèm classId -> 400 có code', async () => {
+      const res = await get('admin', '/attendance/class-summary?perStudent=1');
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('ATTENDANCE_PER_STUDENT_NEEDS_CLASS');
+    });
+
+    it('perStudent: GV lớp khác -> 404 có code, không lộ số HS', async () => {
+      const res = await get(
+        'teacherA',
+        `/attendance/class-summary?classId=${ids.B1}&perStudent=1`,
+      );
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('NOT_FOUND');
+      expect(res.body.items).toBeUndefined();
+
+      const own = await summary('teacherA', `?classId=${ids.A1}&perStudent=1`);
+      expect(own.items[0].studentStats).toHaveLength(4);
     });
   });
 });

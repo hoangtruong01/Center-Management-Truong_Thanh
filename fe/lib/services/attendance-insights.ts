@@ -55,6 +55,20 @@ export interface ClassAttendanceSummary {
   total: number;
   /** null: chưa có buổi nào trong khoảng. */
   rate: number | null;
+  /** Chỉ có khi gọi với perStudent (kèm classId): số theo từng HS hiện tại của lớp. */
+  studentStats?: StudentAttendanceSummary[];
+}
+
+/** Số điểm danh của 1 HS trong 1 lớp, cùng cửa sổ ngày với class-summary. */
+export interface StudentAttendanceSummary {
+  studentId: string;
+  present: number;
+  late: number;
+  absent: number;
+  excused: number;
+  total: number;
+  /** (có mặt + muộn) / total; null khi chưa có lượt nào. */
+  rate: number | null;
 }
 
 export interface ClassSummaryResponse {
@@ -90,6 +104,8 @@ export async function fetchClassAttendanceSummary(params: {
   classId?: string;
   from?: string;
   to?: string;
+  /** Cần classId. Thêm items[0].studentStats. */
+  perStudent?: boolean;
 } = {}): Promise<ClassSummaryResponse> {
   const { data } = await api.get<ClassSummaryResponse>(
     "/attendance/class-summary",
@@ -99,6 +115,7 @@ export async function fetchClassAttendanceSummary(params: {
         ...(params.classId ? { classId: params.classId } : {}),
         ...(params.from ? { from: params.from } : {}),
         ...(params.to ? { to: params.to } : {}),
+        ...(params.perStudent ? { perStudent: 1 } : {}),
       },
     },
   );
