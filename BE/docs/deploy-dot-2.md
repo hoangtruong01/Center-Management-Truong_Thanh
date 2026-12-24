@@ -161,6 +161,55 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
 - [ ] **Cảnh báo vắng.** Màn điểm danh của admin trên web có khối "cần gọi điện ngay" và tỉ lệ 30 ngày trên từng lớp.
 - [ ] **Log Render.** Không có lỗi `E11000` lúc khởi động.
 
+### 3.1 Kiểm tay trên app mobile (bản mới)
+
+Chuẩn bị: 2 điện thoại; 4 tài khoản demo (admin, giáo viên, học sinh, một phụ huynh có từ 2 con); một lớp có lịch học cố định vào ngày mai. Dòng có ★ dễ hỏng nhất, làm trước.
+
+**A. Đăng nhập (mọi vai trò)**
+- [ ] ★ Tài khoản học sinh nhưng chọn vai trò "Giáo viên" rồi đăng nhập → hiện câu báo, không vào được app.
+- [ ] ★ Chọn sai cơ sở rồi đăng nhập → hiện "Tài khoản không đăng nhập được ở cơ sở này".
+- [ ] ★ Nhập sai mật khẩu 5 lần liền → bị tạm khoá; nút đăng nhập hiện thời gian chờ (ví dụ "Thử lại sau 14:05") và không bấm được.
+- [ ] Hết thời gian chờ, nhập đúng mật khẩu → vào app bình thường.
+- [ ] ★ Đăng nhập bằng mật khẩu tạm vừa được cấp → app bắt đổi mật khẩu ngay; chưa đổi thì không vào được màn khác.
+- [ ] ★ Vào Hồ sơ, đổi mật khẩu → vẫn ở lại app. Đăng xuất rồi vào lại bằng mật khẩu mới thì được.
+- [ ] ★ Máy 1 đang dùng tài khoản X; admin khoá tài khoản X → máy 1 bị đăng xuất ở thao tác tiếp theo, hiện "Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại".
+
+**B. Admin**
+- [ ] ★ Lịch, ngày mai, bấm một buổi của lớp cố định → thấy nút "Nghỉ buổi này".
+- [ ] Để trống lý do rồi bấm "Cho nghỉ" → báo "Cần nhập lý do nghỉ", buổi chưa bị huỷ.
+- [ ] ★ Nhập lý do "GV ốm", bấm "Cho nghỉ" → có dòng "Học sinh, phụ huynh và giáo viên sẽ nhận thông báo"; ô buổi đó đổi ngay thành "Nghỉ · GV ốm".
+- [ ] ★ Bấm lại buổi đã nghỉ, chọn "Khôi phục buổi" → buổi trở lại bình thường (học sinh không được báo lại).
+- [ ] Buổi đã qua giờ bắt đầu, hoặc buổi học bù → không có nút Nghỉ / Khôi phục.
+- [ ] Điểm danh: chuyển tuần trước / sau → danh sách buổi đổi theo tuần; trạng thái đúng (Đã học, Đang học, Sắp học, Chờ duyệt, Đã huỷ). Buổi vừa cho nghỉ hiện "Đã huỷ".
+- [ ] Cảnh báo vắng: học sinh vắng nhiều có nhãn "Vắng N buổi liền" hoặc "Vắng X%", khớp thực tế.
+- [ ] ★ Thanh toán: bấm từng tab trạng thái → mỗi tab chỉ hiện đúng loại phiếu.
+- [ ] Phiếu tiền mặt phụ huynh báo đã trả → ở tab chờ xác nhận; admin xác nhận xong thì sang tab đã thanh toán.
+- [ ] ★ Tài chính: tỉ lệ đã đóng của từng lớp hiện dạng 0–100% (lớp thu một nửa là 50%, không phải 0.5%).
+- [ ] Thông báo khẩn cấp hiện màu đỏ, nổi bật; thông báo chuyển lớp có biểu tượng riêng.
+- [ ] Sự cố: báo một sự cố mới → xuất hiện trong danh sách; sự cố đã xử lý hiện tên người xử lý.
+
+**C. Giáo viên**
+- [ ] ★ Lịch: buổi admin vừa cho nghỉ hiện "Nghỉ · GV ốm", không bấm điểm danh được.
+- [ ] ★ Mục Thông báo có "Lớp nghỉ học" kèm ngày giờ và lý do.
+- [ ] Buổi đã khôi phục → điểm danh lại được bình thường.
+- [ ] Bảng lương: kỳ đã chi có ngày chi; kỳ chưa chi hiện "—".
+- [ ] Xem điểm: tên loại điểm hiển thị bằng tiếng Việt, không hiện mã như "giua_ky".
+
+**D. Học sinh**
+- [ ] ★ Lịch: buổi bị cho nghỉ hiện "Nghỉ · lý do", KHÔNG hiện "Vắng".
+- [ ] ★ Buổi đã qua mà giáo viên chưa điểm danh → để trống, không hiện "Vắng".
+- [ ] Buổi đã điểm danh → hiện đúng Có mặt / Vắng / Muộn.
+- [ ] Kéo màn lịch xuống làm mới ngay sau khi admin cho nghỉ → buổi đó đổi sang "Nghỉ".
+- [ ] Có thông báo "Lớp nghỉ học".
+
+**E. Phụ huynh (có từ 2 con)**
+- [ ] ★ Lịch: đổi qua lại giữa các con → lịch đổi đúng; buổi nghỉ của con nào chỉ hiện ở con đó.
+- [ ] ★ Đổi con nhanh nhiều lần → không hiện "Vắng" sai, không lẫn lịch con khác.
+- [ ] ★ Thanh toán: thấy phiếu của tất cả các con, mỗi mục ghi tên con và số tiền của con đó; ô tổng ghi "của N con".
+- [ ] Trang chủ: ô "Cần thanh toán" ghi rõ của mấy con.
+- [ ] Phụ huynh chưa liên kết con → trang chủ hiện "Chưa liên kết tài khoản con", không hiện mãi "Đang tải...".
+- [ ] Có thông báo "Lớp nghỉ học" của con.
+
 ---
 
 ## 4. Thay đổi người dùng sẽ thấy (cần báo trước)
