@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -21,6 +22,13 @@ import { RegisterByInviteDto } from './dto/register-by-invite.dto';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { isBlockedStatus } from './jwt.strategy';
+import { sameId } from '../common/authz';
+
+/** SEC-03 (3.4): lỗi khi mật khẩu đúng nhưng chọn sai vai trò / cơ sở ở màn đăng nhập. */
+export const AUTH_ERROR = {
+  ROLE_MISMATCH: 'AUTH_ROLE_MISMATCH',
+  BRANCH_MISMATCH: 'AUTH_BRANCH_MISMATCH',
+} as const;
 
 interface JwtPayload {
   sub: string;
@@ -163,6 +171,27 @@ export class AuthService {
     if (user.status !== UserStatus.Active) {
       throw new UnauthorizedException('User is not active');
     }
+    // SEC-03 (3.4): chỉ kiểm khi mật khẩu đã đúng => người không biết mật khẩu không dò được
+    // vai trò/cơ sở. Câu báo không nêu vai trò hay cơ sở thật. App cũ không gửi 2 trường này.
+    if (dto.role && user.role !== dto.role) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: AUTH_ERROR.ROLE_MISMATCH,
+        message: 'Tài khoản không đăng nhập được ở mục này',
+      });
+    }
+    if (
+      dto.branchId &&
+      user.role !== UserRole.Admin &&
+      user.branchId &&
+      !sameId(user.branchId, dto.branchId)
+    ) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: AUTH_ERROR.BRANCH_MISMATCH,
+        message: 'Tài khoản không đăng nhập được ở cơ sở này',
+      });
+    }
     const tokens = this.signTokens(user);
     const sanitizedUser = this.sanitize(user);
     return {
@@ -302,49 +331,12 @@ export class AuthService {
     };
   }
 
-  async validateLogin(dto: { email: string; role: string; branchId: string }) {
-    const user = await this.usersService.findByEmail(dto.email);
-
-    if (!user) {
-      return { valid: true }; // Không tiết lộ email không tồn tại
-    }
-
-    const errors: string[] = [];
-
-    // Kiểm tra vai trò
-    if (user.role !== dto.role) {
-      errors.push(
-        `Vai trò không đúng. Tài khoản này có vai trò "${this.translateRole(user.role)}".`,
-      );
-    }
-
-    // Kiểm tra chi nhánh (admin không cần kiểm tra chi nhánh)
-    const userBranchId = user.branchId?.toString?.() || '';
-    if (
-      user.role !== 'admin' &&
-      userBranchId &&
-      userBranchId !== dto.branchId
-    ) {
-      errors.push('Cơ sở không đúng. Vui lòng chọn đúng cơ sở của bạn.');
-    }
-
-    if (errors.length > 0) {
-      return {
-        valid: false,
-        errors,
-      };
-    }
-
+  /**
+   * DEPRECATED (SEC-03 3.4): bản cũ trả lời không cần mật khẩu => dò được email có tồn tại
+   * và vai trò thật. Giữ route 1 bản phát hành cho app cũ, luôn trả {valid:true}.
+   * Kiểm vai trò/cơ sở đã chuyển vào POST /auth/login (sau khi mật khẩu đúng).
+   */
+  validateLogin(): { valid: true } {
     return { valid: true };
-  }
-
-  private translateRole(role: string): string {
-    const roleMap: Record<string, string> = {
-      student: 'Học sinh',
-      teacher: 'Giáo viên',
-      parent: 'Phụ huynh',
-      admin: 'Quản trị viên',
-    };
-    return roleMap[role] || role;
   }
 }

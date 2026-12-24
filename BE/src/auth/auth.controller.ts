@@ -95,10 +95,13 @@ export class AuthController {
   @Post('validate-login')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @ApiOperation({
-    summary: 'Kiểm tra vai trò và chi nhánh trước khi đăng nhập',
+    summary:
+      'DEPRECATED: luôn trả {valid:true}. Vai trò/cơ sở kiểm trong POST /auth/login (role, branchId)',
+    deprecated: true,
   })
   @ApiBody({ type: ValidateLoginDto })
-  validateLogin(@Body() dto: ValidateLoginDto) {
-    return this.authService.validateLogin(dto);
+  // Giữ DTO để body của app cũ vẫn hợp lệ (forbidNonWhitelisted); không dùng giá trị.
+  validateLogin(@Body() _dto: ValidateLoginDto) {
+    return this.authService.validateLogin();
   }
 }

@@ -118,6 +118,7 @@ Từ Đợt 2, web và app mobile mới tự yêu cầu máy chủ gửi cảnh 
 | C4 | Xác nhận index chống trùng đánh giá | mongosh: `db.feedbacks.getIndexes().filter(i => i.name === "uniq_submitted_feedback")` | Có 1 kết quả |
 | C5 | (Nên làm khi database có dữ liệu cũ) Ghi ngày vào lớp cho học sinh đang có trong lớp | `npm run classes:backfill-enrollments -- --fix-auto-absent` (chạy thử), đọc `reports/class-enrollments-*.json`, rồi `npm run classes:backfill-enrollments -- --fix-auto-absent --apply --confirm <tên db>` | Chạy thử lại lần nữa thì báo 0 dòng cần ghi, 0 bản cần gỡ |
 | C6 | (Tuỳ chọn, chỉ khi database có dữ liệu cũ) Duyệt các buổi học do admin tạo trước đây đang ở trạng thái chờ | `npm run sessions:approve-admin` (chạy thử), đọc kết quả, rồi `npm run sessions:approve-admin -- --apply --confirm <tên db>` | Học sinh và phụ huynh thấy lại các buổi đó |
+| C6b | (Nên làm khi database có dữ liệu cũ) Đồng bộ trạng thái cơ sở: app cũ chỉ ghi `isActive`, web đọc `status`, nên có thể lệch nhau | `npm run branches:sync-status` (chạy thử), đọc `reports/branches-sync-status-*.json`: phần `toFix` là cơ sở sẽ sửa (một trong hai cờ báo đóng thì coi như đóng), `unknownStatus` là cơ sở có trạng thái lạ, script không sửa, gửi dev xem. Rồi `npm run branches:sync-status -- --apply --confirm <tên db>` | Chạy thử lại lần nữa thì `toFix` = 0 |
 | C7 | (Tuỳ chọn) Liệt kê file tài liệu và file bài nộp mồ côi, xem mục 2.1 | `npm run documents:orphans -- --out ./reports/document-orphans.json` và `npm run submissions:orphans -- --out ./reports/submission-orphans.json` | Có 2 báo cáo, script không xoá gì |
 | C8 | Kiểm tra sau triển khai (mục 3) | | |
 
@@ -195,7 +196,8 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
   - **Thông báo học bù:** backend mới tự báo học sinh và phụ huynh khi buổi bù được duyệt. Nếu admin tạo buổi bù bằng app **cũ**, app cũ vẫn gửi thêm một thông báo nữa, nên phụ huynh nhận 2 lần. Trong thời gian chuyển đổi, admin nên tạo buổi bù trên web.
   - **Màn tài khoản của admin** trên app cũ: nút "Vô hiệu hóa / Kích hoạt" vốn đã lỗi từ trước (app gửi sai trường). App mới đã sửa thành Khoá / Mở khoá / Duyệt.
   - **Thông báo điểm danh** trên app cũ: app cũ tự gửi thông báo cho học sinh, không gửi cho phụ huynh. App mới để máy chủ gửi cho cả hai. Xem mục 1.6.
-- Thứ tự deploy: **backend trước**, rồi mới phát hành app mới. Web có thể lên trước backend vài phút; trong khoảng đó, điểm danh trên web vẫn lưu được nhưng chưa gửi thông báo, và chưa có cảnh báo học sinh trùng lịch.
+- Thứ tự deploy: **backend trước**, rồi mới phát hành app mới. Nếu web lên trước backend vài phút: điểm danh trên web vẫn lưu được nhưng chưa gửi thông báo, chưa có cảnh báo học sinh trùng lịch, và đăng nhập web tự thử lại theo cách cũ (xem dòng dưới).
+- **Đăng nhập (SEC-03 3.4):** web và app mới gửi thêm vai trò và cơ sở khi đăng nhập. Backend cũ sẽ từ chối các trường này (lỗi 400), nên **backend phải lên trước** web và app mới. Phòng khi lệch giờ deploy, web và app mới gặp lỗi 400 này thì tự đăng nhập lại một lần không kèm vai trò và cơ sở. App cũ với backend mới vẫn đăng nhập bình thường.
 - Nên yêu cầu giáo viên cập nhật app ngay sau khi phát hành.
 
 ---
