@@ -317,7 +317,6 @@ Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 
   - Mobile: `expo-clipboard`, `expo-screen-capture`, cài cùng đợt build EAS.
   - Thu hồi phiên: socket đang mở chưa bị ngắt ngay khi bị thu hồi (chỉ kiểm lúc kết nối, tự hết theo hạn token).
   - Gợi ý đổi mật khẩu khi đăng nhập bằng mật khẩu cũ yếu (SEC-03 3.5, phần C).
-  - Màn điểm danh admin trên web gọi `/attendance/statistics` riêng cho từng học sinh (lớp 40 học sinh là 41 lần gọi). Nên có 1 endpoint thống kê theo lớp.
   - BE-16: quy tắc chia lương.
   - Biên lai học phí cho phụ huynh.
 - e2e: toàn bộ xanh (902/902 tại 28f39b0).
