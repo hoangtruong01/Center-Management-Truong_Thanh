@@ -14,6 +14,16 @@ Những gì Đợt 2 thay đổi:
 
 ## 1. Trước ngày triển khai
 
+### 1.0 Khoá JWT trên Render (bắt buộc, kiểm trước khi deploy backend)
+
+Từ bản này, backend chạy production **không khởi động** nếu khoá ký đăng nhập còn là giá trị mẫu. Mở Render, phần Environment của backend, kiểm 2 biến `JWT_SECRET` và `REFRESH_JWT_SECRET`:
+
+- [ ] Không biến nào bắt đầu bằng `change-me` (giá trị mẫu trong `.env.example`, không phân biệt chữ hoa chữ thường).
+- [ ] Hai biến khác nhau.
+- [ ] Nên là chuỗi ngẫu nhiên dài từ 32 ký tự (ví dụ tạo bằng `openssl rand -base64 48`). Ngắn hơn thì server vẫn chạy nhưng ghi cảnh báo vào log.
+
+Cần đổi khoá thì đổi **trước** khi deploy. Đổi khoá sẽ đăng xuất mọi người: ai cũng phải đăng nhập lại trên web và app. Không dán giá trị khoá vào chat hay tài liệu.
+
 ### 1.1 Biến môi trường mới trên Render
 
 | Biến | Giá trị | Ghi chú |
@@ -112,7 +122,7 @@ Từ Đợt 2, web và app mobile mới tự yêu cầu máy chủ gửi cảnh 
 
 | # | Việc | Lệnh | Thành công khi |
 |---|---|---|---|
-| C1 | Deploy backend + web | Đưa nhánh lên `main` (CD tự deploy) | Render **Live**, Vercel build xanh |
+| C1 | Deploy backend + web (đã kiểm khoá JWT ở mục 1.0) | Đưa nhánh lên `main` (CD tự deploy) | Render **Live**, Vercel build xanh |
 | C2 | **Tạo index mới (bắt buộc)** | `npm run db:indexes -- --all` | Mọi dòng ✓, không có ✖. Nếu dòng Feedback báo có đánh giá trùng: các bảng khác vẫn được tạo index, riêng index chống trùng đánh giá thì chưa. Gửi danh sách lệnh in ra cho dev, xử lý xong thì chạy lại lệnh. |
 | C3 | Kiểm tra lại index | `npm run db:indexes -- --check --all` | Mọi dòng `đủ index` |
 | C4 | Xác nhận index chống trùng đánh giá | mongosh: `db.feedbacks.getIndexes().filter(i => i.name === "uniq_submitted_feedback")` | Có 1 kết quả |
@@ -142,6 +152,26 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
 3. Muốn xoá: sao lưu thư mục tài liệu trước. Chỉ xoá tay các file có tên trong báo cáo vừa chạy, và chỉ file đã cũ hơn vài giờ (để không xoá file của upload đang chạy dở). Xong thì chạy lại script để đối chiếu.
 
 **Vì sao C6:** trước Đợt 2, buổi học do admin tạo có thể còn ở trạng thái "chờ duyệt". Buổi chờ duyệt thì học sinh và phụ huynh không thấy, và hệ thống không tự ghi vắng. Lệnh mặc định chỉ chạy thử, và chỉ xét buổi trong tương lai. Muốn xét cả buổi đã qua thì thêm `--include-past`. Database mới thì bỏ qua bước này.
+
+### 2.2 Script cũ ghi thẳng vào database (không nằm trong các bước triển khai)
+
+Các script dưới đây **không cần chạy** khi triển khai Đợt 2. Ghi ở đây để ai cần chạy thì gọi đúng cờ. Từ bản này, script ghi dữ liệu mặc định chỉ chạy thử: đếm và in số bản ghi sẽ đổi, không in dữ liệu học sinh hay thanh toán. Muốn ghi thật phải thêm `--apply --confirm <tên db>`, trong đó `<tên db>` là tên database script in ở dòng `Database: ...` khi chạy thử. Chạy trong thư mục `BE`.
+
+**Phải `npm run build` lại trước khi chạy** các lệnh `npm run ...` và `node dist/...`. Bản `dist` cũ chưa có lớp chặn: ví dụ `npm run drop-test-db` bản cũ xoá ngay, không có chạy thử.
+
+Các script khởi động cả backend (`seed`, `seed:fresh`, 2 script lớp, `debug-classes`) tự tắt việc tạo index, tạo collection và cron trong lúc chạy, nên chạy thử không ghi gì vào database. `MONGODB_URI` thiếu hoặc sai dạng thì script dừng trước khi kết nối. Không kết nối được thì script dừng ngay và chỉ in tên lỗi, không in chuỗi kết nối hay tên máy chủ.
+
+| Script | Chạy thử (mặc định) | Ghi thật |
+|---|---|---|
+| Bổ sung chi nhánh và môn học cho các khoản thanh toán cũ | `node --env-file=.env backfill-payments.js` | `node --env-file=.env backfill-payments.js --apply --confirm <tên db>` |
+| Bổ sung tên môn cho các khoản thanh toán thành công | `node --env-file=.env deep_backfill_subjects.js` | `node --env-file=.env deep_backfill_subjects.js --apply --confirm <tên db>` |
+| Đổi mã giáo viên, cơ sở, học sinh trong lớp từ chuỗi sang ObjectId | `node dist/scripts/fix-class-teacher-ids.js` | `node dist/scripts/fix-class-teacher-ids.js --apply --confirm <tên db>`. Nên dùng `npm run db:normalize-refs` thay script này. |
+| Tạo 2 lớp demo cho giáo viên demo | `node dist/scripts/create-classes-for-manh.js` | `node dist/scripts/create-classes-for-manh.js --apply --confirm <tên db>`. Không chạy khi `NODE_ENV=production`. |
+| Xoá database `test` thừa | `npm run drop-test-db` | `npm run drop-test-db -- --apply --confirm test`. Trước khi chạy, mở Render xem `MONGODB_URI` của backend có ghi tên database không: không ghi thì production đang dùng chính `test`, **không chạy**. Script từ chối nếu `MONGODB_URI` ở máy đang chạy không ghi tên database, ghi `test`, hoặc còn biến `$...` chưa thay. Script cũng từ chối nếu `test` có collection của app (`users`, `classes`, `branches`, `sessions`, `payments`), vì đó có thể là database thật của môi trường khác: kiểm tay rồi xoá bằng mongosh nếu chắc chắn. |
+| Tạo dữ liệu demo còn thiếu (3 cơ sở, 4 tài khoản `@example.com`, 3 lớp, buổi học 7 ngày tới) | `npm run seed` (in sẽ tạo gì) | `npm run seed -- --apply --confirm <tên db>`. Không xoá gì. Chỉ chạy với MongoDB trên máy đang chạy lệnh (`localhost`, `127.0.0.1`), database ở máy khác phải thêm `--force-remote`. Không chạy khi `NODE_ENV=production`. |
+| Xoá sạch rồi tạo lại dữ liệu demo | Không có chạy thử | `npm run seed:fresh -- --confirm-wipe --confirm <tên db>`. Chỉ chạy được với MongoDB trên máy đang chạy lệnh (`localhost`, `127.0.0.1`). Database ở máy khác phải thêm `--force-remote`. Không chạy khi `NODE_ENV=production`. **Không bao giờ chạy trên database thật.** |
+
+`seed` và `seed:fresh` coi `localhost` là máy đang chạy lệnh. Nếu đang mở SSH tunnel từ `localhost` tới database thật thì script không phân biệt được: đóng tunnel trước khi chạy seed. `MONGODB_URI` còn biến `${...}` hoặc `$TEN` chưa thay thì script từ chối; mật khẩu có ký tự `$` thì ghi thành `%24`.
 
 ---
 
@@ -280,6 +310,8 @@ Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 
 | Đổi mật khẩu, bị admin đặt lại mật khẩu hoặc bị khoá: mọi thiết bị đang đăng nhập tài khoản đó bị đăng xuất. | Mọi người |
 | Màn hình đăng nhập (web) nhớ cơ sở của lần đăng nhập thành công gần nhất và chọn sẵn cơ sở đó. Chỉ lưu mã cơ sở trên trình duyệt, không lưu email hay mật khẩu. Admin không chọn cơ sở nên không ảnh hưởng. | Giáo viên, học sinh, phụ huynh |
 | Thông báo đẩy trên màn hình khoá chỉ còn câu chung (ví dụ điểm danh, chuyển lớp), không ghi lý do nghỉ buổi hay nội dung chi tiết. Nội dung đầy đủ xem trong ứng dụng. | Mọi người dùng app |
+| "Quên mật khẩu" luôn hiện cùng một câu, dù email có tài khoản hay không. Nhập sai email sẽ không được báo sai; không thấy admin liên hệ thì gọi trực tiếp trung tâm. | Mọi người |
+| Giáo viên chỉ gửi được thông báo cho học sinh các lớp mình dạy hoặc phụ huynh của các em. | Giáo viên |
 
 ---
 
@@ -326,6 +358,10 @@ Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 
   - BE-16: quy tắc chia lương.
   - Biên lai học phí cho phụ huynh.
   - Lint web (nhóm phong cách) sau khi nâng `eslint-config-next` 16.5.3: hàm gọi trước dòng khai báo, đồng bộ state trong effect, `Date.now()` khi render, 13 chỗ `window.location.href` đến `/payment` và `/admin/payments` (nên đổi sang `router.push`); cộng với `no-explicit-any` và `unused-vars` có từ trước. Bước lint của CI web đang để `continue-on-error: true` nên không làm đỏ CI; dọn xong thì bỏ cờ này.
+  - `GET /branches` (công khai, cho màn đăng nhập) trả cả địa chỉ và số điện thoại của cơ sở. Màn đăng nhập chỉ cần `_id`, `name`, `status`: nên chỉ trả 3 trường này khi chưa đăng nhập.
+  - Thông báo đẩy về bài tập vẫn hiện tiêu đề bài tập trên màn hình khoá. Nên đổi sang câu chung như các thông báo khác.
 - e2e: toàn bộ xanh (933/933 tại e83eb23).
 - Test chập chờn đã biết: `test/sessions-access.e2e-spec.ts` › "POST /sessions/bulk: admin => mọi buổi approved; GV => mọi buổi pending" từng đỏ 1 lần khi chạy cả bộ test lúc máy nặng. Chạy riêng file 12 lần và chạy lại cả bộ 2 lần đều xanh. Nếu gặp lại: chạy lại riêng file; đỏ lặp lại thì lưu toàn bộ output gửi BE.
+- Script boot backend (`src/scripts/script-app-context.ts`) đặt `MONGO_AUTO_INDEX=false`, `MONGO_AUTO_CREATE=false`, `DISABLE_CRON=true` trước khi khởi động. **Không đặt các biến này trên Render**: `DISABLE_CRON=true` tắt quét điểm danh 15 phút/lần và việc đóng lớp hết hạn lúc 2 giờ sáng; `MONGO_AUTO_CREATE=false` làm backend không thử kết nối lại khi database chập chờn lúc khởi động.
+- `npm run db:indexes -- --check` chỉ đọc: không tạo collection còn thiếu (trước đây có tạo collection trống).
 - `POST /notifications/notify-makeup` (body không có DTO) chỉ còn app mobile cũ gọi. Xoá khi không còn ai dùng app cũ.
