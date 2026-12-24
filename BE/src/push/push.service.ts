@@ -102,6 +102,13 @@ export function pushTextFor(n: PushableNotification): { title: string; body: str
       body: 'Có báo cáo sự cố mới. Mở ứng dụng để xem chi tiết.',
     };
   }
+  // Admin phản hồi sự cố: ghi chú của admin có thể chứa thông tin riêng, chỉ xem trong app.
+  if (key.startsWith(INCIDENT_UPDATE_KEY_PREFIX)) {
+    return {
+      title: 'Cập nhật sự cố',
+      body: 'Sự cố bạn báo đã được cập nhật. Mở ứng dụng để xem chi tiết.',
+    };
+  }
   if (key.startsWith(ADMIN_REPORT_KEY_PREFIX)) {
     return {
       title: 'Báo cáo mới',
@@ -124,6 +131,8 @@ export function pushTextFor(n: PushableNotification): { title: string; body: str
 
 /** Tiền tố dedupeKey của thông báo admin khi có sự cố mới: incident:<incidentId>. */
 export const INCIDENT_KEY_PREFIX = 'incident:';
+/** Tiền tố dedupeKey của thông báo cho người báo khi admin đổi trạng thái: incident-update:<incidentId>:<status>. */
+export const INCIDENT_UPDATE_KEY_PREFIX = 'incident-update:';
 /** Tiền tố dedupeKey của POST /notifications/notify-admin (app cũ). */
 export const ADMIN_REPORT_KEY_PREFIX = 'admin-report:';
 

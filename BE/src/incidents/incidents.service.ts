@@ -10,7 +10,7 @@ import { CreateIncidentDto } from './dto/create-incident.dto';
 import { UpdateIncidentDto } from './dto/update-incident.dto';
 import { UserDocument } from '../users/schemas/user.schema';
 import { NotificationsService } from '../notifications/notifications.service';
-import { INCIDENT_KEY_PREFIX } from '../push/push.service';
+import { INCIDENT_KEY_PREFIX, INCIDENT_UPDATE_KEY_PREFIX } from '../push/push.service';
 import { UserRole } from '../common/enums/role.enum';
 import { NOT_FOUND_MESSAGE, isObjectIdString, sameId } from '../common/authz';
 
@@ -21,6 +21,27 @@ function notFound(): never {
     message: NOT_FOUND_MESSAGE,
   });
 }
+
+/** Trạng thái admin đổi sang thì người báo được báo lại (pending thì không). */
+const REPORTER_NOTICE: Partial<
+  Record<IncidentStatus, { title: string; type: string; fallback: string }>
+> = {
+  [IncidentStatus.InProgress]: {
+    title: '[Phản hồi sự cố] Đang xử lý',
+    type: 'info',
+    fallback: 'Sự cố của bạn đang được xử lý.',
+  },
+  [IncidentStatus.Resolved]: {
+    title: '[Phản hồi sự cố] Đã giải quyết',
+    type: 'success',
+    fallback: 'Sự cố của bạn đã được giải quyết.',
+  },
+  [IncidentStatus.Rejected]: {
+    title: '[Phản hồi sự cố] Từ chối',
+    type: 'error',
+    fallback: 'Sự cố của bạn đã bị từ chối.',
+  },
+};
 
 interface FindAllFilters {
   status?: IncidentStatus;
@@ -149,7 +170,39 @@ export class IncidentsService {
       throw new NotFoundException('Không tìm thấy sự cố');
     }
 
+    if (dto.status) await this.notifyReporterOfUpdate(updated);
+
     return updated;
+  }
+
+  /**
+   * Báo người đã báo sự cố khi admin đổi sang đang xử lý / đã giải quyết / từ chối.
+   * Mỗi (sự cố, trạng thái) một lần (khoá incident-update:<id>:<status>), PATCH lại cùng
+   * trạng thái không tạo thêm. Bản ghi trong app kèm ghi chú của admin; push chỉ hiện câu
+   * chung (xem pushTextFor). Lỗi chỉ ghi log, không làm hỏng việc cập nhật sự cố.
+   */
+  private async notifyReporterOfUpdate(incident: IncidentDocument): Promise<void> {
+    const notice = REPORTER_NOTICE[incident.status];
+    if (!notice) return;
+    try {
+      const reporter = incident.reporterId as unknown as { _id?: Types.ObjectId } | Types.ObjectId | null;
+      const reporterId = reporter && typeof reporter === 'object' && '_id' in reporter && reporter._id
+        ? reporter._id
+        : (reporter as Types.ObjectId | null);
+      if (!reporterId) return;
+      const note = (incident.adminNote ?? '').trim();
+      await this.notificationsService.createOnce(
+        {
+          userId: String(reporterId),
+          title: notice.title,
+          body: note ? `Phản hồi: ${note}` : notice.fallback,
+          type: notice.type,
+        },
+        `${INCIDENT_UPDATE_KEY_PREFIX}${String(incident._id)}:${incident.status}`,
+      );
+    } catch (error) {
+      this.logger.warn(`Không gửi được thông báo cập nhật sự cố: ${(error as Error).message}`);
+    }
   }
 
   async remove(id: string): Promise<void> {

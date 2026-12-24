@@ -13,7 +13,6 @@ import {
   type Incident,
   type IncidentStatus,
 } from "@/lib/stores/incidents-store";
-import { notificationService } from "@/lib/services/notificationService.service";
 
 interface IncidentDetailModalProps {
   incident: Incident;
@@ -44,48 +43,8 @@ function IncidentDetailModal({
     try {
       await updateIncident(incident._id, { status, adminNote });
 
-      if (status !== "pending") {
-        const reporterId =
-          typeof incident.reporterId === "object"
-            ? incident.reporterId._id
-            : incident.reporterId;
-
-        if (reporterId) {
-          let title = "[Phản hồi sự cố]";
-          let type: "info" | "success" | "error" = "info";
-          let body = "";
-
-          switch (status) {
-            case "resolved":
-              title = "[Phản hồi sự cố] Đã giải quyết";
-              body = `Phản hồi: ${adminNote}`;
-              type = "success";
-              break;
-            case "rejected":
-              title = "[Phản hồi sự cố] Từ chối";
-              body = `Phản hồi: ${adminNote}`;
-              type = "error";
-              break;
-            case "in_progress":
-              title = "[Phản hồi sự cố] Đang xử lý";
-              body = `Phản hồi: ${adminNote}`;
-              type = "info";
-              break;
-          }
-
-          await notificationService
-            .send({
-              userId: reporterId,
-              title,
-              body,
-              type,
-            })
-            .catch((err) =>
-              console.error("Lỗi gửi thông báo cho người báo cáo:", err),
-            );
-        }
-      }
-
+      // BE tự báo người đã báo sự cố khi đổi sang đang xử lý / đã giải quyết / từ chối
+      // (kèm ghi chú; push trên màn hình khoá chỉ hiện câu chung). Web không tự gửi nữa.
       setSuccess("Cập nhật và gửi thông báo thành công!");
       onUpdate();
       setTimeout(() => {
