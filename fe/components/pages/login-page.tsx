@@ -9,6 +9,7 @@ import {
   contactAdmin,
 } from "@/lib/stores/auth-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
+import { takeSessionNotice } from "@/lib/api";
 import { Bounce, toast } from "react-toastify";
 import DarkVeil from "@/components/ui/darkveil-background";
 
@@ -270,6 +271,15 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
     fetchBranches,
     isLoading: branchesLoading,
   } = useBranchesStore();
+
+  // SEC-03 (3.2): câu báo của lần hết phiên trước (vd. bị đăng xuất vì đổi mật khẩu/bị khoá).
+  useEffect(() => {
+    const notice = takeSessionNotice();
+    if (notice) {
+      setError(notice);
+      toast.info(notice);
+    }
+  }, []);
 
   // Fetch branches on mount
   useEffect(() => {

@@ -24,8 +24,8 @@ export interface AuthBridge {
   getAccessToken: () => string | null;
   getRefreshToken: () => string | null;
   setTokens: (accessToken: string, refreshToken: string) => void;
-  /** Phiên hết hạn hẳn (refresh thất bại). */
-  onSessionExpired: () => void;
+  /** Phiên hết hạn hẳn (refresh thất bại, hoặc phiên bị thu hồi). message: câu báo nếu có. */
+  onSessionExpired: (message?: string) => void;
 }
 
 let authBridge: AuthBridge | null = null;
@@ -103,14 +103,66 @@ export function refreshSession(): Promise<string> {
   return refreshAccessToken();
 }
 
-/** Phiên hết hạn hẳn: đăng xuất và về trang đăng nhập. */
-export function expireSession() {
+// ---- SEC-03 (3.2): phiên bị thu hồi (đổi mật khẩu, admin reset/khoá, đăng xuất mọi nơi) ----
+export const SESSION_REVOKED_CODE = "AUTH_SESSION_REVOKED";
+export const SESSION_REVOKED_MESSAGE =
+  "Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại";
+/** Câu báo giữ qua lần chuyển trang về "/" (trang tải lại nên state/toast bị mất). */
+const SESSION_NOTICE_KEY = "auth:session-notice";
+
+export function isSessionRevoked(error: unknown): boolean {
+  const res = (error as AxiosError<{ code?: string }>)?.response;
+  return res?.status === 401 && res.data?.code === SESSION_REVOKED_CODE;
+}
+
+/**
+ * 401 REVOKED: "retry" khi request gửi bằng token cũ trong khi đã có token mới
+ * (vừa đổi mật khẩu, request chạy song song); còn lại "expire" (không refresh,
+ * refresh token cũng đã bị thu hồi).
+ */
+export function revokedAction(
+  usedAuthorization: unknown,
+  currentAccessToken: string | null | undefined,
+  alreadyRetried: boolean,
+): "retry" | "expire" {
+  const m =
+    typeof usedAuthorization === "string"
+      ? /^Bearer\s+(.+)$/i.exec(usedAuthorization)
+      : null;
+  const used = m ? m[1] : null;
+  if (!alreadyRetried && currentAccessToken && used && used !== currentAccessToken) {
+    return "retry";
+  }
+  return "expire";
+}
+
+/** Màn đăng nhập đọc 1 lần câu báo của lần hết phiên trước (nếu có). */
+export function takeSessionNotice(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const message = sessionStorage.getItem(SESSION_NOTICE_KEY);
+    if (message) sessionStorage.removeItem(SESSION_NOTICE_KEY);
+    return message;
+  } catch {
+    return null;
+  }
+}
+
+/** Phiên hết hạn hẳn: đăng xuất và về trang đăng nhập. message: câu báo cho màn đăng nhập. */
+export function expireSession(message?: string) {
   if (authBridge) {
-    authBridge.onSessionExpired();
+    authBridge.onSessionExpired(message);
   } else if (typeof window !== "undefined") {
     localStorage.removeItem("auth-storage");
   }
   if (typeof window !== "undefined") {
+    if (message) {
+      try {
+        sessionStorage.setItem(SESSION_NOTICE_KEY, message);
+      } catch {
+        // không lưu được thì chỉ mất câu báo
+      }
+    }
     window.location.href = "/";
   }
 }
@@ -162,7 +214,10 @@ function refreshAccessToken(): Promise<string> {
 
 const NO_REFRESH_PATHS = ["/auth/login", "/auth/refresh", "/auth/register"];
 
-type RetriableConfig = AxiosRequestConfig & { _retry?: boolean };
+type RetriableConfig = AxiosRequestConfig & {
+  _retry?: boolean;
+  _revokedRetry?: boolean;
+};
 
 api.interceptors.response.use(
   (response) => response,
@@ -179,6 +234,34 @@ api.interceptors.response.use(
     }
 
     const url = originalRequest?.url || "";
+
+    // SEC-03 (3.2): phiên bị thu hồi: không refresh, kết thúc phiên kèm câu báo.
+    if (
+      isSessionRevoked(error) &&
+      originalRequest &&
+      !NO_REFRESH_PATHS.some((p) => url.includes(p))
+    ) {
+      const headers = AxiosHeaders.from(
+        (originalRequest.headers ?? {}) as AxiosHeaders,
+      );
+      const current = getAccessToken();
+      const action = revokedAction(
+        headers.get("Authorization"),
+        current,
+        !!originalRequest._revokedRetry,
+      );
+      if (action === "retry" && current) {
+        originalRequest._revokedRetry = true;
+        originalRequest.headers = headers.set(
+          "Authorization",
+          `Bearer ${current}`,
+        );
+        return api(originalRequest);
+      }
+      expireSession(SESSION_REVOKED_MESSAGE);
+      return Promise.reject(error);
+    }
+
     if (
       error.response?.status === 401 &&
       originalRequest &&
@@ -195,7 +278,9 @@ api.interceptors.response.use(
         return api(originalRequest);
       } catch (refreshError) {
         // Refresh thất bại: phiên hết hạn hẳn, đăng xuất và về trang đăng nhập.
-        expireSession();
+        expireSession(
+          isSessionRevoked(refreshError) ? SESSION_REVOKED_MESSAGE : undefined,
+        );
         return Promise.reject(refreshError);
       }
     }
