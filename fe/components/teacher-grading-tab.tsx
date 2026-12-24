@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
     teacherGradingService,
     GradingSheet,
@@ -25,6 +25,9 @@ export default function TeacherGradingTab() {
     const [showGradingModal, setShowGradingModal] = useState(false);
     const [exportClasses, setExportClasses] = useState<ExportClassOption[] | null>(null);
     const [loadingExport, setLoadingExport] = useState(false);
+    /** Phiếu đang tải danh sách HS: khoá nút "Chấm Điểm" để không mở lẫn 2 phiếu. */
+    const [openingSheetId, setOpeningSheetId] = useState<string | null>(null);
+    const openingSheetRef = useRef<string | null>(null);
 
     const openExportGrades = async () => {
         try {
@@ -60,15 +63,24 @@ export default function TeacherGradingTab() {
     };
 
     const handleOpenGrading = async (sheet: GradingSheet) => {
+        if (openingSheetRef.current) return;
+        openingSheetRef.current = sheet._id;
+        setOpeningSheetId(sheet._id);
         try {
             setSelectedSheet(sheet);
             setLoading(true);
             const data = await teacherGradingService.getGradingSheetWithStudents(sheet._id);
+            // Chỉ nhận danh sách HS của đúng phiếu vừa bấm, để không gửi điểm vào sai phiếu.
+            if (openingSheetRef.current !== sheet._id) return;
             setStudents(data.students);
             setShowGradingModal(true);
         } catch (error) {
             console.error('Failed to load students:', error);
         } finally {
+            if (openingSheetRef.current === sheet._id) {
+                openingSheetRef.current = null;
+                setOpeningSheetId(null);
+            }
             setLoading(false);
         }
     };
@@ -198,7 +210,8 @@ export default function TeacherGradingTab() {
                                         <td className="px-6 py-4 text-right text-sm font-medium">
                                             <button
                                                 onClick={() => handleOpenGrading(sheet)}
-                                                className="text-blue-600 hover:text-blue-900"
+                                                disabled={openingSheetId !== null}
+                                                className="text-blue-600 hover:text-blue-900 disabled:cursor-wait disabled:opacity-50"
                                             >
                                                 Chấm Điểm
                                             </button>

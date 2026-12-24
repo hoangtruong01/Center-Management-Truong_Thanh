@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -138,8 +138,12 @@ export default function SessionFormModal({
     return classes.find((c) => c._id === formData.classId) || null;
   }, [classes, formData.classId]);
 
+  // Buổi đã điền form (lần đầu mở). Danh sách lớp tải xong sau đó chỉ được điền ô còn trống.
+  const filledForRef = useRef<string | null>(null);
+
   // Initialize form data when editing
   useEffect(() => {
+    if (!session) filledForRef.current = null;
     if (session) {
       const startDate = new Date(session.startTime);
       const endDate = new Date(session.endTime);
@@ -219,7 +223,7 @@ export default function SessionFormModal({
         }
       }
 
-      setFormData({
+      const filled = {
         branchId: branchId,
         classId,
         teacherId: teacherId,
@@ -232,7 +236,29 @@ export default function SessionFormModal({
         endTime: endDate.toTimeString().slice(0, 5),
         type: session.type,
         note: session.note || "",
-      });
+      };
+
+      if (filledForRef.current !== session._id) {
+        // Mở buổi mới để sửa: điền cả form.
+        filledForRef.current = session._id;
+        setFormData(filled);
+      } else {
+        // Cùng buổi, chỉ danh sách lớp vừa tải lại: KHÔNG ghi đè ô người dùng đã nhập,
+        // chỉ bổ sung ô còn trống suy ra từ lớp.
+        setFormData((prev) => {
+          const merged = { ...prev };
+          for (const key of [
+            "branchId",
+            "classId",
+            "teacherId",
+            "subject",
+            "grade",
+          ] as const) {
+            if (!prev[key] && filled[key]) merged[key] = filled[key];
+          }
+          return merged;
+        });
+      }
     }
   }, [session, classes]);
 
