@@ -1,46 +1,11 @@
 import api from "../api";
 
-type NotificationType = "info" | "success" | "warning" | "error";
-
 /**
- * POST /notifications without a userId creates a notification for every
- * user, so the app must always name the recipient.
+ * Notifications are created by the server (attendance ?notify=1, incidents,
+ * payments, sessions…): the app never POSTs /notifications itself, because
+ * that text would show on the lock screen. Only deletion is left here.
  */
-export interface SendNotificationParams {
-  userId: string;
-  title: string;
-  body: string;
-  type?: NotificationType;
-}
-
-export interface NotifyAdminParams {
-  title: string;
-  body: string;
-  type?: NotificationType;
-}
-
 export const notificationService = {
-  send: async (params: SendNotificationParams) => {
-    if (!params.userId) {
-      throw new Error("Thiếu người nhận thông báo");
-    }
-    try {
-      const response = await api.post("/notifications", params);
-      return response.data;
-    } catch (error) {
-      console.error("Lỗi thông báo:", error);
-      throw error;
-    }
-  },
-  notifyAdmin: async (params: NotifyAdminParams) => {
-    try {
-      const response = await api.post("/notifications/notify-admin", params);
-      return response.data;
-    } catch (error) {
-      console.error("Lỗi thông báo Admin:", error);
-      throw error;
-    }
-  },
   delete: async (id: string) => {
     try {
       const response = await api.delete(`/notifications/${id}`);

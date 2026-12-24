@@ -30,4 +30,10 @@ test("branches store: no console.log of API data", () => {
   assert.doesNotMatch(code("lib/stores/branches-store.ts"), /console\.log\(/);
 });
 
+test("notification service: no send / notifyAdmin left (server creates notifications)", () => {
+  const src = code("lib/services/notification.service.ts");
+  assert.doesNotMatch(src, /api\.post\(/);
+  assert.doesNotMatch(src, /notifyAdmin|notify-admin|\bsend:/);
+});
+
 console.log(`${passed} passed`);
