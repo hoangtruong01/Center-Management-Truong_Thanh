@@ -184,6 +184,9 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
 | Giáo viên xem danh sách người dùng chỉ thấy tên và mã, không còn số điện thoại, ngày sinh, học bổng. | Giáo viên |
 | Nhập danh sách người dùng chỉ nhận file `.xlsx`. File `.xls` hoặc `.csv` cần mở bằng Excel rồi lưu lại dạng `.xlsx`. Trước đây các file này cũng chưa từng nhập được. | Admin |
 | Đăng nhập sai 5 lần trong 15 phút thì tài khoản bị tạm khoá 15 phút; admin đặt lại mật khẩu (hoặc mở khoá tài khoản) sẽ mở ngay. | Mọi người dùng, admin |
+| Admin cho lớp nghỉ một buổi trong lịch cố định ("Nghỉ buổi này"), hoặc huỷ một buổi đã duyệt: học sinh, phụ huynh và giáo viên nhận thông báo "Lớp nghỉ học" kèm ngày giờ và lý do. Buổi đã bắt đầu hoặc đã điểm danh thì không cho nghỉ. Khôi phục buổi thì không gửi thông báo lại. | Admin, giáo viên, học sinh, phụ huynh |
+| Trên lịch, buổi bị huỷ hiện "Nghỉ" thay vì biến mất hoặc hiện như có học. Học sinh không còn bị hiện "Vắng" vào ngày lớp nghỉ hoặc buổi chưa được duyệt. | Mọi người |
+| Đổi mật khẩu, bị admin đặt lại mật khẩu hoặc bị khoá: mọi thiết bị đang đăng nhập tài khoản đó bị đăng xuất. | Mọi người |
 
 ---
 
@@ -215,16 +218,20 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
 - Backlog còn mở:
   - STORAGE-01: lưu trữ đám mây.
   - `OrdersModule` (chưa import vào app): `orders.service.ts` populate `studentId` không chọn trường, nên lộ cả `passwordHash`; `GET /orders/:id` không có `@Roles`. Phải sửa cả hai trước khi bật module.
-  - Code chết: `payment-requests.service.ts` `getClassPaymentRequestById`; mobile `tuition-store` (sẽ xoá).
+  - Code chết: `payment-requests.service.ts` `getClassPaymentRequestById`.
   - Bộ đọc CSV cho nhập người dùng (hiện chỉ đọc được `.xlsx`).
   - Kiểm trùng phòng ở `check-conflict` và form tạo buổi. Luồng `cancel-and-makeup` đã kiểm phòng.
   - Index `classes.studentIds` cho kiểm trùng lịch học sinh khi số lớp lớn.
   - CSP cho web.
   - Tải ảnh đại diện có chữ ký từ BE (signed upload), sau đó tắt preset không ký. Cần `CLOUDINARY_API_SECRET`, chủ dự án quyết.
-  - Chi nhánh có cả `status` và `isActive`, chưa đồng bộ ở BE. Web đọc `status`; app mới gửi cả hai.
+  - Chi nhánh: BE đã ghi `status` và `isActive` khớp nhau (bước C6b dọn dữ liệu cũ). Bỏ hẳn `isActive` khi không còn ai dùng app cũ.
   - Mobile: `expo-clipboard`, `expo-screen-capture`, cài cùng đợt build EAS.
-  - Mobile: thông báo "thiết bị cũ sẽ bị đăng xuất" sau khi có thu hồi phiên (SEC-03 3.2).
+  - Thu hồi phiên: socket đang mở chưa bị ngắt ngay khi bị thu hồi (chỉ kiểm lúc kết nối, tự hết theo hạn token). Nút "Đăng xuất mọi thiết bị" trên web/app (BE đã có `POST /auth/logout-all`).
+  - Web chưa có màn tự đổi mật khẩu (chỉ có màn đổi bắt buộc lần đầu).
+  - Gợi ý đổi mật khẩu khi đăng nhập bằng mật khẩu cũ yếu (SEC-03 3.5, phần C).
+  - Màn điểm danh admin trên web gọi `/attendance/statistics` riêng cho từng học sinh (lớp 40 học sinh là 41 lần gọi). Nên có 1 endpoint thống kê theo lớp.
   - BE-16: quy tắc chia lương.
   - Biên lai học phí cho phụ huynh.
-- e2e: toàn bộ xanh (786/786 tại 3467af9).
+- e2e: toàn bộ xanh (902/902 tại 28f39b0).
+- Test chập chờn đã biết: `test/sessions-access.e2e-spec.ts` › "POST /sessions/bulk: admin => mọi buổi approved; GV => mọi buổi pending" từng đỏ 1 lần khi chạy cả bộ test lúc máy nặng. Chạy riêng file 12 lần và chạy lại cả bộ 2 lần đều xanh. Nếu gặp lại: chạy lại riêng file; đỏ lặp lại thì lưu toàn bộ output gửi BE.
 - `POST /notifications/notify-makeup` (body không có DTO) chỉ còn app mobile cũ gọi. Xoá khi không còn ai dùng app cũ.
