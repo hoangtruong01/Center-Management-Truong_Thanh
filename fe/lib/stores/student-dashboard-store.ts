@@ -39,6 +39,8 @@ export interface StudentDashboardData {
     studentCount: number;
   }>;
   upcomingSessions: Session[];
+  /** Mọi buổi đã duyệt hoặc đã huỷ (không gồm pending), dùng cho lịch tuần: buổi huỷ hiện "Nghỉ". */
+  scheduleSessions: Session[];
   recentGrades: Array<{
     _id: string;
     title: string;
@@ -155,6 +157,7 @@ export const useStudentDashboardStore = create<
             status: c.status || "active",
           })),
           upcomingSessions,
+          scheduleSessions: sessionsRaw.filter((s) => s.status !== "pending"),
           recentGrades,
           attendanceStats,
         },

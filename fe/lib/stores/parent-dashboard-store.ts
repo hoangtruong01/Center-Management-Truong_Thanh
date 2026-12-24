@@ -36,7 +36,8 @@ export interface ChildSession {
   startTime: string;
   endTime: string;
   topic?: string;
-  status: "scheduled" | "completed" | "cancelled";
+  /** Trạng thái buổi ở BE. Store đã bỏ buổi "pending" nên thực tế chỉ còn approved/cancelled. */
+  status: "pending" | "approved" | "cancelled";
   attendanceStatus?: "present" | "absent" | "late" | "excused" | null;
 }
 
@@ -197,16 +198,21 @@ export const useParentDashboardStore = create<
           (r: any) => r.sessionId === s._id || r.sessionId?._id === s._id,
         );
 
-        // If not found, try to find by date
+        // If not found, try to find by date, chỉ trong cùng lớp (không lấy điểm danh lớp khác cùng ngày)
         if (!attendanceRecord) {
           const sessionDate = new Date(s.date || s.startTime);
           sessionDate.setHours(0, 0, 0, 0);
+          const classId = s.classId?._id || s.classId;
           attendanceRecord = attendanceRecords.find((r: any) => {
             const session = r.sessionId;
             if (session?.startTime) {
               const attDate = new Date(session.startTime);
               attDate.setHours(0, 0, 0, 0);
-              return attDate.getTime() === sessionDate.getTime();
+              const attClassId = session.classId?._id || session.classId;
+              return (
+                attDate.getTime() === sessionDate.getTime() &&
+                attClassId === classId
+              );
             }
             return false;
           });

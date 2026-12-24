@@ -40,6 +40,11 @@ import {
 } from "@/lib/services/student-grading.service";
 import { GRADE_CATEGORY_LABELS } from "@/lib/services/teacher-grading.service";
 import { ATTENDANCE_RATE_HINT, formatAttendanceRate } from "@/lib/attendance-rate";
+import {
+  findOccurrenceSession,
+  occurrenceAttendance,
+  type OccurrenceAttendance,
+} from "@/lib/attendance/occurrence-status";
 
 // Helper functions for week navigation
 const getStartOfWeek = (date: Date): Date => {
@@ -185,7 +190,7 @@ type DaySchedule = {
   time: string;
   status: "confirmed" | "pending" | "unconfirmed";
   sessionId?: string;
-  attendanceStatus?: "present" | "absent" | "late" | "excused" | null;
+  attendanceStatus?: OccurrenceAttendance;
 };
 
 type RankingCategory = "score" | "attendance";
@@ -1167,58 +1172,6 @@ export default function StudentDashboard({
     return record?.status || null;
   };
 
-  // Helper function to get attendance by date and class
-  const getAttendanceByDateAndClass = (date: Date, classId?: string) => {
-    // Format date to compare (YYYY-MM-DD)
-    const targetYear = date.getFullYear();
-    const targetMonth = date.getMonth();
-    const targetDay = date.getDate();
-
-    const record = attendanceRecords.find((r) => {
-      // Check if sessionId is populated with date info
-      const session = r.sessionId as any;
-      if (session?.startTime) {
-        const sessionDate = new Date(session.startTime);
-        const sessionYear = sessionDate.getFullYear();
-        const sessionMonth = sessionDate.getMonth();
-        const sessionDay = sessionDate.getDate();
-
-        if (
-          sessionYear === targetYear &&
-          sessionMonth === targetMonth &&
-          sessionDay === targetDay
-        ) {
-          // If classId provided, match it too
-          if (classId && session.classId) {
-            const sessionClassId =
-              typeof session.classId === "string"
-                ? session.classId
-                : session.classId._id;
-            return sessionClassId === classId;
-          }
-          return true;
-        }
-      }
-      // Also check createdAt if sessionId is not populated
-      if (r.createdAt) {
-        const recordDate = new Date(r.createdAt);
-        const recordYear = recordDate.getFullYear();
-        const recordMonth = recordDate.getMonth();
-        const recordDay = recordDate.getDate();
-
-        if (
-          recordYear === targetYear &&
-          recordMonth === targetMonth &&
-          recordDay === targetDay
-        ) {
-          return true;
-        }
-      }
-      return false;
-    });
-    return record?.status || null;
-  };
-
   // Generate schedule for selected week
   const weekSchedule = useMemo(() => {
     const schedule: DaySchedule[] = [];
@@ -1259,20 +1212,24 @@ export default function StudentDashboard({
         }
       }
 
-      // Get attendance status - try by sessionId first, then by date
-      const sessionId = sessionForDay?._id;
-      let attendanceStatus = sessionId
-        ? getAttendanceForSession(sessionId)
-        : null;
-
-      // If no attendance found by sessionId, try by date and class
-      if (!attendanceStatus && classForDay) {
-        attendanceStatus = getAttendanceByDateAndClass(
-          dayDate,
+      // Trạng thái điểm danh: chỉ từ bản ghi thật hoặc buổi bị huỷ (Nghỉ).
+      // Không tự gán "vắng" (xem lib/attendance/occurrence-status.ts).
+      let attendanceStatus: OccurrenceAttendance = null;
+      if (classForDay) {
+        const occurrence = findOccurrenceSession(
+          dashboardData?.scheduleSessions,
           classForDay.class._id,
+          dayDate,
+          classForDay.schedule.startTime,
         );
-      } else if (!attendanceStatus) {
-        attendanceStatus = getAttendanceByDateAndClass(dayDate);
+        attendanceStatus = occurrenceAttendance({
+          session: occurrence,
+          records: attendanceRecords,
+          classId: classForDay.class._id,
+          day: dayDate,
+        });
+      } else if (sessionForDay?._id) {
+        attendanceStatus = getAttendanceForSession(sessionForDay._id);
       }
 
       // Determine if class time has ended (for today, check end time)
@@ -1293,15 +1250,6 @@ export default function StudentDashboard({
             classTimeEnded = true;
           }
         }
-      }
-
-      // If class time ended and no attendance record, default to absent
-      if (
-        !attendanceStatus &&
-        classTimeEnded &&
-        (sessionForDay || classForDay)
-      ) {
-        attendanceStatus = "absent";
       }
 
       if (sessionForDay) {
@@ -2256,12 +2204,10 @@ export default function StudentDashboard({
                                   "✅ Có mặt (muộn)"}
                                 {slot.attendanceStatus === "excused" &&
                                   "📝 Nghỉ phép"}
+                                {slot.attendanceStatus === "cancelled" &&
+                                  "🚫 Nghỉ"}
                               </div>
-                            ) : isPast && slot.code ? (
-                              <div className="w-full text-xs rounded-xl py-2 px-3 font-medium bg-red-100 text-red-700 border border-red-200">
-                                ❌ Vắng
-                              </div>
-                            ) : slot.code ? (
+                            ) : slot.code && !isPast ? (
                               <div className="w-full text-xs rounded-xl py-2 px-3 font-medium bg-amber-100 text-amber-700 border border-amber-200">
                                 ⏳ Chưa xác nhận
                               </div>
