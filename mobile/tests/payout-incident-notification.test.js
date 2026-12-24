@@ -59,6 +59,8 @@ test("incident screens hide 'bởi' without a name", () => {
 test("urgent and class_transfer have their own look; unknown → Thông tin", () => {
   assert.equal(N.notificationTypeConfig("urgent").label, "Khẩn cấp");
   assert.equal(N.notificationTypeConfig("class_transfer").label, "Chuyển lớp");
+  assert.equal(N.notificationTypeConfig("incident").label, "Sự cố");
+  assert.equal(N.notificationTypeConfig("incident").bgColor, "#FEF3C7");
   assert.equal(N.notificationTypeConfig("info").label, "Thông tin");
   assert.equal(N.notificationTypeConfig("something_new").label, "Thông tin");
   assert.equal(N.notificationTypeConfig(undefined).label, "Thông tin");
