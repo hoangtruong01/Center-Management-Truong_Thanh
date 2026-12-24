@@ -1,22 +1,53 @@
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from '../app.module';
 import { Connection, Types } from 'mongoose';
 import { getConnectionToken } from '@nestjs/mongoose';
+import type { Db } from 'mongodb';
+import {
+  WriteMode,
+  parseWriteFlags,
+  describeScriptError,
+  resolveWriteMode,
+} from './script-guards';
+import { createScriptAppContext } from './script-app-context';
 
 /**
  * Script để fix teacherId trong collection classes
  * Chuyển đổi từ string sang ObjectId
+ *
+ * Mặc định CHẠY THỬ: chỉ đếm số lớp sẽ đổi, không ghi gì, không in dữ liệu từng lớp.
+ *   node dist/scripts/fix-class-teacher-ids.js
+ *   node dist/scripts/fix-class-teacher-ids.js --apply --confirm <tên database>   # ghi thật
+ * (Việc này nay đã có `npm run db:normalize-refs` làm đầy đủ hơn.)
  */
-async function fixTeacherIds() {
-  const app = await NestFactory.createApplicationContext(AppModule);
-  const connection = app.get<Connection>(getConnectionToken());
-  const ClassModel = connection.collection('classes');
+const COMMAND = 'node dist/scripts/fix-class-teacher-ids.js';
 
-  console.log('🔧 Starting teacherId fix migration...\n');
+export interface FixClassTeacherIdsResult {
+  mode: WriteMode;
+  scanned: number;
+  /** Số lớp cần đổi (chạy thử) hoặc đã đổi (ghi thật). */
+  toFix: number;
+  fixed: number;
+  byField: { teacherId: number; branchId: number; studentIds: number };
+  /** Số giá trị chuỗi không đổi được sang ObjectId (giữ nguyên). */
+  invalid: number;
+}
+
+export async function runFixClassTeacherIds(
+  db: Db,
+  options: { apply: boolean },
+): Promise<FixClassTeacherIdsResult> {
+  const ClassModel = db.collection('classes');
+  const result: FixClassTeacherIdsResult = {
+    mode: options.apply ? 'apply' : 'dry-run',
+    scanned: 0,
+    toFix: 0,
+    fixed: 0,
+    byField: { teacherId: 0, branchId: 0, studentIds: 0 },
+    invalid: 0,
+  };
 
   // Tìm tất cả classes có teacherId là string
   const classes = await ClassModel.find({}).toArray();
-  let fixedCount = 0;
+  result.scanned = classes.length;
 
   for (const classDoc of classes) {
     const updates: any = {};
@@ -27,13 +58,9 @@ async function fixTeacherIds() {
       try {
         updates.teacherId = new Types.ObjectId(classDoc.teacherId);
         needsUpdate = true;
-        console.log(
-          `  📝 Class "${classDoc.name}": Converting teacherId from string to ObjectId`,
-        );
-      } catch (e) {
-        console.log(
-          `  ⚠️ Class "${classDoc.name}": Invalid teacherId string "${classDoc.teacherId}"`,
-        );
+        result.byField.teacherId++;
+      } catch {
+        result.invalid++;
       }
     }
 
@@ -42,13 +69,9 @@ async function fixTeacherIds() {
       try {
         updates.branchId = new Types.ObjectId(classDoc.branchId);
         needsUpdate = true;
-        console.log(
-          `  📝 Class "${classDoc.name}": Converting branchId from string to ObjectId`,
-        );
-      } catch (e) {
-        console.log(
-          `  ⚠️ Class "${classDoc.name}": Invalid branchId string "${classDoc.branchId}"`,
-        );
+        result.byField.branchId++;
+      } catch {
+        result.invalid++;
       }
     }
 
@@ -58,7 +81,8 @@ async function fixTeacherIds() {
         if (typeof sid === 'string') {
           try {
             return new Types.ObjectId(sid);
-          } catch (e) {
+          } catch {
+            result.invalid++;
             return sid;
           }
         }
@@ -71,28 +95,62 @@ async function fixTeacherIds() {
       if (hasStringIds) {
         updates.studentIds = fixedStudentIds;
         needsUpdate = true;
-        console.log(
-          `  📝 Class "${classDoc.name}": Converting studentIds from strings to ObjectIds`,
-        );
+        result.byField.studentIds++;
       }
     }
 
     if (needsUpdate) {
-      await ClassModel.updateOne({ _id: classDoc._id }, { $set: updates });
-      fixedCount++;
+      result.toFix++;
+      if (options.apply) {
+        await ClassModel.updateOne({ _id: classDoc._id }, { $set: updates });
+        result.fixed++;
+      }
     }
   }
 
-  console.log(
-    `\n✅ Migration complete! Fixed ${fixedCount}/${classes.length} classes`,
-  );
-
-  await app.close();
+  return result;
 }
 
-fixTeacherIds()
-  .then(() => process.exit(0))
-  .catch((err) => {
-    console.error('Migration failed:', err);
-    process.exit(1);
-  });
+export async function fixTeacherIds(argv: string[] = process.argv.slice(2)) {
+  const flags = parseWriteFlags(argv);
+  // Khởi động không tạo index/collection và không chạy cron, để chạy thử không ghi gì.
+  const app = await createScriptAppContext();
+  try {
+    const connection = app.get<Connection>(getConnectionToken());
+    const dbName = connection.db?.databaseName;
+    const mode = resolveWriteMode(flags, dbName, COMMAND);
+
+    console.log(
+      `🔧 teacherId fix migration | Database: ${dbName} | Chế độ: ${mode === 'apply' ? 'GHI THẬT' : 'CHẠY THỬ (chỉ đọc)'}\n`,
+    );
+    const result = await runFixClassTeacherIds(connection.db as unknown as Db, {
+      apply: mode === 'apply',
+    });
+    console.log(
+      `Lớp đã quét: ${result.scanned} | cần đổi: ${result.toFix} (teacherId ${result.byField.teacherId}, branchId ${result.byField.branchId}, studentIds ${result.byField.studentIds}) | chuỗi không hợp lệ: ${result.invalid}`,
+    );
+    if (mode === 'apply') {
+      console.log(
+        `\n✅ Migration complete! Fixed ${result.fixed}/${result.scanned} classes`,
+      );
+    } else {
+      console.log(
+        `\nCHẠY THỬ, chưa ghi gì. Ghi thật: ${COMMAND} --apply --confirm ${dbName}`,
+      );
+    }
+  } finally {
+    await app.close();
+  }
+}
+
+if (require.main === module) {
+  fixTeacherIds()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error(
+        'Migration failed:',
+        describeScriptError(err, process.env.MONGODB_URI),
+      );
+      process.exit(1);
+    });
+}

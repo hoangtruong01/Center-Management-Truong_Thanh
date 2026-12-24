@@ -85,7 +85,7 @@ async function main() {
     process.exit(1);
   }
   const connection = await mongoose
-    .createConnection(uri, { autoIndex: false })
+    .createConnection(uri, { autoIndex: false, autoCreate: false })
     .asPromise();
   try {
     const dbName = connection.db?.databaseName;

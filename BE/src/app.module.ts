@@ -58,12 +58,18 @@ const isTestEnv = process.env.NODE_ENV === 'test';
         // Production tắt tự tạo index lúc khởi động: unique index mới sẽ tạo lỗi âm thầm
         // nếu dữ liệu còn trùng. Tạo index bằng `npm run db:indexes` sau khi dọn dữ liệu.
         const autoIndexFlag = configService.get<string>('MONGO_AUTO_INDEX');
+        // Script (scripts/script-app-context.ts) đặt MONGO_AUTO_CREATE=false để lúc khởi động
+        // không tạo collection trống trên database đích, và kết nối lỗi thì báo ngay (không thử lại 9 lần).
+        // Không đặt biến này trên server.
+        const autoCreateOff =
+          configService.get<string>('MONGO_AUTO_CREATE') === 'false';
         return {
           uri: configService.get<string>('MONGODB_URI'),
           autoIndex:
             autoIndexFlag !== undefined && autoIndexFlag !== ''
               ? autoIndexFlag === 'true'
               : configService.get<string>('NODE_ENV') !== 'production',
+          ...(autoCreateOff ? { autoCreate: false, retryAttempts: 0 } : {}),
         };
       },
     }),

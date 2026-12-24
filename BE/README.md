@@ -50,15 +50,17 @@ npm run start       # production build required
 ## Seed demo users (4 roles)
 
 ```bash
-npm run seed
+npm run build
+npm run seed                                      # chạy thử: chỉ in sẽ tạo gì
+npm run seed -- --apply --confirm <tên database>  # ghi thật
 ```
 
-Script seed sẽ tạo tài khoản demo cho 4 quyền phục vụ chạy local.
+Script seed sẽ tạo tài khoản demo cho 4 quyền phục vụ chạy local. Chỉ chạy với MongoDB ở máy này (localhost/127.0.0.1); database ở máy khác phải thêm `--force-remote`.
 
-Nếu cần reset sạch dữ liệu để seed lại toàn bộ:
+Nếu cần reset sạch dữ liệu để seed lại toàn bộ (XOÁ dữ liệu, chỉ dùng trên máy dev):
 
 ```bash
-npm run seed:fresh
+npm run seed:fresh -- --confirm-wipe --confirm <tên database>
 ```
 
 ## Core modules (API)

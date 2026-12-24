@@ -131,7 +131,9 @@ async function main() {
     process.exit(1);
   }
 
-  const conn = await mongoose.createConnection(uri, { autoIndex: false }).asPromise();
+  const conn = await mongoose
+    .createConnection(uri, { autoIndex: false, autoCreate: false })
+    .asPromise();
   const db = conn.db as unknown as Db;
   try {
     if (args.apply && args.confirm !== db.databaseName) {

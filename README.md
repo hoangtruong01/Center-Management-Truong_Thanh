@@ -93,9 +93,10 @@ Dự án hỗ trợ đầy đủ các quy trình nghiệp vụ của một trung
 
 BE đã có script seed tạo sẵn tài khoản demo theo 4 quyền.
 
-Chạy seed tại thư mục `BE`:
+Chạy seed tại thư mục `BE` (chạy `npm run seed` không cờ để xem trước sẽ tạo gì):
 ```bash
-npm run seed
+npm run build
+npm run seed -- --apply --confirm <tên database>
 ```
 
 Trong thư mục `fe`, tạo `.env` từ `.env.example` để bật nút đăng nhập nhanh trên trang login:

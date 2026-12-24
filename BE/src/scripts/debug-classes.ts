@@ -1,13 +1,14 @@
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from '../app.module';
 import { Connection, Types } from 'mongoose';
 import { getConnectionToken } from '@nestjs/mongoose';
+import { createScriptAppContext } from './script-app-context';
+import { describeScriptError } from './script-guards';
 
 /**
- * Script để debug và kiểm tra classes và users trong database
+ * Script để debug và kiểm tra classes và users trong database (chỉ đọc).
+ * Khởi động qua createScriptAppContext để không tạo collection, index hay chạy @Cron trên database đích.
  */
 async function debugData() {
-  const app = await NestFactory.createApplicationContext(AppModule);
+  const app = await createScriptAppContext();
   const connection = app.get<Connection>(getConnectionToken());
   const UserModel = connection.collection('users');
   const ClassModel = connection.collection('classes');
@@ -64,6 +65,9 @@ async function debugData() {
 debugData()
   .then(() => process.exit(0))
   .catch((err) => {
-    console.error('Debug failed:', err);
+    console.error(
+      'Debug failed:',
+      describeScriptError(err, process.env.MONGODB_URI),
+    );
     process.exit(1);
   });

@@ -213,4 +213,4 @@ Sau khi Đợt 1 chạy ổn trên production, tab mobile xoá cầu nối tạm
 - `.env.example` chưa có `MONGO_AUTO_INDEX`, `ATTENDANCE_NOTIFY_ON_MARK`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_NAME`, `SEED_ADMIN_PASSWORD`, `SEED_PASSWORD`.
 - Web vẫn hiện lựa chọn thanh toán giả ở `fe/components/checkout-modal.tsx` và `fe/app/payment/page.tsx`. Backend đã từ chối, phần ẩn trên giao diện là việc FE-01a.
 - Web: nên bỏ hẳn tính năng đăng nhập nhanh bằng biến `NEXT_PUBLIC_QUICK_LOGIN_*` khỏi mã, thay vì chỉ dựa vào cấu hình Vercel.
-- `npm run seed` / `seed:fresh` (môi trường dev): mật khẩu lấy từ `SEED_PASSWORD`, không có thì sinh ngẫu nhiên và in một lần. `seed:fresh` xoá dữ liệu nên bắt buộc `--confirm <tên db>`.
+- `npm run seed` / `seed:fresh` (môi trường dev): mật khẩu lấy từ `SEED_PASSWORD`, không có thì sinh ngẫu nhiên và in một lần. `seed` ghi thật cần `--apply --confirm <tên db>`. `seed:fresh` xoá dữ liệu nên bắt buộc `--confirm-wipe --confirm <tên db>`. Cả hai chỉ chạy với MongoDB ở máy này, trừ khi thêm `--force-remote` (xem `deploy-dot-2.md` mục 2.2).
