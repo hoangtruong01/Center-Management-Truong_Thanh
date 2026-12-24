@@ -2426,6 +2426,12 @@ export default function AdminDashboard({
         await deleteBranch(branchId);
       } catch (error) {
         console.error("Error deleting branch:", error);
+        // Store ném Error kèm câu BE trả về, vd 409 BRANCH_IN_USE: "Cơ sở còn lớp học hoặc tài khoản..."
+        toast.error(
+          error instanceof Error && error.message
+            ? error.message
+            : "Không xoá được cơ sở",
+        );
       }
     }
   };

@@ -1,10 +1,22 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectConnection, InjectModel } from '@nestjs/mongoose';
+import { Connection, Model } from 'mongoose';
 import { Branch, BranchDocument } from './schemas/branch.schema';
 import { CreateBranchDto } from './dto/create-branch.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
-import { isObjectIdString } from '../common/authz';
+import { idVariants, isObjectIdString } from '../common/authz';
+import { User } from '../users/schemas/user.schema';
+import { ClassEntity } from '../classes/schemas/class.schema';
+import { Payment } from '../payments/schemas/payment.schema';
+import { Expense } from '../expenses/schemas/expense.schema';
+
+export const BRANCH_IN_USE_MESSAGE =
+  'Cơ sở còn lớp học hoặc tài khoản. Hãy chuyển sang Tạm ngưng thay vì xoá.';
 
 @Injectable()
 export class BranchesService {
@@ -13,6 +25,7 @@ export class BranchesService {
   constructor(
     @InjectModel(Branch.name)
     private readonly branchModel: Model<BranchDocument>,
+    @InjectConnection() private readonly connection: Connection,
   ) {}
 
   /**
@@ -68,8 +81,38 @@ export class BranchesService {
     return updated;
   }
 
+  /**
+   * Còn dữ liệu gắn với cơ sở (lớp, tài khoản, khoản thu, chi phí) thì không xoá: 409 BRANCH_IN_USE.
+   * Xoá sẽ làm các bản ghi đó trỏ tới cơ sở không còn tồn tại; nên chuyển sang "Tạm ngưng".
+   */
   async remove(id: string) {
-    const res = await this.branchModel.findByIdAndDelete(id).exec();
-    if (!res) throw new NotFoundException('Branch not found');
+    if (!isObjectIdString(id)) throw new NotFoundException('Branch not found');
+    const exists = await this.branchModel.exists({ _id: id });
+    if (!exists) throw new NotFoundException('Branch not found');
+
+    const inUse = await this.countBranchUsage(id);
+    if (Object.values(inUse).some((n) => n > 0)) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'BRANCH_IN_USE',
+        message: BRANCH_IN_USE_MESSAGE,
+        inUse,
+      });
+    }
+    await this.branchModel.deleteOne({ _id: id }).exec();
+  }
+
+  /** Đếm bản ghi còn trỏ tới cơ sở. branchId có thể lưu ObjectId hoặc chuỗi (users). */
+  private async countBranchUsage(id: string) {
+    const filter = { branchId: { $in: idVariants(id) } };
+    const count = (modelName: string) =>
+      this.connection.model(modelName).countDocuments(filter).exec();
+    const [classes, users, payments, expenses] = await Promise.all([
+      count(ClassEntity.name),
+      count(User.name),
+      count(Payment.name),
+      count(Expense.name),
+    ]);
+    return { classes, users, payments, expenses };
   }
 }

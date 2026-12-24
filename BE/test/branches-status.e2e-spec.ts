@@ -9,6 +9,9 @@ import { AppModule } from '../src/app.module';
 import { User, UserDocument } from '../src/users/schemas/user.schema';
 import { UserRole } from '../src/common/enums/role.enum';
 import { UserStatus } from '../src/common/enums/user-status.enum';
+import { ClassEntity } from '../src/classes/schemas/class.schema';
+import { Payment } from '../src/payments/schemas/payment.schema';
+import { Expense } from '../src/expenses/schemas/expense.schema';
 
 /**
  * status (trường gốc) và isActive của cơ sở luôn được ghi đồng bộ.
@@ -132,5 +135,40 @@ describe('Branches: đồng bộ status / isActive (e2e)', () => {
 
   it('id đúng định dạng nhưng không có => 404', async () => {
     await patch(new Types.ObjectId().toString(), { name: 'x' }).expect(404);
+  });
+
+  describe('DELETE /branches/:id', () => {
+    const del = (id: string) => http().delete(`/branches/${id}`).set(auth());
+    // Chèn thẳng vào collection (bỏ qua validate) cho gọn: chỉ cần branchId.
+    const insertRaw = (modelName: string, doc: Record<string, unknown>) =>
+      app.get<Model<unknown>>(getModelToken(modelName)).collection.insertOne(doc);
+
+    it('cơ sở trống => xoá được', async () => {
+      const b = await createBranch();
+      await del(b._id).expect(200);
+      await http().get(`/branches/${b._id}`).set(auth()).expect(404);
+    });
+
+    it.each([
+      ['lớp học', ClassEntity.name, 'classes', (id: string) => ({ name: 'Lớp', branchId: new Types.ObjectId(id) })],
+      ['tài khoản (branchId lưu chuỗi)', User.name, 'users', (id: string) => ({ name: 'U', email: `u${++seq}@x.test`, branchId: id })],
+      ['khoản thu', Payment.name, 'payments', (id: string) => ({ amount: 1, branchId: new Types.ObjectId(id) })],
+      ['chi phí', Expense.name, 'expenses', (id: string) => ({ amount: 1, branchId: new Types.ObjectId(id) })],
+    ])('còn %s => 409 BRANCH_IN_USE, cơ sở vẫn còn', async (_label, modelName, key, doc) => {
+      const b = await createBranch();
+      await insertRaw(modelName, doc(b._id));
+      const res = await del(b._id).expect(409);
+      expect(res.body.code).toBe('BRANCH_IN_USE');
+      expect(res.body.message).toBe(
+        'Cơ sở còn lớp học hoặc tài khoản. Hãy chuyển sang Tạm ngưng thay vì xoá.',
+      );
+      expect(res.body.inUse[key]).toBe(1);
+      await http().get(`/branches/${b._id}`).set(auth()).expect(200);
+    });
+
+    it('id sai định dạng => 404; id không có => 404', async () => {
+      await del('abc').expect(404);
+      await del(new Types.ObjectId().toString()).expect(404);
+    });
   });
 });
