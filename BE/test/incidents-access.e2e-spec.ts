@@ -104,6 +104,31 @@ describe('Incidents: quyền xem theo id (e2e)', () => {
     }
   });
 
+  it('admin lọc GET /incidents?reporterId: id sai định dạng → 400, id hợp lệ → lọc đúng', async () => {
+    const bad = await http()
+      .get('/incidents')
+      .query({ reporterId: 'abc' })
+      .set(auth('admin'))
+      .expect(400);
+    expect(bad.body.message).toBe('reporterId không hợp lệ');
+
+    const owner = await view('student1', incidentId).expect(200);
+    const reporterId = owner.body.reporterId?._id ?? owner.body.reporterId;
+    const mine = await http()
+      .get('/incidents')
+      .query({ reporterId })
+      .set(auth('admin'))
+      .expect(200);
+    expect(mine.body.map((i: { _id: string }) => i._id)).toEqual([incidentId]);
+
+    const nobody = await http()
+      .get('/incidents')
+      .query({ reporterId: new Types.ObjectId().toString() })
+      .set(auth('admin'))
+      .expect(200);
+    expect(nobody.body).toEqual([]);
+  });
+
   it('PATCH/DELETE: không phải admin bị 403; admin với id sai nhận 404', async () => {
     for (const who of ['student1', 'teacher', 'parent']) {
       await http()

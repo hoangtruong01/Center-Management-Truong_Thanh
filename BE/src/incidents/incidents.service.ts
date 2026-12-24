@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -57,6 +57,9 @@ export class IncidentsService {
       query.type = filters.type;
     }
     if (filters?.reporterId) {
+      if (!isObjectIdString(filters.reporterId)) {
+        throw new BadRequestException('reporterId không hợp lệ');
+      }
       query.reporterId = new Types.ObjectId(filters.reporterId);
     }
 
