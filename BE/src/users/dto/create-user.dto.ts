@@ -3,14 +3,17 @@ import {
   IsEnum,
   IsOptional,
   IsString,
-  MinLength,
   IsArray,
   IsBoolean,
   IsNumber,
   Min,
   Max,
 } from 'class-validator';
+import { IsNewPassword } from '../../common/security/password-policy';
+import { Transform } from 'class-transformer';
 import { UserRole } from '../../common/enums/role.enum';
+import { IsAllowedAvatarUrl } from '../../common/security/avatar-url';
+import { normalizeEmail } from '../../common/email-match';
 import { UserStatus } from '../../common/enums/user-status.enum';
 import { Gender, ScholarshipType } from '../schemas/user.schema';
 
@@ -29,15 +32,24 @@ export class CreateUserDto {
   @IsString()
   branchId?: string;
 
-  @MinLength(6)
-  password: string;
+  /**
+   * Không gửi: admin tạo tài khoản thì BE sinh mật khẩu tạm ngẫu nhiên và trả về
+   * 1 lần (tempPassword). Các luồng tự đăng ký luôn gửi mật khẩu.
+   * Chuỗi rỗng "" (form để trống) được coi như không gửi.
+   */
+  @Transform(({ value }) => (value === '' ? undefined : value))
+  @IsOptional()
+  @IsNewPassword()
+  password?: string;
 
   @IsOptional()
   @IsEnum(UserRole)
   role?: UserRole;
 
+  // Chỉ ảnh trên Cloudinary của trung tâm (kiểm khi ghi; xem common/security/avatar-url.ts).
   @IsOptional()
   @IsString()
+  @IsAllowedAvatarUrl()
   avatarUrl?: string;
 
   @IsOptional()
@@ -54,7 +66,8 @@ export class CreateUserDto {
   @IsOptional()
   mustChangePassword?: boolean;
 
-  // Email con (dành cho phụ huynh)
+  // Email con (dành cho phụ huynh). Lưu dạng chuẩn: bỏ khoảng trắng, chữ thường.
+  @Transform(({ value }) => normalizeEmail(value))
   @IsOptional()
   @IsString()
   childEmail?: string;

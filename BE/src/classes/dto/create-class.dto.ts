@@ -1,6 +1,7 @@
 import {
   IsArray,
   IsDateString,
+  IsMongoId,
   IsNumber,
   IsOptional,
   IsString,
@@ -59,6 +60,7 @@ export class CreateClassDto {
 
   @IsOptional()
   @IsArray()
+  @IsMongoId({ each: true })
   studentIds?: string[];
 
   @IsOptional()

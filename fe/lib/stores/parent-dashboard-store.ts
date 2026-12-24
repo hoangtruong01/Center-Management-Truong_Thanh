@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { EMPTY_ATTENDANCE_STATS, normalizeAttendanceStats, type AttendanceStats } from "@/lib/attendance-rate";
 
 export interface ChildInfo {
   _id: string;
@@ -35,7 +36,8 @@ export interface ChildSession {
   startTime: string;
   endTime: string;
   topic?: string;
-  status: "scheduled" | "completed" | "cancelled";
+  /** Trạng thái buổi ở BE. Store đã bỏ buổi "pending" nên thực tế chỉ còn approved/cancelled. */
+  status: "pending" | "approved" | "cancelled";
   attendanceStatus?: "present" | "absent" | "late" | "excused" | null;
 }
 
@@ -73,21 +75,7 @@ export interface ParentDashboardData {
       | string;
     createdAt: string;
   }>;
-  attendanceStats: {
-    present: number;
-    absent: number;
-    late: number;
-    total: number;
-    rate: number;
-  };
-  tuitionStatus: Array<{
-    _id: string;
-    className: string;
-    amount: number;
-    period: string;
-    dueDate: string;
-    status: "pending" | "paid" | "overdue";
-  }>;
+  attendanceStats: AttendanceStats;
 }
 
 interface ParentDashboardState {
@@ -149,14 +137,7 @@ export const useParentDashboardStore = create<
             upcomingSessions: [],
             recentGrades: [],
             attendanceRecords: [],
-            attendanceStats: {
-              present: 0,
-              absent: 0,
-              late: 0,
-              total: 0,
-              rate: 0,
-            },
-            tuitionStatus: [],
+            attendanceStats: EMPTY_ATTENDANCE_STATS,
           },
           isLoading: false,
         });
@@ -169,17 +150,12 @@ export const useParentDashboardStore = create<
         sessionsRes,
         assessmentsRes,
         attendanceRes,
-        tuitionRes,
       ] = await Promise.allSettled([
         api.get("/classes", { params: { studentId: childId } }),
-        api.get("/sessions", {
-          params: { studentId: childId, status: "scheduled", limit: 10 },
-        }),
+        // BE trả mọi buổi của các lớp con đang học (404 nếu không phải con mình); lọc ở dưới
+        api.get("/sessions", { params: { studentId: childId } }),
         api.get("/assessments", { params: { studentId: childId, limit: 10 } }),
         api.get("/attendance/statistics", { params: { studentId: childId } }),
-        api.get("/tuition", {
-          params: { studentId: childId, status: "pending" },
-        }),
       ]);
 
       // Process classes
@@ -190,13 +166,18 @@ export const useParentDashboardStore = create<
             : classesRes.value.data.classes || []
           : [];
 
-      // Process sessions with attendance
-      const sessionsRaw =
+      // Process sessions with attendance.
+      // Bỏ buổi "pending" (GV tạo, chờ admin duyệt): chưa chắc diễn ra.
+      if (sessionsRes.status === "rejected") {
+        console.warn("Không tải được buổi học của con:", sessionsRes.reason);
+      }
+      const sessionsRaw = (
         sessionsRes.status === "fulfilled"
           ? Array.isArray(sessionsRes.value.data)
             ? sessionsRes.value.data
             : sessionsRes.value.data.sessions || []
-          : [];
+          : []
+      ).filter((s: { status?: string }) => s.status !== "pending");
 
       // Fetch attendance records for the child
       let attendanceRecords: any[] = [];
@@ -217,16 +198,21 @@ export const useParentDashboardStore = create<
           (r: any) => r.sessionId === s._id || r.sessionId?._id === s._id,
         );
 
-        // If not found, try to find by date
+        // If not found, try to find by date, chỉ trong cùng lớp (không lấy điểm danh lớp khác cùng ngày)
         if (!attendanceRecord) {
           const sessionDate = new Date(s.date || s.startTime);
           sessionDate.setHours(0, 0, 0, 0);
+          const classId = s.classId?._id || s.classId;
           attendanceRecord = attendanceRecords.find((r: any) => {
             const session = r.sessionId;
             if (session?.startTime) {
               const attDate = new Date(session.startTime);
               attDate.setHours(0, 0, 0, 0);
-              return attDate.getTime() === sessionDate.getTime();
+              const attClassId = session.classId?._id || session.classId;
+              return (
+                attDate.getTime() === sessionDate.getTime() &&
+                attClassId === classId
+              );
             }
             return false;
           });
@@ -330,28 +316,11 @@ export const useParentDashboardStore = create<
           return bTime - aTime;
         });
 
-      // Process attendance stats
+      // Process attendance stats: lỗi tải hoặc chưa có buổi => rate null (UI hiện "—", không hiện 0%)
       const attendanceStats =
         attendanceRes.status === "fulfilled"
-          ? attendanceRes.value.data
-          : { present: 0, absent: 0, late: 0, total: 0, rate: 0 };
-
-      // Process tuition
-      const tuitionRaw =
-        tuitionRes.status === "fulfilled"
-          ? Array.isArray(tuitionRes.value.data)
-            ? tuitionRes.value.data
-            : tuitionRes.value.data.tuition || []
-          : [];
-
-      const tuitionStatus = tuitionRaw.map((t: any) => ({
-        _id: t._id,
-        className: t.class?.name || "N/A",
-        amount: t.amount,
-        period: t.period,
-        dueDate: t.dueDate,
-        status: t.status,
-      }));
+          ? normalizeAttendanceStats(attendanceRes.value.data)
+          : EMPTY_ATTENDANCE_STATS;
 
       set({
         data: {
@@ -361,7 +330,7 @@ export const useParentDashboardStore = create<
             name: c.name,
             description: c.description,
             subject: c.subject,
-            teacherName: c.teacherId?.name || c.teacher?.name || "N/A",
+            teacherName: c.teacherId?.name || c.teacher?.name || "—",
             teacherId: c.teacherId?._id || c.teacher?._id || c.teacherId,
             schedule: c.schedule || [],
             studentCount: c.studentIds?.length || 0,
@@ -371,7 +340,6 @@ export const useParentDashboardStore = create<
           recentGrades,
           attendanceRecords,
           attendanceStats,
-          tuitionStatus,
         },
         isLoading: false,
       });

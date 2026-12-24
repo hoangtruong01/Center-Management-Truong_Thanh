@@ -11,11 +11,33 @@ export function isBlockedStatus(status: unknown): boolean {
   return status === UserStatus.Locked || status === UserStatus.Pending;
 }
 
+/** SEC-03 (3.2): token thuộc phiên đã bị thu hồi (đổi mật khẩu, reset, khoá, đăng xuất mọi nơi). */
+export const AUTH_SESSION_REVOKED = 'AUTH_SESSION_REVOKED';
+
+export function sessionRevokedError() {
+  return new UnauthorizedException({
+    statusCode: 401,
+    code: AUTH_SESSION_REVOKED,
+    message: 'Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại',
+  });
+}
+
+/** Token cũ (không có tv) và user cũ (không có tokenVersion) đều tính là 0. */
+export function isTokenRevoked(
+  payload: { tv?: unknown },
+  user: { tokenVersion?: unknown },
+): boolean {
+  const tv = typeof payload.tv === 'number' ? payload.tv : 0;
+  const current = typeof user.tokenVersion === 'number' ? user.tokenVersion : 0;
+  return tv !== current;
+}
+
 interface JwtPayload {
   sub: string;
   email: string;
   role: string;
   branchId?: string;
+  tv?: number;
 }
 
 @Injectable()
@@ -43,6 +65,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (isBlockedStatus(user.status)) {
       throw new UnauthorizedException('User is not active');
     }
+    if (isTokenRevoked(payload, user)) throw sessionRevokedError();
     // attach for downstream guards
     req.user = user as UserDocument;
     return user;

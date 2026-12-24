@@ -19,8 +19,11 @@ import {
   ScoreLeaderboardItem,
   AttendanceLeaderboardItem,
   LeaderboardResponse,
+  PublicLeaderboardResponse,
+  PUBLIC_LEADERBOARD_LIMIT,
   clampLeaderboardLimit,
 } from './dto/leaderboard.dto';
+import { UserRole } from '../common/enums/role.enum';
 import { UserDocument, User } from '../users/schemas/user.schema';
 import {
   Submission,
@@ -30,14 +33,31 @@ import {
   Assignment,
   AssignmentDocument,
 } from '../assignments/schemas/assignment.schema';
+import { AssignmentNotificationsService } from '../assignments/assignment-notifications.service';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
 import {
   Attendance,
   AttendanceDocument,
 } from '../attendance/schemas/attendance.schema';
+import {
+  AccessPolicyService,
+  Actor,
+  NOT_FOUND_MESSAGE,
+  isObjectIdString,
+  toIdString,
+} from '../common/authz';
+
+/** Mã lỗi cố định trong body { statusCode, code, message } để app không dựa vào câu chữ. */
+export const GRADE_ERROR = {
+  SCORE_EXCEEDS_MAX: 'SCORE_EXCEEDS_MAX',
+} as const;
 
 @Injectable()
 export class GradesService {
+  private notFound(): never {
+    throw new NotFoundException(NOT_FOUND_MESSAGE);
+  }
+
   constructor(
     @InjectModel(Grade.name)
     private readonly gradeModel: Model<GradeDocument>,
@@ -53,6 +73,8 @@ export class GradesService {
     private readonly userModel: Model<UserDocument>,
     @InjectModel(Attendance.name)
     private readonly attendanceModel: Model<AttendanceDocument>,
+    private readonly authz: AccessPolicyService,
+    private readonly assignmentNotifications: AssignmentNotificationsService,
   ) {}
 
   // ==================== GRADING SHEET METHODS ====================
@@ -60,17 +82,9 @@ export class GradesService {
   /**
    * Tạo bài chấm điểm mới
    */
-  async createGradingSheet(teacher: UserDocument, dto: CreateGradingSheetDto) {
-    // Kiểm tra lớp có tồn tại và teacher có quyền không
-    const classDoc = await this.classModel.findById(dto.classId).exec();
-    if (!classDoc) {
-      throw new NotFoundException('Class not found');
-    }
-
-    // Kiểm tra teacher có được assign cho lớp này không
-    if (classDoc.teacherId?.toString() !== teacher._id.toString()) {
-      throw new BadRequestException('You are not assigned to this class');
-    }
+  async createGradingSheet(actor: Actor, dto: CreateGradingSheetDto) {
+    // Admin hoặc GV của lớp; lớp không có / không dạy => 404.
+    await this.authz.assertCanTeachClass(actor, dto.classId);
 
     const gradingSheet = new this.gradingSheetModel({
       title: dto.title,
@@ -78,7 +92,7 @@ export class GradesService {
       classId: new Types.ObjectId(dto.classId),
       category: dto.category,
       maxScore: dto.maxScore,
-      createdBy: teacher._id,
+      createdBy: new Types.ObjectId(actor.id),
     });
 
     await gradingSheet.save();
@@ -105,16 +119,35 @@ export class GradesService {
   /**
    * Lấy chi tiết bài chấm điểm + danh sách học sinh với điểm
    */
-  async getGradingSheetWithStudents(gradingSheetId: string) {
+  /** Người tạo bảng điểm, admin, hoặc GV đang dạy lớp của bảng. Không thì 404. */
+  private async assertCanUseSheet(
+    actor: Actor,
+    sheet: { createdBy?: unknown; classId?: unknown },
+  ): Promise<void> {
+    if (this.authz.isAdmin(actor)) return;
+    if (toIdString(sheet.createdBy) === actor.id) return;
+    const classId = toIdString(sheet.classId);
+    if (!classId || !(await this.authz.canTeachClass(actor, classId))) {
+      this.notFound();
+    }
+  }
+
+  async getGradingSheetWithStudents(actor: Actor, gradingSheetId: string) {
+    if (!isObjectIdString(gradingSheetId)) this.notFound();
+    const raw = await this.gradingSheetModel
+      .findById(gradingSheetId, { createdBy: 1, classId: 1 })
+      .lean()
+      .exec();
+    if (!raw) this.notFound();
+    await this.assertCanUseSheet(actor, raw);
+
     const gradingSheet = await this.gradingSheetModel
       .findById(gradingSheetId)
       .populate('classId', 'name')
-      .populate('createdBy', 'name email')
+      .populate('createdBy', 'name')
       .exec();
 
-    if (!gradingSheet) {
-      throw new NotFoundException('Grading sheet not found');
-    }
+    if (!gradingSheet) this.notFound();
 
     // Lấy danh sách học sinh của lớp
     const classDoc = await this.classModel
@@ -163,34 +196,44 @@ export class GradesService {
    * Chấm điểm hàng loạt cho nhiều học sinh
    */
   async bulkGradeStudents(
-    teacher: UserDocument,
+    actor: Actor,
     gradingSheetId: string,
     dto: BulkGradeDto,
   ) {
+    if (!isObjectIdString(gradingSheetId)) this.notFound();
     const gradingSheet = await this.gradingSheetModel
       .findById(gradingSheetId)
       .exec();
-    if (!gradingSheet) {
-      throw new NotFoundException('Grading sheet not found');
-    }
+    if (!gradingSheet) this.notFound();
 
-    // Validate teacher có quyền chấm không
-    if (gradingSheet.createdBy.toString() !== teacher._id.toString()) {
-      throw new BadRequestException(
-        'You do not have permission to grade this sheet',
+    // Người tạo bảng điểm vẫn phải đang dạy lớp (hoặc là admin) mới được ghi điểm.
+    if (!this.authz.isAdmin(actor)) {
+      await this.authz.assertCanTeachClass(
+        actor,
+        toIdString(gradingSheet.classId)!,
       );
+    }
+    // Mọi học sinh phải thuộc lớp của bảng điểm.
+    await this.authz.assertStudentsInClass(
+      dto.grades.map((g) => g.studentId),
+      toIdString(gradingSheet.classId)!,
+      actor,
+    );
+    // Kiểm hết điểm trước khi ghi, để không ghi dở một nửa.
+    const over = dto.grades.find((g) => g.score > gradingSheet.maxScore);
+    if (over) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: GRADE_ERROR.SCORE_EXCEEDS_MAX,
+        message: `Điểm không được lớn hơn điểm tối đa của bảng điểm (${gradingSheet.maxScore})`,
+        maxScore: gradingSheet.maxScore,
+        studentId: over.studentId,
+      });
     }
 
     const results: any[] = [];
 
     for (const gradeDto of dto.grades) {
-      // Validate score
-      if (gradeDto.score > gradingSheet.maxScore) {
-        throw new BadRequestException(
-          `Score for student ${gradeDto.studentId} exceeds maxScore (${gradingSheet.maxScore})`,
-        );
-      }
-
       // Check xem đã có grade chưa
       const existingGrade = await this.gradeModel
         .findOne({
@@ -216,7 +259,7 @@ export class GradesService {
           maxScore: gradingSheet.maxScore,
           type: GradeType.Manual,
           category: gradingSheet.category,
-          gradedBy: teacher._id,
+          gradedBy: new Types.ObjectId(actor.id),
           gradedAt: new Date(),
           feedback: gradeDto.feedback,
         });
@@ -237,11 +280,18 @@ export class GradesService {
   /**
    * Nhập điểm tay - Không cần assignment/submission
    */
-  async createManualGrade(teacher: UserDocument, dto: CreateManualGradeDto) {
+  async createManualGrade(actor: Actor, dto: CreateManualGradeDto) {
+    // Admin hoặc GV của lớp, và học sinh phải thuộc lớp (không thì 404).
+    await this.authz.assertCanTeachClass(actor, dto.classId);
+    await this.authz.assertStudentsInClass([dto.studentId], dto.classId, actor);
+
     if (dto.score > dto.maxScore) {
-      throw new BadRequestException(
-        `Score (${dto.score}) cannot exceed maxScore (${dto.maxScore})`,
-      );
+      throw new BadRequestException({
+        statusCode: 400,
+        code: GRADE_ERROR.SCORE_EXCEEDS_MAX,
+        message: `Điểm (${dto.score}) không được lớn hơn điểm tối đa (${dto.maxScore})`,
+        maxScore: dto.maxScore,
+      });
     }
 
     const grade = new this.gradeModel({
@@ -253,7 +303,7 @@ export class GradesService {
       maxScore: dto.maxScore,
       type: GradeType.Manual,
       category: dto.category,
-      gradedBy: teacher._id,
+      gradedBy: new Types.ObjectId(actor.id),
       gradedAt: new Date(),
       feedback: dto.feedback,
     });
@@ -265,76 +315,135 @@ export class GradesService {
       .populate('studentId', 'name email')
       .populate('classId', 'name')
       .populate('subjectId', 'name')
-      .populate('gradedBy', 'name email')
+      .populate('gradedBy', 'name')
       .exec();
   }
 
   /**
-   * Chấm bài - Tạo grade record + update submission
+   * Chấm bài tập/kiểm tra (POST /grades/assignment). Chấm lần đầu thì tạo điểm;
+   * đã có điểm thì cập nhật (chấm lại).
+   * Quyền: admin, hoặc giáo viên dạy lớp của bài tập. Không có quyền hoặc id sai => 404.
+   * feedback không gửi thì giữ nhận xét cũ; gửi chuỗi rỗng thì xoá nhận xét.
    */
-  async gradeAssignment(teacher: UserDocument, dto: GradeAssignmentDto) {
-    const submission = await this.submissionModel
-      .findById(dto.submissionId)
-      .populate('assignmentId')
+  async gradeAssignment(
+    actor: Actor,
+    dto: GradeAssignmentDto,
+  ): Promise<Record<string, unknown> & { regraded: boolean; previousScore: number | null }> {
+    if (!isObjectIdString(dto.submissionId)) this.notFound();
+    const submission = await this.submissionModel.findById(dto.submissionId).exec();
+    if (!submission) this.notFound();
+
+    const assignment = await this.assignmentModel
+      .findById(submission.assignmentId, { classId: 1, subjectId: 1, maxScore: 1, title: 1 })
+      .lean<{
+        _id: Types.ObjectId;
+        classId: Types.ObjectId;
+        subjectId?: Types.ObjectId;
+        maxScore: number;
+        title?: string;
+      }>()
       .exec();
-
-    if (!submission) {
-      throw new NotFoundException('Submission not found');
+    if (!assignment) this.notFound();
+    if (!this.authz.isAdmin(actor)) {
+      const classId = toIdString(assignment.classId);
+      if (!classId) this.notFound();
+      await this.authz.assertCanTeachClass(actor, classId);
     }
-
-    const assignment = submission.assignmentId as any;
 
     if (dto.score > assignment.maxScore) {
-      throw new BadRequestException(
-        `Score cannot exceed maxScore (${assignment.maxScore})`,
-      );
+      throw new BadRequestException({
+        statusCode: 400,
+        code: GRADE_ERROR.SCORE_EXCEEDS_MAX,
+        message: `Điểm không được lớn hơn điểm tối đa của bài (${assignment.maxScore})`,
+        maxScore: assignment.maxScore,
+      });
     }
 
-    const existingGrade = await this.gradeModel
-      .findOne({
-        studentId: submission.studentId,
-        assignmentId: assignment._id,
-      })
+    const filter = {
+      studentId: submission.studentId,
+      assignmentId: assignment._id,
+    };
+    const existing = await this.gradeModel
+      .findOne(filter, { _id: 1, score: 1 })
+      .sort({ gradedAt: -1 })
+      .lean<{ _id: Types.ObjectId; score: number }>()
       .exec();
 
-    if (existingGrade) {
-      throw new BadRequestException('This assignment has already been graded');
-    }
-
-    const grade = new this.gradeModel({
-      studentId: submission.studentId,
+    const now = new Date();
+    const set: Record<string, unknown> = {
       classId: assignment.classId,
       subjectId: assignment.subjectId,
-      assignmentId: assignment._id,
       score: dto.score,
       maxScore: assignment.maxScore,
-      type: 'assignment',
-      gradedBy: teacher._id,
-      gradedAt: new Date(),
-      feedback: dto.feedback,
-    });
+      type: GradeType.Assignment,
+      gradedBy: new Types.ObjectId(actor.id),
+      gradedAt: now,
+    };
+    const feedback = dto.feedback?.trim();
+    if (dto.feedback !== undefined) set.feedback = feedback || undefined;
 
-    await grade.save();
+    let gradeId: Types.ObjectId;
+    if (existing) {
+      const update: Record<string, unknown> = { $set: set };
+      if (dto.feedback !== undefined && !feedback) {
+        delete set.feedback;
+        update.$unset = { feedback: 1 };
+      }
+      await this.gradeModel.updateOne({ _id: existing._id }, update).exec();
+      gradeId = existing._id;
+    } else {
+      const created = await this.gradeModel.create({
+        ...filter,
+        ...set,
+        feedback: feedback || undefined,
+      });
+      gradeId = created._id;
+    }
 
     submission.graded = true;
     submission.grade = dto.score;
     submission.maxScore = assignment.maxScore;
     await submission.save();
 
-    return this.gradeModel
-      .findById(grade._id)
+    // Báo HS và PH "bài đã được chấm" (không ghi điểm); lỗi chỉ ghi log
+    await this.assignmentNotifications.notifyGraded({
+      assignmentId: assignment._id,
+      assignmentTitle: assignment.title ?? 'Bài tập',
+      submissionId: submission._id,
+      studentId: submission.studentId,
+      regradedAt: existing ? now : undefined,
+    });
+
+    const grade = await this.gradeModel
+      .findById(gradeId)
       .populate('studentId', 'name email')
       .populate('assignmentId', 'title type')
       .populate('classId', 'name')
       .populate('subjectId', 'name')
       .populate('gradedBy', 'name email')
       .exec();
+    return {
+      ...(grade?.toJSON() ?? {}),
+      regraded: !!existing,
+      previousScore: existing ? existing.score : null,
+    };
   }
 
-  /**
-   * Lấy danh sách điểm theo assignment
-   */
-  async findByAssignment(assignmentId: string) {
+  // ==================== ĐỌC ĐIỂM (BE-02) ====================
+
+  /** Điểm của một bài tập: admin hoặc GV đang dạy lớp của bài (G1-13). */
+  async findByAssignment(actor: Actor, assignmentId: string) {
+    if (!isObjectIdString(assignmentId)) this.notFound();
+    const assignment = await this.assignmentModel
+      .findById(assignmentId, { classId: 1 })
+      .lean<{ classId?: unknown }>()
+      .exec();
+    if (!assignment) this.notFound();
+    if (!this.authz.isAdmin(actor)) {
+      const classId = toIdString(assignment.classId);
+      if (!classId) this.notFound();
+      await this.authz.assertCanTeachClass(actor, classId);
+    }
     return this.gradeModel
       .find({ assignmentId: new Types.ObjectId(assignmentId) })
       .populate('studentId', 'name email')
@@ -344,11 +453,37 @@ export class GradesService {
   }
 
   /**
-   * Lấy danh sách điểm theo học sinh
+   * Bộ lọc điểm của một học sinh theo người xem (G1-1): phải xem được HS
+   * (chính HS, PH của con, GV đang dạy HS, admin). GV chỉ thấy điểm ở lớp mình dạy.
    */
-  async findByStudent(studentId: string) {
+  private async studentGradeFilter(
+    actor: Actor,
+    studentId: string,
+    classId?: string,
+  ): Promise<Record<string, unknown>> {
+    if (!isObjectIdString(studentId)) this.notFound();
+    if (classId !== undefined && !isObjectIdString(classId)) this.notFound();
+    await this.authz.assertCanViewStudent(actor, studentId);
+
+    const filter: Record<string, unknown> = {
+      studentId: new Types.ObjectId(studentId),
+    };
+    const wanted = classId ? toIdString(classId)! : undefined;
+    if (actor.role === UserRole.Teacher) {
+      const taught = await this.authz.getTaughtClassIds(actor);
+      if (wanted && !taught.has(wanted)) this.notFound();
+      const ids = wanted ? [wanted] : [...taught];
+      filter.classId = { $in: ids.map((id) => new Types.ObjectId(id)) };
+    } else if (wanted) {
+      filter.classId = new Types.ObjectId(wanted);
+    }
+    return filter;
+  }
+
+  async findByStudent(actor: Actor, studentId: string) {
+    const filter = await this.studentGradeFilter(actor, studentId);
     return this.gradeModel
-      .find({ studentId: new Types.ObjectId(studentId) })
+      .find(filter)
       .populate('assignmentId', 'title type dueDate')
       .populate('gradingSheetId', 'title category')
       .populate('classId', 'name')
@@ -358,27 +493,22 @@ export class GradesService {
       .exec();
   }
 
-  /**
-   * Lấy điểm của học sinh trong một lớp cụ thể
-   */
-  async findByStudentInClass(studentId: string, classId: string) {
+  async findByStudentInClass(actor: Actor, studentId: string, classId: string) {
+    const filter = await this.studentGradeFilter(actor, studentId, classId);
     return this.gradeModel
-      .find({
-        studentId: new Types.ObjectId(studentId),
-        classId: new Types.ObjectId(classId),
-      })
+      .find(filter)
       .populate('gradingSheetId', 'title category')
       .populate('gradedBy', 'name')
       .sort({ gradedAt: -1 })
       .exec();
   }
 
-  /**
-   * Thống kê điểm của học sinh
-   */
-  async getStudentStats(studentId: string) {
+  async getStudentStats(actor: Actor, studentId: string) {
+    const filter = await this.studentGradeFilter(actor, studentId);
     const grades = await this.gradeModel
-      .find({ studentId: new Types.ObjectId(studentId) })
+      .find(filter)
+      .select('score maxScore')
+      .lean<Array<{ score: number; maxScore: number }>>()
       .exec();
 
     if (grades.length === 0) {
@@ -392,7 +522,10 @@ export class GradesService {
 
     const totalPoints = grades.reduce((sum, g) => sum + g.score, 0);
     const maxPossiblePoints = grades.reduce((sum, g) => sum + g.maxScore, 0);
-    const averageScore = Math.round((totalPoints / maxPossiblePoints) * 100);
+    const averageScore =
+      maxPossiblePoints > 0
+        ? Math.round((totalPoints / maxPossiblePoints) * 100)
+        : 0;
 
     return {
       totalGrades: grades.length,
@@ -402,78 +535,124 @@ export class GradesService {
     };
   }
 
-  /**
-   * Xếp hạng học sinh trong lớp dựa trên điểm trung bình
-   */
-  async getClassRanking(classId: string) {
-    // Lấy danh sách học sinh của lớp
+  // ==================== XẾP HẠNG TRONG LỚP (G1-17) ====================
+
+  /** Điểm TB thang 10 từ tổng điểm / tổng điểm tối đa. */
+  private average10(
+    grades: Array<{ score: number; maxScore: number }>,
+  ): number {
+    const total = grades.reduce((sum, g) => sum + g.score, 0);
+    const max = grades.reduce((sum, g) => sum + g.maxScore, 0);
+    return max > 0 ? parseFloat(((total / max) * 10).toFixed(2)) : 0;
+  }
+
+  private async computeClassRanking(classId: string) {
     const classDoc = await this.classModel
       .findById(classId)
-      .populate('studentIds', 'name email studentCode avatar')
+      .select('studentIds')
+      .lean<{ studentIds?: unknown[] }>()
       .exec();
+    if (!classDoc) this.notFound();
 
-    if (!classDoc) {
-      throw new NotFoundException('Class not found');
+    const studentOids = [
+      ...new Set(
+        (classDoc.studentIds ?? [])
+          .map((s) => toIdString(s))
+          .filter((s): s is string => !!s),
+      ),
+    ].map((id) => new Types.ObjectId(id));
+    if (studentOids.length === 0) return [];
+
+    const [students, grades] = await Promise.all([
+      this.userModel
+        .find({ _id: { $in: studentOids } })
+        .select('name studentCode avatar')
+        .lean<
+          Array<{
+            _id: Types.ObjectId;
+            name: string;
+            studentCode?: string;
+            avatar?: string;
+          }>
+        >()
+        .exec(),
+      this.gradeModel
+        .find({
+          classId: new Types.ObjectId(classId),
+          studentId: { $in: studentOids },
+        })
+        .select('studentId score maxScore')
+        .lean<
+          Array<{ studentId: Types.ObjectId; score: number; maxScore: number }>
+        >()
+        .exec(),
+    ]);
+
+    const byStudent = new Map<string, Array<{ score: number; maxScore: number }>>();
+    for (const g of grades) {
+      const key = g.studentId.toString();
+      const list = byStudent.get(key) ?? [];
+      list.push(g);
+      byStudent.set(key, list);
     }
 
-    const students = classDoc.studentIds as any[];
-    if (!students || students.length === 0) {
-      return [];
+    const rankings = students.map((student) => {
+      const list = byStudent.get(student._id.toString()) ?? [];
+      return {
+        studentId: student._id,
+        studentName: student.name,
+        studentCode: student.studentCode,
+        avatar: student.avatar,
+        averageScore: this.average10(list),
+        totalGrades: list.length,
+      };
+    });
+    rankings.sort((a, b) => b.averageScore - a.averageScore);
+    return rankings.map((r, index) => ({ ...r, rank: index + 1 }));
+  }
+
+  /** HS: chỉ mình; PH: các con; GV/admin: null. Dùng để đánh dấu dòng "của tôi". */
+  private async viewerStudentIds(actor: Actor): Promise<Set<string> | null> {
+    if (actor.role === UserRole.Student) return new Set([actor.id]);
+    if (actor.role === UserRole.Parent) {
+      return new Set(await this.authz.getChildIds(actor));
     }
-
-    // Tính điểm trung bình cho mỗi học sinh
-    const studentRankings = await Promise.all(
-      students.map(async (student) => {
-        const grades = await this.gradeModel
-          .find({
-            studentId: student._id,
-            classId: new Types.ObjectId(classId),
-          })
-          .exec();
-
-        let averageScore = 0;
-        let totalGrades = 0;
-        if (grades.length > 0) {
-          const totalPoints = grades.reduce((sum, g) => sum + g.score, 0);
-          const maxPossiblePoints = grades.reduce(
-            (sum, g) => sum + g.maxScore,
-            0,
-          );
-          averageScore =
-            maxPossiblePoints > 0
-              ? parseFloat(((totalPoints / maxPossiblePoints) * 10).toFixed(2))
-              : 0;
-          totalGrades = grades.length;
-        }
-
-        return {
-          studentId: student._id,
-          studentName: student.name,
-          studentCode: student.studentCode,
-          avatar: student.avatar,
-          averageScore,
-          totalGrades,
-        };
-      }),
-    );
-
-    // Sắp xếp theo điểm trung bình giảm dần
-    studentRankings.sort((a, b) => b.averageScore - a.averageScore);
-
-    // Thêm thứ hạng
-    return studentRankings.map((student, index) => ({
-      ...student,
-      rank: index + 1,
-    }));
+    return null;
   }
 
   /**
-   * Lấy thứ hạng của một học sinh trong lớp
+   * Xếp hạng trong lớp: thành viên lớp mới xem được (404 nếu không).
+   * HS/PH chỉ nhận hạng, tên, điểm TB và cờ isMe.
    */
-  async getStudentRankInClass(studentId: string, classId: string) {
-    const rankings = await this.getClassRanking(classId);
+  async getClassRanking(actor: Actor, classId: string) {
+    if (!isObjectIdString(classId)) this.notFound();
+    await this.authz.assertClassMember(actor, classId);
+    const rankings = await this.computeClassRanking(classId);
+
+    const own = await this.viewerStudentIds(actor);
+    if (!own) return rankings;
+    return rankings.map((r) => ({
+      rank: r.rank,
+      studentName: r.studentName,
+      averageScore: r.averageScore,
+      isMe: own.has(r.studentId.toString()),
+    }));
+  }
+
+  async getStudentRankInClass(
+    actor: Actor,
+    studentId: string,
+    classId: string,
+  ) {
+    if (!isObjectIdString(studentId) || !isObjectIdString(classId)) {
+      this.notFound();
+    }
+    await this.authz.assertClassMember(actor, classId);
+    await this.authz.assertCanViewStudent(actor, studentId);
+
+    const rankings = await this.computeClassRanking(classId);
     const studentRank = rankings.find(
-      (r) => r.studentId.toString() === studentId,
+      (r) => r.studentId.toString() === toIdString(studentId),
     );
 
     if (!studentRank) {
@@ -493,184 +672,183 @@ export class GradesService {
     };
   }
 
-  // ==================== LEADERBOARD METHODS ====================
+  // ==================== LEADERBOARD (G1-15, G1-16) ====================
+
+  private emptyLeaderboard(): LeaderboardResponse {
+    return {
+      score: [],
+      attendance: [],
+      summary: { totalStudents: 0, averageScore: 0, averageAttendanceRate: 0 },
+    };
+  }
 
   /**
-   * Lấy bảng xếp hạng tổng hợp (Top điểm + Chuyên cần)
-   * - Top điểm: Tính trung bình điểm từ các bài kiểm tra giáo viên tạo và chấm
-   * - Chuyên cần: Tính tỉ lệ có mặt từ lúc tạo tài khoản đến hiện tại
+   * Tính bảng xếp hạng đầy đủ (chưa cắt limit) bằng vài truy vấn gộp,
+   * thay cho 2 truy vấn mỗi học sinh như trước.
+   * - studentIds: giới hạn theo danh sách (lớp); null thì lấy HS đang hoạt động theo chi nhánh.
+   * - gradeClassIds: chỉ tính điểm ở các lớp này (bảng của GV).
    */
-  async getLeaderboard(
-    query: LeaderboardQueryDto,
+  private async computeLeaderboard(
+    studentIds: Types.ObjectId[] | null,
+    branchId?: string,
+    gradeClassIds?: Types.ObjectId[],
   ): Promise<LeaderboardResponse> {
-    const limit = clampLeaderboardLimit(query.limit);
+    const studentFilter: Record<string, unknown> = studentIds
+      ? { _id: { $in: studentIds }, status: 'active' }
+      : {
+          role: UserRole.Student,
+          status: 'active',
+          ...(branchId ? { branchId } : {}),
+        };
+    const students = await this.userModel
+      .find(studentFilter)
+      .select('name studentCode avatarUrl createdAt')
+      .lean<
+        Array<{
+          _id: Types.ObjectId;
+          name: string;
+          studentCode?: string;
+          avatarUrl?: string;
+          createdAt?: Date;
+        }>
+      >()
+      .exec();
+    if (students.length === 0) return this.emptyLeaderboard();
 
-    // Lấy danh sách học sinh (có thể filter theo branch/class)
-    const studentFilter: any = { role: 'student', status: 'active' };
+    const ids = students.map((s) => s._id);
+    const [grades, attendance] = await Promise.all([
+      this.gradeModel
+        .find({
+          studentId: { $in: ids },
+          ...(gradeClassIds ? { classId: { $in: gradeClassIds } } : {}),
+        })
+        .select('studentId classId score maxScore')
+        .lean<
+          Array<{
+            studentId: Types.ObjectId;
+            classId?: Types.ObjectId;
+            score: number;
+            maxScore: number;
+          }>
+        >()
+        .exec(),
+      this.attendanceModel
+        .aggregate<{ _id: Types.ObjectId; total: number; present: number }>([
+          { $match: { studentId: { $in: ids } } },
+          {
+            $group: {
+              _id: '$studentId',
+              total: { $sum: 1 },
+              // Số buổi đi học = có mặt + đi muộn (cùng công thức với /attendance/statistics).
+              present: {
+                $sum: {
+                  $cond: [{ $in: ['$status', ['present', 'late']] }, 1, 0],
+                },
+              },
+            },
+          },
+        ])
+        .exec(),
+    ]);
 
-    if (query.branchId) {
-      studentFilter.branchId = query.branchId;
-    }
-
-    let studentIds: Types.ObjectId[] | null = null;
-
-    if (query.classId) {
-      // Nếu filter theo class, lấy học sinh của class đó
-      const classDoc = await this.classModel.findById(query.classId).exec();
-      if (classDoc && classDoc.studentIds) {
-        studentIds = classDoc.studentIds.map(
-          (id) => new Types.ObjectId(id.toString()),
-        );
-      }
-    }
-
-    // Query students: chỉ đọc các trường bảng xếp hạng cần, không kéo cả hồ sơ.
-    const LEADERBOARD_USER_FIELDS = 'name studentCode avatarUrl createdAt';
-    const students = studentIds
-      ? await this.userModel
-          .find({
-            _id: { $in: studentIds },
-            status: 'active',
-          })
-          .select(LEADERBOARD_USER_FIELDS)
+    const classIdSet = new Set(
+      grades.map((g) => toIdString(g.classId)).filter((s): s is string => !!s),
+    );
+    const classes = classIdSet.size
+      ? await this.classModel
+          .find({ _id: { $in: [...classIdSet].map((id) => new Types.ObjectId(id)) } })
+          .select('name')
+          .lean<Array<{ _id: Types.ObjectId; name?: string }>>()
           .exec()
-      : await this.userModel
-          .find(studentFilter)
-          .select(LEADERBOARD_USER_FIELDS)
-          .exec();
+      : [];
+    const className = new Map(classes.map((c) => [c._id.toString(), c.name]));
 
-    if (students.length === 0) {
-      return {
-        score: [],
-        attendance: [],
-        summary: {
-          totalStudents: 0,
-          averageScore: 0,
-          averageAttendanceRate: 0,
-        },
-      };
+    const gradesBy = new Map<string, typeof grades>();
+    for (const g of grades) {
+      const key = g.studentId.toString();
+      const list = gradesBy.get(key) ?? [];
+      list.push(g);
+      gradesBy.set(key, list);
     }
+    const attendanceBy = new Map(attendance.map((a) => [a._id.toString(), a]));
 
     // ===== TOP ĐIỂM =====
-    const scoreRankings: ScoreLeaderboardItem[] = [];
     let totalAvgScore = 0;
     let studentsWithGrades = 0;
-
-    for (const student of students) {
-      const grades = await this.gradeModel
-        .find({
-          studentId: student._id,
-        })
-        .populate('classId', 'name')
-        .exec();
-
-      let averageScore = 0;
-      let totalGrades = 0;
-      let className: string | undefined = undefined;
-
-      if (grades.length > 0) {
-        const totalPoints = grades.reduce((sum, g) => sum + g.score, 0);
-        const maxPossiblePoints = grades.reduce(
-          (sum, g) => sum + g.maxScore,
-          0,
-        );
-        averageScore =
-          maxPossiblePoints > 0
-            ? parseFloat(((totalPoints / maxPossiblePoints) * 10).toFixed(2))
-            : 0;
-        totalGrades = grades.length;
-
-        // Lấy tên lớp đầu tiên (hoặc có thể lấy nhiều lớp)
-        const classNames = [
-          ...new Set(
-            grades.map((g) => (g.classId as any)?.name).filter(Boolean),
-          ),
-        ];
-        className = classNames.join(', ') || undefined;
-
+    const score: ScoreLeaderboardItem[] = students.map((student) => {
+      const list = gradesBy.get(student._id.toString()) ?? [];
+      const averageScore = this.average10(list);
+      if (list.length > 0) {
         totalAvgScore += averageScore;
         studentsWithGrades++;
       }
-
-      // Include ALL students (those without grades get 0)
-      scoreRankings.push({
-        rank: 0, // sẽ được assign sau khi sort
-        studentId: student._id.toString(),
-        studentName: student.name,
-        studentCode: student.studentCode,
-        avatarUrl: student.avatarUrl,
-        averageScore,
-        totalGrades,
-        className,
-      });
-    }
-
-    // Sort và assign rank cho score
-    scoreRankings.sort((a, b) => b.averageScore - a.averageScore);
-    scoreRankings.forEach((item, index) => {
-      item.rank = index + 1;
-    });
-
-    // ===== CHUYÊN CẦN =====
-    const attendanceRankings: AttendanceLeaderboardItem[] = [];
-    let totalAttendanceRate = 0;
-    let studentsWithAttendance = 0;
-
-    for (const student of students) {
-      const attendanceRecords = await this.attendanceModel
-        .find({
-          studentId: student._id,
-        })
-        .exec();
-
-      const presentCount = attendanceRecords.filter(
-        (r) => r.status === 'present',
-      ).length;
-      const totalSessions = attendanceRecords.length;
-      const attendanceRate =
-        totalSessions > 0
-          ? Math.round((presentCount / totalSessions) * 100)
-          : 0;
-
-      // Tính số ngày từ lúc tạo tài khoản đến hiện tại
-      const createdAt = (student as any).createdAt || new Date();
-      const now = new Date();
-      const daysEnrolled = Math.floor(
-        (now.getTime() - new Date(createdAt).getTime()) / (1000 * 60 * 60 * 24),
-      );
-
-      attendanceRankings.push({
+      const names = [
+        ...new Set(
+          list
+            .map((g) => className.get(toIdString(g.classId) ?? ''))
+            .filter(Boolean),
+        ),
+      ];
+      return {
         rank: 0,
         studentId: student._id.toString(),
         studentName: student.name,
         studentCode: student.studentCode,
         avatarUrl: student.avatarUrl,
-        attendanceRate,
-        presentCount,
-        totalSessions,
-        daysEnrolled: Math.max(daysEnrolled, 0),
-      });
-
-      if (totalSessions > 0) {
-        totalAttendanceRate += attendanceRate;
-        studentsWithAttendance++;
-      }
-    }
-
-    // Sort và assign rank cho attendance (theo rate, rồi theo số ngày enrolled)
-    attendanceRankings.sort((a, b) => {
-      if (b.attendanceRate !== a.attendanceRate) {
-        return b.attendanceRate - a.attendanceRate;
-      }
-      return b.daysEnrolled - a.daysEnrolled;
+        averageScore,
+        totalGrades: list.length,
+        className: names.join(', ') || undefined,
+      };
     });
-    attendanceRankings.forEach((item, index) => {
-      item.rank = index + 1;
-    });
+    score.sort((a, b) => b.averageScore - a.averageScore);
+    score.forEach((item, index) => (item.rank = index + 1));
+
+    // ===== CHUYÊN CẦN =====
+    let totalAttendanceRate = 0;
+    let studentsWithAttendance = 0;
+    const now = Date.now();
+    const attendanceRows: AttendanceLeaderboardItem[] = students.map(
+      (student) => {
+        const a = attendanceBy.get(student._id.toString());
+        const totalSessions = a?.total ?? 0;
+        const presentCount = a?.present ?? 0;
+        const attendanceRate =
+          totalSessions > 0
+            ? Math.round((presentCount / totalSessions) * 100)
+            : 0;
+        if (totalSessions > 0) {
+          totalAttendanceRate += attendanceRate;
+          studentsWithAttendance++;
+        }
+        const createdAt = student.createdAt
+          ? new Date(student.createdAt).getTime()
+          : now;
+        return {
+          rank: 0,
+          studentId: student._id.toString(),
+          studentName: student.name,
+          studentCode: student.studentCode,
+          avatarUrl: student.avatarUrl,
+          attendanceRate,
+          presentCount,
+          totalSessions,
+          daysEnrolled: Math.max(
+            Math.floor((now - createdAt) / (1000 * 60 * 60 * 24)),
+            0,
+          ),
+        };
+      },
+    );
+    attendanceRows.sort((a, b) =>
+      b.attendanceRate !== a.attendanceRate
+        ? b.attendanceRate - a.attendanceRate
+        : b.daysEnrolled - a.daysEnrolled,
+    );
+    attendanceRows.forEach((item, index) => (item.rank = index + 1));
 
     return {
-      score: scoreRankings.slice(0, limit),
-      attendance: attendanceRankings.slice(0, limit),
+      score,
+      attendance: attendanceRows,
       summary: {
         totalStudents: students.length,
         averageScore:
@@ -686,232 +864,140 @@ export class GradesService {
   }
 
   /**
-   * Lấy bảng xếp hạng cho lớp của giáo viên
+   * Cắt bảng theo người xem. Admin/GV: tối đa limit, đủ trường.
+   * HS/PH (phương án B): tối đa 20 dòng, chỉ hạng, tên, điểm TB / tỉ lệ chuyên cần, cờ isMe.
    */
-  async getTeacherLeaderboard(
-    teacherId: string,
-    query: LeaderboardQueryDto,
-  ): Promise<LeaderboardResponse> {
-    // Lấy danh sách lớp mà giáo viên đang dạy
-    const classes = await this.classModel
-      .find({
-        teacherId: new Types.ObjectId(teacherId),
-      })
-      .exec();
-
-    if (classes.length === 0) {
+  private async shapeLeaderboard(
+    actor: Actor,
+    board: LeaderboardResponse,
+    limit: number,
+  ): Promise<LeaderboardResponse | PublicLeaderboardResponse> {
+    const own = await this.viewerStudentIds(actor);
+    if (!own) {
       return {
-        score: [],
-        attendance: [],
-        summary: {
-          totalStudents: 0,
-          averageScore: 0,
-          averageAttendanceRate: 0,
-        },
+        score: board.score.slice(0, limit),
+        attendance: board.attendance.slice(0, limit),
+        summary: board.summary,
       };
     }
-
-    // Lấy tất cả học sinh từ các lớp
-    const allStudentIds: Types.ObjectId[] = [];
-    for (const cls of classes) {
-      if (cls.studentIds) {
-        allStudentIds.push(
-          ...cls.studentIds.map((id) => new Types.ObjectId(id.toString())),
-        );
-      }
-    }
-
-    // Remove duplicates
-    const uniqueStudentIds = [
-      ...new Set(allStudentIds.map((id) => id.toString())),
-    ].map((id) => new Types.ObjectId(id));
-
-    // Nếu có filter theo classId, chỉ lấy học sinh của class đó
-    let finalStudentIds = uniqueStudentIds;
-    if (query.classId) {
-      const targetClass = classes.find(
-        (c) => c._id.toString() === query.classId,
-      );
-      if (targetClass && targetClass.studentIds) {
-        finalStudentIds = targetClass.studentIds.map(
-          (id) => new Types.ObjectId(id.toString()),
-        );
-      }
-    }
-
-    const students = await this.userModel
-      .find({
-        _id: { $in: finalStudentIds },
-        status: 'active',
-      })
-      .select('name studentCode avatarUrl createdAt')
-      .exec();
-
-    const limit = clampLeaderboardLimit(query.limit);
-
-    // ===== TOP ĐIỂM (chỉ tính điểm từ các lớp của giáo viên) =====
-    const classIds = query.classId
-      ? [new Types.ObjectId(query.classId)]
-      : classes.map((c) => c._id);
-
-    const scoreRankings: ScoreLeaderboardItem[] = [];
-    let totalAvgScore = 0;
-    let studentsWithGrades = 0;
-
-    for (const student of students) {
-      const grades = await this.gradeModel
-        .find({
-          studentId: student._id,
-          classId: { $in: classIds },
-        })
-        .populate('classId', 'name')
-        .exec();
-
-      let averageScore = 0;
-      let totalGrades = 0;
-      let className: string | undefined = undefined;
-
-      if (grades.length > 0) {
-        const totalPoints = grades.reduce((sum, g) => sum + g.score, 0);
-        const maxPossiblePoints = grades.reduce(
-          (sum, g) => sum + g.maxScore,
-          0,
-        );
-        averageScore =
-          maxPossiblePoints > 0
-            ? parseFloat(((totalPoints / maxPossiblePoints) * 10).toFixed(2))
-            : 0;
-        totalGrades = grades.length;
-
-        const classNames = [
-          ...new Set(
-            grades.map((g) => (g.classId as any)?.name).filter(Boolean),
-          ),
-        ];
-        className = classNames.join(', ') || undefined;
-
-        totalAvgScore += averageScore;
-        studentsWithGrades++;
-      }
-
-      // Include ALL students (those without grades get 0)
-      scoreRankings.push({
-        rank: 0,
-        studentId: student._id.toString(),
-        studentName: student.name,
-        studentCode: student.studentCode,
-        avatarUrl: student.avatarUrl,
-        averageScore,
-        totalGrades,
-        className,
-      });
-    }
-
-    scoreRankings.sort((a, b) => b.averageScore - a.averageScore);
-    scoreRankings.forEach((item, index) => {
-      item.rank = index + 1;
-    });
-
-    // ===== CHUYÊN CẦN =====
-    const attendanceRankings: AttendanceLeaderboardItem[] = [];
-    let totalAttendanceRate = 0;
-    let studentsWithAttendance = 0;
-
-    for (const student of students) {
-      const attendanceRecords = await this.attendanceModel
-        .find({
-          studentId: student._id,
-        })
-        .exec();
-
-      const presentCount = attendanceRecords.filter(
-        (r) => r.status === 'present',
-      ).length;
-      const totalSessions = attendanceRecords.length;
-      const attendanceRate =
-        totalSessions > 0
-          ? Math.round((presentCount / totalSessions) * 100)
-          : 0;
-
-      const createdAt = (student as any).createdAt || new Date();
-      const now = new Date();
-      const daysEnrolled = Math.floor(
-        (now.getTime() - new Date(createdAt).getTime()) / (1000 * 60 * 60 * 24),
-      );
-
-      attendanceRankings.push({
-        rank: 0,
-        studentId: student._id.toString(),
-        studentName: student.name,
-        studentCode: student.studentCode,
-        avatarUrl: student.avatarUrl,
-        attendanceRate,
-        presentCount,
-        totalSessions,
-        daysEnrolled: Math.max(daysEnrolled, 0),
-      });
-
-      if (totalSessions > 0) {
-        totalAttendanceRate += attendanceRate;
-        studentsWithAttendance++;
-      }
-    }
-
-    attendanceRankings.sort((a, b) => {
-      if (b.attendanceRate !== a.attendanceRate) {
-        return b.attendanceRate - a.attendanceRate;
-      }
-      return b.daysEnrolled - a.daysEnrolled;
-    });
-    attendanceRankings.forEach((item, index) => {
-      item.rank = index + 1;
-    });
-
+    const n = Math.min(limit, PUBLIC_LEADERBOARD_LIMIT);
     return {
-      score: scoreRankings.slice(0, limit),
-      attendance: attendanceRankings.slice(0, limit),
-      summary: {
-        totalStudents: students.length,
-        averageScore:
-          studentsWithGrades > 0
-            ? parseFloat((totalAvgScore / studentsWithGrades).toFixed(2))
-            : 0,
-        averageAttendanceRate:
-          studentsWithAttendance > 0
-            ? Math.round(totalAttendanceRate / studentsWithAttendance)
-            : 0,
-      },
+      score: board.score.slice(0, n).map((r) => ({
+        rank: r.rank,
+        studentName: r.studentName,
+        averageScore: r.averageScore,
+        isMe: own.has(r.studentId),
+      })),
+      attendance: board.attendance.slice(0, n).map((r) => ({
+        rank: r.rank,
+        studentName: r.studentName,
+        attendanceRate: r.attendanceRate,
+        isMe: own.has(r.studentId),
+      })),
+      summary: board.summary,
     };
   }
 
   /**
-   * Lấy thứ hạng của học sinh hiện tại trong cơ sở của họ
+   * GET /grades/leaderboard.
+   * - Có classId: phải là thành viên lớp (404 nếu không).
+   * - Không có: theo chi nhánh. Admin chọn được chi nhánh; người khác luôn là chi nhánh
+   *   của mình (gửi chi nhánh khác => 403). Chưa gắn chi nhánh thì trả bảng rỗng.
    */
-  async getStudentOverallRank(
-    studentId: string,
-    branchId?: string,
-  ): Promise<{
+  async getLeaderboard(
+    actor: Actor,
+    query: LeaderboardQueryDto,
+  ): Promise<LeaderboardResponse | PublicLeaderboardResponse> {
+    const limit = clampLeaderboardLimit(query.limit);
+    let studentIds: Types.ObjectId[] | null = null;
+    let branchId: string | undefined;
+
+    if (query.classId) {
+      if (!isObjectIdString(query.classId)) this.notFound();
+      const cls = await this.authz.assertClassMember(actor, query.classId);
+      studentIds = [
+        ...new Set(
+          (cls.studentIds ?? [])
+            .map((s) => toIdString(s))
+            .filter((s): s is string => !!s),
+        ),
+      ].map((id) => new Types.ObjectId(id));
+    } else {
+      if (!this.authz.isAdmin(actor) && !actor.branchId) {
+        return this.emptyLeaderboard();
+      }
+      branchId = this.authz.effectiveBranchId(actor, query.branchId);
+    }
+
+    const board = await this.computeLeaderboard(studentIds, branchId);
+    return this.shapeLeaderboard(actor, board, limit);
+  }
+
+  /**
+   * GET /grades/leaderboard/teacher: học sinh các lớp GV đang dạy, điểm chỉ tính ở các lớp đó.
+   * classId phải là lớp GV dạy (404 nếu không). branchId bị bỏ qua.
+   */
+  async getTeacherLeaderboard(
+    actor: Actor,
+    query: LeaderboardQueryDto,
+  ): Promise<LeaderboardResponse> {
+    const taught = [...(await this.authz.getTaughtClassIds(actor))];
+    let classIds = taught;
+    if (query.classId) {
+      const wanted = isObjectIdString(query.classId)
+        ? toIdString(query.classId)
+        : null;
+      if (!wanted || !taught.includes(wanted)) this.notFound();
+      classIds = [wanted];
+    }
+    if (classIds.length === 0) return this.emptyLeaderboard();
+
+    const classOids = classIds.map((id) => new Types.ObjectId(id));
+    const classes = await this.classModel
+      .find({ _id: { $in: classOids } })
+      .select('studentIds')
+      .lean<Array<{ studentIds?: unknown[] }>>()
+      .exec();
+    const studentIds = [
+      ...new Set(
+        classes
+          .flatMap((c) => c.studentIds ?? [])
+          .map((s) => toIdString(s))
+          .filter((s): s is string => !!s),
+      ),
+    ].map((id) => new Types.ObjectId(id));
+    if (studentIds.length === 0) return this.emptyLeaderboard();
+
+    const board = await this.computeLeaderboard(studentIds, undefined, classOids);
+    const limit = clampLeaderboardLimit(query.limit);
+    return {
+      score: board.score.slice(0, limit),
+      attendance: board.attendance.slice(0, limit),
+      summary: board.summary,
+    };
+  }
+
+  /**
+   * Thứ hạng của học sinh đang đăng nhập trong chi nhánh của mình.
+   * Tính trên toàn bộ bảng (không bị cắt 100 dòng như trước).
+   */
+  async getStudentOverallRank(actor: Actor): Promise<{
     scoreRank: number | null;
     attendanceRank: number | null;
     totalStudents: number;
   }> {
-    const query: LeaderboardQueryDto = { limit: 9999 };
-    if (branchId) {
-      query.branchId = branchId;
+    if (!actor.branchId) {
+      return { scoreRank: null, attendanceRank: null, totalStudents: 0 };
     }
-    const leaderboard = await this.getLeaderboard(query);
-
-    const scoreItem = leaderboard.score.find(
-      (item) => item.studentId === studentId,
+    const board = await this.computeLeaderboard(null, actor.branchId);
+    const scoreItem = board.score.find((item) => item.studentId === actor.id);
+    const attendanceItem = board.attendance.find(
+      (item) => item.studentId === actor.id,
     );
-    const attendanceItem = leaderboard.attendance.find(
-      (item) => item.studentId === studentId,
-    );
-
     return {
       scoreRank: scoreItem?.rank || null,
       attendanceRank: attendanceItem?.rank || null,
-      totalStudents: leaderboard.summary.totalStudents,
+      totalStudents: board.summary.totalStudents,
     };
   }
 }

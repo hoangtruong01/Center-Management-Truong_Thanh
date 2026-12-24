@@ -15,12 +15,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFinanceStore } from "@/lib/stores";
 import { router } from "expo-router";
+import { payoutConfirmedAt, payoutNotifiedAt } from "@/lib/finance/payout";
 
 // dd/MM/yyyy HH:mm in device local time (date-fns was imported here but never
 // added to package.json, which broke the bundle on a clean install)
-const formatDateTime = (value: string | Date) => {
+const formatDateTime = (value: string | Date | undefined) => {
+  if (!value) return "—";
   const d = new Date(value);
-  if (isNaN(d.getTime())) return "";
+  if (isNaN(d.getTime())) return "—";
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
@@ -91,14 +93,14 @@ export default function PayrollScreen() {
           <View style={styles.row}>
             <Text style={styles.label}>Ngày thông báo:</Text>
             <Text style={styles.value}>
-              {formatDateTime(payout.notifiedAt)}
+              {formatDateTime(payoutNotifiedAt(payout))}
             </Text>
           </View>
-          {payout.confirmedAt && (
+          {!!payoutConfirmedAt(payout) && (
             <View style={styles.row}>
               <Text style={styles.label}>Ngày xác nhận:</Text>
               <Text style={styles.value}>
-                {formatDateTime(payout.confirmedAt)}
+                {formatDateTime(payoutConfirmedAt(payout))}
               </Text>
             </View>
           )}

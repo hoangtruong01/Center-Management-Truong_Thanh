@@ -1,4 +1,10 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { AnyBulkWriteOperation, Connection, Model, Types } from 'mongoose';
 import {
@@ -18,8 +24,21 @@ import {
 import { Session, SessionDocument } from '../sessions/schemas/session.schema';
 import { SessionStatus, SessionType } from '../sessions/dto/create-session.dto';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
+import {
+  ClassForEnrollment,
+  EnrollmentMark,
+  isTrustedEnrollmentMark,
+  loadEnrollmentMarks,
+} from '../classes/enrollment-dates';
+import {
+  ApprovalRequest,
+  ApprovalRequestDocument,
+  ApprovalStatus,
+  ApprovalType,
+} from '../approvals/schemas/approval-request.schema';
 import { Cron } from '@nestjs/schedule';
 import { NotificationsService } from '../notifications/notifications.service';
+import { findStudentParentRecipients } from '../notifications/student-parent-recipients';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { UserRole } from '../common/enums/role.enum';
 import {
@@ -34,14 +53,46 @@ import {
 } from '../utils/vn-time';
 import { isDuplicateKeyError } from '../utils/mongo-errors';
 import { runWithJobLock } from '../utils/job-lock';
+import {
+  AccessPolicyService,
+  Actor,
+  NOT_FOUND_MESSAGE,
+  idVariants,
+  isObjectIdString,
+  toIdString,
+} from '../common/authz';
+import {
+  ABSENT_RATE_ALERT_PERCENT,
+  ALERTS_DEFAULT_LIMIT,
+  ALERTS_MAX_LIMIT,
+  ALERT_WINDOW_DAYS,
+  CONSECUTIVE_ABSENT_ALERT,
+  MIN_ABSENCES_FOR_RATE_ALERT,
+} from './attendance-thresholds';
 
 type MarkInput = { studentId: string; status: AttendanceStatus };
+/** Tuỳ chọn khi ghi điểm danh thủ công. */
+export type MarkOptions = {
+  /** ?notify=1: gửi cảnh báo vắng/muộn cho HS và PH, bất kể ATTENDANCE_NOTIFY_ON_MARK. */
+  notify?: boolean;
+};
 
 type ScheduleSlot = {
   startTime: string;
   endTime?: string | null;
   room?: string;
 };
+
+/** Mã lỗi để web/mobile hiển thị đúng thông báo khi lọc theo khoảng ngày. 400 */
+export const ATTENDANCE_ERROR = {
+  INVALID_DATE: 'ATTENDANCE_INVALID_DATE',
+  INVALID_RANGE: 'ATTENDANCE_INVALID_RANGE',
+  RANGE_TOO_LARGE: 'ATTENDANCE_RANGE_TOO_LARGE',
+  PER_STUDENT_NEEDS_CLASS: 'ATTENDANCE_PER_STUDENT_NEEDS_CLASS',
+} as const;
+
+/** Khoảng ngày tối đa khi lọc điểm danh theo from/to. */
+const MAX_RANGE_DAYS = 366;
 
 type SessionLike = {
   _id: Types.ObjectId;
@@ -53,6 +104,7 @@ type ClassLike = {
   _id: Types.ObjectId;
   name: string;
   teacherId?: Types.ObjectId;
+  studentIds?: unknown[];
   schedule?: ClassEntity['schedule'];
 };
 
@@ -63,6 +115,43 @@ const ALERT_STATUSES = new Set<AttendanceStatus>([
 
 const AUTO_ABSENT_NOTE =
   'Hệ thống tự động đánh vắng do giáo viên không điểm danh.';
+
+/** Cron bù vắng tự động cho các buổi kết thúc trong chừng này ngày gần nhất. */
+const AUTO_ABSENT_BACKFILL_DAYS = 30;
+
+type GapSession = {
+  _id: Types.ObjectId | string;
+  classId?: Types.ObjectId | string | null;
+  startTime?: Date;
+  endTime: Date;
+  status?: string;
+};
+
+const DAY_MS = 24 * 3600 * 1000;
+
+/** Lớp trong phạm vi của endpoint tổng hợp (cảnh báo / tỉ lệ theo lớp). */
+type ScopeClass = ClassForEnrollment & {
+  _id: Types.ObjectId;
+  name: string;
+  branchId?: Types.ObjectId | string | null;
+  studentIds?: unknown[];
+};
+
+type MatrixSession = {
+  _id: Types.ObjectId;
+  classId: Types.ObjectId;
+  startTime: Date;
+};
+
+/** Trạng thái 1 HS ở 1 buổi (bản ghi thật, hoặc vắng nếu chưa điểm danh). */
+type MatrixEntry = { status: AttendanceStatus; startTime: Date };
+
+/** Một HS chưa có bản ghi ở một buổi đã kết thúc (chưa ghi DB). */
+type AutoAbsentGap = {
+  sessionId: Types.ObjectId;
+  studentId: string;
+  startTime?: Date;
+};
 
 /** Khoá chống trùng cho thông báo điểm danh. */
 export const attendanceNotificationKey = {
@@ -97,10 +186,88 @@ export class AttendanceService {
     private readonly classModel: Model<ClassDocument>,
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
+    @InjectModel(ApprovalRequest.name)
+    private readonly approvalModel: Model<ApprovalRequestDocument>,
     private readonly notificationsService: NotificationsService,
     @InjectConnection()
     private readonly connection: Connection,
+    private readonly authz: AccessPolicyService,
   ) {}
+
+  // ==================== KIỂM QUYỀN (SEC-04 / BE-02) ====================
+
+  private notFound(): never {
+    throw new NotFoundException(NOT_FOUND_MESSAGE);
+  }
+
+  /** Admin, hoặc GV của lớp / GV được gán dạy thay buổi đó. */
+  private async assertCanMarkSession(
+    actor: Actor,
+    session: { teacherId?: unknown; classId?: unknown },
+  ): Promise<void> {
+    if (this.authz.isAdmin(actor)) return;
+    const ok = await this.authz.canTeachSession(actor, {
+      teacherId: session.teacherId,
+      classId: session.classId,
+    });
+    if (!ok) this.notFound();
+  }
+
+  /** Người xem được cả buổi: admin, GV của lớp/dạy thay, HS/PH thuộc lớp. */
+  private async canViewSession(
+    actor: Actor,
+    session: { teacherId?: unknown; classId?: unknown },
+  ): Promise<boolean> {
+    if (this.authz.isAdmin(actor)) return true;
+    if (actor.role === UserRole.Teacher) {
+      return this.authz.canTeachSession(actor, {
+        teacherId: session.teacherId,
+        classId: session.classId,
+      });
+    }
+    const classId = toIdString(session.classId);
+    return !!classId && this.authz.isClassMember(actor, classId);
+  }
+
+  /** HS: chỉ mình; PH: chỉ các con; GV/admin: null (không giới hạn). */
+  private async ownStudentIds(actor: Actor): Promise<Set<string> | null> {
+    if (actor.role === UserRole.Student) return new Set([actor.id]);
+    if (actor.role === UserRole.Parent) {
+      return new Set(await this.authz.getChildIds(actor));
+    }
+    return null;
+  }
+
+  /**
+   * Học sinh được hỏi: không truyền thì HS lấy của mình; người gọi phải xem được HS đó.
+   * Trả kèm bộ lọc buổi cho GV (chỉ buổi thuộc lớp mình dạy hoặc dạy thay).
+   */
+  private async resolveStudentScope(
+    actor: Actor,
+    studentId?: string,
+  ): Promise<{ studentId: string; sessionIds: Types.ObjectId[] | null }> {
+    const target =
+      studentId || (actor.role === UserRole.Student ? actor.id : undefined);
+    if (!target || !isObjectIdString(target)) this.notFound();
+    await this.authz.assertCanViewStudent(actor, target);
+    if (actor.role !== UserRole.Teacher) {
+      return { studentId: target, sessionIds: null };
+    }
+    const taught = [...(await this.authz.getTaughtClassIds(actor))].map(
+      (id) => new Types.ObjectId(id),
+    );
+    const sessions = await this.sessionModel
+      .find({
+        $or: [
+          { classId: { $in: taught } },
+          { teacherId: new Types.ObjectId(actor.id) },
+        ],
+      })
+      .select('_id')
+      .lean()
+      .exec();
+    return { studentId: target, sessionIds: sessions.map((s) => s._id) };
+  }
 
   /**
    * Gửi thông báo vắng/muộn cho phụ huynh ngay khi giáo viên điểm danh.
@@ -113,22 +280,41 @@ export class AttendanceService {
 
   // ==================== GHI ĐIỂM DANH ====================
 
-  async mark(user: UserDocument, dto: CreateAttendanceDto) {
+  async mark(actor: Actor, dto: CreateAttendanceDto, opts: MarkOptions = {}) {
+    if (!isObjectIdString(dto.sessionId) || !isObjectIdString(dto.studentId)) {
+      this.notFound();
+    }
     const session = await this.sessionModel.findById(dto.sessionId).exec();
-    if (!session) throw new NotFoundException('Session not found');
+    if (!session || !session.classId) this.notFound();
+    await this.assertCanMarkSession(actor, session);
+    if (
+      !(await this.authz.isStudentInClass(
+        dto.studentId,
+        toIdString(session.classId)!,
+        actor,
+      ))
+    ) {
+      this.notFound();
+    }
 
     const [record] = await this.applyManualMarks(
-      user,
+      actor,
       session,
       [{ studentId: dto.studentId, status: dto.status }],
       dto.note,
+      opts.notify,
     );
     return record;
   }
 
-  async update(user: UserDocument, id: string, dto: UpdateAttendanceDto) {
+  async update(actor: Actor, id: string, dto: UpdateAttendanceDto) {
+    if (!isObjectIdString(id)) this.notFound();
     const existing = await this.model.findById(id).exec();
-    if (!existing) throw new NotFoundException('Attendance not found');
+    if (!existing) this.notFound();
+
+    const session = await this.sessionModel.findById(existing.sessionId).exec();
+    if (!session || !session.classId) this.notFound();
+    await this.assertCanMarkSession(actor, session);
 
     // Chỉ cho sửa trạng thái/ghi chú. Đổi sessionId/studentId của bản ghi có sẵn
     // sẽ phá ràng buộc 1 học sinh - 1 bản ghi mỗi buổi.
@@ -138,11 +324,8 @@ export class AttendanceService {
       return existing.save();
     }
 
-    const session = await this.sessionModel.findById(existing.sessionId).exec();
-    if (!session) throw new NotFoundException('Session not found');
-
     const [record] = await this.applyManualMarks(
-      user,
+      actor,
       session,
       [{ studentId: existing.studentId.toString(), status: dto.status }],
       dto.note,
@@ -156,21 +339,63 @@ export class AttendanceService {
    * mỗi học sinh 1 bản ghi và không gửi thông báo trùng.
    * Không trả 4xx khi startTime không khớp: tự đoán buổi và gắn cờ needsReview nếu mơ hồ.
    */
-  async markFromTimetable(user: UserDocument, dto: TimetableAttendanceDto) {
+  async markFromTimetable(
+    actor: Actor,
+    dto: TimetableAttendanceDto,
+    opts: MarkOptions = {},
+  ) {
+    if (!isObjectIdString(dto.classId)) this.notFound();
     const classDoc = await this.classModel
       .findById(dto.classId)
-      .select('_id name teacherId schedule')
+      .select('_id name teacherId studentIds schedule')
       .lean<ClassLike>()
       .exec();
-    if (!classDoc) throw new NotFoundException('Class not found');
+    if (!classDoc) this.notFound();
+
+    const dateKey = vnDateKey(dto.date);
+    // GV của lớp được tạo buổi theo TKB. GV dạy thay chỉ điểm danh được
+    // buổi đã có trong ngày và được gán cho chính mình (không tự tạo buổi).
+    const teachesClass = await this.authz.canTeachClass(actor, {
+      _id: classDoc._id,
+      teacherId: classDoc.teacherId,
+      studentIds: classDoc.studentIds,
+    });
+    if (!teachesClass) {
+      if (actor.role !== UserRole.Teacher) this.notFound();
+      const { start, end } = vnDayRange(dateKey);
+      const assigned = await this.sessionModel.exists({
+        classId: classDoc._id,
+        teacherId: new Types.ObjectId(actor.id),
+        startTime: { $gte: start, $lte: end },
+        status: { $ne: SessionStatus.Cancelled },
+      });
+      if (!assigned) this.notFound();
+    }
+
+    // Học sinh không thuộc lớp: bỏ qua và báo lại, không từ chối cả lô
+    // (hàng đợi offline của mobile coi 4xx là bị từ chối và bỏ dữ liệu).
+    const members = new Set(
+      (classDoc.studentIds ?? [])
+        .map((s) => toIdString(s))
+        .filter((s): s is string => !!s),
+    );
+    const accepted = dto.records.filter((r) => members.has(r.studentId));
+    const skippedStudentIds = [
+      ...new Set(
+        dto.records
+          .filter((r) => !members.has(r.studentId))
+          .map((r) => r.studentId),
+      ),
+    ];
 
     const requestedSlot = normalizeTimeKey(dto.startTime);
     const resolved = await this.resolveTimetableSession(
       classDoc,
-      vnDateKey(dto.date),
+      dateKey,
       requestedSlot,
-      user,
+      actor,
     );
+    await this.assertCanMarkSession(actor, resolved.session);
 
     let session = resolved.session;
     if (resolved.needsReview) {
@@ -190,10 +415,11 @@ export class AttendanceService {
     }
 
     const attendanceRecords = await this.applyManualMarks(
-      user,
+      actor,
       session,
-      dto.records,
+      accepted,
       dto.note,
+      opts.notify,
     );
 
     return {
@@ -203,6 +429,7 @@ export class AttendanceService {
       startTime: vnTimeKey(session.startTime),
       matchedBy: resolved.matchedBy,
       needsReview: resolved.needsReview,
+      skippedStudentIds,
     };
   }
 
@@ -216,7 +443,7 @@ export class AttendanceService {
     classDoc: ClassLike,
     dateKey: string,
     requestedSlot: string | null,
-    user: UserDocument,
+    actor: Actor,
   ): Promise<{
     session: SessionDocument;
     matchedBy: TimetableMatchedBy;
@@ -285,7 +512,7 @@ export class AttendanceService {
       classDoc,
       dateKey,
       slot,
-      user,
+      actor,
     );
 
     if (requestedSlot) {
@@ -347,7 +574,7 @@ export class AttendanceService {
     classDoc: ClassLike,
     dateKey: string,
     slot: ScheduleSlot,
-    user: UserDocument,
+    actor: Actor,
   ): Promise<SessionDocument> {
     const startTime = vnDateTime(dateKey, slot.startTime);
     const endTime =
@@ -377,7 +604,7 @@ export class AttendanceService {
                 teacherId: classDoc.teacherId,
                 room: slot.room,
                 note: 'Buổi học theo thời khóa biểu',
-                createdBy: user._id,
+                createdBy: new Types.ObjectId(actor.id),
               },
             },
             { upsert: true, new: true },
@@ -399,10 +626,12 @@ export class AttendanceService {
    * cho các học sinh có trạng thái thực sự thay đổi.
    */
   private async applyManualMarks(
-    user: UserDocument,
+    actor: Actor,
     session: SessionLike,
     records: MarkInput[],
     note?: string,
+    /** Client yêu cầu BE gửi cảnh báo vắng/muộn (?notify=1), bất kể cờ env. */
+    notify = false,
   ): Promise<AttendanceDocument[]> {
     // Nếu payload có 1 học sinh xuất hiện 2 lần, lấy lần sau cùng.
     const byStudent = new Map<string, AttendanceStatus>();
@@ -429,7 +658,7 @@ export class AttendanceService {
           update: {
             $set: {
               status: byStudent.get(studentId.toString())!,
-              markedBy: user._id as Types.ObjectId,
+              markedBy: new Types.ObjectId(actor.id),
               source: AttendanceSource.Manual,
               ...(note !== undefined ? { note } : {}),
             },
@@ -452,7 +681,7 @@ export class AttendanceService {
         to: status,
       }));
     if (changes.length > 0) {
-      await this.notifyStatusChanges(session, changes).catch((error) =>
+      await this.notifyStatusChanges(session, changes, notify).catch((error) =>
         this.logger.error(
           `Gửi thông báo điểm danh lỗi (session ${session._id.toString()})`,
           error instanceof Error ? error.stack : String(error),
@@ -479,13 +708,15 @@ export class AttendanceService {
 
   // ==================== THÔNG BÁO ====================
 
+  /** Phụ huynh của HS: theo childrenIds hoặc childEmail (như AccessPolicy). */
   private async parentIdsOf(studentId: string): Promise<string[]> {
-    const parents = await this.userModel
-      .find({ role: UserRole.Parent, childrenIds: studentId })
-      .select('_id')
-      .lean()
-      .exec();
-    return parents.map((p) => p._id.toString());
+    if (!isObjectIdString(studentId)) return [];
+    const rows = await findStudentParentRecipients(this.userModel, [studentId]);
+    return [
+      ...new Set(
+        rows.filter((r) => r.userId !== studentId).map((r) => r.userId),
+      ),
+    ];
   }
 
   private async notifyStatusChanges(
@@ -495,6 +726,7 @@ export class AttendanceService {
       from?: AttendanceStatus;
       to: AttendanceStatus;
     }[],
+    forceAlert = false,
   ) {
     const sessionId = session._id.toString();
     const classDoc = session.classId
@@ -519,8 +751,11 @@ export class AttendanceService {
         change.studentId,
       ];
 
-      // 1. Cảnh báo vắng/muộn (bật theo cờ, xem notifyOnManualMark).
-      if (ALERT_STATUSES.has(change.to) && this.notifyOnManualMark()) {
+      // 1. Cảnh báo vắng/muộn: client gửi ?notify=1, hoặc bật cờ env (xem notifyOnManualMark).
+      if (
+        ALERT_STATUSES.has(change.to) &&
+        (forceAlert || this.notifyOnManualMark())
+      ) {
         await this.sendAlert(
           recipients,
           change.to,
@@ -603,169 +838,376 @@ export class AttendanceService {
 
   // ==================== ĐỌC DỮ LIỆU ====================
 
-  async listBySession(sessionId: string) {
+  /** Điểm danh của một buổi. HS/PH chỉ thấy bản ghi của mình/của con. */
+  async listBySessionForActor(actor: Actor, sessionId: string) {
+    if (!isObjectIdString(sessionId)) this.notFound();
     const session = await this.sessionModel.findById(sessionId).exec();
-    if (session) {
-      await this.ensureAutoAbsentForSessions([session]);
+    if (!session || !(await this.canViewSession(actor, session))) {
+      this.notFound();
     }
+    const own = await this.ownStudentIds(actor);
+    const filter: Record<string, unknown> = { sessionId: session._id };
+    if (own) {
+      filter.studentId = {
+        $in: [...own].map((id) => new Types.ObjectId(id)),
+      };
+    }
+    const studentFields = own ? 'name' : 'name email';
+    const now = new Date();
+    const [records, gaps] = await Promise.all([
+      this.model.find(filter).populate('studentId', studentFields).exec(),
+      this.findAutoAbsentGaps([session], now),
+    ]);
+    const visibleGaps = own ? gaps.filter((g) => own.has(g.studentId)) : gaps;
+    if (visibleGaps.length === 0) return records;
 
-    return this.model
-      .find({ sessionId })
-      .populate('studentId', 'name email')
-      .exec();
+    const students = await this.usersById(
+      visibleGaps.map((g) => g.studentId),
+      studentFields,
+    );
+    return [
+      ...records,
+      ...visibleGaps.map((g) =>
+        this.virtualAbsent(g, now, {
+          studentId: students.get(g.studentId) ?? null,
+        }),
+      ),
+    ];
   }
 
-  async listByStudent(studentId: string) {
-    await this.ensureAutoAbsentForStudent(studentId);
+  /**
+   * Điểm danh của một học sinh. GV chỉ thấy các buổi thuộc lớp mình dạy/dạy thay.
+   * Tuỳ chọn: classId (phải thuộc lớp), from/to (ngày VN theo giờ bắt đầu buổi).
+   */
+  async listByStudentForActor(
+    actor: Actor,
+    studentId?: string,
+    opts: { classId?: string; from?: string; to?: string } = {},
+  ) {
+    const scope = await this.resolveStudentScope(actor, studentId);
+    const sessionIds = await this.narrowSessions(actor, scope.sessionIds, opts);
+    const filter: Record<string, unknown> = {
+      studentId: new Types.ObjectId(scope.studentId),
+    };
+    if (sessionIds) filter.sessionId = { $in: sessionIds };
+    const sessionPopulate = {
+      path: 'classId',
+      select: 'name _id',
+    };
+    const now = new Date();
+    const [records, gaps] = await Promise.all([
+      this.model
+        .find(filter)
+        .populate({
+          path: 'sessionId',
+          select: 'startTime endTime classId status',
+          populate: sessionPopulate,
+        })
+        .sort({ createdAt: -1 })
+        .exec(),
+      this.studentAutoAbsentGaps(scope.studentId, sessionIds, now),
+    ]);
+    if (gaps.length === 0) return records;
 
-    return this.model
-      .find({ studentId: new Types.ObjectId(studentId) })
-      .populate({
-        path: 'sessionId',
-        select: 'startTime endTime classId status',
-        populate: {
-          path: 'classId',
-          select: 'name _id',
-        },
-      })
-      .sort({ createdAt: -1 })
+    const sessions = await this.sessionModel
+      .find({ _id: { $in: gaps.map((g) => g.sessionId) } })
+      .select('startTime endTime classId status')
+      .populate(sessionPopulate)
+      .lean()
       .exec();
+    const sessionById = new Map(sessions.map((s) => [s._id.toString(), s]));
+    // createdAt = now nên bản ghi tạm đứng đầu (sắp xếp mới nhất trước).
+    return [
+      ...gaps.map((g) =>
+        this.virtualAbsent(g, now, {
+          sessionId: sessionById.get(g.sessionId.toString()) ?? null,
+        }),
+      ),
+      ...records,
+    ];
   }
 
   // Get attendance by class and date (ngày theo giờ VN)
-  async getByClassAndDate(classId: string, dateStr: string) {
+  // GV của lớp thấy mọi buổi; GV dạy thay chỉ thấy buổi được gán cho mình.
+  async getByClassAndDate(actor: Actor, classId: string, dateStr: string) {
+    if (!isObjectIdString(classId)) this.notFound();
     const { start, end } = vnDayRange(dateStr);
 
-    const sessions = await this.sessionModel
-      .find({
-        classId: new Types.ObjectId(classId),
-        startTime: { $gte: start, $lte: end },
-      })
-      .exec();
+    const filter: Record<string, unknown> = {
+      classId: new Types.ObjectId(classId),
+      startTime: { $gte: start, $lte: end },
+    };
+    if (!(await this.authz.canTeachClass(actor, classId))) {
+      if (actor.role !== UserRole.Teacher) this.notFound();
+      filter.teacherId = new Types.ObjectId(actor.id);
+    }
+
+    const sessions = await this.sessionModel.find(filter).exec();
 
     if (sessions.length === 0) {
+      if (filter.teacherId) this.notFound();
       return [];
     }
 
-    await this.ensureAutoAbsentForSessions(sessions);
-
     const sessionIds = sessions.map((s) => s._id);
-    const records = await this.model
-      .find({ sessionId: { $in: sessionIds } })
-      .populate('studentId', 'name email')
-      .exec();
+    const now = new Date();
+    const [records, gaps] = await Promise.all([
+      this.model
+        .find({ sessionId: { $in: sessionIds } })
+        .populate('studentId', 'name email')
+        .exec(),
+      this.findAutoAbsentGaps(sessions, now),
+    ]);
+    if (gaps.length === 0) return records;
 
-    return records;
+    const students = await this.usersById(
+      gaps.map((g) => g.studentId),
+      'name email',
+    );
+    return [
+      ...records,
+      ...gaps.map((g) =>
+        this.virtualAbsent(g, now, {
+          studentId: students.get(g.studentId) ?? null,
+        }),
+      ),
+    ];
   }
 
   // ==================== TỰ ĐÁNH VẮNG ====================
 
-  private async ensureAutoAbsentForStudent(studentId: string) {
-    const studentObjectId = new Types.ObjectId(studentId);
-    const classes = await this.classModel
-      .find({ studentIds: studentObjectId })
-      .select('_id')
-      .exec();
+  // GET chỉ đọc: học sinh chưa được điểm danh ở buổi đã duyệt và đã kết thúc được
+  // trả về như một bản ghi "vắng tự động" tạm (virtual: true), không ghi DB.
+  // Cron attendance-scan (15 phút/lần) là nơi duy nhất ghi bản ghi vắng tự động.
 
-    if (classes.length === 0) {
-      return;
-    }
-
-    const classIds = classes.map((c) => c._id);
-    const now = new Date();
-    const sessions = await this.sessionModel
+  /** Các buổi đã duyệt, đã kết thúc của các lớp HS đang học. */
+  private async endedSessionsOfStudent(
+    studentId: string,
+    now: Date,
+  ): Promise<GapSession[]> {
+    // getEnrolledClassIds bắt được cả lớp lưu studentIds dạng chuỗi (dữ liệu cũ).
+    const enrolled = await this.authz.getEnrolledClassIds(studentId);
+    if (enrolled.size === 0) return [];
+    return this.sessionModel
       .find({
-        classId: { $in: classIds },
+        classId: { $in: [...enrolled].map((id) => new Types.ObjectId(id)) },
         endTime: { $lte: now },
-        status: { $ne: SessionStatus.Cancelled },
+        // Chỉ buổi đã duyệt mới tự đánh vắng (buổi GV tạo còn chờ duyệt thì không).
+        status: SessionStatus.Approved,
       })
-      .select('_id classId endTime status')
+      .select('_id classId startTime endTime status')
+      .lean<GapSession[]>()
       .exec();
+  }
 
-    if (sessions.length === 0) {
-      return;
+  /** Khoảng trống vắng tự động của 1 HS, giới hạn theo sessionIds nếu có. Chỉ đọc. */
+  private async studentAutoAbsentGaps(
+    studentId: string,
+    sessionIds: Types.ObjectId[] | null | undefined,
+    now: Date,
+  ): Promise<AutoAbsentGap[]> {
+    let sessions = await this.endedSessionsOfStudent(studentId, now);
+    if (sessionIds) {
+      const allowed = new Set(sessionIds.map((id) => id.toString()));
+      sessions = sessions.filter((s) => allowed.has(s._id.toString()));
     }
+    return this.findAutoAbsentGaps(sessions, now, studentId);
+  }
 
-    await this.ensureAutoAbsentForSessions(sessions, studentObjectId);
+  /** Mốc vào lớp của HS trong các lớp: classId -> studentId -> mốc. */
+  private enrollmentMarks(
+    classes: ClassForEnrollment[],
+  ): Promise<Map<string, Map<string, EnrollmentMark>>> {
+    return loadEnrollmentMarks(classes, {
+      userCreatedAt: async (studentIds) => {
+        const users = await this.userModel
+          .find({ _id: { $in: studentIds.map((id) => new Types.ObjectId(id)) } })
+          .select('createdAt')
+          .lean<Array<{ _id: Types.ObjectId; createdAt?: Date }>>()
+          .exec();
+        const map = new Map<string, Date>();
+        for (const u of users) {
+          if (u.createdAt) map.set(u._id.toString(), u.createdAt);
+        }
+        return map;
+      },
+      transferApprovals: async (classIds, studentIds) => {
+        const rows = await this.approvalModel
+          .find({
+            type: ApprovalType.ClassTransfer,
+            status: ApprovalStatus.Approved,
+            'metadata.toClassId': { $in: classIds },
+            'metadata.studentId': { $in: studentIds },
+          })
+          .select('metadata')
+          .lean()
+          .exec();
+        return rows.flatMap((r) => {
+          const m = r.metadata ?? {};
+          return m.approvedAt && m.studentId && m.toClassId
+            ? [
+                {
+                  studentId: String(m.studentId),
+                  toClassId: String(m.toClassId),
+                  approvedAt: new Date(m.approvedAt as string),
+                },
+              ]
+            : [];
+        });
+      },
+    });
   }
 
   /**
-   * Tạo bản ghi "vắng" (source = auto) cho học sinh chưa được điểm danh ở các buổi đã kết thúc.
-   * Chỉ chèn khi chưa có bản ghi ($setOnInsert), không bao giờ ghi đè điểm danh của giáo viên.
+   * Chỉ đọc: các cặp (buổi, HS) mà buổi đã duyệt, đã kết thúc nhưng HS chưa có bản ghi.
+   * Cron dùng kết quả này để ghi; GET dùng để trả bản ghi tạm.
+   * Chỉ tính buổi bắt đầu từ lúc HS vào lớp. `trustedOnly`: bỏ các cặp có mốc vào lớp
+   * chỉ là đoán từ createdAt (dùng khi bù vắng vào DB, không ghi vắng hàng loạt theo mốc đoán).
    */
-  private async ensureAutoAbsentForSessions(
-    sessions: Array<{
-      _id: Types.ObjectId | string;
-      classId?: Types.ObjectId | string | null;
-      endTime: Date;
-      status?: string;
-    }>,
-    onlyStudentId?: Types.ObjectId,
-  ) {
-    const now = new Date();
-    const eligibleSessions = sessions.filter(
+  private async findAutoAbsentGaps(
+    sessions: GapSession[],
+    now: Date,
+    onlyStudentId?: string,
+    opts: { trustedOnly?: boolean } = {},
+  ): Promise<AutoAbsentGap[]> {
+    const eligible = sessions.filter(
       (session) =>
         !!session.classId &&
-        session.status !== SessionStatus.Cancelled &&
+        session.status === SessionStatus.Approved &&
         new Date(session.endTime).getTime() <= now.getTime(),
     );
+    if (eligible.length === 0) return [];
 
-    if (eligibleSessions.length === 0) {
-      return;
-    }
-
-    const sessionIds = eligibleSessions.map((s) => s._id);
     const classIds = [
-      ...new Set(eligibleSessions.map((s) => s.classId!.toString())),
+      ...new Set(eligible.map((s) => s.classId!.toString())),
     ].map((id) => new Types.ObjectId(id));
-
     const classes = await this.classModel
       .find({ _id: { $in: classIds } })
-      .select('_id studentIds')
+      .select('_id studentIds +enrollments')
+      .lean()
       .exec();
+    const marks = await this.enrollmentMarks(classes);
 
     const studentIdsByClass = new Map<string, string[]>();
     for (const classDoc of classes) {
-      const classKey = classDoc._id.toString();
-      const studentIds = (classDoc.studentIds || []).map((id) => id.toString());
+      const studentIds = (classDoc.studentIds || [])
+        .map((id) => String(id))
+        .filter(isObjectIdString);
       studentIdsByClass.set(
-        classKey,
+        classDoc._id.toString(),
         onlyStudentId
-          ? studentIds.filter((id) => id === onlyStudentId.toString())
+          ? studentIds.filter((id) => id === onlyStudentId)
           : studentIds,
       );
     }
 
-    const existingRecords = await this.model
-      .find({ sessionId: { $in: sessionIds } })
+    const existingFilter: Record<string, unknown> = {
+      sessionId: {
+        $in: eligible.map((s) => new Types.ObjectId(s._id.toString())),
+      },
+    };
+    if (onlyStudentId) {
+      existingFilter.studentId = new Types.ObjectId(onlyStudentId);
+    }
+    const existing = await this.model
+      .find(existingFilter)
       .select('sessionId studentId')
+      .lean()
       .exec();
-
-    const existingKeys = new Set(
-      existingRecords.map(
-        (record) =>
-          `${record.sessionId.toString()}_${record.studentId.toString()}`,
+    const seen = new Set(
+      existing.map(
+        (r) => `${r.sessionId.toString()}_${r.studentId.toString()}`,
       ),
     );
 
-    const ops: AnyBulkWriteOperation<Attendance>[] = [];
-
-    for (const session of eligibleSessions) {
+    const gaps: AutoAbsentGap[] = [];
+    for (const session of eligible) {
       const classKey = session.classId!.toString();
-      const studentIds = studentIdsByClass.get(classKey) || [];
-
-      for (const studentId of studentIds) {
+      const studentIds = studentIdsByClass.get(classKey);
+      const startedAt = new Date(session.startTime ?? session.endTime).getTime();
+      for (const studentId of studentIds ?? []) {
+        const mark = marks.get(classKey)?.get(studentId);
+        // Không có mốc (tài khoản không còn) hoặc buổi diễn ra trước khi HS vào lớp.
+        if (!mark || startedAt < mark.at.getTime()) continue;
+        if (opts.trustedOnly && !isTrustedEnrollmentMark(mark)) continue;
         const key = `${session._id.toString()}_${studentId}`;
-        if (existingKeys.has(key)) {
-          continue;
-        }
-
-        ops.push(this.autoAbsentOp(session._id, studentId));
-        existingKeys.add(key);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        gaps.push({
+          sessionId: new Types.ObjectId(session._id.toString()),
+          studentId,
+          startTime: session.startTime,
+        });
       }
     }
+    return gaps;
+  }
 
-    await this.bulkWriteWithRetry(ops);
+  /**
+   * Bản ghi vắng tự động tạm cho GET. Cùng dạng với bản ghi thật, thêm virtual: true;
+   * _id không phải ObjectId (PATCH /attendance/:id với id này trả 404).
+   */
+  private virtualAbsent(
+    gap: AutoAbsentGap,
+    now: Date,
+    populated: { sessionId?: unknown; studentId?: unknown },
+  ) {
+    return {
+      _id: `auto-${gap.sessionId.toString()}-${gap.studentId}`,
+      sessionId: gap.sessionId,
+      studentId: gap.studentId,
+      status: AttendanceStatus.Absent,
+      source: AttendanceSource.Auto,
+      note: AUTO_ABSENT_NOTE,
+      virtual: true,
+      createdAt: now,
+      updatedAt: now,
+      ...populated,
+    };
+  }
+
+  private async usersById(ids: string[], select: string) {
+    const users = await this.userModel
+      .find({
+        _id: { $in: [...new Set(ids)].map((id) => new Types.ObjectId(id)) },
+      })
+      .select(select)
+      .lean()
+      .exec();
+    return new Map(users.map((u) => [u._id.toString(), u]));
+  }
+
+  /** Ghi vắng tự động cho các khoảng trống. Chỉ cron gọi. */
+  private async writeAutoAbsent(gaps: AutoAbsentGap[]) {
+    await this.bulkWriteWithRetry(
+      gaps.map((g) => this.autoAbsentOp(g.sessionId, g.studentId)),
+    );
+  }
+
+  /**
+   * Bù vắng tự động cho các buổi kết thúc trong AUTO_ABSENT_BACKFILL_DAYS ngày, trước
+   * mốc `before` (cron lỡ lượt, hoặc dữ liệu trước khi GET thôi ghi). Không gửi thông báo.
+   * Chỉ ghi cho cặp có mốc vào lớp chắc chắn (exact / approval); cặp có mốc đoán từ
+   * createdAt vẫn chỉ hiện bản ghi tạm ở GET.
+   */
+  async backfillAutoAbsent(before: Date, now: Date = new Date()) {
+    const since = new Date(
+      now.getTime() - AUTO_ABSENT_BACKFILL_DAYS * 24 * 3600 * 1000,
+    );
+    const sessions = await this.sessionModel
+      .find({
+        endTime: { $gte: since, $lt: before },
+        status: SessionStatus.Approved,
+        classId: { $exists: true, $ne: null },
+      })
+      .select('_id classId startTime endTime status')
+      .lean<GapSession[]>()
+      .exec();
+    const gaps = await this.findAutoAbsentGaps(sessions, now, undefined, {
+      trustedOnly: true,
+    });
+    await this.writeAutoAbsent(gaps);
+    return gaps.length;
   }
 
   private autoAbsentOp(
@@ -820,27 +1262,33 @@ export class AttendanceService {
       .populate('classId')
       .exec();
 
+    // 1. Đánh vắng tự động cho HS chưa có bản ghi, chỉ ở buổi bắt đầu từ lúc HS vào lớp
+    // (cùng logic với bản ghi tạm của GET). Buổi vừa kết thúc: ghi cho mọi mốc vào lớp.
+    const windowGaps = await this.findAutoAbsentGaps(
+      sessions.flatMap((session) => {
+        const classDoc = session.classId as unknown as ClassDocument | null;
+        return classDoc
+          ? [
+              {
+                _id: session._id,
+                classId: classDoc._id,
+                startTime: session.startTime,
+                endTime: session.endTime,
+                status: session.status,
+              },
+            ]
+          : [];
+      }),
+      now,
+    );
+    await this.writeAutoAbsent(windowGaps);
+
     for (const session of sessions) {
       const classDoc = session.classId as unknown as ClassDocument | null;
       if (!classDoc || !classDoc.studentIds || classDoc.studentIds.length === 0)
         continue;
 
-      const studentIds = classDoc.studentIds.map((id) => id.toString());
-
-      // 1. Đánh vắng tự động cho học sinh chưa có bản ghi.
-      const existing = await this.model
-        .find({ sessionId: session._id })
-        .select('studentId')
-        .lean()
-        .exec();
-      const marked = new Set(existing.map((r) => r.studentId.toString()));
-      await this.bulkWriteWithRetry(
-        studentIds
-          .filter((id) => !marked.has(id))
-          .map((id) => this.autoAbsentOp(session._id, id)),
-      );
-
-      // 2. Báo cho mọi bản ghi vắng tự động của buổi (kể cả bản do lượt GET tạo trước đó).
+      // 2. Báo cho mọi bản ghi vắng tự động của buổi (kể cả bản do lượt trước tạo).
       const autoAbsent = await this.model
         .find({
           sessionId: session._id,
@@ -871,11 +1319,12 @@ export class AttendanceService {
         );
         if (created === 0) continue; // Đã báo ở lượt trước.
 
-        // 3. Vắng nhiều (>= 20%): báo admin gọi phụ huynh, 1 lần cho mỗi buổi.
+        // 3. Vắng nhiều (>= ngưỡng, xét toàn bộ lịch sử): báo admin gọi phụ huynh,
+        // 1 lần cho mỗi buổi.
         const stats = await this.getStatistics(studentId);
-        if (stats.absent > 1 && stats.total > 0) {
+        if (stats.absent >= MIN_ABSENCES_FOR_RATE_ALERT && stats.total > 0) {
           const absentRate = (stats.absent / stats.total) * 100;
-          if (absentRate >= 20) {
+          if (absentRate >= ABSENT_RATE_ALERT_PERCENT) {
             await this.notificationsService.notifyAdmins(
               {
                 title: '🚨 ƯU TIÊN: CẦN GỌI ĐIỆN PHỤ HUYNH',
@@ -893,36 +1342,184 @@ export class AttendanceService {
         }
       }
     }
+
+    // 4. Bù vắng tự động cho buổi cũ hơn cửa sổ trên (không gửi thông báo).
+    await this.backfillAutoAbsent(windowStart, now);
   }
 
   // ==================== THỐNG KÊ ====================
 
-  // Get statistics for a student
-  async getStatistics(studentId: string) {
-    await this.ensureAutoAbsentForStudent(studentId);
+  /**
+   * classId: người xem phải thuộc lớp (HS trong lớp, PH có con trong lớp, GV của lớp, admin),
+   * không thì 404. Chỉ tính các buổi của lớp đó.
+   */
+  async getStatisticsForActor(
+    actor: Actor,
+    studentId?: string,
+    classId?: string,
+  ) {
+    const scope = await this.resolveStudentScope(actor, studentId);
+    const sessionIds = await this.narrowSessions(actor, scope.sessionIds, {
+      classId,
+    });
+    return this.getStatistics(scope.studentId, sessionIds);
+  }
 
-    const records = await this.model
-      .find({ studentId: new Types.ObjectId(studentId) })
+  /**
+   * Thu hẹp danh sách buổi theo lớp và khoảng ngày (theo startTime, ngày giờ VN).
+   * Trả null nếu không có điều kiện nào (giữ nguyên phạm vi cũ).
+   */
+  private async narrowSessions(
+    actor: Actor,
+    base: Types.ObjectId[] | null,
+    opts: { classId?: string; from?: string; to?: string },
+  ): Promise<Types.ObjectId[] | null> {
+    const filter: Record<string, unknown> = {};
+    if (opts.classId !== undefined) {
+      if (!isObjectIdString(opts.classId)) this.notFound();
+      await this.authz.assertClassMember(actor, opts.classId);
+      filter.classId = new Types.ObjectId(opts.classId);
+    }
+    const range = this.parseDateRange(opts.from, opts.to);
+    if (range) filter.startTime = range;
+    if (Object.keys(filter).length === 0) return base;
+
+    if (base) filter._id = { $in: base };
+    const sessions = await this.sessionModel
+      .find(filter)
+      .select('_id')
+      .lean()
       .exec();
+    return sessions.map((s) => s._id);
+  }
 
-    const present = records.filter((r) => r.status === 'present').length;
-    const absent = records.filter((r) => r.status === 'absent').length;
-    const late = records.filter((r) => r.status === 'late').length;
-    const total = records.length;
-    const rate = total > 0 ? Math.round((present / total) * 100) : 0;
+  /** from/to dạng ngày ISO, tính theo ngày giờ VN, tối đa 366 ngày. Sai => 400 có code. */
+  private parseDateRange(
+    from?: string,
+    to?: string,
+  ): { $gte?: Date; $lte?: Date } | null {
+    if (from === undefined && to === undefined) return null;
+    const day = (value: string) => {
+      if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: ATTENDANCE_ERROR.INVALID_DATE,
+          message: 'Ngày không hợp lệ (dùng dạng YYYY-MM-DD)',
+        });
+      }
+      return vnDayRange(value);
+    };
+    const start = from !== undefined ? day(from).start : undefined;
+    const end = to !== undefined ? day(to).end : undefined;
+    if (start && end) {
+      if (start.getTime() > end.getTime()) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: ATTENDANCE_ERROR.INVALID_RANGE,
+          message: 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc',
+        });
+      }
+      const days = (end.getTime() - start.getTime()) / (24 * 3600 * 1000);
+      if (days > MAX_RANGE_DAYS) {
+        throw new BadRequestException({
+          statusCode: 400,
+          code: ATTENDANCE_ERROR.RANGE_TOO_LARGE,
+          message: `Khoảng ngày tối đa ${MAX_RANGE_DAYS} ngày`,
+          maxDays: MAX_RANGE_DAYS,
+        });
+      }
+    }
+    return {
+      ...(start ? { $gte: start } : {}),
+      ...(end ? { $lte: end } : {}),
+    };
+  }
 
-    return { present, absent, late, total, rate };
+  async getStreakForActor(actor: Actor, studentId?: string) {
+    const scope = await this.resolveStudentScope(actor, studentId);
+    return this.getStreak(scope.studentId, scope.sessionIds);
+  }
+
+  /**
+   * Bản ghi điểm danh của HS được tính vào thống kê / chuỗi ngày.
+   * Bỏ bản ghi của buổi sau đó bị huỷ (lớp nghỉ): buổi không diễn ra thì không tính
+   * có mặt hay vắng, giống bảng điểm danh lớp chỉ lấy buổi đã duyệt.
+   */
+  private async studentRecordFilter(
+    studentId: string,
+    sessionIds?: Types.ObjectId[] | null,
+  ): Promise<Record<string, unknown>> {
+    const filter: Record<string, unknown> = {
+      studentId: new Types.ObjectId(studentId),
+    };
+    if (sessionIds) filter.sessionId = { $in: sessionIds };
+    const recordSessionIds = await this.model
+      .distinct('sessionId', filter)
+      .exec();
+    if (recordSessionIds.length === 0) return filter;
+    const cancelled = await this.sessionModel
+      .find({ _id: { $in: recordSessionIds }, status: SessionStatus.Cancelled })
+      .distinct('_id')
+      .exec();
+    if (cancelled.length > 0) {
+      filter.sessionId = {
+        ...(sessionIds ? { $in: sessionIds } : {}),
+        $nin: cancelled,
+      };
+    }
+    return filter;
+  }
+
+  // Get statistics for a student (sessionIds: giới hạn theo buổi, dùng cho GV)
+  async getStatistics(studentId: string, sessionIds?: Types.ObjectId[] | null) {
+    const [records, gaps] = await Promise.all([
+      this.studentRecordFilter(studentId, sessionIds).then((filter) =>
+        this.model.find(filter).exec(),
+      ),
+      this.studentAutoAbsentGaps(studentId, sessionIds, new Date()),
+    ]);
+
+    const count = (s: AttendanceStatus) =>
+      records.filter((r) => r.status === s).length;
+    const present = count(AttendanceStatus.Present);
+    // Buổi đã kết thúc chưa ai điểm danh tính là vắng (cron sẽ ghi sau).
+    const absent = count(AttendanceStatus.Absent) + gaps.length;
+    const late = count(AttendanceStatus.Late);
+    const excused = count(AttendanceStatus.Excused);
+    const total = records.length + gaps.length;
+    // Tỉ lệ đi học = (có mặt + đi muộn) / tổng buổi; buổi có phép vẫn tính ở mẫu số
+    // (khớp cách tính chuỗi ngày đi học và tổng quan của admin).
+    const rate = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
+
+    return { present, absent, late, excused, total, rate };
   }
 
   // Get attendance streak for a student
-  async getStreak(studentId: string) {
-    await this.ensureAutoAbsentForStudent(studentId);
-
-    const records = await this.model
-      .find({ studentId: new Types.ObjectId(studentId) })
-      .populate('sessionId', 'startTime')
-      .sort({ createdAt: -1 })
-      .exec();
+  async getStreak(studentId: string, sessionIds?: Types.ObjectId[] | null) {
+    const now = new Date();
+    const [stored, gaps] = await Promise.all([
+      this.studentRecordFilter(studentId, sessionIds).then((filter) =>
+        this.model
+          .find(filter)
+          .populate('sessionId', 'startTime')
+          .sort({ createdAt: -1 })
+          .exec(),
+      ),
+      this.studentAutoAbsentGaps(studentId, sessionIds, now),
+    ]);
+    // Bản ghi tạm (vắng, createdAt = now) đứng đầu như bản ghi mới nhất.
+    const records: Array<{
+      status: string;
+      sessionId: unknown;
+      createdAt?: Date;
+    }> = [
+      ...gaps.map((g) => ({
+        status: AttendanceStatus.Absent as string,
+        sessionId: { startTime: g.startTime },
+        createdAt: now,
+      })),
+      ...stored,
+    ];
 
     if (records.length === 0) {
       return {
@@ -984,5 +1581,385 @@ export class AttendanceService {
       totalPresent,
       totalSessions: records.length,
     };
+  }
+
+  // ==================== CẢNH BÁO VẮNG & TỈ LỆ THEO LỚP ====================
+
+  /** 404 có code, cho các endpoint tổng hợp (lớp ngoài phạm vi / id sai). */
+  private notFoundWithCode(): never {
+    throw new NotFoundException({
+      statusCode: 404,
+      code: 'NOT_FOUND',
+      message: NOT_FOUND_MESSAGE,
+    });
+  }
+
+  /**
+   * Lớp trong phạm vi người xem. Admin: mọi lớp, lọc theo chi nhánh nếu có. GV: lớp mình
+   * là teacherId; branchId chỉ thu hẹp thêm. Không truyền classId thì chỉ lấy lớp đang
+   * hoạt động; classId ngoài phạm vi (hoặc sai định dạng) => 404 có code.
+   */
+  private async summaryScopeClasses(
+    actor: Actor,
+    branchId?: string,
+    classId?: string,
+  ): Promise<ScopeClass[]> {
+    const filter: Record<string, unknown> = {
+      ...(await this.authz.classScopeFilter(actor)),
+    };
+    if (this.authz.isAdmin(actor)) {
+      if (branchId !== undefined && branchId !== '' && branchId !== 'ALL') {
+        if (!isObjectIdString(branchId)) {
+          throw new ForbiddenException('Chi nhánh không hợp lệ');
+        }
+        filter.branchId = { $in: idVariants(branchId) };
+      }
+    } else if (branchId !== undefined && branchId !== '' && branchId !== 'ALL') {
+      // GV: chỉ thu hẹp; chi nhánh sai định dạng => không có lớp nào.
+      filter.branchId = isObjectIdString(branchId)
+        ? { $in: idVariants(branchId) }
+        : { $in: [] };
+    }
+    if (classId !== undefined && classId !== '') {
+      if (!isObjectIdString(classId)) this.notFoundWithCode();
+      filter._id = new Types.ObjectId(classId);
+    } else {
+      filter.status = 'active';
+    }
+    const classes = await this.classModel
+      .find(filter)
+      .select('_id name branchId studentIds +enrollments')
+      .lean<ScopeClass[]>()
+      .exec();
+    if (classId !== undefined && classId !== '' && classes.length === 0) {
+      this.notFoundWithCode();
+    }
+    return classes;
+  }
+
+  /**
+   * Điểm danh từng cặp (lớp, HS hiện tại) ở các buổi đã duyệt, đã kết thúc, bắt đầu trong
+   * [from, to]. Buổi chưa điểm danh tính là vắng (như bản ghi tạm), chỉ từ khi HS vào lớp;
+   * bản ghi thật thì luôn tính. Mỗi danh sách sắp theo thời gian buổi tăng dần.
+   */
+  private async classAttendanceMatrix(
+    classes: ScopeClass[],
+    from: Date,
+    to: Date,
+    now: Date,
+  ) {
+    const sessionsByClass = new Map<string, MatrixSession[]>();
+    const entries = new Map<string, Map<string, MatrixEntry[]>>();
+    if (classes.length === 0) return { sessionsByClass, entries };
+
+    const end = to.getTime() < now.getTime() ? to : now;
+    const sessions = await this.sessionModel
+      .find({
+        classId: { $in: classes.map((c) => c._id) },
+        status: SessionStatus.Approved,
+        startTime: { $gte: from, $lte: end },
+        endTime: { $lte: now },
+      })
+      .select('_id classId startTime')
+      .sort({ startTime: 1 })
+      .lean<MatrixSession[]>()
+      .exec();
+    for (const s of sessions) {
+      const key = String(s.classId);
+      const list = sessionsByClass.get(key) ?? [];
+      list.push(s);
+      sessionsByClass.set(key, list);
+    }
+
+    const records = sessions.length
+      ? await this.model
+          .find({ sessionId: { $in: sessions.map((s) => s._id) } })
+          .select('sessionId studentId status')
+          .lean()
+          .exec()
+      : [];
+    const statusOf = new Map(
+      records.map((r) => [
+        `${r.sessionId.toString()}_${r.studentId.toString()}`,
+        r.status as AttendanceStatus,
+      ]),
+    );
+    const marks = await this.enrollmentMarks(classes);
+
+    for (const cls of classes) {
+      const classKey = cls._id.toString();
+      const perStudent = new Map<string, MatrixEntry[]>();
+      entries.set(classKey, perStudent);
+      const classSessions = sessionsByClass.get(classKey) ?? [];
+      const studentIds = [
+        ...new Set((cls.studentIds ?? []).map((id) => String(id))),
+      ].filter(isObjectIdString);
+      for (const studentId of studentIds) {
+        const mark = marks.get(classKey)?.get(studentId);
+        const list: MatrixEntry[] = [];
+        for (const s of classSessions) {
+          const recorded = statusOf.get(`${s._id.toString()}_${studentId}`);
+          const startedAt = new Date(s.startTime);
+          if (recorded) {
+            list.push({ status: recorded, startTime: startedAt });
+          } else if (mark && startedAt.getTime() >= mark.at.getTime()) {
+            list.push({ status: AttendanceStatus.Absent, startTime: startedAt });
+          }
+        }
+        perStudent.set(studentId, list);
+      }
+    }
+    return { sessionsByClass, entries };
+  }
+
+  private static countStatuses(list: MatrixEntry[]) {
+    const count = (s: AttendanceStatus) =>
+      list.filter((e) => e.status === s).length;
+    return {
+      present: count(AttendanceStatus.Present),
+      late: count(AttendanceStatus.Late),
+      absent: count(AttendanceStatus.Absent),
+      excused: count(AttendanceStatus.Excused),
+      total: list.length,
+    };
+  }
+
+  /** (có mặt + muộn) / tổng lượt, làm tròn; không có lượt nào thì null. */
+  private static summaryRate(c: { present: number; late: number; total: number }) {
+    return c.total > 0 ? Math.round(((c.present + c.late) / c.total) * 100) : null;
+  }
+
+  /**
+   * GET /attendance/alerts: HS vắng >= 3 buổi liên tiếp (buổi có phép bỏ qua, không cắt
+   * chuỗi) hoặc vắng >= 20% (ít nhất 2 buổi) trong 30 ngày, theo từng cặp (lớp, HS).
+   * total / byClass đếm trên toàn bộ kết quả trước khi cắt theo limit.
+   */
+  async getAlertsForActor(
+    actor: Actor,
+    query: { branchId?: string; classId?: string; limit?: string },
+    now: Date = new Date(),
+  ) {
+    const classes = await this.summaryScopeClasses(
+      actor,
+      query.branchId,
+      query.classId,
+    );
+    const from = new Date(now.getTime() - ALERT_WINDOW_DAYS * DAY_MS);
+    const { entries } = await this.classAttendanceMatrix(
+      classes,
+      from,
+      now,
+      now,
+    );
+
+    type Alert = {
+      studentId: string;
+      classId: string;
+      className: string;
+      branchId: string | null;
+      reasons: Array<'consecutive' | 'rate'>;
+      consecutiveAbsences: number;
+      lastAbsentAt: string | null;
+      absent: number;
+      total: number;
+      absentRate: number;
+      attendanceRate: number;
+    };
+    const alerts: Alert[] = [];
+    for (const cls of classes) {
+      const classKey = cls._id.toString();
+      for (const [studentId, list] of entries.get(classKey) ?? []) {
+        if (list.length === 0) continue;
+        const c = AttendanceService.countStatuses(list);
+        let consecutive = 0;
+        for (let i = list.length - 1; i >= 0; i--) {
+          const st = list[i].status;
+          if (st === AttendanceStatus.Absent) consecutive++;
+          else if (st === AttendanceStatus.Excused) continue;
+          else break;
+        }
+        const absentRate = Math.round((c.absent / c.total) * 1000) / 10;
+        const reasons: Alert['reasons'] = [];
+        if (consecutive >= CONSECUTIVE_ABSENT_ALERT) reasons.push('consecutive');
+        if (
+          c.absent >= MIN_ABSENCES_FOR_RATE_ALERT &&
+          absentRate >= ABSENT_RATE_ALERT_PERCENT
+        ) {
+          reasons.push('rate');
+        }
+        if (reasons.length === 0) continue;
+        const lastAbsent = [...list]
+          .reverse()
+          .find((e) => e.status === AttendanceStatus.Absent);
+        alerts.push({
+          studentId,
+          classId: classKey,
+          className: cls.name,
+          branchId: cls.branchId ? String(cls.branchId) : null,
+          reasons,
+          consecutiveAbsences: consecutive,
+          lastAbsentAt: lastAbsent ? lastAbsent.startTime.toISOString() : null,
+          absent: c.absent,
+          total: c.total,
+          absentRate,
+          attendanceRate: Math.round(((c.present + c.late) / c.total) * 100),
+        });
+      }
+    }
+
+    const isAdmin = this.authz.isAdmin(actor);
+    const users = await this.usersById(
+      alerts.map((a) => a.studentId),
+      isAdmin ? 'name studentCode parentPhone' : 'name studentCode',
+    );
+    const withStudent = alerts.map((a) => {
+      const u = users.get(a.studentId) as
+        | { name?: string; studentCode?: string; parentPhone?: string }
+        | undefined;
+      return {
+        studentId: a.studentId,
+        studentName: u?.name ?? '',
+        studentCode: u?.studentCode ?? null,
+        // Chỉ admin có trường này; GV không nhận trường (không phải null).
+        ...(isAdmin ? { parentPhone: u?.parentPhone ?? null } : {}),
+        classId: a.classId,
+        className: a.className,
+        branchId: a.branchId,
+        reasons: a.reasons,
+        consecutiveAbsences: a.consecutiveAbsences,
+        lastAbsentAt: a.lastAbsentAt,
+        absent: a.absent,
+        total: a.total,
+        absentRate: a.absentRate,
+        attendanceRate: a.attendanceRate,
+      };
+    });
+
+    withStudent.sort((a, b) => {
+      const ca = a.reasons.includes('consecutive') ? 1 : 0;
+      const cb = b.reasons.includes('consecutive') ? 1 : 0;
+      if (ca !== cb) return cb - ca;
+      if (a.absentRate !== b.absentRate) return b.absentRate - a.absentRate;
+      const la = a.lastAbsentAt ? Date.parse(a.lastAbsentAt) : 0;
+      const lb = b.lastAbsentAt ? Date.parse(b.lastAbsentAt) : 0;
+      if (la !== lb) return lb - la;
+      return a.studentName.localeCompare(b.studentName, 'vi');
+    });
+
+    const byClassMap = new Map<
+      string,
+      { classId: string; className: string; count: number }
+    >();
+    for (const a of withStudent) {
+      const entry = byClassMap.get(a.classId) ?? {
+        classId: a.classId,
+        className: a.className,
+        count: 0,
+      };
+      entry.count++;
+      byClassMap.set(a.classId, entry);
+    }
+    const byClass = [...byClassMap.values()].sort(
+      (a, b) => b.count - a.count || a.className.localeCompare(b.className, 'vi'),
+    );
+
+    return {
+      windowDays: ALERT_WINDOW_DAYS,
+      from: from.toISOString(),
+      to: now.toISOString(),
+      thresholds: {
+        consecutiveAbsences: CONSECUTIVE_ABSENT_ALERT,
+        absentRatePercent: ABSENT_RATE_ALERT_PERCENT,
+        minAbsences: MIN_ABSENCES_FOR_RATE_ALERT,
+      },
+      total: withStudent.length,
+      byClass,
+      items: withStudent.slice(0, AttendanceService.clampLimit(query.limit)),
+    };
+  }
+
+  /** limit ngoài khoảng (hoặc không phải số) thì kẹp / dùng mặc định, không báo lỗi. */
+  private static clampLimit(raw?: string): number {
+    const n = raw === undefined || raw === '' ? NaN : Math.floor(Number(raw));
+    if (!Number.isFinite(n)) return ALERTS_DEFAULT_LIMIT;
+    return Math.min(ALERTS_MAX_LIMIT, Math.max(1, n));
+  }
+
+  /**
+   * GET /attendance/class-summary: tỉ lệ chuyên cần theo lớp = (có mặt + muộn) / tổng lượt
+   * (buổi × HS hiện tại, buổi chưa điểm danh tính vắng từ khi HS vào lớp). Mặc định 30 ngày
+   * gần nhất; from/to theo ngày giờ VN. Không có lượt nào thì rate = null.
+   *
+   * perStudent=1 (bắt buộc kèm classId): thêm items[i].studentStats = số theo từng HS hiện tại
+   * của lớp, cùng cửa sổ ngày và cùng cách tính. HS chưa có lượt nào: total 0, rate null.
+   */
+  async getClassSummaryForActor(
+    actor: Actor,
+    query: {
+      branchId?: string;
+      classId?: string;
+      from?: string;
+      to?: string;
+      perStudent?: string;
+    },
+    now: Date = new Date(),
+  ) {
+    const perStudent = query.perStudent === '1' || query.perStudent === 'true';
+    if (perStudent && (query.classId === undefined || query.classId === '')) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: ATTENDANCE_ERROR.PER_STUDENT_NEEDS_CLASS,
+        message: 'perStudent chỉ dùng được khi có classId',
+      });
+    }
+    const range = this.parseDateRange(query.from, query.to);
+    const to = range?.$lte ?? now;
+    const from =
+      range?.$gte ?? new Date(to.getTime() - ALERT_WINDOW_DAYS * DAY_MS);
+    const classes = await this.summaryScopeClasses(
+      actor,
+      query.branchId,
+      query.classId,
+    );
+    const { sessionsByClass, entries } = await this.classAttendanceMatrix(
+      classes,
+      from,
+      to,
+      now,
+    );
+
+    const items = classes.map((cls) => {
+      const classKey = cls._id.toString();
+      const perStudentMap: Map<string, MatrixEntry[]> =
+        entries.get(classKey) ?? new Map();
+      const all = [...perStudentMap.values()].flat();
+      const c = AttendanceService.countStatuses(all);
+      return {
+        classId: classKey,
+        className: cls.name,
+        branchId: cls.branchId ? String(cls.branchId) : null,
+        sessions: (sessionsByClass.get(classKey) ?? []).length,
+        students: perStudentMap.size,
+        ...c,
+        rate: AttendanceService.summaryRate(c),
+        ...(perStudent
+          ? {
+              studentStats: [...perStudentMap].map(
+                ([studentId, list]) => {
+                  const s = AttendanceService.countStatuses(list);
+                  return {
+                    studentId,
+                    ...s,
+                    rate: AttendanceService.summaryRate(s),
+                  };
+                },
+              ),
+            }
+          : {}),
+      };
+    });
+    items.sort((a, b) => a.className.localeCompare(b.className, 'vi'));
+
+    return { from: from.toISOString(), to: to.toISOString(), items };
   }
 }

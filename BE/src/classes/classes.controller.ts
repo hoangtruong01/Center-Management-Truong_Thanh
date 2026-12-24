@@ -18,9 +18,10 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import type { UserDocument } from '../users/schemas/user.schema';
+import { CurrentActor, type Actor } from '../common/authz';
+import { AddStudentDto, AddStudentsDto } from './dto/enroll-students.dto';
 
+// Đọc: kiểm theo bản ghi trong ClassesService (SEC-04). Ghi: chỉ admin.
 @ApiTags('Classes')
 @ApiBearerAuth()
 @Controller('classes')
@@ -35,20 +36,22 @@ export class ClassesController {
   }
 
   @Get()
+  @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Student, UserRole.Parent)
   findAll(
-    @CurrentUser() user: UserDocument,
+    @CurrentActor() actor: Actor,
     @Query('studentId') studentId?: string,
   ) {
-    // If studentId is provided (for parent viewing child's classes), use it
+    // Có studentId (vd. phụ huynh xem lớp của con): người gọi phải xem được học sinh đó
     if (studentId) {
-      return this.classesService.findByStudentId(studentId);
+      return this.classesService.findByStudentForActor(actor, studentId);
     }
-    return this.classesService.findAllForUser(user);
+    return this.classesService.findAllForActor(actor);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.classesService.findOne(id);
+  @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Student, UserRole.Parent)
+  findOne(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.classesService.findOneForActor(actor, id);
   }
 
   @Patch(':id')
@@ -66,8 +69,8 @@ export class ClassesController {
   // Thêm 1 học sinh vào lớp
   @Post(':id/students')
   @Roles(UserRole.Admin)
-  addStudent(@Param('id') id: string, @Body('studentId') studentId: string) {
-    return this.classesService.addStudentToClass(id, studentId);
+  addStudent(@Param('id') id: string, @Body() dto: AddStudentDto) {
+    return this.classesService.addStudentToClass(id, dto.studentId);
   }
 
   @Get(':id/students/:studentId/conflicts')
@@ -105,10 +108,7 @@ export class ClassesController {
   // Thêm nhiều học sinh vào lớp (hỗ trợ import nhanh)
   @Post(':id/students/bulk')
   @Roles(UserRole.Admin)
-  addStudents(
-    @Param('id') id: string,
-    @Body('studentIds') studentIds: string[],
-  ) {
-    return this.classesService.addStudentsToClass(id, studentIds);
+  addStudents(@Param('id') id: string, @Body() dto: AddStudentsDto) {
+    return this.classesService.addStudentsToClass(id, dto.studentIds);
   }
 }

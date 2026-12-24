@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AppModule } from '../src/app.module';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import mongoose from 'mongoose';
+import { Model } from 'mongoose';
 import request from 'supertest';
 import * as bcrypt from 'bcrypt';
 import { getModelToken } from '@nestjs/mongoose';
@@ -33,7 +33,7 @@ describe('Auth invite flow (e2e)', () => {
     await app.init();
 
     // Seed an admin user directly into the DB
-    const userModel = app.get<typeof mongoose.model<UserDocument>>(
+    const userModel = app.get<Model<UserDocument>>(
       getModelToken(User.name),
     );
     await userModel.create({

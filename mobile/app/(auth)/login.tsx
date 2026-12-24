@@ -19,7 +19,7 @@ import { StatusBar } from "expo-status-bar";
 import { router } from "expo-router";
 import { useAuthStore, useBranchesStore } from "@/lib/stores";
 import { Ionicons } from "@expo/vector-icons";
-import api from "@/lib/api";
+import { formatRetryWait, loginInput } from "@/lib/auth/login-input";
 
 const { width } = Dimensions.get("window");
 
@@ -87,23 +87,33 @@ export default function LoginScreen() {
     };
   }, [clearError]);
 
+  // SEC-03 (3.3): đăng nhập sai nhiều lần → server khoá tạm (429 + retryAfter).
+  // Khoá nút trong thời gian đó và đếm ngược.
+  const [retryUntil, setRetryUntil] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!retryUntil) return;
+    const timer = setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      if (t >= retryUntil) setRetryUntil(null);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [retryUntil]);
+  const waitSeconds = retryUntil ? Math.max(0, (retryUntil - now) / 1000) : 0;
+  const isWaiting = waitSeconds > 0;
+
   const handleLogin = async () => {
-    const trimmedEmail = email.trim();
-    const trimmedPassword = password.trim();
-
-    if (!trimmedEmail) {
-      const message = "Vui lòng nhập email";
-      setFormError(message);
-      Alert.alert("Thiếu thông tin", message);
+    if (isWaiting) return;
+    // Email: trimmed + lower-case, checked here. Password: sent exactly as typed.
+    const input = loginInput(email, password);
+    if (!input.ok) {
+      setFormError(input.message);
+      Alert.alert("Thiếu thông tin", input.message);
       return;
     }
-
-    if (!trimmedPassword) {
-      const message = "Vui lòng nhập mật khẩu";
-      setFormError(message);
-      Alert.alert("Thiếu thông tin", message);
-      return;
-    }
+    const loginEmail = input.email;
+    const loginPassword = input.password;
 
     if (!selectedRole) {
       const message = "Vui lòng chọn vai trò đăng nhập";
@@ -123,29 +133,12 @@ export default function LoginScreen() {
       setFormError(null);
       clearError();
 
-      // Optional server-side validation similar to web
-      if (selectedBranch) {
-        try {
-          const validation = await api.post("/auth/validate-login", {
-            email: trimmedEmail,
-            role: selectedRole,
-            branchId: selectedBranch._id,
-          });
-
-          if (validation.data && validation.data.valid === false) {
-            const validationMessage =
-              validation.data.errors?.join("\n") ||
-              "Thông tin đăng nhập chưa khớp với cơ sở đã chọn";
-            setFormError(validationMessage);
-            Alert.alert("Không thể đăng nhập", validationMessage);
-            return;
-          }
-        } catch {
-          // Bỏ qua lỗi validation để tiếp tục đăng nhập, sẽ được xử lý phía dưới
-        }
-      }
-
-      const userData = await login(trimmedEmail, trimmedPassword);
+      // BE kiểm vai trò / cơ sở sau khi mật khẩu đúng (403 kèm câu báo).
+      // Vẫn tự so vai trò bên dưới cho trường hợp BE cũ (đăng nhập kiểu cũ).
+      const userData = await login(loginEmail, loginPassword, {
+        role: selectedRole,
+        branchId: selectedRole === "admin" ? undefined : selectedBranch?._id,
+      });
 
       if (selectedRole && userData.role !== selectedRole) {
         const mismatchMessage = `Tài khoản này thuộc vai trò "${
@@ -191,6 +184,11 @@ export default function LoginScreen() {
     } catch (err: any) {
       const message =
         err?.message || "Đăng nhập thất bại. Vui lòng thử lại sau.";
+      if (typeof err?.retryAfter === "number" && err.retryAfter > 0) {
+        const t = Date.now();
+        setNow(t);
+        setRetryUntil(t + err.retryAfter * 1000);
+      }
       setFormError(message);
       Alert.alert("Đăng nhập thất bại", message);
     }
@@ -551,10 +549,10 @@ export default function LoginScreen() {
             <TouchableOpacity
               style={[
                 styles.loginButton,
-                isLoading && styles.loginButtonDisabled,
+                (isLoading || isWaiting) && styles.loginButtonDisabled,
               ]}
               onPress={handleLogin}
-              disabled={isLoading}
+              disabled={isLoading || isWaiting}
               activeOpacity={0.8}
             >
               <LinearGradient
@@ -565,6 +563,10 @@ export default function LoginScreen() {
               >
                 {isLoading ? (
                   <ActivityIndicator color="#FFFFFF" />
+                ) : isWaiting ? (
+                  <Text style={styles.loginButtonText}>
+                    {formatRetryWait(waitSeconds)}
+                  </Text>
                 ) : (
                   <>
                     <Text style={styles.loginButtonText}>Đăng nhập</Text>

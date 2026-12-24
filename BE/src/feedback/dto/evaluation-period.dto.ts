@@ -1,12 +1,28 @@
-import { IsArray, IsDate, IsEnum, IsOptional, IsString } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsDate,
+  IsEnum,
+  IsMongoId,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
 import { Type } from 'class-transformer';
+
+/** "" = tất cả cơ sở (web gửi chuỗi rỗng khi chọn "Tất cả"). */
+const notEmpty = (_: unknown, v: unknown) =>
+  v !== '' && v !== undefined && v !== null;
 
 export class CreateEvaluationPeriodDto {
   @IsString()
+  @MaxLength(200)
   name: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   description?: string;
 
   @Type(() => Date)
@@ -18,17 +34,20 @@ export class CreateEvaluationPeriodDto {
   endDate: Date;
 
   @IsOptional()
-  @IsString()
-  branchId?: string; // Optional - để trống = tất cả cơ sở
+  @ValidateIf(notEmpty)
+  @IsMongoId()
+  branchId?: string; // Để trống = tất cả cơ sở
 
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @ArrayMaxSize(500)
+  @IsMongoId({ each: true })
   classIds?: string[];
 
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @ArrayMaxSize(500)
+  @IsMongoId({ each: true })
   teacherIds?: string[];
 
   @IsOptional()
@@ -39,10 +58,12 @@ export class CreateEvaluationPeriodDto {
 export class UpdateEvaluationPeriodDto {
   @IsOptional()
   @IsString()
+  @MaxLength(200)
   name?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   description?: string;
 
   @IsOptional()
@@ -56,17 +77,20 @@ export class UpdateEvaluationPeriodDto {
   endDate?: Date;
 
   @IsOptional()
-  @IsString()
+  @ValidateIf(notEmpty)
+  @IsMongoId()
   branchId?: string;
 
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @ArrayMaxSize(500)
+  @IsMongoId({ each: true })
   classIds?: string[];
 
   @IsOptional()
   @IsArray()
-  @IsString({ each: true })
+  @ArrayMaxSize(500)
+  @IsMongoId({ each: true })
   teacherIds?: string[];
 
   @IsOptional()

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { EMPTY_ATTENDANCE_STATS, normalizeAttendanceStats, type AttendanceStats } from "@/lib/attendance-rate";
 
 export interface Session {
   _id: string;
@@ -9,7 +10,8 @@ export interface Session {
   startTime: string;
   endTime: string;
   topic?: string;
-  status: "scheduled" | "completed" | "cancelled";
+  /** Trạng thái buổi học ở BE: pending = GV tạo, chờ admin duyệt. */
+  status: "pending" | "approved" | "cancelled";
   createdAt?: string;
   // Populated
   class?: {
@@ -35,9 +37,10 @@ export interface StudentDashboardData {
       room?: string;
     }>;
     studentCount: number;
-    progress?: number;
   }>;
   upcomingSessions: Session[];
+  /** Mọi buổi đã duyệt hoặc đã huỷ (không gồm pending), dùng cho lịch tuần: buổi huỷ hiện "Nghỉ". */
+  scheduleSessions: Session[];
   recentGrades: Array<{
     _id: string;
     title: string;
@@ -47,21 +50,7 @@ export interface StudentDashboardData {
     percentage: number;
     assessedAt: string;
   }>;
-  attendanceStats: {
-    present: number;
-    absent: number;
-    late: number;
-    total: number;
-    rate: number;
-  };
-  tuitionStatus: Array<{
-    _id: string;
-    className: string;
-    amount: number;
-    period: string;
-    dueDate: string;
-    status: "pending" | "paid" | "overdue";
-  }>;
+  attendanceStats: AttendanceStats;
 }
 
 interface StudentDashboardState {
@@ -92,15 +81,12 @@ export const useStudentDashboardStore = create<
         sessionsRes,
         assessmentsRes,
         attendanceRes,
-        tuitionRes,
       ] = await Promise.allSettled([
         api.get("/classes", { params: { studentId } }),
-        api.get("/sessions", {
-          params: { studentId, status: "scheduled", limit: 10 },
-        }),
+        // BE trả mọi buổi của các lớp HS đang học (404 nếu không có quyền); lọc ở dưới
+        api.get("/sessions", { params: { studentId } }),
         api.get("/assessments", { params: { studentId, limit: 10 } }),
         api.get("/attendance/statistics", { params: { studentId } }),
-        api.get("/tuition", { params: { studentId, status: "pending" } }),
       ]);
 
       // Process classes
@@ -111,13 +97,29 @@ export const useStudentDashboardStore = create<
             : classesRes.value.data.classes || []
           : [];
 
-      // Process sessions
-      const upcomingSessions =
+      // Process sessions: chỉ buổi đã duyệt, chưa kết thúc, gần nhất trước.
+      // Buổi "pending" (GV tạo, chờ admin duyệt) chưa chắc diễn ra nên không hiện cho HS.
+      if (sessionsRes.status === "rejected") {
+        console.warn("Không tải được buổi học của học sinh:", sessionsRes.reason);
+      }
+      const sessionsRaw: Session[] =
         sessionsRes.status === "fulfilled"
           ? Array.isArray(sessionsRes.value.data)
             ? sessionsRes.value.data
             : sessionsRes.value.data.sessions || []
           : [];
+      const nowMs = Date.now();
+      const upcomingSessions = sessionsRaw
+        .filter(
+          (s) =>
+            s.status === "approved" &&
+            new Date(s.endTime).getTime() >= nowMs,
+        )
+        .sort(
+          (a, b) =>
+            new Date(a.startTime).getTime() - new Date(b.startTime).getTime(),
+        )
+        .slice(0, 10);
 
       // Process assessments
       const assessmentsRaw =
@@ -130,35 +132,18 @@ export const useStudentDashboardStore = create<
       const recentGrades = assessmentsRaw.map((a: any) => ({
         _id: a._id,
         title: a.title,
-        className: a.class?.name || "N/A",
+        className: a.class?.name || "—",
         score: a.score,
         maxScore: a.maxScore,
         percentage: (a.score / a.maxScore) * 100,
         assessedAt: a.assessedAt,
       }));
 
-      // Process attendance stats
+      // Process attendance stats: lỗi tải hoặc chưa có buổi => rate null (UI hiện "—", không hiện 0%)
       const attendanceStats =
         attendanceRes.status === "fulfilled"
-          ? attendanceRes.value.data
-          : { present: 0, absent: 0, late: 0, total: 0, rate: 0 };
-
-      // Process tuition
-      const tuitionRaw =
-        tuitionRes.status === "fulfilled"
-          ? Array.isArray(tuitionRes.value.data)
-            ? tuitionRes.value.data
-            : tuitionRes.value.data.tuition || []
-          : [];
-
-      const tuitionStatus = tuitionRaw.map((t: any) => ({
-        _id: t._id,
-        className: t.class?.name || "N/A",
-        amount: t.amount,
-        period: t.period,
-        dueDate: t.dueDate,
-        status: t.status,
-      }));
+          ? normalizeAttendanceStats(attendanceRes.value.data)
+          : EMPTY_ATTENDANCE_STATS;
 
       set({
         data: {
@@ -170,12 +155,11 @@ export const useStudentDashboardStore = create<
             schedule: c.schedule || [],
             studentCount: c.studentIds?.length || 0,
             status: c.status || "active",
-            progress: 75, // TODO: Calculate from sessions
           })),
           upcomingSessions,
+          scheduleSessions: sessionsRaw.filter((s) => s.status !== "pending"),
           recentGrades,
           attendanceStats,
-          tuitionStatus,
         },
         isLoading: false,
       });

@@ -24,38 +24,9 @@ import { ANY_ROLE_KEY } from '../src/common/decorators/any-role.decorator';
  */
 const KNOWN_UNMARKED: string[] = [
   // Chủ: tab BE (xem BE/docs/sec-04-phan-quyen.md). Đánh dấu xong route nào thì xoá dòng đó.
-  'GET /assessments',
-  'GET /assignments/:id',
-  'GET /assignments/class/:classId',
-  'GET /attendance',
-  'GET /attendance/session/:sessionId',
-  'GET /attendance/statistics',
-  'GET /attendance/streak',
   'GET /branches/:id',
-  'GET /chat/available-users',
-  'GET /chat/conversations',
-  'GET /chat/messages',
-  'GET /classes',
-  'GET /classes/:id',
-  'GET /documents/:id',
-  'GET /documents/:id/file',
-  'GET /documents/community',
-  'GET /grades/class/:classId/ranking',
-  'GET /grades/student/:studentId',
-  'GET /grades/student/:studentId/class/:classId',
-  'GET /grades/student/:studentId/class/:classId/rank',
-  'GET /grades/student/:studentId/stats',
   'GET /payment-requests/:id',
-  'GET /sessions',
-  'GET /sessions/:id',
-  'GET /sessions/my-sessions',
-  'GET /sessions/schedule',
-  'GET /sessions/student/:studentId',
-  'GET /sessions/teacher/:teacherId',
   'GET /tuition',
-  'PATCH /documents/:id/download',
-  'POST /chat/mark-as-read',
-  'POST /chat/messages',
 ];
 
 type Route = { key: string; marked: boolean; jwt: boolean };

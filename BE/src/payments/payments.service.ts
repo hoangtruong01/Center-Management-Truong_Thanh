@@ -33,6 +33,8 @@ import { UserRole } from '../common/enums/role.enum';
 import { AccessPolicyService } from '../common/authz/access-policy.service';
 import { ActorSource, toActor } from '../common/authz/actor';
 import { sameId, toIdString } from '../common/authz/id.util';
+import { NotificationsService } from '../notifications/notifications.service';
+import { vnDayRange } from '../utils/vn-time';
 
 interface PayosReturnQuery {
   orderCode?: string;
@@ -99,6 +101,7 @@ export class PaymentsService {
     private chatGateway: ChatGateway,
     private payosGateway: PayosGateway,
     private readonly authz: AccessPolicyService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ==================== OWNERSHIP HELPERS ====================
@@ -375,7 +378,111 @@ export class PaymentsService {
       message,
       performedBy,
     );
+    await this.notifyPaymentSucceeded(updated);
     return updated;
+  }
+
+  // ==================== NOTIFICATIONS (BE-17) ====================
+
+  private formatVnd(amount: number): string {
+    return `${new Intl.NumberFormat('vi-VN').format(Math.round(amount || 0))}đ`;
+  }
+
+  /** Phụ huynh liên kết với học sinh: childrenIds chứa id hoặc childEmail = email học sinh. */
+  private async findParentIdsOfStudent(
+    studentId: string,
+    studentEmail?: string,
+  ): Promise<string[]> {
+    const or: FilterQuery<UserDocument>[] = [{ childrenIds: studentId }];
+    if (studentEmail) {
+      const escaped = studentEmail.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      or.push({ childEmail: { $regex: `^\\s*${escaped}\\s*$`, $options: 'i' } });
+    }
+    const parents: Array<{ _id: unknown }> = await this.userModel
+      .find({ role: UserRole.Parent, $or: or }, { _id: 1 })
+      .lean();
+    return parents
+      .map((p) => toIdString(p._id))
+      .filter((id): id is string => id !== null);
+  }
+
+  /**
+   * Gửi 1 thông báo cho mỗi người nhận, dedupe theo (người nhận, dedupeKey):
+   * webhook gửi lại hoặc gọi trùng không tạo thông báo thứ 2.
+   * Lỗi gửi chỉ ghi log, không làm hỏng giao dịch đã ghi nhận.
+   */
+  private async notifyOnce(
+    recipients: Iterable<string>,
+    dedupeKey: string,
+    content: { title: string; body: string; type: string; studentId?: string },
+  ): Promise<void> {
+    for (const userId of new Set(recipients)) {
+      try {
+        await this.notifications.createOnce({ ...content, userId }, dedupeKey);
+      } catch (error) {
+        this.logger.warn(
+          `Không tạo được thông báo ${dedupeKey} cho ${userId}: ${(error as Error).message}`,
+        );
+      }
+    }
+  }
+
+  /** Thanh toán thành công: báo người trả, học sinh và phụ huynh của học sinh. */
+  private async notifyPaymentSucceeded(payment: PaymentDocument): Promise<void> {
+    try {
+      const paymentId = (payment._id as Types.ObjectId).toString();
+      const studentId = toIdString(payment.studentId);
+      const student = studentId
+        ? await this.userModel
+            .findById(studentId, { name: 1, email: 1 })
+            .lean<{ name?: string; email?: string }>()
+        : null;
+      const recipients = [
+        toIdString(payment.paidBy),
+        studentId,
+        ...(studentId
+          ? await this.findParentIdsOfStudent(studentId, student?.email)
+          : []),
+      ].filter((id): id is string => id !== null);
+
+      const what = payment.subjectName ? `học phí ${payment.subjectName}` : 'học phí';
+      const who = student?.name ? ` của học sinh ${student.name}` : '';
+      const how = payment.method === PaymentMethod.CASH ? ' bằng tiền mặt' : '';
+      await this.notifyOnce(recipients, `payment:success:${paymentId}`, {
+        title: 'Thanh toán thành công',
+        body: `Trung tâm đã nhận ${this.formatVnd(payment.amount)}${how} cho ${what}${who}.`,
+        type: 'success',
+        ...(studentId ? { studentId } : {}),
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Không gửi được thông báo thanh toán thành công: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /** Admin huỷ yêu cầu tiền mặt: báo người tạo yêu cầu và học sinh. */
+  private async notifyCashCancelled(
+    payment: PaymentDocument,
+    reason: string,
+  ): Promise<void> {
+    try {
+      const paymentId = (payment._id as Types.ObjectId).toString();
+      const studentId = toIdString(payment.studentId);
+      const recipients = [toIdString(payment.paidBy), studentId].filter(
+        (id): id is string => id !== null,
+      );
+      await this.notifyOnce(recipients, `payment:cash-cancelled:${paymentId}`, {
+        title: 'Yêu cầu nộp tiền mặt đã bị huỷ',
+        body: `Yêu cầu nộp tiền mặt ${this.formatVnd(payment.amount)} đã được trung tâm huỷ. Lý do: ${reason.trim()}. Bạn có thể thanh toán lại.`,
+        type: 'warning',
+        ...(studentId ? { studentId } : {}),
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Không gửi được thông báo huỷ yêu cầu tiền mặt: ${(error as Error).message}`,
+      );
+    }
   }
 
   /**
@@ -931,6 +1038,7 @@ export class PaymentsService {
       'Admin huỷ yêu cầu tiền mặt',
       adminObjectId,
     );
+    await this.notifyCashCancelled(updated, reason);
     return { success: true, message: 'Đã huỷ yêu cầu nộp tiền mặt' };
   }
 
@@ -976,12 +1084,45 @@ export class PaymentsService {
     return this.findByStudent(userId);
   }
 
-  async getAllPayments(): Promise<Payment[]> {
-    return this.paymentModel
-      .find()
+  /**
+   * Danh sách giao dịch cho admin, mới nhất trước.
+   * Không truyền gì thì trả hết như cũ (app mobile bản cũ). from/to: ngày VN theo createdAt.
+   */
+  async getAllPayments(
+    query: { from?: string; to?: string; limit?: number } = {},
+  ): Promise<Payment[]> {
+    // Ngày không có thật (VD 2026-02-30) → 400, không để tràn sang ngày khác hay lỗi 500.
+    const dayOf = (value: string) => {
+      let range: ReturnType<typeof vnDayRange> | null = null;
+      try {
+        range = vnDayRange(`${value}T12:00:00+07:00`);
+      } catch {
+        range = null;
+      }
+      if (!range || range.dateKey !== value) {
+        throw new BadRequestException(`Ngày không hợp lệ: ${value}`);
+      }
+      return range;
+    };
+    const createdAt: { $gte?: Date; $lte?: Date } = {};
+    if (query.from) createdAt.$gte = dayOf(query.from).start;
+    if (query.to) createdAt.$lte = dayOf(query.to).end;
+    if (
+      createdAt.$gte &&
+      createdAt.$lte &&
+      createdAt.$gte.getTime() > createdAt.$lte.getTime()
+    ) {
+      throw new BadRequestException('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc');
+    }
+    const filter: FilterQuery<PaymentDocument> =
+      Object.keys(createdAt).length > 0 ? { createdAt } : {};
+    const find = this.paymentModel
+      .find(filter)
       .populate('studentId', 'name email studentCode')
       .populate('paidBy', 'name email')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1, _id: -1 });
+    if (query.limit) find.limit(query.limit);
+    return find;
   }
 
   async getFinanceOverview(
@@ -1201,9 +1342,13 @@ export class PaymentsService {
     if (!Types.ObjectId.isValid(id)) {
       throw new NotFoundException('Payment not found');
     }
+    // Email người trả chỉ admin thấy: HS mở giao dịch PH trả hộ, hay PH khác của cùng con,
+    // không được thấy email người khác.
+    const payerFields =
+      actor.role === UserRole.Admin ? 'name email fullName' : 'name fullName';
     const payment = await this.paymentModel
       .findById(id)
-      .populate('paidBy', 'name email fullName')
+      .populate('paidBy', payerFields)
       .populate('studentId', 'name fullName')
       .exec();
 

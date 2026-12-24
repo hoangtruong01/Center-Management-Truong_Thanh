@@ -31,8 +31,9 @@ export default function ChangePasswordModal({
     setError("");
 
     // Validation
-    if (newPassword.length < 6) {
-      setError("Mật khẩu mới phải có ít nhất 6 ký tự");
+    // SEC-03 (3.5): giống BE (ít nhất 8 ký tự; mật khẩu phổ biến do BE chặn và báo).
+    if (newPassword.length < 8) {
+      setError("Mật khẩu mới phải có ít nhất 8 ký tự");
       return;
     }
 
@@ -86,10 +87,10 @@ export default function ChangePasswordModal({
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Nhập mật khẩu mới (ít nhất 6 ký tự)"
+              placeholder="Nhập mật khẩu mới (ít nhất 8 ký tự)"
               className="rounded-xl border-gray-200"
               required
-              minLength={6}
+              minLength={8}
             />
           </div>
 
@@ -116,9 +117,10 @@ export default function ChangePasswordModal({
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm text-amber-700">
             <p className="font-semibold mb-1">💡 Lưu ý:</p>
             <ul className="list-disc list-inside space-y-0.5 text-xs">
-              <li>Mật khẩu phải có ít nhất 6 ký tự</li>
+              <li>Mật khẩu phải có ít nhất 8 ký tự</li>
               <li>Không dùng lại mật khẩu được cấp</li>
-              <li>Nên kết hợp chữ hoa, chữ thường và số</li>
+              <li>Không dùng mật khẩu quá phổ biến (vd. 12345678, matkhau123)</li>
+              <li>Không dùng email hoặc số điện thoại làm mật khẩu</li>
             </ul>
           </div>
 

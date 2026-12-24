@@ -14,6 +14,16 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
+import {
+  classRating,
+  NO_CLASS_RATING,
+  NO_CLASS_TEACHER,
+  periodBody,
+  periodBranchLabel,
+  periodStatusConfig,
+  type PeriodStatus,
+} from "@/lib/feedback/periods";
+import { formatDateVN } from "@/lib/format/date";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore, useBranchesStore, useClassesStore } from "@/lib/stores";
@@ -36,7 +46,7 @@ interface EvaluationPeriod {
         name: string;
       }
     | string;
-  status: "active" | "inactive" | "completed";
+  status?: PeriodStatus;
   createdAt: string;
 }
 
@@ -58,27 +68,10 @@ interface ClassStatistic {
 }
 
 // Format date
-const formatDate = (dateString: string) => {
-  const date = new Date(dateString);
-  return date.toLocaleDateString("vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-};
+const formatDate = formatDateVN;
 
-// Get status config
-const getStatusConfig = (status: string) => {
-  switch (status) {
-    case "active":
-      return { label: "Đang hoạt động", color: "#10B981", bg: "#D1FAE5" };
-    case "completed":
-      return { label: "Đã kết thúc", color: "#6B7280", bg: "#F3F4F6" };
-    case "inactive":
-    default:
-      return { label: "Chưa bắt đầu", color: "#F59E0B", bg: "#FEF3C7" };
-  }
-};
+// Status label/colour: server enum draft | active | closed
+const getStatusConfig = periodStatusConfig;
 
 // Create/Edit Period Modal
 function PeriodModal({
@@ -136,13 +129,13 @@ function PeriodModal({
       Alert.alert("Lỗi", "Ngày kết thúc phải sau ngày bắt đầu");
       return;
     }
-    onSubmit({
-      name: name.trim(),
-      description: description.trim() || undefined,
-      startDate: startDate.toISOString(),
-      endDate: endDate.toISOString(),
-      branchId: selectedBranch || undefined,
-    });
+    // Edit: an emptied description is sent as "" so it is really cleared.
+    onSubmit(
+      periodBody(
+        { name, description, startDate, endDate, branchId: selectedBranch },
+        !!period,
+      ),
+    );
   };
 
   const handleStartChange = (event: DateTimePickerEvent, date?: Date) => {
@@ -485,7 +478,9 @@ export default function AdminEvaluationsScreen() {
             data={classStats}
             keyExtractor={(item) => item.classId}
             contentContainerStyle={styles.statsList}
-            renderItem={({ item }) => (
+            renderItem={({ item }) => {
+              const rating = classRating(item);
+              return (
               <View style={styles.classStatCard}>
                 <View style={styles.classStatHeader}>
                   <LinearGradient
@@ -507,17 +502,20 @@ export default function AdminEvaluationsScreen() {
 
                 <View style={styles.teachersList}>
                   <View style={styles.teacherStatRow}>
-                    <Text style={styles.teacherName}>{item.teacherName}</Text>
-                    <View style={styles.teacherRating}>
-                      {renderStars(item.averageRating)}
-                      <Text style={styles.ratingText}>
-                        {item.averageRating.toFixed(1)}
-                      </Text>
-                    </View>
+                    <Text style={styles.teacherName}>{item.teacherName || NO_CLASS_TEACHER}</Text>
+                    {rating === null ? (
+                      <Text style={styles.noRatingText}>{NO_CLASS_RATING}</Text>
+                    ) : (
+                      <View style={styles.teacherRating}>
+                        {renderStars(rating)}
+                        <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
+                      </View>
+                    )}
                   </View>
                 </View>
               </View>
-            )}
+              );
+            }}
           />
         )}
       </SafeAreaView>
@@ -555,10 +553,7 @@ export default function AdminEvaluationsScreen() {
           <View style={styles.periodsList}>
             {periods.map((period) => {
               const statusConfig = getStatusConfig(period.status);
-              const branchName =
-                typeof period.branchId === "object"
-                  ? period.branchId?.name
-                  : "Tất cả cơ sở";
+              const branchName = periodBranchLabel(period.branchId, branches);
 
               return (
                 <View key={period._id} style={styles.periodCard}>
@@ -860,6 +855,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: "#F59E0B",
+  },
+  noRatingText: {
+    fontSize: 13,
+    color: "#6B7280",
   },
 
   // Modal styles

@@ -51,7 +51,9 @@ export interface AttendanceLeaderboardItem {
   studentName: string;
   studentCode?: string;
   avatarUrl?: string;
+  /** Tỉ lệ đi học = (có mặt + đi muộn) / tổng buổi, buổi có phép vẫn ở mẫu số. */
   attendanceRate: number;
+  /** Số buổi đi học (có mặt + đi muộn), khớp với attendanceRate. */
   presentCount: number;
   totalSessions: number;
   daysEnrolled: number; // số ngày từ lúc tạo tài khoản đến hiện tại
@@ -65,4 +67,28 @@ export interface LeaderboardResponse {
     averageScore: number;
     averageAttendanceRate: number;
   };
+}
+
+/** Số dòng tối đa HS/PH được xem (phương án B). */
+export const PUBLIC_LEADERBOARD_LIMIT = 20;
+
+/** Dòng bảng xếp hạng cho HS/PH: chỉ hạng, tên, điểm TB và cờ "của tôi/của con". */
+export interface PublicScoreLeaderboardItem {
+  rank: number;
+  studentName: string;
+  averageScore: number;
+  isMe: boolean;
+}
+
+export interface PublicAttendanceLeaderboardItem {
+  rank: number;
+  studentName: string;
+  attendanceRate: number;
+  isMe: boolean;
+}
+
+export interface PublicLeaderboardResponse {
+  score: PublicScoreLeaderboardItem[];
+  attendance: PublicAttendanceLeaderboardItem[];
+  summary: LeaderboardResponse['summary'];
 }

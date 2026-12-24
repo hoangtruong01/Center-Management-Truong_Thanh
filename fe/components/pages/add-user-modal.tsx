@@ -9,6 +9,7 @@ import { useUsersStore } from "@/lib/stores/users-store";
 import { phoneError } from "@/lib/validation";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { useBranchesStore, Branch } from "@/lib/stores/branches-store";
+import TempPasswordNotice from "@/components/pages/temp-password-notice";
 
 interface AddUserModalProps {
   userType: "student" | "parent" | "teacher";
@@ -96,6 +97,12 @@ export default function AddUserModal({
   );
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Mật khẩu tạm BE vừa sinh: chỉ giữ trong state để hiện 1 lần, đóng là mất.
+  const [createdTemp, setCreatedTemp] = useState<{
+    name: string;
+    email: string;
+    password: string;
+  } | null>(null);
   const { createUser } = useUsersStore();
   const { branches, fetchBranches } = useBranchesStore();
 
@@ -110,6 +117,7 @@ export default function AddUserModal({
       setFormData(getDefaultForm(userType));
       setError(null);
       setIsLoading(false);
+      setCreatedTemp(null);
     }
   }, [userType, isOpen]);
 
@@ -161,7 +169,6 @@ export default function AddUserModal({
         name: formData.fullName.trim(),
         email: formData.email.trim().toLowerCase(),
         phone: formData.phone?.trim() || undefined,
-        password: "123456", // Mật khẩu mặc định, user sẽ đổi sau
         role: userType,
         branchId: formData.branchId || undefined,
       };
@@ -195,7 +202,16 @@ export default function AddUserModal({
         createdAt: new Date().toLocaleDateString("vi-VN"),
       };
       onAdd(newUserPayload);
-      onClose();
+      if (newUser.tempPassword) {
+        // Không có mật khẩu viết cứng nữa: BE sinh mật khẩu tạm, hiện 1 lần rồi mới đóng.
+        setCreatedTemp({
+          name: apiData.name,
+          email: apiData.email,
+          password: newUser.tempPassword,
+        });
+      } else {
+        onClose();
+      }
     } catch (err: unknown) {
       const error = err as {
         response?: { data?: { message?: string | string[] } };
@@ -221,6 +237,24 @@ export default function AddUserModal({
 
   // Early return PHẢI sau tất cả hooks
   if (!isOpen) return null;
+
+  if (createdTemp) {
+    return (
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <Card className="w-full max-w-md p-6">
+          <TempPasswordNotice
+            name={createdTemp.name}
+            email={createdTemp.email}
+            password={createdTemp.password}
+            onDone={() => {
+              setCreatedTemp(null);
+              onClose();
+            }}
+          />
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">

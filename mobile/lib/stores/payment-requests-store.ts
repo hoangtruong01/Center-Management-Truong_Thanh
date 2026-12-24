@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { friendlyError } from "@/lib/errors";
 
 // Types
 export interface StudentPaymentRequest {
@@ -25,23 +26,6 @@ export interface StudentPaymentRequest {
   createdAt: string;
 }
 
-export interface ClassPaymentRequest {
-  _id: string;
-  classId: string;
-  title: string;
-  description?: string;
-  amount: number;
-  currency: string;
-  dueDate?: string;
-  className: string;
-  classSubject?: string;
-  totalStudents: number;
-  paidCount: number;
-  totalCollected: number;
-  status: "active" | "cancelled";
-  createdAt: string;
-}
-
 export interface ChildPaymentRequests {
   studentId: string;
   studentName: string;
@@ -53,8 +37,6 @@ interface PaymentRequestsState {
   myRequests: StudentPaymentRequest[];
   // Parent
   childrenRequests: ChildPaymentRequests[];
-  // Admin/Teacher
-  classRequests: ClassPaymentRequest[];
 
   isLoading: boolean;
   error: string | null;
@@ -66,16 +48,12 @@ interface PaymentRequestsState {
   // Parent actions
   fetchChildrenRequests: () => Promise<void>;
 
-  // Teacher/Admin actions
-  fetchClassRequests: (classId?: string) => Promise<void>;
-
   clearError: () => void;
 }
 
 export const usePaymentRequestsStore = create<PaymentRequestsState>((set) => ({
   myRequests: [],
   childrenRequests: [],
-  classRequests: [],
   isLoading: false,
   error: null,
 
@@ -86,7 +64,7 @@ export const usePaymentRequestsStore = create<PaymentRequestsState>((set) => ({
       set({ myRequests: response.data, isLoading: false });
     } catch (error: any) {
       const message =
-        error.response?.data?.message || "Lỗi tải yêu cầu thanh toán";
+        friendlyError(error, "Lỗi tải yêu cầu thanh toán");
       set({ isLoading: false, error: message });
     }
   },
@@ -98,7 +76,7 @@ export const usePaymentRequestsStore = create<PaymentRequestsState>((set) => ({
       set({ myRequests: response.data, isLoading: false });
     } catch (error: any) {
       const message =
-        error.response?.data?.message || "Lỗi tải yêu cầu thanh toán";
+        friendlyError(error, "Lỗi tải yêu cầu thanh toán");
       set({ isLoading: false, error: message });
     }
   },
@@ -110,22 +88,7 @@ export const usePaymentRequestsStore = create<PaymentRequestsState>((set) => ({
       set({ childrenRequests: response.data, isLoading: false });
     } catch (error: any) {
       const message =
-        error.response?.data?.message || "Lỗi tải yêu cầu thanh toán";
-      set({ isLoading: false, error: message });
-    }
-  },
-
-  fetchClassRequests: async (classId?: string) => {
-    set({ isLoading: true, error: null });
-    try {
-      const url = classId
-        ? `/payment-requests/class?classId=${classId}`
-        : "/payment-requests/class";
-      const response = await api.get(url);
-      set({ classRequests: response.data, isLoading: false });
-    } catch (error: any) {
-      const message =
-        error.response?.data?.message || "Lỗi tải yêu cầu thanh toán";
+        friendlyError(error, "Lỗi tải yêu cầu thanh toán");
       set({ isLoading: false, error: message });
     }
   },

@@ -104,14 +104,15 @@ describe('Classes API (e2e)', () => {
           teacherId: teacherId,
           studentIds: [studentId],
           schedule: [
+            // dayOfWeek là số (0 = Chủ nhật ... 6 = Thứ 7), theo ScheduleItemDto
             {
-              dayOfWeek: 'Monday',
+              dayOfWeek: 1,
               startTime: '08:00',
               endTime: '09:30',
               room: 'A101',
             },
             {
-              dayOfWeek: 'Wednesday',
+              dayOfWeek: 3,
               startTime: '08:00',
               endTime: '09:30',
               room: 'A101',
@@ -122,7 +123,8 @@ describe('Classes API (e2e)', () => {
 
       expect(res.body.name).toBe('Lớp Toán 10A');
       expect(res.body.subject).toBe('Toán');
-      expect(res.body.teacherId).toBe(teacherId);
+      // API trả teacherId đã populate ({ _id, name, email })
+      expect(res.body.teacherId._id).toBe(teacherId);
       classId = res.body._id;
     });
 

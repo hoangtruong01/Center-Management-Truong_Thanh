@@ -8,6 +8,14 @@ import api, {
 import { resetSessionStores } from "./session-reset";
 import socketService from "@/lib/socket";
 import { router } from "expo-router";
+import { serverText } from "@/lib/errors";
+import { unregisterPushToken } from "@/lib/push/push";
+import {
+  loginErrorMessage,
+  loginRetryAfter,
+  postLogin,
+  type LoginScope,
+} from "@/lib/auth/login-input";
 
 export type UserRole = "student" | "teacher" | "parent" | "admin";
 
@@ -20,7 +28,14 @@ export function translateErrorMessage(
   const message = error?.response?.data?.message || error?.message || "";
   const msgLower = (typeof message === "string" ? message : "").toLowerCase();
 
-  // HTTP status code based errors
+  // Messages the backend already wrote in Vietnamese are shown as they are
+  // (except server crashes, which keep the generic text below).
+  if (!(typeof status === "number" && status >= 500)) {
+    const fromServer = serverText(error);
+    if (fromServer) return fromServer;
+  }
+
+  // HTTP status code based errors (old English backend messages)
   if (status === 401) {
     if (msgLower.includes("password") || msgLower.includes("mật khẩu")) {
       return "Mật khẩu không chính xác";
@@ -74,9 +89,9 @@ export function translateErrorMessage(
       if (
         msgLower.includes("weak") ||
         msgLower.includes("short") ||
-        msgLower.includes("6")
+        msgLower.includes("8")
       ) {
-        return "Mật khẩu phải có ít nhất 6 ký tự";
+        return "Mật khẩu phải có ít nhất 8 ký tự";
       }
       return "Mật khẩu không hợp lệ";
     }
@@ -94,21 +109,19 @@ export interface User {
   _id: string;
   email: string;
   name?: string;
-  fullName?: string;
   phone?: string;
   role: UserRole;
   branchId?: string;
-  studentIds?: string[];
   avatarUrl?: string;
-  isActive: boolean;
+  status?: string;
+  childrenIds?: string[];
   childEmail?: string; // Email của con (dành cho phụ huynh)
-  childId?: string; // ID của con (dành cho phụ huynh)
 }
 
 // Helper to get display name from user
 export const getUserDisplayName = (user: User | null): string => {
   if (!user) return "Người dùng";
-  return user.fullName || user.name || "Người dùng";
+  return user.name || "Người dùng";
 };
 
 interface AuthState {
@@ -125,8 +138,14 @@ interface AuthState {
   mustChangePassword: boolean;
 
   // Actions
-  login: (email: string, password: string) => Promise<User>;
+  /** scope: vai trò/cơ sở đã chọn; BE từ chối (403) nếu không khớp tài khoản. */
+  login: (email: string, password: string, scope?: LoginScope) => Promise<User>;
   logout: () => Promise<void>;
+  /**
+   * SEC-03 (3.2): lưu token mới (POST /auth/change-password trả về). Tự đổi mật khẩu
+   * thu hồi mọi token cũ, kể cả của máy này.
+   */
+  applyTokens: (accessToken: string, refreshToken: string) => Promise<void>;
   /** Mark the forced change as done (after POST /auth/change-password). */
   completePasswordChange: () => Promise<void>;
   loadAuthFromStorage: () => Promise<void>;
@@ -146,10 +165,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isAuthenticated: false,
   mustChangePassword: false,
 
-  login: async (email: string, password: string) => {
+  login: async (email: string, password: string, scope?: LoginScope) => {
     set({ isLoading: true, error: null });
     try {
-      const response = await api.post("/auth/login", { email, password });
+      const response = await postLogin(
+        (body) => api.post("/auth/login", body),
+        email,
+        password,
+        scope,
+      );
       const { accessToken, refreshToken, user } = response.data;
       const mustChangePassword = response.data?.mustChangePassword === true;
 
@@ -175,20 +199,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       return user;
     } catch (error: any) {
-      const errorMessage = translateErrorMessage(
-        error,
-        "Đăng nhập thất bại. Vui lòng thử lại",
-      );
+      // 400 (input refused by LoginDto) / 401 → "Email hoặc mật khẩu không đúng";
+      // 403 sai vai trò / sai cơ sở → câu của BE
+      const errorMessage =
+        loginErrorMessage(error) ??
+        translateErrorMessage(error, "Đăng nhập thất bại. Vui lòng thử lại");
       set({
         error: errorMessage,
         isLoading: false,
         isAuthenticated: false,
       });
-      throw new Error(errorMessage);
+      // 429: màn đăng nhập khoá nút trong retryAfter giây (SEC-03 3.3).
+      throw Object.assign(new Error(errorMessage), {
+        retryAfter: loginRetryAfter(error),
+      });
     }
   },
 
   logout: async () => {
+    // While the session still exists: stop this phone getting the account's pushes
+    await unregisterPushToken();
     await clearAuthData();
     resetSessionStores();
     set({
@@ -199,6 +229,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       mustChangePassword: false,
       error: null,
     });
+  },
+
+  applyTokens: async (accessToken: string, refreshToken: string) => {
+    const authData = await getAuthData();
+    if (authData?.state) {
+      await setAuthData({
+        state: { ...authData.state, accessToken, refreshToken },
+      });
+    }
+    set({ accessToken, refreshToken });
+    socketService.updateToken(accessToken);
   },
 
   completePasswordChange: async () => {
@@ -257,7 +298,7 @@ setSessionListeners({
     useAuthStore.setState({ accessToken, refreshToken });
     socketService.updateToken(accessToken);
   },
-  onSessionExpired: () => {
+  onSessionExpired: (message?: string) => {
     if (!useAuthStore.getState().isAuthenticated) return;
     resetSessionStores();
     useAuthStore.setState({
@@ -266,7 +307,7 @@ setSessionListeners({
       refreshToken: null,
       isAuthenticated: false,
       mustChangePassword: false,
-      error: "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại",
+      error: message ?? "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại",
     });
     // (tabs)/_layout's <Redirect> only fires while the tabs are focused; on
     // root screens (payroll, grades, leaderboard…) navigate explicitly.

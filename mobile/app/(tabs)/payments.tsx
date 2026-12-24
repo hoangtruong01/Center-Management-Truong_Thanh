@@ -18,7 +18,11 @@ import {
   ChildPaymentRequests,
 } from "@/lib/stores";
 import PaymentModal from "@/components/PaymentModal";
-import { notificationService } from "@/lib/services/notification.service";
+import {
+  childrenSuffix,
+  familySummary,
+  pendingSummary,
+} from "@/lib/payments/children-summary";
 
 const { width } = Dimensions.get("window");
 
@@ -204,9 +208,8 @@ function ChildPaymentSection({
   onPay?: (request: StudentPaymentRequest) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
-  const pendingCount = childData.requests.filter(
-    (r) => r.status === "pending" || r.status === "overdue"
-  ).length;
+  const childPending = pendingSummary(childData.requests);
+  const pendingCount = childPending.count;
 
   return (
     <View style={styles.childSection}>
@@ -229,7 +232,8 @@ function ChildPaymentSection({
               {pendingCount > 0 && (
                 <Text style={{ color: "#EF4444" }}>
                   {" "}
-                  • {pendingCount} chưa thanh toán
+                  • {pendingCount} chưa thanh toán ·{" "}
+                  {formatCurrency(childPending.amount)}
                 </Text>
               )}
             </Text>
@@ -273,6 +277,8 @@ export default function PaymentsScreen() {
   const [activeTab, setActiveTab] = useState<"pending" | "all">("pending");
   const [payModalVisible, setPayModalVisible] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<StudentPaymentRequest | null>(null);
+  // Parent: the child whose section "Thanh toán" was tapped in.
+  const [payingChildId, setPayingChildId] = useState<string | null>(null);
 
   const isStudent = user?.role === "student";
   const isParent = user?.role === "parent";
@@ -304,32 +310,19 @@ export default function PaymentsScreen() {
   };
 
   // Open PaymentModal instead of hardcoded alert
-  const handlePay = (request: StudentPaymentRequest) => {
+  const handlePay = (request: StudentPaymentRequest, childStudentId?: string) => {
     setSelectedRequest(request);
+    setPayingChildId(childStudentId ?? null);
     setPayModalVisible(true);
   };
 
   const handlePaymentSuccess = () => {
     setPayModalVisible(false);
     setSelectedRequest(null);
-    // Reload data to reflect new payment status
+    setPayingChildId(null);
+    // Reload data to reflect new payment status. The "Thanh toán thành công"
+    // notification is sent by the backend (payer, student and linked parents).
     loadData();
-
-    // Notify only the signed-in payer. Without userId, POST /notifications
-    // would reach every user.
-    const payerId = useAuthStore.getState().user?._id;
-    if (selectedRequest && payerId) {
-      notificationService
-        .send({
-          userId: payerId,
-          title: "Thanh toán thành công",
-          body: `Bạn đã thanh toán thành công số tiền ${formatCurrency(selectedRequest.finalAmount)} cho ${selectedRequest.title}`,
-          type: "success",
-        })
-        .catch((err) =>
-          console.error("Failed to send payment notification:", err),
-        );
-    }
   };
 
   // Calculate summary stats
@@ -340,22 +333,18 @@ export default function PaymentsScreen() {
     const totalPending = pending.reduce((sum, r) => sum + r.finalAmount, 0);
     const overdue = myRequests.filter((r) => r.status === "overdue").length;
 
-    return { pending: pending.length, totalPending, overdue };
+    return { pending: pending.length, totalPending, overdue, suffix: "" };
   };
 
+  // Family total; each payment is still made per child (one section each).
   const getParentSummary = () => {
-    const allRequests = childrenRequests.flatMap((c) => c.requests);
-    const pending = allRequests.filter(
-      (r) => r.status === "pending" || r.status === "overdue"
-    );
-    const totalPending = pending.reduce((sum, r) => sum + r.finalAmount, 0);
-    const overdue = allRequests.filter((r) => r.status === "overdue").length;
-
+    const s = familySummary(childrenRequests);
     return {
-      pending: pending.length,
-      totalPending,
-      overdue,
-      children: childrenRequests.length,
+      pending: s.count,
+      totalPending: s.amount,
+      overdue: s.overdue,
+      children: s.childCount,
+      suffix: childrenSuffix(s),
     };
   };
 
@@ -401,6 +390,7 @@ export default function PaymentsScreen() {
               <Text style={styles.summaryNote}>
                 {summary.pending} khoản chưa thanh toán
                 {summary.overdue > 0 && ` • ${summary.overdue} quá hạn`}
+                {summary.suffix}
               </Text>
             </View>
             <View style={styles.summaryIcon}>
@@ -522,7 +512,7 @@ export default function PaymentsScreen() {
                 <ChildPaymentSection
                   key={child.studentId}
                   childData={child}
-                  onPay={handlePay}
+                  onPay={(request) => handlePay(request, child.studentId)}
                 />
               ))
             )
@@ -554,9 +544,12 @@ export default function PaymentsScreen() {
         onClose={() => {
           setPayModalVisible(false);
           setSelectedRequest(null);
+          setPayingChildId(null);
         }}
         request={selectedRequest}
         onSuccess={handlePaymentSuccess}
+        payerRole={user?.role}
+        childStudentId={payingChildId}
       />
     </SafeAreaView>
   );

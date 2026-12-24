@@ -1,8 +1,10 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { friendlyError } from "@/lib/errors";
 import { postWithCompat } from "@/lib/api-compat";
+import { createPaymentBody, type PayMethod } from "@/lib/payments/payer";
 
-export type PaymentMethod = "PAYOS" | "FAKE" | "CASH";
+export type PaymentMethod = PayMethod;
 
 export interface CreatePaymentResult {
   paymentId: string;
@@ -40,16 +42,17 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
       // platform=mobile makes PayOS send the user back to the app
       // (giaoduc-truongthanh://payment-result) instead of the web site.
       // TODO(remove after SEC-01 is on production): use api.post directly.
+      // studentId is sent only when paying for a child (parent).
       const response = await postWithCompat(
         "/payments/create",
-        { requestIds, method, studentId, platform: "mobile" },
+        createPaymentBody({ requestIds, method, studentId }),
         (url, body) => api.post(url, body),
       );
       set({ isLoading: false });
       return response.data as CreatePaymentResult;
     } catch (error: any) {
       const message =
-        error.response?.data?.message || "Lỗi tạo giao dịch thanh toán";
+        friendlyError(error, "Lỗi tạo giao dịch thanh toán");
       set({ isLoading: false, error: message });
       throw new Error(message);
     }
@@ -66,7 +69,7 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
       return response.data;
     } catch (error: any) {
       const message =
-        error.response?.data?.message || "Lỗi xác nhận thanh toán";
+        friendlyError(error, "Lỗi xác nhận thanh toán");
       set({ isLoading: false, error: message });
       throw new Error(message);
     }

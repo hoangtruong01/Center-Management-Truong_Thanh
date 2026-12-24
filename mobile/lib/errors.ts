@@ -24,11 +24,50 @@ const VIETNAMESE =
 const isUserFacing = (text: unknown): text is string =>
   typeof text === "string" && text.trim() !== "" && VIETNAMESE.test(text);
 
-const serverText = (error: any): string | null => {
+/** Server message(s) written in Vietnamese, or null. */
+export const serverText = (error: any): string | null => {
   const m = error?.response?.data?.message;
   const parts = (Array.isArray(m) ? m : [m]).filter(isUserFacing);
   return parts.length ? parts.join("\n") : null;
 };
+
+/**
+ * The server's first message (validation errors come as string[]), kept only
+ * when written for users in Vietnamese. English texts (class-validator
+ * "x must be …", "Forbidden resource", "Request failed with status code …")
+ * give null so the caller shows its own message.
+ */
+export const firstServerText = (error: any): string | null => {
+  const m = error?.response?.data?.message;
+  const first = (Array.isArray(m) ? m : [m]).find(
+    (t): t is string => typeof t === "string" && t.trim() !== "",
+  );
+  return isUserFacing(first) ? first.trim() : null;
+};
+
+/** Machine-readable error code sent by the backend (e.g. "ALREADY_SUBMITTED"). */
+export const errorCode = (error: any): string | null => {
+  const code = error?.response?.data?.code;
+  return typeof code === "string" && code !== "" ? code : null;
+};
+
+/**
+ * True when the backend reports `code`. Until every endpoint sends codes,
+ * `legacyText` matches the old (English) message as a fallback.
+ */
+export function hasErrorCode(
+  error: any,
+  code: string,
+  legacyText?: RegExp,
+): boolean {
+  if (errorCode(error) === code) return true;
+  if (!legacyText) return false;
+  const m = error?.response?.data?.message;
+  const texts = (Array.isArray(m) ? m : [m]).filter(
+    (t): t is string => typeof t === "string",
+  );
+  return texts.some((t) => legacyText.test(t));
+}
 
 export function friendlyError(error: any, fallback: string): string {
   const status: number = error?.response?.status ?? 0;

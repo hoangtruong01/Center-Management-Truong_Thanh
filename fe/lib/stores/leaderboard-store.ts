@@ -1,27 +1,53 @@
 import { create } from "zustand";
 import api from "@/lib/api";
 
+/**
+ * Dòng bảng xếp hạng. Học sinh/phụ huynh chỉ nhận rank, studentName, điểm (hoặc tỉ lệ
+ * chuyên cần) và isMe, tối đa 20 dòng. Admin/giáo viên nhận thêm các trường còn lại.
+ */
 export interface ScoreLeaderboardItem {
   rank: number;
-  studentId: string;
   studentName: string;
+  averageScore: number;
+  /** Chỉ HS/PH: dòng của chính mình (hoặc của con). */
+  isMe?: boolean;
+  /** Các trường dưới chỉ có khi admin/giáo viên xem. */
+  studentId?: string;
   studentCode?: string;
   avatarUrl?: string;
-  averageScore: number;
-  totalGrades: number;
+  totalGrades?: number;
   className?: string;
 }
 
 export interface AttendanceLeaderboardItem {
   rank: number;
-  studentId: string;
   studentName: string;
+  attendanceRate: number;
+  /** Chỉ HS/PH: dòng của chính mình (hoặc của con). */
+  isMe?: boolean;
+  /** Các trường dưới chỉ có khi admin/giáo viên xem. */
+  studentId?: string;
   studentCode?: string;
   avatarUrl?: string;
-  attendanceRate: number;
-  presentCount: number;
-  totalSessions: number;
-  daysEnrolled: number;
+  presentCount?: number;
+  totalSessions?: number;
+  daysEnrolled?: number;
+}
+
+/** Câu báo lỗi tiếng Việt theo mã HTTP của API xếp hạng. */
+export function leaderboardErrorMessage(error: unknown): string {
+  const res = (error as { response?: { status?: number; data?: { message?: unknown } } })
+    ?.response;
+  if (res?.status === 403) {
+    return "Bạn chỉ xem được bảng xếp hạng của cơ sở mình";
+  }
+  if (res?.status === 404) {
+    return "Không tìm thấy lớp, hoặc bạn không có quyền xem bảng xếp hạng của lớp này";
+  }
+  const message = res?.data?.message;
+  return typeof message === "string" && message
+    ? message
+    : "Không tải được bảng xếp hạng. Vui lòng thử lại";
 }
 
 export interface LeaderboardSummary {
@@ -88,9 +114,9 @@ export const useLeaderboardStore = create<LeaderboardState>((set) => ({
       
       const res = await api.get(url);
       set({ leaderboard: res.data, loading: false });
-    } catch (error: any) {
-      const message = error?.response?.data?.message || "Lỗi khi tải bảng xếp hạng";
-      set({ error: message, loading: false });
+    } catch (error) {
+      // Không giữ bảng cũ (có thể là của cơ sở/lớp khác)
+      set({ leaderboard: null, error: leaderboardErrorMessage(error), loading: false });
     }
   },
 
@@ -106,9 +132,8 @@ export const useLeaderboardStore = create<LeaderboardState>((set) => ({
       
       const res = await api.get(url);
       set({ leaderboard: res.data, loading: false });
-    } catch (error: any) {
-      const message = error?.response?.data?.message || "Lỗi khi tải bảng xếp hạng";
-      set({ error: message, loading: false });
+    } catch (error) {
+      set({ leaderboard: null, error: leaderboardErrorMessage(error), loading: false });
     }
   },
 

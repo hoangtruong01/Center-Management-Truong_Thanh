@@ -159,7 +159,7 @@ export default function PayrollTab({
             <Users size={100} />
           </div>
           <div className="relative">
-            <p className="text-emerald-100 text-sm font-medium mb-1">Lương giáo viên (70%)</p>
+            <p className="text-emerald-100 text-sm font-medium mb-1">Lương giáo viên</p>
             <h3 className="text-3xl font-bold">{localFormatCurrency(totalTeacherPayout)}</h3>
             <div className="mt-4 flex items-center text-xs text-emerald-100 italic">
               <CheckCircle2 size={12} className="mr-1" />
@@ -173,7 +173,7 @@ export default function PayrollTab({
             <Calendar size={100} />
           </div>
           <div className="relative">
-            <p className="text-violet-100 text-sm font-medium mb-1">Phần trung tâm (30%)</p>
+            <p className="text-violet-100 text-sm font-medium mb-1">Phần trung tâm</p>
             <h3 className="text-3xl font-bold">{localFormatCurrency(totalCenterShare)}</h3>
             <div className="mt-4 flex items-center text-xs text-violet-100 italic">
               <AlertCircle size={12} className="mr-1" />
@@ -196,7 +196,7 @@ export default function PayrollTab({
               <TableRow>
                 <TableHead className="w-[300px]">Lớp học & Giáo viên</TableHead>
                 <TableHead className="text-right">Tổng doanh thu</TableHead>
-                <TableHead className="text-right">Lương GV (70%)</TableHead>
+                <TableHead className="text-right">Lương GV</TableHead>
                 <TableHead className="text-right">Số Block</TableHead>
                 <TableHead></TableHead>
               </TableRow>
@@ -276,7 +276,7 @@ export default function PayrollTab({
                                   </div>
 
                                   <div className="text-right">
-                                    <p className="text-[10px] text-gray-500 mb-1">Lương GV (70%)</p>
+                                    <p className="text-[10px] text-gray-500 mb-1">Lương GV</p>
                                     <p className="text-sm font-bold text-emerald-600">{localFormatCurrency(block.teacherShare)}</p>
                                   </div>
 

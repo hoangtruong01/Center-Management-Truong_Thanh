@@ -29,6 +29,10 @@ import {
   StudentPaymentRequest,
   StudentPaymentRequestDocument,
 } from '../src/payment-requests/schemas/student-payment-request.schema';
+import {
+  Notification,
+  NotificationDocument,
+} from '../src/notifications/schemas/notification.schema';
 
 /**
  * SEC-01: kiểm tra các đường gian lận thanh toán qua HTTP thật.
@@ -244,6 +248,62 @@ describe('Payments security (e2e)', () => {
       .expect(200);
   });
 
+  it('GET /payments/:id: chỉ admin thấy email người trả; HS và PH khác của cùng con chỉ thấy tên', async () => {
+    const userModel = app.get<Model<UserDocument>>(getModelToken(User.name));
+    const passwordHash = await bcrypt.hash(password, 10);
+    const studentB = (await userModel.findOne({ email: 'b@pay-sec.test' }))!;
+    const [payer] = await userModel.create([
+      {
+        name: 'Parent payer',
+        email: 'payer@pay-sec.test',
+        passwordHash,
+        role: UserRole.Parent,
+        status: UserStatus.Active,
+        childrenIds: [studentB._id.toString()],
+      },
+      {
+        name: 'Parent other',
+        email: 'other-parent@pay-sec.test',
+        passwordHash,
+        role: UserRole.Parent,
+        status: UserStatus.Active,
+        childrenIds: [studentB._id.toString()],
+      },
+    ]);
+    const otherParentToken = (
+      await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: 'other-parent@pay-sec.test', password })
+    ).body.accessToken as string;
+
+    const p = await paymentModel.create({
+      requestIds: [new Types.ObjectId()],
+      paidBy: payer._id,
+      studentId: studentB._id,
+      amount: 300_000,
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.SUCCESS,
+    });
+    const view = (token: string) =>
+      request(app.getHttpServer())
+        .get(`/payments/${p._id.toString()}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+    for (const token of [studentBToken, otherParentToken]) {
+      const res = await view(token);
+      expect(res.body.paidBy).toMatchObject({ name: 'Parent payer' });
+      expect(res.body.paidBy.email).toBeUndefined();
+      expect(JSON.stringify(res.body)).not.toContain('payer@pay-sec.test');
+    }
+
+    const asAdmin = await view(adminToken);
+    expect(asAdmin.body.paidBy).toMatchObject({
+      name: 'Parent payer',
+      email: 'payer@pay-sec.test',
+    });
+  });
+
   // ---------------- Return URL ----------------
 
   it('GET /payments/payos/return does not trust status=PAID in the query', async () => {
@@ -312,6 +372,27 @@ describe('Payments security (e2e)', () => {
   });
 
   it('a valid webhook marks paid exactly once, even when replayed', async () => {
+    // BE-17: phụ huynh liên kết qua childrenIds và qua childEmail (khác hoa thường) đều được báo
+    const userModel = app.get<Model<UserDocument>>(getModelToken(User.name));
+    const [parentById, parentByEmail] = await userModel.create([
+      {
+        name: 'Parent by id',
+        email: 'p1@pay-sec.test',
+        passwordHash: 'x',
+        role: UserRole.Parent,
+        status: UserStatus.Active,
+        childrenIds: [studentA._id.toString()],
+      },
+      {
+        name: 'Parent by email',
+        email: 'p2@pay-sec.test',
+        passwordHash: 'x',
+        role: UserRole.Parent,
+        status: UserStatus.Active,
+        childEmail: 'A@Pay-Sec.test',
+      },
+    ]);
+
     const p = await createPendingPayos();
     const body = await signedWebhook(orderCodeOf(p), p.amount);
 
@@ -337,6 +418,20 @@ describe('Payments security (e2e)', () => {
       message: 'PayOS Webhook: SUCCESS',
     });
     expect(successLogs).toBe(1);
+
+    // Đúng 1 thông báo cho mỗi người nhận dù webhook gửi lại 3 lần
+    const notificationModel = app.get<Model<NotificationDocument>>(
+      getModelToken(Notification.name),
+    );
+    const notes = await notificationModel
+      .find({ dedupeKey: `payment:success:${p._id.toString()}` })
+      .lean();
+    expect(notes.map((n) => n.userId!.toString()).sort()).toEqual(
+      [studentA._id, parentById._id, parentByEmail._id].map(String).sort(),
+    );
+    expect(notes[0]).toMatchObject({ title: 'Thanh toán thành công', type: 'success' });
+    expect(notes[0].body).toContain('1.500.000đ');
+    expect(notes.every((n) => n.studentId!.toString() === studentA._id.toString())).toBe(true);
   });
 
   it('concurrent valid webhooks produce a single SUCCESS transition', async () => {
@@ -427,6 +522,67 @@ describe('Payments security (e2e)', () => {
     const resolved = await paymentModel.findById(oldPayment._id);
     expect(resolved!.needsReconciliation).toBe(false);
     expect(resolved!.reconciliationResolvedBy).toBeDefined();
+  });
+
+  // ---------------- Danh sách admin: lọc ngày / giới hạn ----------------
+
+  it('GET /payments/admin/all: không param trả hết; from/to theo ngày VN; limit lấy mới nhất', async () => {
+    // Ghi thẳng qua driver để đặt createdAt (timestamps của mongoose sẽ ghi đè).
+    // Mốc ở năm 2020 để không trùng giao dịch các test khác tạo hôm nay.
+    const vn = (iso: string) => new Date(`${iso}+07:00`);
+    const mk = (createdAt: Date) => ({
+      _id: new Types.ObjectId(),
+      requestIds: [new Types.ObjectId()],
+      paidBy: studentA._id,
+      studentId: studentA._id,
+      amount: 100_000,
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.SUCCESS,
+      createdAt,
+      updatedAt: createdAt,
+    });
+    const rows = [
+      mk(vn('2020-01-09T23:59:00')), // trước khoảng
+      mk(vn('2020-01-10T00:00:00')), // đầu ngày 10/1 giờ VN
+      mk(vn('2020-01-11T23:59:00')), // cuối ngày 11/1 giờ VN
+      mk(vn('2020-01-12T00:00:00')), // sau khoảng
+    ];
+    await paymentModel.collection.insertMany(rows);
+    const list = (query: Record<string, string | number>, token = adminToken) =>
+      request(app.getHttpServer())
+        .get('/payments/admin/all')
+        .query(query)
+        .set('Authorization', `Bearer ${token}`);
+
+    const all = await list({}).expect(200);
+    expect(all.body).toHaveLength(await paymentModel.countDocuments());
+
+    const ranged = await list({ from: '2020-01-10', to: '2020-01-11' }).expect(200);
+    expect(ranged.body.map((p: { _id: string }) => p._id)).toEqual([
+      rows[2]._id.toString(),
+      rows[1]._id.toString(),
+    ]);
+
+    const fromOnly = await list({ from: '2020-01-11', limit: 1000 }).expect(200);
+    const fromIds = fromOnly.body.map((p: { _id: string }) => p._id);
+    expect(fromIds).toContain(rows[3]._id.toString());
+    expect(fromIds).not.toContain(rows[1]._id.toString());
+
+    const newest = await list({ from: '2020-01-01', to: '2020-01-31', limit: 1 }).expect(200);
+    expect(newest.body.map((p: { _id: string }) => p._id)).toEqual([rows[3]._id.toString()]);
+
+    const badQueries: Array<Record<string, string | number>> = [
+      { from: '2020-01-12', to: '2020-01-10' },
+      { from: '2020-02-30' },
+      { from: '10/01/2020' },
+      { limit: 0 },
+      { limit: 'abc' },
+      { limit: 100_000 },
+    ];
+    for (const bad of badQueries) {
+      await list(bad).expect(400);
+    }
+    await list({}, studentAToken).expect(403);
   });
 
   // ---------------- Legacy data: id lưu dạng chuỗi ----------------
@@ -548,6 +704,19 @@ describe('Payments security (e2e)', () => {
 
       const cash = await paymentModel.findById(cashPaymentId);
       expect(cash!.status).toBe(PaymentStatus.CANCELLED);
+
+      // BE-17: người tạo yêu cầu (cũng là học sinh) nhận đúng 1 thông báo kèm lý do
+      const notificationModel = app.get<Model<NotificationDocument>>(
+        getModelToken(Notification.name),
+      );
+      const notes = await notificationModel
+        .find({ dedupeKey: `payment:cash-cancelled:${cashPaymentId}` })
+        .lean();
+      expect(notes).toHaveLength(1);
+      expect(notes[0].userId!.toString()).toBe(studentA._id.toString());
+      expect(notes[0].body).toMatch(
+        /^Yêu cầu nộp tiền mặt [\d.]+đ đã được trung tâm huỷ\. Lý do: Phụ huynh chuyển sang trả online\. Bạn có thể thanh toán lại\.$/,
+      );
     });
 
     it('a colliding orderCode is retried with a new one (real unique index)', async () => {

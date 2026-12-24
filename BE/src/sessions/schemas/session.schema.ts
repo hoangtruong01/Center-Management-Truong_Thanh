@@ -73,6 +73,9 @@ export class Session {
   approvedBy?: Types.ObjectId;
 
   @Prop()
+  approvedAt?: Date;
+
+  @Prop()
   note?: string;
 
   // ===== Khoá chống trùng (tự tính, không nhận từ client) =====

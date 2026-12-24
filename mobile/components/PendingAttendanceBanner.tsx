@@ -10,17 +10,19 @@ import {
   ViewStyle,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { DASH, toDate } from "@/lib/format/date";
 import {
+  isWaiting,
   useOfflineAttendanceStore,
   PendingAttendance,
 } from "@/lib/offline/attendance-queue";
 
-const formatDay = (iso: string) =>
-  new Date(iso).toLocaleDateString("vi-VN", {
-    weekday: "short",
-    day: "2-digit",
-    month: "2-digit",
-  });
+const formatDay = (iso: string) => {
+  const d = toDate(iso);
+  return d
+    ? d.toLocaleDateString("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit" })
+    : DASH;
+};
 
 /**
  * Shows attendance saved on the phone that has not reached the server yet.
@@ -39,8 +41,9 @@ export default function PendingAttendanceBanner({
 
   if (items.length === 0) return null;
 
-  const waiting = items.filter((i) => !i.failedMessage);
+  const waiting = items.filter(isWaiting);
   const failed = items.filter((i) => i.failedMessage);
+  const noticed = items.filter((i) => i.sentNotice && !i.failedMessage);
 
   const handleRetry = async () => {
     const { sent, remaining } = await flush();
@@ -55,6 +58,11 @@ export default function PendingAttendanceBanner({
   };
 
   const handleDiscard = (item: PendingAttendance) => {
+    // Already sent, only a warning to read: dismiss without asking
+    if (item.sentNotice) {
+      remove(item.key);
+      return;
+    }
     Alert.alert(
       "Bỏ điểm danh này?",
       `${item.className} · ${formatDay(item.date)}\nDữ liệu chưa gửi sẽ bị xoá khỏi điện thoại.`,
@@ -83,14 +91,24 @@ export default function PendingAttendanceBanner({
         activeOpacity={0.7}
       >
         <Ionicons
-          name={failed.length > 0 ? "alert-circle" : "cloud-offline-outline"}
+          name={
+            failed.length > 0
+              ? "alert-circle"
+              : waiting.length > 0
+                ? "cloud-offline-outline"
+                : "information-circle-outline"
+          }
           size={18}
           color={failed.length > 0 ? "#B91C1C" : "#B45309"}
         />
         <Text style={styles.title}>
-          {waiting.length > 0 && `${waiting.length} buổi điểm danh chưa đồng bộ`}
-          {waiting.length > 0 && failed.length > 0 && " · "}
-          {failed.length > 0 && `${failed.length} buổi bị từ chối`}
+          {[
+            waiting.length > 0 && `${waiting.length} buổi điểm danh chưa đồng bộ`,
+            failed.length > 0 && `${failed.length} buổi bị từ chối`,
+            noticed.length > 0 && `${noticed.length} buổi có lưu ý`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </Text>
         {waiting.length > 0 && (
           <TouchableOpacity
@@ -126,11 +144,22 @@ export default function PendingAttendanceBanner({
               >
                 {item.failedMessage
                   ? `Bị từ chối: ${item.failedMessage}`
-                  : `${item.records.length} học sinh · chờ gửi`}
+                  : item.sentNotice
+                    ? item.sentNotice
+                    : `${item.records.length} học sinh · chờ gửi`}
               </Text>
             </View>
-            <TouchableOpacity onPress={() => handleDiscard(item)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Xóa">
-              <Ionicons name="trash-outline" size={18} color="#9CA3AF" />
+            <TouchableOpacity
+              onPress={() => handleDiscard(item)}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={item.sentNotice ? "Đã xem" : "Xóa"}
+            >
+              <Ionicons
+                name={item.sentNotice ? "checkmark" : "trash-outline"}
+                size={18}
+                color="#9CA3AF"
+              />
             </TouchableOpacity>
           </View>
         ))}

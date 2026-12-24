@@ -9,11 +9,13 @@ import {
   SessionType,
   CreateSessionData,
   UpdateSessionData,
+  sessionErrorMessage,
+  type StudentConflicts,
 } from "@/lib/stores/schedule-store";
+import StudentConflictList from "./student-conflict-list";
 import { Class, useClassesStore } from "@/lib/stores/classes-store";
 import { Branch, useBranchesStore } from "@/lib/stores/branches-store";
 import { SUBJECT_LIST } from "@/lib/constants/subjects";
-import { notificationService } from "@/lib/services/notificationService.service";
 import { toast } from "react-toastify";
 import { toLocalDateString } from "@/lib/date";
 
@@ -101,6 +103,7 @@ export default function SessionFormModal({
   });
 
   const [conflictWarning, setConflictWarning] = useState<string | null>(null);
+  const [studentConflicts, setStudentConflicts] = useState<StudentConflicts | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Filter classes by selected branch, subject, and grade
@@ -233,46 +236,60 @@ export default function SessionFormModal({
     }
   }, [session, classes]);
 
-  // Check for conflicts when time changes
+  // Kiểm trùng lịch GV và HS của lớp khi đổi lớp/GV/giờ. Chỉ cảnh báo, không chặn lưu.
   useEffect(() => {
+    let stale = false;
     const checkForConflicts = async () => {
       if (
-        !formData.teacherId ||
+        (!formData.teacherId && !formData.classId) ||
         !formData.date ||
         !formData.startTime ||
         !formData.endTime
       ) {
         setConflictWarning(null);
+        setStudentConflicts(null);
         return;
       }
 
       const startDateTime = new Date(`${formData.date}T${formData.startTime}`);
       const endDateTime = new Date(`${formData.date}T${formData.endTime}`);
+      if (!(endDateTime > startDateTime)) {
+        setConflictWarning(null);
+        setStudentConflicts(null);
+        return;
+      }
 
       try {
         const result = await checkConflict({
-          teacherId: formData.teacherId,
+          ...(formData.teacherId ? { teacherId: formData.teacherId } : {}),
+          ...(formData.classId ? { classId: formData.classId } : {}),
           startTime: startDateTime.toISOString(),
           endTime: endDateTime.toISOString(),
           excludeSessionId: session?._id,
         });
+        if (stale) return;
 
-        if (result.hasConflict) {
-          setConflictWarning(
-            `⚠️ Giáo viên đã có ${result.conflicts.length} buổi học trùng thời gian này!`,
-          );
-        } else {
-          setConflictWarning(null);
-        }
+        setConflictWarning(
+          result.hasConflict
+            ? `⚠️ Giáo viên đã có ${result.conflicts.length} buổi học trùng thời gian này!`
+            : null,
+        );
+        setStudentConflicts(result.studentConflicts ?? null);
       } catch (error) {
+        // Không hiện lỗi: cảnh báo chỉ là gợi ý.
         console.error("Error checking conflict:", error);
+        if (!stale) setStudentConflicts(null);
       }
     };
 
     const debounceTimer = setTimeout(checkForConflicts, 500);
-    return () => clearTimeout(debounceTimer);
+    return () => {
+      stale = true;
+      clearTimeout(debounceTimer);
+    };
   }, [
     formData.teacherId,
+    formData.classId,
     formData.date,
     formData.startTime,
     formData.endTime,
@@ -393,28 +410,17 @@ export default function SessionFormModal({
         await createSession(createData as CreateSessionData);
       }
 
-      // Tự động bắn thông báo nếu là lịch học bù
-      if (formData.type === SessionType.Makeup && formData.classId) {
-        notificationService.notifyMakeUpClass({
-          classId: formData.classId,
-          className: selectedClass?.name || "Lớp học",
-          subject: formData.subject,
-          date: formData.date,
-          startTime: formData.startTime,
-          endTime: formData.endTime,
-          room: formData.room || "Chưa xác định"
-        }).then(() => {
-          toast.success("Đã gửi thông báo lịch học bù cho GV, HS và PH");
-        }).catch(err => {
-          console.error("Lỗi gửi thông báo học bù:", err);
-          toast.error("Không thể gửi thông báo tự động");
-        });
-      }
-
+      // Buổi học bù đã duyệt: server tự báo HS và PH (không gọi notify-makeup để tránh báo hai lần).
       toast.success(session ? "Cập nhật thành công" : "Tạo buổi học thành công");
       onClose();
     } catch (error) {
       console.error("Error saving session:", error);
+      toast.error(
+        sessionErrorMessage(
+          error,
+          session ? "Không cập nhật được buổi học" : "Không tạo được buổi học",
+        ),
+      );
     }
   };
 
@@ -526,6 +532,11 @@ export default function SessionFormModal({
         {conflictWarning && (
           <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-yellow-800 text-sm">
             {conflictWarning}
+          </div>
+        )}
+        {studentConflicts && studentConflicts.total > 0 && (
+          <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+            <StudentConflictList conflicts={studentConflicts} />
           </div>
         )}
 
@@ -840,6 +851,7 @@ export default function SessionFormModal({
                       onClose();
                     } catch (error) {
                       console.error("Error deleting session:", error);
+                      toast.error(sessionErrorMessage(error, "Không xoá được buổi học"));
                     }
                   }
                 }}

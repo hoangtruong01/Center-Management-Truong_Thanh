@@ -15,10 +15,14 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
+import { formatDateVN } from "@/lib/format/date";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useFinanceStore } from "@/lib/stores/finance-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
+import { checkExpenseDate } from "@/lib/finance/expense";
+import { paidRateText } from "@/lib/finance/class-health";
+import ExpenseDateField from "@/components/finance/ExpenseDateField";
 
 const { width } = Dimensions.get("window");
 
@@ -71,9 +75,14 @@ function ExpenseModal({
       setError("Vui lòng nhập nội dung chi phí");
       return;
     }
+    const date = checkExpenseDate(expenseDate);
+    if (!date.ok) {
+      setError(date.message);
+      return;
+    }
     setIsSubmitting(true);
     try {
-      await onSubmit({ amount: numAmount, description: description.trim(), expenseDate });
+      await onSubmit({ amount: numAmount, description: description.trim(), expenseDate: date.value ?? "" });
       setAmount("");
       setDescription("");
       setExpenseDate(toLocalDateString());
@@ -135,12 +144,10 @@ function ExpenseModal({
           {/* Date */}
           <View style={modalStyles.field}>
             <Text style={modalStyles.label}>Ngày chi</Text>
-            <TextInput
-              style={modalStyles.input}
+            <ExpenseDateField
               value={expenseDate}
-              onChangeText={setExpenseDate}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor="#9CA3AF"
+              onChange={setExpenseDate}
+              inputStyle={modalStyles.input}
             />
           </View>
 
@@ -587,7 +594,7 @@ export default function FinanceScreen() {
                 <Text style={styles.sectionTitle}>📅 Báo cáo lớp hàng tuần</Text>
                 <View style={styles.chartCard}>
                   <View style={styles.reportHeader}>
-                    <Text style={styles.reportDate}>Cập nhật: {new Date(weeklyClassReport.generatedAt).toLocaleDateString("vi-VN")}</Text>
+                    <Text style={styles.reportDate}>Cập nhật: {formatDateVN(weeklyClassReport.generatedAt)}</Text>
                     <View style={styles.reportBadge}>
                       <Text style={styles.reportBadgeText}>{weeklyClassReport.summary.totalClasses} Lớp</Text>
                     </View>
@@ -633,7 +640,7 @@ export default function FinanceScreen() {
                       </View>
                       <View style={{ flex: 1, alignItems: "center" }}>
                         <Text style={[styles.tableCell, { color: "#3B82F6", fontWeight: "600" }]}>
-                          {item.paidRate}%
+                          {paidRateText(item.paidRate)}
                         </Text>
                       </View>
                       <View style={{ flex: 1.2, alignItems: "flex-end" }}>
@@ -699,7 +706,7 @@ export default function FinanceScreen() {
                       <View style={styles.expenseInfo}>
                         <Text style={styles.expenseDesc} numberOfLines={2}>{expense.description}</Text>
                         <Text style={styles.expenseDate}>
-                          {new Date(expense.expenseDate).toLocaleDateString("vi-VN")}
+                          {formatDateVN(expense.expenseDate)}
                         </Text>
                       </View>
                       <View style={styles.expenseRight}>

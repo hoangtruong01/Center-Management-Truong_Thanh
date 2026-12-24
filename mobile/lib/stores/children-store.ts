@@ -6,11 +6,15 @@ import api, { getAuthData } from "@/lib/api";
 // Only an id (not personal data) is stored, keyed by the parent account.
 const selectedChildKey = (parentId: string) => `selected-child:${parentId}`;
 
+/**
+ * A parent's child as GET /users/parent/:id/children returns it to a parent
+ * (parent-child-view.ts: _id, name, email?, phone?, studentCode?, dateOfBirth?,
+ * avatarUrl?, status?, branchId?). No fullName on the server.
+ */
 export interface ChildInfo {
   _id: string;
   name: string;
-  fullName?: string;
-  email: string;
+  email?: string;
   avatarUrl?: string;
   studentCode?: string;
 }
@@ -19,6 +23,8 @@ interface ChildrenState {
   children: ChildInfo[];
   selectedChild: ChildInfo | null;
   isLoading: boolean;
+  /** last fetch failed (network or server error, not 401) */
+  loadFailed: boolean;
   /** parent whose children are loaded; used to remember the selected child */
   parentId: string | null;
 
@@ -31,6 +37,7 @@ export const useChildrenStore = create<ChildrenState>((set, get) => ({
   children: [],
   selectedChild: null,
   isLoading: false,
+  loadFailed: false,
   parentId: null,
 
   fetchChildren: async (parentId: string) => {
@@ -43,14 +50,13 @@ export const useChildrenStore = create<ChildrenState>((set, get) => ({
       return;
     }
 
-    set({ isLoading: true });
+    set({ isLoading: true, loadFailed: false });
     try {
       const response = await api.get(`/users/parent/${parentId}/children`);
       const childrenData: ChildInfo[] = Array.isArray(response.data)
         ? response.data.map((c: any) => ({
             _id: c._id,
-            name: c.fullName || c.name || "Học sinh",
-            fullName: c.fullName,
+            name: c.name || "Học sinh",
             email: c.email,
             avatarUrl: c.avatarUrl,
             studentCode: c.studentCode,
@@ -85,6 +91,7 @@ export const useChildrenStore = create<ChildrenState>((set, get) => ({
         set({ children: [], selectedChild: null });
         console.warn("[CHILDREN] Unauthorized while fetching children (401)");
       } else {
+        set({ loadFailed: true });
         console.error("[CHILDREN] Error fetching children:", error);
       }
     } finally {
@@ -102,6 +109,12 @@ export const useChildrenStore = create<ChildrenState>((set, get) => ({
   },
 
   reset: () => {
-    set({ children: [], selectedChild: null, isLoading: false, parentId: null });
+    set({
+      children: [],
+      selectedChild: null,
+      isLoading: false,
+      loadFailed: false,
+      parentId: null,
+    });
   },
 }));

@@ -91,14 +91,19 @@ export interface StudentGradeRecord {
   feedback?: string;
 }
 
+/**
+ * Students/parents get only { rank, studentName, averageScore, isMe };
+ * teachers/admins also get studentId, totals… Not a member of the class → 404.
+ */
 export interface ClassRankingItem {
-  studentId: string;
+  rank: number;
   studentName: string;
+  averageScore: number;
+  isMe?: boolean;
+  studentId?: string;
   studentCode?: string;
   avatar?: string;
-  averageScore: number;
-  totalGrades: number;
-  rank: number;
+  totalGrades?: number;
 }
 
 export interface StudentRankInfo {

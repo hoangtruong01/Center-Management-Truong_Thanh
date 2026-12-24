@@ -5,8 +5,8 @@ import {
   IsOptional,
   IsString,
   MaxLength,
-  MinLength,
 } from 'class-validator';
+import { IsNewPassword } from '../../common/security/password-policy';
 
 export class RegisterDto {
   @IsString()
@@ -28,8 +28,6 @@ export class RegisterDto {
   @IsMongoId()
   branchId?: string;
 
-  @IsString()
-  @MinLength(6)
-  @MaxLength(128)
+  @IsNewPassword()
   password: string;
 }

@@ -1,4 +1,5 @@
 "use client";
+import AccountSecuritySection from "@/components/account/account-security-section";
 import { useState, useEffect, useRef } from "react";
 import { Bounce, ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -25,6 +26,7 @@ import { ChevronDown, Camera } from "lucide-react";
 import NotificationCenter from "@/components/notification-center";
 import ImportUsersModal from "@/components/pages/import-users-modal";
 import ImportStudentsModal from "@/components/pages/import-students-modal";
+import TempPasswordNotice from "@/components/pages/temp-password-notice";
 import ClassFormModal from "@/components/pages/class-form-modal";
 import ClassStudentsModal from "@/components/pages/class-students-modal";
 import ClassDetailModal from "@/components/pages/class-detail-modal";
@@ -50,6 +52,9 @@ import PayrollTab from "@/components/admin/tabs/PayrollTab";
 /**
  * Tạm ẩn tab Lương: web gọi GET /admin/finance/payroll nhưng backend chưa có API tính lương
  * theo block (chỉ có báo chi lương / giáo viên xác nhận). Bật lại khi API được duyệt và làm xong.
+ * Cách tính lương (BE-16) chờ chủ dự án chốt; tỉ lệ "70/30" trong PayrollTab chưa phải số đã duyệt.
+ * Khi có GET payroll: teacherShare phải được làm tròn thành số nguyên VNĐ ở BE, vì
+ * POST /admin/finance/payroll/payout chỉ nhận amount nguyên (số lẻ bị 400 INVALID_PAYOUT_INPUT).
  */
 const PAYROLL_TAB_ENABLED = false;
 
@@ -85,76 +90,7 @@ type RankingCategory = "score" | "attendance";
 
 // Removed mock revenueByMonth - now using real data from API
 
-// Mock data này sẽ được thay thế bằng data thật từ API trong Tab Tài chính
 // financeSummary và financeChart đã bị xóa và thay bằng dữ liệu động
-
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const accounts = {
-  students: [
-    {
-      name: "Nguyễn Văn A",
-      email: "nguyenvana@email.com",
-      phone: "+84 123 456 789",
-      code: "HS001",
-      date: "2025-01-15",
-      avatar: "👨‍🎓",
-    },
-    {
-      name: "Trần Thị B",
-      email: "tranthib@email.com",
-      phone: "+84 987 654 321",
-      code: "HS002",
-      date: "2025-01-16",
-      avatar: "👩‍🎓",
-    },
-    {
-      name: "Lê Văn C",
-      email: "levanc@email.com",
-      phone: "+84 555 666 777",
-      code: "HS003",
-      date: "2025-01-17",
-      avatar: "👨‍🎓",
-    },
-  ],
-  parents: [
-    {
-      name: "Nguyễn Văn Anh",
-      email: "nguyenvanh@email.com",
-      phone: "+84 111 222 333",
-      children: "2 con",
-      date: "2025-01-10",
-      avatar: "👨",
-    },
-    {
-      name: "Trần Thị Mai",
-      email: "tranthimai@email.com",
-      phone: "+84 222 333 444",
-      children: "1 con",
-      date: "2025-01-12",
-      avatar: "👩",
-    },
-  ],
-  teachers: [
-    {
-      name: "Cô Nguyễn Thị C",
-      email: "cothic@email.com",
-      phone: "+84 444 555 666",
-      subject: "Toán",
-      experience: "5 năm kinh nghiệm",
-      date: "2025-01-05",
-      avatar: "👩‍🏫",
-    },
-    {
-      name: "Thầy Trần Văn D",
-      email: "thaytrand@email.com",
-      phone: "+84 777 888 999",
-      subject: "Anh Văn",
-      experience: "8 năm kinh nghiệm",
-      date: "2025-01-05",
-      avatar: "👨‍🏫",
-    },
-  ],
-};
 
 // Removed mock pieData - now using real studentsBySubject from API
 
@@ -189,6 +125,16 @@ interface BranchOption {
   phone?: string;
   status?: "active" | "inactive";
 }
+
+// Trạng thái tài khoản: khớp UserStatus của BE (pending | active | locked)
+const USER_STATUS_OPTIONS = [
+  { value: "active", label: "Đang hoạt động", color: "bg-green-100 text-green-700" },
+  { value: "locked", label: "Đã khoá", color: "bg-red-100 text-red-700" },
+  { value: "pending", label: "Chờ duyệt", color: "bg-yellow-100 text-yellow-700" },
+] as const;
+
+const findUserStatus = (status?: string) =>
+  USER_STATUS_OPTIONS.find((option) => option.value === status);
 
 // Modal chi tiết tài khoản
 interface UserDetail {
@@ -290,18 +236,11 @@ function UserDetailModal({
     }
   };
 
-  const getStatusLabel = (status?: string) => {
-    switch (status) {
-      case "active":
-        return { label: "Hoạt động", color: "bg-green-100 text-green-700" };
-      case "pending":
-        return { label: "Chờ duyệt", color: "bg-yellow-100 text-yellow-700" };
-      case "inactive":
-        return { label: "Ngừng hoạt động", color: "bg-red-100 text-red-700" };
-      default:
-        return { label: "Không xác định", color: "bg-gray-100 text-gray-700" };
-    }
-  };
+  const getStatusLabel = (status?: string) =>
+    findUserStatus(status) ?? {
+      label: "Không rõ",
+      color: "bg-gray-100 text-gray-700",
+    };
 
   const roleInfo = getRoleLabel(user.role);
   const statusInfo = getStatusLabel(user.status);
@@ -676,7 +615,8 @@ function EditUserModal({
     branchId: user.branchId || "",
     dateOfBirth: user.dateOfBirth ? user.dateOfBirth.split("T")[0] : "",
     gender: user.gender || "",
-    status: user.status || "active",
+    // Trạng thái lạ hoặc trống → "" (Không rõ) và không gửi lên BE
+    status: (findUserStatus(user.status)?.value ?? "") as string,
     // Student fields
     parentName: user.parentName || "",
     parentPhone: user.parentPhone || "",
@@ -734,7 +674,7 @@ function EditUserModal({
       name: formData.name.trim(),
       phone: formData.phone.trim() || undefined,
       branchId: formData.branchId || undefined,
-      status: formData.status,
+      status: formData.status || undefined,
     };
 
     // Không update email vì email là unique identifier
@@ -918,9 +858,16 @@ function EditUserModal({
               }
               className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              <option value="active">Hoạt động</option>
-              <option value="pending">Chờ duyệt</option>
-              <option value="inactive">Ngừng hoạt động</option>
+              {formData.status === "" && (
+                <option value="" disabled>
+                  Không rõ
+                </option>
+              )}
+              {USER_STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -1944,6 +1891,7 @@ function SettingsModal({
               </>
             )}
           </div>
+          <AccountSecuritySection />
         </div>
       </Card>
     </div>
@@ -2240,6 +2188,12 @@ export default function AdminDashboard({
 
   // State for add user modal
   const [addUserLoading, setAddUserLoading] = useState(false);
+  // SEC-03 (3.1): mật khẩu tạm BE vừa sinh cho tài khoản mới, hiện đúng 1 lần.
+  const [createdTemp, setCreatedTemp] = useState<{
+    name: string;
+    email: string;
+    password: string;
+  } | null>(null);
   const [addUserError, setAddUserError] = useState<string | null>(null);
 
   // Kiểm tra xem user có phải admin không
@@ -2474,6 +2428,12 @@ export default function AdminDashboard({
         await deleteBranch(branchId);
       } catch (error) {
         console.error("Error deleting branch:", error);
+        // Store ném Error kèm câu BE trả về, vd 409 BRANCH_IN_USE: "Cơ sở còn lớp học hoặc tài khoản..."
+        toast.error(
+          error instanceof Error && error.message
+            ? error.message
+            : "Không xoá được cơ sở",
+        );
       }
     }
   };
@@ -2549,7 +2509,7 @@ export default function AdminDashboard({
         name: name.trim(),
         email: email.trim().toLowerCase(),
         phone: phone?.trim() || undefined,
-        password: "123456",
+        // Không gửi mật khẩu: BE sinh mật khẩu tạm ngẫu nhiên, trả về 1 lần.
         role,
         branchId: data.branchId,
       };
@@ -2594,14 +2554,22 @@ export default function AdminDashboard({
         if (childEmail) apiData.childEmail = childEmail.trim().toLowerCase();
       }
 
-      await createUser(apiData as unknown as Parameters<typeof createUser>[0]);
-      console.log("User created successfully!");
+      const created = await createUser(
+        apiData as unknown as Parameters<typeof createUser>[0],
+      );
 
       // Refresh users list
       await fetchUsers();
 
       // Close modal
       setShowModal(null);
+      if (created.tempPassword) {
+        setCreatedTemp({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          password: created.tempPassword,
+        });
+      }
     } catch (err: unknown) {
       console.error("Error creating user:", err);
 
@@ -2816,7 +2784,7 @@ export default function AdminDashboard({
               value="payroll"
               className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-lg data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-md transition-all"
             >
-              💵 Lương (70/30)
+              💵 Lương
             </TabsTrigger>
             )}
             <TabsTrigger
@@ -3046,6 +3014,20 @@ export default function AdminDashboard({
           isLoading={addUserLoading}
           error={addUserError}
         />
+      )}
+
+      {/* Mật khẩu tạm của tài khoản vừa tạo (chỉ hiện 1 lần) */}
+      {createdTemp && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <Card className="w-full max-w-md p-6">
+            <TempPasswordNotice
+              name={createdTemp.name}
+              email={createdTemp.email}
+              password={createdTemp.password}
+              onDone={() => setCreatedTemp(null)}
+            />
+          </Card>
+        </div>
       )}
 
       {/* Import Users Modal */}

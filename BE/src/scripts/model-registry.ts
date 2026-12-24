@@ -21,14 +21,17 @@ import { GradingSheetSchema } from '../grades/schemas/grading-sheet.schema';
 import { IncidentSchema } from '../incidents/schemas/incident.schema';
 import { InviteTokenSchema } from '../invites/schemas/invite-token.schema';
 import { InvoiceSchema } from '../tuition/schemas/invoice.schema';
+import { LoginAttemptSchema } from '../auth/login-attempts/login-attempt.schema';
 import { MessageSchema } from '../chat/schemas/message.schema';
 import { NotificationSchema } from '../notifications/schemas/notification.schema';
 import { OrderSchema } from '../orders/schemas/order.schema';
 import { PaymentSchema } from '../payments/schemas/payment.schema';
 import { PaymentTransactionSchema } from '../payments/schemas/payment-transaction.schema';
+import { PushTokenSchema } from '../push/schemas/push-token.schema';
 import { SessionSchema } from '../sessions/schemas/session.schema';
 import { StudentPaymentRequestSchema } from '../payment-requests/schemas/student-payment-request.schema';
 import { SubmissionSchema } from '../submissions/schemas/submission.schema';
+import { SubmissionFileSchema } from '../submissions/schemas/submission-file.schema';
 import { TeacherPayoutSchema } from '../finance/schemas/teacher-payout.schema';
 import { UserSchema } from '../users/schemas/user.schema';
 
@@ -56,14 +59,17 @@ export const MODEL_REGISTRY: RegisteredModel[] = [
   { name: 'Incident', schema: IncidentSchema },
   { name: 'InviteToken', schema: InviteTokenSchema },
   { name: 'Invoice', schema: InvoiceSchema },
+  { name: 'LoginAttempt', schema: LoginAttemptSchema },
   { name: 'Message', schema: MessageSchema },
   { name: 'Notification', schema: NotificationSchema },
   { name: 'Order', schema: OrderSchema },
   { name: 'Payment', schema: PaymentSchema },
   { name: 'PaymentTransaction', schema: PaymentTransactionSchema },
+  { name: 'PushToken', schema: PushTokenSchema },
   { name: 'Session', schema: SessionSchema },
   { name: 'StudentPaymentRequest', schema: StudentPaymentRequestSchema },
   { name: 'Submission', schema: SubmissionSchema },
+  { name: 'SubmissionFile', schema: SubmissionFileSchema },
   { name: 'TeacherPayout', schema: TeacherPayoutSchema },
   { name: 'User', schema: UserSchema },
 ];

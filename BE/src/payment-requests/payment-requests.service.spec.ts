@@ -32,6 +32,7 @@ describe('PaymentRequestsService financial controls', () => {
     studentRequestModel,
     userModel,
     classModel,
+    {} as any,
   );
 
   beforeEach(() => {

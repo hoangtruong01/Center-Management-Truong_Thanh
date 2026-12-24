@@ -5,6 +5,8 @@ import {
   IsString,
   Min,
   IsArray,
+  ArrayMaxSize,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -23,6 +25,7 @@ export class StudentGradeDto {
   @ApiPropertyOptional({ description: 'Nhận xét' })
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   feedback?: string;
 }
 
@@ -32,6 +35,7 @@ export class BulkGradeDto {
     type: [StudentGradeDto],
   })
   @IsArray()
+  @ArrayMaxSize(500)
   @ValidateNested({ each: true })
   @Type(() => StudentGradeDto)
   grades: StudentGradeDto[];

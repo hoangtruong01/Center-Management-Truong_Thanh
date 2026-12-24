@@ -10,8 +10,15 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { DASH } from "@/lib/format/date";
+import { fixedOrDash } from "@/lib/format/numbers";
 import { useState, useEffect, useCallback } from "react";
-import { useAuthStore, useLeaderboardStore } from "@/lib/stores";
+import {
+  useAuthStore,
+  useLeaderboardStore,
+  isOwnRow,
+  leaderboardRowKey,
+} from "@/lib/stores";
 
 const safeGoBack = () => {
   router.replace("/(tabs)");
@@ -33,51 +40,43 @@ export default function LeaderboardScreen() {
     leaderboard,
     myRank,
     loading,
+    error,
     fetchLeaderboard,
     fetchTeacherLeaderboard,
     fetchMyRank,
   } = useLeaderboardStore();
 
+  const role = user?.role;
+  // Non-admins are always limited to their own branch by the server (another
+  // branchId → 403); an account without a branch gets an empty board.
+  const noBranch = role !== "teacher" && role !== "admin" && !user?.branchId;
+  const ownLabel = role === "parent" ? "Con bạn" : "Bạn";
+
+  const load = useCallback(async () => {
+    if (role === "teacher") {
+      await fetchTeacherLeaderboard({ limit: 20 });
+    } else {
+      const params: { branchId?: string; limit: number } = { limit: 20 };
+      if (role === "admin" && user?.branchId) params.branchId = user.branchId;
+      await fetchLeaderboard(params);
+    }
+    if (role === "student") {
+      await fetchMyRank();
+    }
+  }, [fetchLeaderboard, fetchTeacherLeaderboard, fetchMyRank, role, user?.branchId]);
+
   // Fetch leaderboard data on mount
   useEffect(() => {
-    if (user?.role === "teacher") {
-      fetchTeacherLeaderboard({ limit: 20 });
-    } else {
-      // Student/parent: filter by their branch
-      const params: { branchId?: string; limit: number } = { limit: 20 };
-      if (user?.branchId) {
-        params.branchId = user.branchId;
-      }
-      fetchLeaderboard(params);
-    }
-    if (user?.role === "student") {
-      fetchMyRank();
-    }
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Pull to refresh
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    if (user?.role === "teacher") {
-      await fetchTeacherLeaderboard({ limit: 20 });
-    } else {
-      const params: { branchId?: string; limit: number } = { limit: 20 };
-      if (user?.branchId) {
-        params.branchId = user.branchId;
-      }
-      await fetchLeaderboard(params);
-    }
-    if (user?.role === "student") {
-      await fetchMyRank();
-    }
+    await load();
     setRefreshing(false);
-  }, [
-    fetchLeaderboard,
-    fetchTeacherLeaderboard,
-    fetchMyRank,
-    user?.role,
-    user?.branchId,
-  ]);
+  }, [load]);
 
   // Get current leaderboard data based on active tab
   const currentScoreData = leaderboard?.score || [];
@@ -181,7 +180,12 @@ export default function LeaderboardScreen() {
         >
           {item.averageScore?.toFixed(1)} điểm
         </Text>
-        <Text style={styles.podiumDetail}>{item.totalGrades} bài KT</Text>
+        {typeof item.totalGrades === "number" && (
+          <Text style={styles.podiumDetail}>{item.totalGrades} bài KT</Text>
+        )}
+        {isOwnRow(item, user?._id) && (
+          <Text style={styles.ownTag}>{ownLabel}</Text>
+        )}
       </View>
     );
   };
@@ -250,9 +254,15 @@ export default function LeaderboardScreen() {
         >
           {item.attendanceRate?.toFixed(1)}%
         </Text>
-        <Text style={styles.podiumDetail}>
-          {item.presentCount}/{item.totalSessions} buổi
-        </Text>
+        {typeof item.presentCount === "number" &&
+          typeof item.totalSessions === "number" && (
+            <Text style={styles.podiumDetail}>
+              {item.presentCount}/{item.totalSessions} buổi
+            </Text>
+          )}
+        {isOwnRow(item, user?._id) && (
+          <Text style={styles.ownTag}>{ownLabel}</Text>
+        )}
       </View>
     );
   };
@@ -313,7 +323,7 @@ export default function LeaderboardScreen() {
             <View style={styles.summaryItem}>
               <Ionicons name="people" size={20} color="#3B82F6" />
               <Text style={styles.summaryValue}>
-                {leaderboard.summary.totalStudents}
+                {leaderboard.summary.totalStudents ?? DASH}
               </Text>
               <Text style={styles.summaryLabel}>Học sinh</Text>
             </View>
@@ -321,7 +331,7 @@ export default function LeaderboardScreen() {
             <View style={styles.summaryItem}>
               <Ionicons name="school" size={20} color="#F59E0B" />
               <Text style={styles.summaryValue}>
-                {leaderboard.summary.averageScore?.toFixed(1) || "0"}
+                {fixedOrDash(leaderboard.summary.averageScore, 1)}
               </Text>
               <Text style={styles.summaryLabel}>TB điểm</Text>
             </View>
@@ -329,14 +339,38 @@ export default function LeaderboardScreen() {
             <View style={styles.summaryItem}>
               <Ionicons name="calendar" size={20} color="#10B981" />
               <Text style={styles.summaryValue}>
-                {leaderboard.summary.averageAttendanceRate?.toFixed(0) || "0"}%
+                {typeof leaderboard.summary.averageAttendanceRate === "number"
+                  ? `${leaderboard.summary.averageAttendanceRate.toFixed(0)}%`
+                  : DASH}
               </Text>
               <Text style={styles.summaryLabel}>Chuyên cần</Text>
             </View>
           </View>
         )}
 
-        {activeTab === "score" ? (
+        {error && (
+          <View style={styles.errorBanner}>
+            <Ionicons name="alert-circle-outline" size={18} color="#B91C1C" />
+            <Text style={styles.errorText}>{error}</Text>
+            <TouchableOpacity
+              onPress={onRefresh}
+              accessibilityRole="button"
+              accessibilityLabel="Thử lại"
+            >
+              <Text style={styles.errorRetry}>Thử lại</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {noBranch && !error ? (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="business-outline" size={64} color="#D1D5DB" />
+            <Text style={styles.emptyText}>Chưa có bảng xếp hạng</Text>
+            <Text style={styles.emptyHint}>
+              Tài khoản chưa được gắn với cơ sở nào. Vui lòng liên hệ trung tâm.
+            </Text>
+          </View>
+        ) : activeTab === "score" ? (
           // SCORE LEADERBOARD
           <>
             {currentScoreData.length >= 3 ? (
@@ -348,21 +382,23 @@ export default function LeaderboardScreen() {
                 {/* Rank 3 */}
                 {renderScorePodiumItem(currentScoreData[2], 3)}
               </View>
-            ) : currentScoreData.length === 0 ? (
+            ) : currentScoreData.length === 0 && !error ? (
               <View style={styles.emptyContainer}>
                 <Ionicons name="trophy-outline" size={64} color="#D1D5DB" />
                 <Text style={styles.emptyText}>Chưa có dữ liệu xếp hạng</Text>
               </View>
             ) : null}
 
-            {/* List remaining */}
+            {/* List remaining (all rows when there are fewer than 3) */}
             <View style={styles.listContainer}>
-              {currentScoreData.slice(3).map((item) => (
+              {currentScoreData
+                .slice(currentScoreData.length >= 3 ? 3 : 0)
+                .map((item, index) => (
                 <View
-                  key={item.studentId}
+                  key={leaderboardRowKey(item, index)}
                   style={[
                     styles.listItem,
-                    user?._id === item.studentId && styles.listItemHighlight,
+                    isOwnRow(item, user?._id) && styles.listItemHighlight,
                   ]}
                 >
                   <Text style={styles.listRank}>{item.rank}</Text>
@@ -373,9 +409,13 @@ export default function LeaderboardScreen() {
                   </View>
                   <View style={styles.listInfo}>
                     <Text style={styles.listName}>{item.studentName}</Text>
-                    <Text style={styles.listSubtext}>
-                      {item.totalGrades} bài kiểm tra
-                    </Text>
+                    {typeof item.totalGrades === "number" ? (
+                      <Text style={styles.listSubtext}>
+                        {item.totalGrades} bài kiểm tra
+                      </Text>
+                    ) : isOwnRow(item, user?._id) ? (
+                      <Text style={styles.listSubtext}>{ownLabel}</Text>
+                    ) : null}
                   </View>
                   <View style={styles.listScoreContainer}>
                     <Text style={styles.listScore}>
@@ -399,21 +439,23 @@ export default function LeaderboardScreen() {
                 {/* Rank 3 */}
                 {renderAttendancePodiumItem(currentAttendanceData[2], 3)}
               </View>
-            ) : currentAttendanceData.length === 0 ? (
+            ) : currentAttendanceData.length === 0 && !error ? (
               <View style={styles.emptyContainer}>
                 <Ionicons name="calendar-outline" size={64} color="#D1D5DB" />
                 <Text style={styles.emptyText}>Chưa có dữ liệu chuyên cần</Text>
               </View>
             ) : null}
 
-            {/* List remaining */}
+            {/* List remaining (all rows when there are fewer than 3) */}
             <View style={styles.listContainer}>
-              {currentAttendanceData.slice(3).map((item) => (
+              {currentAttendanceData
+                .slice(currentAttendanceData.length >= 3 ? 3 : 0)
+                .map((item, index) => (
                 <View
-                  key={item.studentId}
+                  key={leaderboardRowKey(item, index)}
                   style={[
                     styles.listItem,
-                    user?._id === item.studentId && styles.listItemHighlight,
+                    isOwnRow(item, user?._id) && styles.listItemHighlight,
                   ]}
                 >
                   <Text style={styles.listRank}>{item.rank}</Text>
@@ -426,9 +468,14 @@ export default function LeaderboardScreen() {
                   </View>
                   <View style={styles.listInfo}>
                     <Text style={styles.listName}>{item.studentName}</Text>
-                    <Text style={styles.listSubtext}>
-                      {item.presentCount}/{item.totalSessions} buổi
-                    </Text>
+                    {typeof item.presentCount === "number" &&
+                    typeof item.totalSessions === "number" ? (
+                      <Text style={styles.listSubtext}>
+                        {item.presentCount}/{item.totalSessions} buổi
+                      </Text>
+                    ) : isOwnRow(item, user?._id) ? (
+                      <Text style={styles.listSubtext}>{ownLabel}</Text>
+                    ) : null}
                   </View>
                   <View style={styles.listScoreContainer}>
                     <Text style={[styles.listScore, { color: "#10B981" }]}>
@@ -457,7 +504,7 @@ export default function LeaderboardScreen() {
                 <Text style={styles.myRankText}>#{myCurrentRank}</Text>
               </View>
               <Text style={styles.myRankTotal}>
-                / {myRank?.totalStudents || 0} học sinh
+                / {myRank?.totalStudents || DASH} học sinh
               </Text>
             </View>
           </View>
@@ -647,6 +694,44 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#9CA3AF",
     marginTop: 2,
+  },
+  ownTag: {
+    marginTop: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: "#DBEAFE",
+    color: "#1D4ED8",
+    fontSize: 11,
+    fontWeight: "600",
+    overflow: "hidden",
+  },
+  emptyHint: {
+    marginTop: 6,
+    paddingHorizontal: 32,
+    fontSize: 13,
+    color: "#9CA3AF",
+    textAlign: "center",
+  },
+  errorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: "#FEF2F2",
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 13,
+    color: "#B91C1C",
+  },
+  errorRetry: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#1D4ED8",
   },
   listContainer: {
     padding: 16,

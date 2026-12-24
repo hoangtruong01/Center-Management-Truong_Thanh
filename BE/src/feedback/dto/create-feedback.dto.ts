@@ -7,6 +7,8 @@ import {
   Min,
   ValidateNested,
   IsEnum,
+  IsMongoId,
+  MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -38,15 +40,17 @@ export class EvaluationCriteriaDto {
 }
 
 export class CreateFeedbackDto {
-  @IsString()
+  @IsMongoId()
   teacherId: string;
 
+  /** HS: lớp có GV này dạy và HS đang học. Bỏ trống thì server tự chọn nếu chỉ có 1 lớp hợp lệ. */
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   classId?: string;
 
+  /** HS: bắt buộc, đợt đang mở và áp dụng cho lớp đó (G5b-6). */
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   evaluationPeriodId?: string;
 
   @IsNumber()
@@ -61,6 +65,7 @@ export class CreateFeedbackDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
   comment?: string;
 
   @IsOptional()

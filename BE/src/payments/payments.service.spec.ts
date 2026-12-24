@@ -55,7 +55,13 @@ function buildService() {
     updateMany: jest.fn(async () => ({ modifiedCount: 1 })),
   });
   const transactionModel: any = jest.fn();
-  const userModel: any = { findById: jest.fn(), findOne: jest.fn() };
+  const userModel: any = {
+    findById: jest.fn(),
+    findOne: jest.fn(),
+    // Tra phụ huynh của học sinh khi gửi thông báo (BE-17); mặc định không có ai
+    find: jest.fn(() => query([])),
+  };
+  const notifications: any = { createOnce: jest.fn(async () => true) };
   const branchModel: any = { findById: jest.fn() };
   const paymentRequestsService: any = {
     markAsPaid: jest.fn(async () => undefined),
@@ -90,10 +96,12 @@ function buildService() {
     chatGateway,
     payosGateway,
     authz,
+    notifications,
   );
 
   return {
     service,
+    notifications,
     paymentModel,
     transactionModel,
     userModel,
@@ -919,6 +927,167 @@ describe('PaymentsService: tiền mặt đang chờ (PENDING_CASH)', () => {
         'nhầm',
       ),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+// ============================================================
+describe('PaymentsService: thông báo tự động (BE-17)', () => {
+  let ctx: ReturnType<typeof buildService>;
+  beforeEach(() => {
+    ctx = buildService();
+  });
+
+  const recipientsOf = (key: string) =>
+    ctx.notifications.createOnce.mock.calls
+      .filter(([, k]: any[]) => k === key)
+      .map(([dto]: any[]) => dto.userId)
+      .sort();
+
+  it('admin xác nhận tiền mặt: báo người trả, học sinh và phụ huynh, dedupe theo paymentId', async () => {
+    const parentId = new Types.ObjectId();
+    const payment = makePayment({
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.PENDING_CASH,
+      subjectName: 'Toán 9',
+    });
+    ctx.paymentModel.findById.mockImplementation(async () => payment);
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => ({
+      ...payment,
+      status: PaymentStatus.SUCCESS,
+    }));
+    ctx.userModel.findById.mockReturnValue(
+      query({ name: 'Nguyễn Văn A', email: 'hs@example.com' }),
+    );
+    ctx.userModel.find.mockImplementation(() => query([{ _id: parentId }]));
+
+    await ctx.service.confirmCashPayment(
+      { paymentId: payment._id.toString() },
+      new Types.ObjectId().toString(),
+    );
+
+    const key = `payment:success:${payment._id.toString()}`;
+    expect(recipientsOf(key)).toEqual(
+      [payment.paidBy, payment.studentId, parentId].map(String).sort(),
+    );
+    const [dto] = ctx.notifications.createOnce.mock.calls[0] as any[];
+    expect(dto).toMatchObject({
+      title: 'Thanh toán thành công',
+      type: 'success',
+      studentId: payment.studentId.toString(),
+    });
+    expect(dto.body).toContain('1.500.000đ');
+    expect(dto.body).toContain('tiền mặt');
+    expect(dto.body).toContain('Toán 9');
+    // Tra phụ huynh theo cả childrenIds và childEmail của học sinh
+    const [filter] = ctx.userModel.find.mock.calls[0] as any[];
+    expect(filter.role).toBe(UserRole.Parent);
+    expect(filter.$or).toHaveLength(2);
+  });
+
+  it('người trả cũng là học sinh: chỉ 1 thông báo cho người đó', async () => {
+    const studentId = new Types.ObjectId();
+    const payment = makePayment({
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.PENDING_CASH,
+      paidBy: studentId,
+      studentId,
+    });
+    ctx.paymentModel.findById.mockImplementation(async () => payment);
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => ({
+      ...payment,
+      status: PaymentStatus.SUCCESS,
+    }));
+    ctx.userModel.findById.mockReturnValue(query(null));
+
+    await ctx.service.confirmCashPayment(
+      { paymentId: payment._id.toString() },
+      new Types.ObjectId().toString(),
+    );
+
+    expect(ctx.notifications.createOnce).toHaveBeenCalledTimes(1);
+  });
+
+  it('webhook gửi lại lần 2 (đã SUCCESS) không tạo thêm thông báo', async () => {
+    const payment = makePayment({
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.PENDING_CASH,
+    });
+    ctx.paymentModel.findById.mockImplementation(async () => payment);
+    // Lời gọi trùng: cập nhật có điều kiện không khớp
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => null);
+
+    await ctx.service.confirmCashPayment(
+      { paymentId: payment._id.toString() },
+      new Types.ObjectId().toString(),
+    );
+
+    expect(ctx.notifications.createOnce).not.toHaveBeenCalled();
+  });
+
+  it('lỗi tạo thông báo không làm hỏng việc xác nhận thanh toán', async () => {
+    const payment = makePayment({
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.PENDING_CASH,
+    });
+    ctx.paymentModel.findById.mockImplementation(async () => payment);
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => ({
+      ...payment,
+      status: PaymentStatus.SUCCESS,
+    }));
+    ctx.userModel.findById.mockReturnValue(query(null));
+    ctx.notifications.createOnce.mockImplementation(async () => {
+      throw new Error('db down');
+    });
+
+    const result = await ctx.service.confirmCashPayment(
+      { paymentId: payment._id.toString() },
+      new Types.ObjectId().toString(),
+    );
+
+    expect(result.success).toBe(true);
+    expect(ctx.paymentRequestsService.markAsPaid).toHaveBeenCalled();
+  });
+
+  it('admin huỷ yêu cầu tiền mặt: báo người tạo yêu cầu và học sinh kèm lý do', async () => {
+    const payment = makePayment({
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.PENDING_CASH,
+      amount: 2_000_000,
+    });
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => ({
+      ...payment,
+      status: PaymentStatus.CANCELLED,
+    }));
+
+    await ctx.service.cancelCashPayment(
+      payment._id.toString(),
+      new Types.ObjectId().toString(),
+      'Phụ huynh chuyển sang trả online',
+    );
+
+    const key = `payment:cash-cancelled:${payment._id.toString()}`;
+    expect(recipientsOf(key)).toEqual(
+      [payment.paidBy, payment.studentId].map(String).sort(),
+    );
+    const [dto] = ctx.notifications.createOnce.mock.calls[0] as any[];
+    expect(dto.body).toBe(
+      'Yêu cầu nộp tiền mặt 2.000.000đ đã được trung tâm huỷ. Lý do: Phụ huynh chuyển sang trả online. Bạn có thể thanh toán lại.',
+    );
+    expect(dto.studentId).toBe(payment.studentId.toString());
+  });
+
+  it('huỷ thất bại (409) thì không gửi thông báo', async () => {
+    const payment = makePayment({
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.SUCCESS,
+    });
+    ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => null);
+    ctx.paymentModel.findById.mockImplementation(async () => payment);
+
+    await expect(
+      ctx.service.cancelCashPayment(payment._id.toString(), new Types.ObjectId().toString(), 'x'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(ctx.notifications.createOnce).not.toHaveBeenCalled();
   });
 });
 

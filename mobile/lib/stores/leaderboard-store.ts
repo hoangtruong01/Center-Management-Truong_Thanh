@@ -1,28 +1,56 @@
 import { create } from "zustand";
 import { api } from "@/lib/api";
+import { friendlyError } from "@/lib/errors";
 
+/**
+ * Rows differ by viewer (BE grades e4e08f0):
+ * - student/parent: only { rank, studentName, averageScore | attendanceRate, isMe },
+ *   at most 20 rows.
+ * - teacher/admin: full rows (studentId, totals…), no isMe.
+ */
 export interface ScoreLeaderboardItem {
   rank: number;
-  studentId: string;
   studentName: string;
+  averageScore: number;
+  isMe?: boolean;
+  studentId?: string;
   studentCode?: string;
   avatarUrl?: string;
-  averageScore: number;
-  totalGrades: number;
+  totalGrades?: number;
   className?: string;
 }
 
 export interface AttendanceLeaderboardItem {
   rank: number;
-  studentId: string;
   studentName: string;
+  attendanceRate: number;
+  isMe?: boolean;
+  studentId?: string;
   studentCode?: string;
   avatarUrl?: string;
-  attendanceRate: number;
-  presentCount: number;
-  totalSessions: number;
-  daysEnrolled: number;
+  presentCount?: number;
+  totalSessions?: number;
+  daysEnrolled?: number;
 }
+
+/** Row belongs to the viewer (student) or one of their children (parent). */
+export const isOwnRow = (
+  item: { isMe?: boolean; studentId?: string },
+  userId?: string,
+) => item.isMe === true || (!!userId && !!item.studentId && item.studentId === userId);
+
+/** Stable key without studentId (no longer sent to students/parents). */
+export const leaderboardRowKey = (
+  item: { rank: number; studentName?: string; studentId?: string },
+  index: number,
+) => item.studentId || `${item.rank}-${item.studentName ?? ""}-${index}`;
+
+const leaderboardErrorMessage = (error: any) => {
+  const status = error?.response?.status;
+  if (status === 403) return "Bạn chỉ xem được bảng xếp hạng của cơ sở mình.";
+  if (status === 404) return "Không tìm thấy lớp, hoặc bạn không thuộc lớp này.";
+  return friendlyError(error, "Không tải được bảng xếp hạng. Vui lòng thử lại.");
+};
 
 export interface LeaderboardSummary {
   totalStudents: number;
@@ -89,9 +117,7 @@ export const useLeaderboardStore = create<LeaderboardState>((set) => ({
       const res = await api.get(url);
       set({ leaderboard: res.data, loading: false });
     } catch (error: any) {
-      const message =
-        error?.response?.data?.message || "Lỗi khi tải bảng xếp hạng";
-      set({ error: message, loading: false });
+      set({ error: leaderboardErrorMessage(error), loading: false });
     }
   },
 
@@ -108,9 +134,7 @@ export const useLeaderboardStore = create<LeaderboardState>((set) => ({
       const res = await api.get(url);
       set({ leaderboard: res.data, loading: false });
     } catch (error: any) {
-      const message =
-        error?.response?.data?.message || "Lỗi khi tải bảng xếp hạng";
-      set({ error: message, loading: false });
+      set({ error: leaderboardErrorMessage(error), loading: false });
     }
   },
 
@@ -119,7 +143,9 @@ export const useLeaderboardStore = create<LeaderboardState>((set) => ({
       const res = await api.get("/grades/leaderboard/my-rank");
       set({ myRank: res.data });
     } catch (error: any) {
-      console.error("Failed to fetch my rank:", error);
+      // Footer is optional: hide it rather than show an old rank.
+      set({ myRank: null });
+      console.warn("[leaderboard] my-rank failed", error?.message);
     }
   },
 

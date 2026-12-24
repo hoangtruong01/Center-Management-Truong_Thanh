@@ -7,6 +7,7 @@ import { ChatGateway } from './chat.gateway';
 import { Message, MessageSchema } from './schemas/message.schema';
 import { UsersModule } from '../users/users.module';
 import { ClassEntity, ClassSchema } from '../classes/schemas/class.schema';
+import { User, UserSchema } from '../users/schemas/user.schema';
 import { getJwtConfig } from '../config/jwt.config';
 
 @Module({
@@ -14,6 +15,7 @@ import { getJwtConfig } from '../config/jwt.config';
     MongooseModule.forFeature([
       { name: Message.name, schema: MessageSchema },
       { name: ClassEntity.name, schema: ClassSchema },
+      { name: User.name, schema: UserSchema },
     ]),
     JwtModule.registerAsync({
       useFactory: () => getJwtConfig(),

@@ -13,13 +13,40 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
+import {
+  avatarErrorMessage,
+  profileBody,
+  profileErrorMessage,
+  profileFormError,
+  savedPhone,
+} from "@/lib/profile/update";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useAuthStore, getUserDisplayName } from "@/lib/stores";
 import { useUiStore } from "@/lib/stores/ui-store";
 import api from "@/lib/api";
+import { saveTokensFromResponse } from "@/lib/auth/session-tokens";
 import * as ImagePicker from "expo-image-picker";
+import PushSettingsRow from "@/components/push/PushSettingsRow";
+import { usePushStore } from "@/lib/push/use-push";
+import {
+  isRegisteredFor,
+  registerPushToken,
+  unregisterPushToken,
+} from "@/lib/push/push";
+import {
+  LOGOUT_ALL_BUSY,
+  LOGOUT_ALL_CONFIRM_BODY,
+  LOGOUT_ALL_CONFIRM_OK,
+  LOGOUT_ALL_CONFIRM_TITLE,
+  LOGOUT_ALL_ERROR_FALLBACK,
+  LOGOUT_ALL_ERROR_TITLE,
+  LOGOUT_ALL_LABEL,
+  LOGOUT_ALL_SUCCESS_TITLE,
+  logoutAllDevices,
+  reRegisterPushAfterPasswordChange,
+} from "@/lib/auth/logout-all";
 
 const CLOUDINARY_CLOUD_NAME = "dtwbakrv7";
 const CLOUDINARY_UPLOAD_PRESET = "sdn_upload";
@@ -73,6 +100,9 @@ const getRoleConfig = (role: string) => {
 
 export default function ProfileScreen() {
   const { user, logout, updateUser } = useAuthStore();
+  const pushVisible = usePushStore(
+    (s) => s.permission !== "unavailable" && !!user && s.userId === user._id,
+  );
   const roleConfig = getRoleConfig(user?.role || "");
   const { theme, setTheme, isDark } = useUiStore();
 
@@ -109,21 +139,21 @@ export default function ProfileScreen() {
       }
       Alert.alert("Thành công", "Đã cập nhật ảnh đại diện");
     } catch (error: any) {
-      Alert.alert("Lỗi", "Không thể cập nhật ảnh đại diện. Vui lòng thử lại.");
+      Alert.alert("Lỗi", avatarErrorMessage(error));
     } finally {
       setIsUploadingAvatar(false);
     }
   };
 
   const [profileForm, setProfileForm] = useState({
-    fullName: user?.fullName || user?.name || "",
+    fullName: user?.name || "",
     phone: user?.phone || "",
   });
 
   useEffect(() => {
     if (user) {
       setProfileForm({
-        fullName: user.fullName || user.name || "",
+        fullName: user.name || "",
         phone: user.phone || "",
       });
     }
@@ -152,37 +182,69 @@ export default function ProfileScreen() {
   };
 
   const handleUpdateProfile = async () => {
-    if (!profileForm.fullName.trim()) {
-      Alert.alert("Lỗi", "Vui lòng nhập họ tên");
+    // Same rules as UpdateMyProfileDto, checked before sending
+    const formError = profileFormError(profileForm);
+    if (formError) {
+      Alert.alert("Lỗi", formError);
       return;
     }
 
     setIsUpdating(true);
     try {
-      await api.patch("/users/me/profile", {
-        name: profileForm.fullName.trim(),
-        phone: profileForm.phone.trim() || undefined,
-      });
+      // phone "" = clear the number on the server
+      const body = profileBody(profileForm);
+      await api.patch("/users/me/profile", body);
 
       if (updateUser) {
         updateUser({
           ...user!,
-          name: profileForm.fullName.trim(),
-          fullName: profileForm.fullName.trim(),
-          phone: profileForm.phone.trim(),
+          name: body.name,
+          phone: savedPhone(body.phone),
         });
       }
 
       Alert.alert("Thành công", "Đã cập nhật thông tin cá nhân");
       setShowProfileModal(false);
     } catch (error: any) {
-      Alert.alert(
-        "Lỗi",
-        friendlyError(error, "Không thể cập nhật thông tin"),
-      );
+      Alert.alert("Lỗi", profileErrorMessage(error));
     } finally {
       setIsUpdating(false);
     }
+  };
+
+  const [isLoggingOutAll, setIsLoggingOutAll] = useState(false);
+
+  const handleLogoutAll = () => {
+    if (isLoggingOutAll || !user?._id) return;
+    const userId = user._id;
+    Alert.alert(LOGOUT_ALL_CONFIRM_TITLE, LOGOUT_ALL_CONFIRM_BODY, [
+      { text: "Huỷ", style: "cancel" },
+      {
+        text: LOGOUT_ALL_CONFIRM_OK,
+        style: "destructive",
+        onPress: async () => {
+          setIsLoggingOutAll(true);
+          const result = await logoutAllDevices({
+            userId,
+            isRegisteredFor,
+            unregisterPush: unregisterPushToken,
+            registerPush: registerPushToken,
+            postLogoutAll: () => api.post("/auth/logout-all"),
+            logout,
+          });
+          setIsLoggingOutAll(false);
+          if (result.ok) {
+            router.replace("/(auth)/login");
+            Alert.alert(LOGOUT_ALL_SUCCESS_TITLE, result.message);
+          } else {
+            Alert.alert(
+              LOGOUT_ALL_ERROR_TITLE,
+              friendlyError(result.error, LOGOUT_ALL_ERROR_FALLBACK),
+            );
+          }
+        },
+      },
+    ]);
   };
 
   const handleChangePassword = async () => {
@@ -190,8 +252,8 @@ export default function ProfileScreen() {
       Alert.alert("Lỗi", "Vui lòng nhập mật khẩu hiện tại");
       return;
     }
-    if (!passwordForm.newPassword || passwordForm.newPassword.length < 6) {
-      Alert.alert("Lỗi", "Mật khẩu mới phải có ít nhất 6 ký tự");
+    if (!passwordForm.newPassword || passwordForm.newPassword.length < 8) {
+      Alert.alert("Lỗi", "Mật khẩu mới phải có ít nhất 8 ký tự");
       return;
     }
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
@@ -201,9 +263,18 @@ export default function ProfileScreen() {
 
     setIsUpdating(true);
     try {
-      await api.post("/auth/change-password", {
+      const res = await api.post("/auth/change-password", {
         currentPassword: passwordForm.currentPassword,
         newPassword: passwordForm.newPassword,
+      });
+      // SEC-03 (3.2): đổi mật khẩu thu hồi mọi token cũ, kể cả của máy này.
+      // Lưu token mới server trả về để không bị đăng xuất.
+      await saveTokensFromResponse(res.data, useAuthStore.getState().applyTokens);
+      // BE drops the account's push tokens on a password change: register
+      // this phone again (best effort, does not block).
+      void reRegisterPushAfterPasswordChange(user?._id, {
+        isRegisteredFor,
+        registerPush: registerPushToken,
       });
 
       Alert.alert("Thành công", "Đã đổi mật khẩu thành công");
@@ -235,7 +306,7 @@ export default function ProfileScreen() {
           color: "#3B82F6",
           onPress: () => {
             setProfileForm({
-              fullName: user?.fullName || user?.name || "",
+              fullName: user?.name || "",
               phone: user?.phone || "",
             });
             setShowProfileModal(true);
@@ -257,6 +328,13 @@ export default function ProfileScreen() {
           label: "Giao diện",
           color: "#6366F1",
           onPress: () => setShowThemeModal(true),
+        },
+        {
+          icon: "phone-portrait-outline" as const,
+          label: isLoggingOutAll ? LOGOUT_ALL_BUSY : LOGOUT_ALL_LABEL,
+          color: "#EF4444",
+          danger: true,
+          onPress: handleLogoutAll,
         },
       ],
     },
@@ -402,6 +480,13 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        {pushVisible && (
+          <View style={styles.menuSection}>
+            <Text style={styles.menuSectionTitle}>Thông báo</Text>
+            <PushSettingsRow isDark={isDark} />
+          </View>
+        )}
+
         {menuSections.map((section, sectionIndex) => (
           <View key={sectionIndex} style={styles.menuSection}>
             <Text style={styles.menuSectionTitle}>{section.title}</Text>
@@ -419,6 +504,7 @@ export default function ProfileScreen() {
                     index < section.items.length - 1 && styles.menuItemBorder,
                   ]}
                   onPress={item.onPress}
+                  disabled={"danger" in item && isLoggingOutAll}
                   activeOpacity={0.7}
                 >
                   <View
@@ -432,7 +518,13 @@ export default function ProfileScreen() {
                   <Text
                     style={[
                       styles.menuItemLabel,
-                      { color: isDark ? "#E5E7EB" : "#374151" },
+                      {
+                        color: "danger" in item
+                          ? "#EF4444"
+                          : isDark
+                            ? "#E5E7EB"
+                            : "#374151",
+                      },
                     ]}
                   >
                     {item.label}
@@ -574,7 +666,7 @@ export default function ProfileScreen() {
               <Ionicons name="key-outline" size={20} color="#6B7280" />
               <TextInput
                 style={styles.formInput}
-                placeholder="Nhập mật khẩu mới (ít nhất 6 ký tự)"
+                placeholder="Nhập mật khẩu mới (ít nhất 8 ký tự)"
                 placeholderTextColor="#9CA3AF"
                 secureTextEntry
                 value={passwordForm.newPassword}

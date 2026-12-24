@@ -7,6 +7,7 @@ import { UpdateInvoiceDto } from './dto/update-invoice.dto';
 import { UserDocument } from '../users/schemas/user.schema';
 import { UserRole } from '../common/enums/role.enum';
 import { User, UserDocument as UserDoc } from '../users/schemas/user.schema';
+import { AccessPolicyService, idVariantsOf, toActor } from '../common/authz';
 
 @Injectable()
 export class TuitionService {
@@ -15,6 +16,7 @@ export class TuitionService {
     private readonly model: Model<InvoiceDocument>,
     @InjectModel(User.name)
     private readonly userModel: Model<UserDoc>,
+    private readonly authz: AccessPolicyService,
   ) {}
 
   async create(dto: CreateInvoiceDto) {
@@ -30,48 +32,29 @@ export class TuitionService {
     return this.model.find({ studentId: user._id }).exec();
   }
 
-  // Lấy học phí của học sinh theo ID
+  // Lấy học phí của học sinh theo ID.
+  // Invoice không có classId: populate('classId') làm Mongoose ném StrictPopulateError (500).
   async getStudentTuition(studentId: string) {
     return this.model
       .find({ studentId: new Types.ObjectId(studentId) })
       .populate('studentId', 'name fullName email')
-      .populate('classId', 'name')
       .sort({ createdAt: -1 })
       .exec();
   }
 
-  // Lấy học phí của các con (dành cho phụ huynh)
+  /**
+   * Học phí của các con (phụ huynh). Con = childrenIds + học sinh có email = childEmail
+   * (AccessPolicyService.getChildIds, chính sách SEC-04; childEmail so không phân biệt hoa thường).
+   */
   async getChildrenTuition(parent: UserDocument) {
-    // Lấy danh sách con từ childEmail hoặc studentIds
-    const childEmail = (parent as any).childEmail;
-    const studentIds = (parent as any).studentIds || [];
-    
-    const childIdList: Types.ObjectId[] = [];
-    
-    // Nếu có childEmail, tìm student theo email
-    if (childEmail) {
-      const child = await this.userModel.findOne({ 
-        email: childEmail, 
-        role: UserRole.Student 
-      }).exec();
-      if (child) {
-        childIdList.push(child._id as Types.ObjectId);
-      }
-    }
-    
-    // Thêm các studentIds đã có
-    for (const sid of studentIds) {
-      childIdList.push(new Types.ObjectId(sid));
-    }
-    
-    if (childIdList.length === 0) {
+    const childIds = await this.authz.getChildIds(toActor(parent));
+    if (childIds.size === 0) {
       return [];
     }
-    
+
     return this.model
-      .find({ studentId: { $in: childIdList } })
+      .find({ studentId: { $in: idVariantsOf([...childIds]) } })
       .populate('studentId', 'name fullName email')
-      .populate('classId', 'name')
       .sort({ createdAt: -1 })
       .exec();
   }

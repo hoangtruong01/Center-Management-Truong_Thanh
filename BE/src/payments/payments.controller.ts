@@ -21,6 +21,7 @@ import {
   FakeCallbackDto,
   ResolveReconciliationDto,
   CancelCashPaymentDto,
+  AdminPaymentsQueryDto,
 } from './dto/payment.dto';
 import type { PayosWebhook } from './gateways/payos.gateway';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -143,8 +144,8 @@ export class PaymentsController {
   @Get('admin/all')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.Admin)
-  async getAllPayments() {
-    return this.paymentsService.getAllPayments();
+  async getAllPayments(@Query() query: AdminPaymentsQueryDto) {
+    return this.paymentsService.getAllPayments(query);
   }
 
   @Get('admin/finance-overview')

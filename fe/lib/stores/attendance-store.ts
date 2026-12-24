@@ -1,5 +1,12 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { normalizeAttendanceStats, type AttendanceStats } from "@/lib/attendance-rate";
+
+/**
+ * Nhờ BE gửi cảnh báo vắng/muộn khi lưu điểm danh. Dùng query, không dùng header riêng
+ * (CORS chỉ cho Content-Type, Authorization). BE cũ bỏ qua tham số này.
+ */
+const NOTIFY_PARAMS = { notify: "1" } as const;
 
 export interface AttendanceRecord {
   _id: string;
@@ -37,23 +44,14 @@ interface AttendanceState {
   records: AttendanceRecord[];
   isLoading: boolean;
   error: string | null;
-  statistics: {
-    present: number;
-    absent: number;
-    late: number;
-    excused: number;
-    total: number;
-    attendanceRate: number;
-  } | null;
-  highRiskStudents: any[];
+  /** Khớp GET /attendance/statistics; rate null = chưa có buổi nào. */
+  statistics: AttendanceStats | null;
 }
 
 interface AttendanceActions {
   fetchAttendance: (params?: FetchAttendanceParams) => Promise<void>;
   markAttendance: (data: MarkAttendanceData) => Promise<void>;
   markTimetableAttendance: (data: MarkTimetableAttendanceData) => Promise<void>;
-  updateAttendance: (id: string, data: UpdateAttendanceData) => Promise<void>;
-  fetchHighRiskStudents: () => Promise<void>;
   fetchStatistics: (params: FetchStatisticsParams) => Promise<void>;
   clearError: () => void;
 }
@@ -62,8 +60,9 @@ interface FetchAttendanceParams {
   studentId?: string;
   classId?: string;
   sessionId?: string;
-  startDate?: string;
-  endDate?: string;
+  /** BE đọc from/to (ISO), không phải startDate/endDate. */
+  from?: string;
+  to?: string;
 }
 
 interface MarkAttendanceData {
@@ -86,16 +85,9 @@ interface MarkTimetableAttendanceData {
   note?: string;
 }
 
-interface UpdateAttendanceData {
-  status?: "present" | "absent" | "late" | "excused";
-  notes?: string;
-}
-
 interface FetchStatisticsParams {
   studentId?: string;
   classId?: string;
-  startDate?: string;
-  endDate?: string;
 }
 
 export const useAttendanceStore = create<AttendanceState & AttendanceActions>(
@@ -105,7 +97,6 @@ export const useAttendanceStore = create<AttendanceState & AttendanceActions>(
     isLoading: false,
     error: null,
     statistics: null,
-    highRiskStudents: [],
 
     // Actions
     fetchAttendance: async (params?: FetchAttendanceParams) => {
@@ -131,7 +122,18 @@ export const useAttendanceStore = create<AttendanceState & AttendanceActions>(
     markAttendance: async (data: MarkAttendanceData) => {
       set({ isLoading: true, error: null });
       try {
-        const response = await api.post("/attendance", data);
+        // BE chỉ nhận sessionId, studentId, status, note (trường lạ bị 400).
+        // ?notify=1: BE gửi cảnh báo vắng/muộn cho HS và PH (web không tự gửi nữa).
+        const response = await api.post(
+          "/attendance",
+          {
+            sessionId: data.sessionId,
+            studentId: data.studentId,
+            status: data.status,
+            ...(data.notes ? { note: data.notes } : {}),
+          },
+          { params: NOTIFY_PARAMS },
+        );
         const newRecord = { ...response.data, id: response.data._id };
 
         set((state) => ({
@@ -148,7 +150,9 @@ export const useAttendanceStore = create<AttendanceState & AttendanceActions>(
     markTimetableAttendance: async (data: MarkTimetableAttendanceData) => {
       set({ isLoading: true, error: null });
       try {
-        const response = await api.post("/attendance/timetable", data);
+        const response = await api.post("/attendance/timetable", data, {
+          params: NOTIFY_PARAMS,
+        });
         const newRecords =
           response.data.attendanceRecords?.map((r: any) => ({
             ...r,
@@ -168,30 +172,12 @@ export const useAttendanceStore = create<AttendanceState & AttendanceActions>(
       }
     },
 
-    updateAttendance: async (id: string, data: UpdateAttendanceData) => {
-      set({ isLoading: true, error: null });
-      try {
-        const response = await api.patch(`/attendance/${id}`, data);
-        const updatedRecord = { ...response.data, id: response.data._id };
-
-        set((state) => ({
-          records: state.records.map((r) => (r._id === id ? updatedRecord : r)),
-          isLoading: false,
-        }));
-      } catch (error: any) {
-        const message =
-          error.response?.data?.message || "Lỗi khi cập nhật điểm danh";
-        set({ isLoading: false, error: message });
-        throw new Error(message);
-      }
-    },
-
     fetchStatistics: async (params: FetchStatisticsParams) => {
       set({ isLoading: true, error: null });
       try {
         const response = await api.get("/attendance/statistics", { params });
         set({
-          statistics: response.data,
+          statistics: normalizeAttendanceStats(response.data),
           isLoading: false,
         });
       } catch (error: any) {
@@ -199,36 +185,6 @@ export const useAttendanceStore = create<AttendanceState & AttendanceActions>(
           error.response?.data?.message || "Lỗi khi tải thống kê điểm danh";
         set({ isLoading: false, error: message });
         throw new Error(message);
-      }
-    },
-
-    fetchHighRiskStudents: async () => {
-      set({ isLoading: true, error: null });
-      try {
-        // This endpoint will return students with > 20% absence rate
-        // For now, we'll fetch all students and filter on client to ensure immediate functionality
-        const response = await api.get("/users", {
-          params: { role: "student" },
-        });
-        const students = response.data;
-
-        const highRisk = [];
-        for (const student of students) {
-          const statsRes = await api.get(`/attendance/statistics`, {
-            params: { studentId: student._id },
-          });
-          const stats = statsRes.data;
-          if (stats.total > 0 && (stats.absent / stats.total) >= 0.2) {
-            highRisk.push({
-              ...student,
-              stats,
-            });
-          }
-        }
-
-        set({ highRiskStudents: highRisk, isLoading: false });
-      } catch (error: any) {
-        set({ isLoading: false, error: "Lỗi khi tải danh sách học sinh nguy cơ" });
       }
     },
 

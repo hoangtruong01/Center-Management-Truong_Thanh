@@ -11,12 +11,49 @@ import {
   Alert,
   FlatList,
   ActivityIndicator,
+  Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/lib/api";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import { useBranchesStore } from "@/lib/stores/branches-store";
+import { isBranchOpen } from "@/lib/branches/status";
+import {
+  CHILD_EMAIL_NOTE,
+  defaultBranchId,
+  needsBranch,
+  newAccountError,
+} from "@/lib/accounts/new-account";
+import {
+  canReset,
+  createAccount,
+  isDisabledAccount,
+  MSG_CREATE_NOTE,
+  MSG_DISABLED_NOTE,
+  MSG_USER_GONE,
+  resetConfirmText,
+  resetErrorMessage,
+  resetPassword,
+} from "@/lib/accounts/temp-password";
+import {
+  canChangeStatus,
+  countByStatus,
+  filterByStatus,
+  lockConfirmText,
+  needsConfirm,
+  STATUS_FILTERS,
+  STATUS_UI,
+  StatusFilter,
+  statusErrorMessage,
+  statusOf,
+  updateStatus,
+} from "@/lib/accounts/status";
+import TempPasswordSheet, {
+  TempPasswordInfo,
+} from "@/components/accounts/TempPasswordSheet";
 
 type UserRole = "student" | "parent" | "teacher" | "admin";
 
@@ -27,7 +64,8 @@ interface User {
   fullName?: string;
   role: UserRole;
   phone?: string;
-  isActive?: boolean;
+  /** active | locked | pending; missing = active (schema default). */
+  status?: string;
   createdAt?: string;
 }
 
@@ -80,9 +118,27 @@ export default function AccountsManagementScreen() {
     fullName: "",
     email: "",
     phone: "",
-    password: "",
     role: "student" as UserRole,
+    branchId: "",
+    childEmail: "",
   });
+  const branches = useBranchesStore((s) => s.branches);
+  const selectedBranchId = useBranchesStore((s) => s.selectedBranch?._id);
+  const fetchBranches = useBranchesStore((s) => s.fetchBranches);
+  const openBranches = branches.filter(isBranchOpen);
+
+  // Temporary password box: the password stays here only while it is open.
+  const currentUserId = useAuthStore((s) => s.user?._id);
+  const [tempInfo, setTempInfo] = useState<TempPasswordInfo | null>(null);
+  const [isResetting, setIsResetting] = useState(false);
+  const [isChangingStatus, setIsChangingStatus] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+
+  // iOS cannot present a modal while another one is closing: wait for it.
+  const showTempPassword = (info: TempPasswordInfo) => {
+    if (Platform.OS === "ios") setTimeout(() => setTempInfo(info), 450);
+    else setTempInfo(info);
+  };
 
   // Stats
   const [stats, setStats] = useState({
@@ -138,23 +194,44 @@ export default function AccountsManagementScreen() {
     setIsRefreshing(false);
   };
 
-  const filteredUsers = users.filter(
+  const statusCounts = countByStatus(users);
+  const filteredUsers = filterByStatus(users, statusFilter).filter(
     (user) =>
       getDisplayName(user).toLowerCase().includes(searchQuery.toLowerCase()) ||
       user.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       user.phone?.includes(searchQuery),
   );
 
-  const handleToggleStatus = async (user: User) => {
-    try {
-      await api.patch(`/users/${user._id}`, { isActive: !user.isActive });
-      Alert.alert(
-        "Thành công",
-        `Đã ${user.isActive ? "vô hiệu hóa" : "kích hoạt"} tài khoản`,
-      );
-      fetchUsers();
-    } catch (error) {
-      Alert.alert("Lỗi", "Không thể thay đổi trạng thái tài khoản");
+  // active → locked (asks first); locked → active; pending → active (approve).
+  const handleChangeStatus = (user: User) => {
+    if (isChangingStatus || !canChangeStatus(user._id, currentUserId)) return;
+    const from = statusOf(user);
+    const ui = STATUS_UI[from];
+    const run = async () => {
+      setIsChangingStatus(true);
+      try {
+        await updateStatus(user._id, ui.next);
+        setIsDetailVisible(false);
+        Alert.alert("Thành công", ui.done);
+        fetchUsers();
+      } catch (error) {
+        const message = statusErrorMessage(error);
+        Alert.alert("Lỗi", message);
+        if (message === MSG_USER_GONE) {
+          setIsDetailVisible(false);
+          fetchUsers();
+        }
+      } finally {
+        setIsChangingStatus(false);
+      }
+    };
+    if (needsConfirm(from)) {
+      Alert.alert(ui.action, lockConfirmText(getDisplayName(user)), [
+        { text: "Huỷ", style: "cancel" },
+        { text: "Khoá", style: "destructive", onPress: run },
+      ]);
+    } else {
+      run();
     }
   };
 
@@ -164,39 +241,28 @@ export default function AccountsManagementScreen() {
   };
 
   const handleCreateAccount = async () => {
-    // Validate form
-    if (!newUserForm.fullName.trim()) {
-      Alert.alert("Lỗi", "Vui lòng nhập họ tên");
+    // Name, email, branch (student/parent/teacher), child email (parent, optional)
+    const formError = newAccountError(newUserForm);
+    if (formError) {
+      Alert.alert("Thiếu thông tin", formError);
       return;
     }
-    if (!newUserForm.email.trim()) {
-      Alert.alert("Lỗi", "Vui lòng nhập email");
-      return;
-    }
-    if (!newUserForm.password.trim() || newUserForm.password.length < 6) {
-      Alert.alert("Lỗi", "Mật khẩu phải có ít nhất 6 ký tự");
-      return;
-    }
+    if (isCreating) return;
 
     setIsCreating(true);
     try {
-      await api.post("/users", {
-        name: newUserForm.fullName.trim(),
-        email: newUserForm.email.trim().toLowerCase(),
-        phone: newUserForm.phone.trim() || undefined,
-        password: newUserForm.password,
-        role: newUserForm.role,
-      });
-
-      // Accounts created by an admin must change this password at first
-      // login (server sets mustChangePassword; app/change-password).
-      Alert.alert(
-        "Thành công",
-        "Đã tạo tài khoản mới.\nNgười dùng sẽ phải đổi mật khẩu ở lần đăng nhập đầu.",
-      );
+      // No password is sent: the server makes a temporary one and returns
+      // it once. The user must change it at first login.
+      const created = await createAccount(newUserForm);
       setIsCreateModalVisible(false);
       resetCreateForm();
       fetchUsers();
+      showTempPassword({
+        title: "Đã tạo tài khoản",
+        name: created.name,
+        email: created.email,
+        password: created.tempPassword,
+      });
     } catch (error: any) {
       Alert.alert("Lỗi", friendlyError(error, "Không thể tạo tài khoản"));
     } finally {
@@ -209,13 +275,62 @@ export default function AccountsManagementScreen() {
       fullName: "",
       email: "",
       phone: "",
-      password: "",
       role: "student",
+      // Preselect the branch chosen in the app (if still open)
+      branchId: defaultBranchId(branches, selectedBranchId),
+      childEmail: "",
     });
+  };
+
+  // Branch list for the form; loaded if this screen is opened first.
+  useEffect(() => {
+    if (isCreateModalVisible && branches.length === 0) fetchBranches();
+  }, [isCreateModalVisible]);
+
+  // Branches arrived after the form opened: preselect if nothing chosen yet.
+  useEffect(() => {
+    if (!isCreateModalVisible) return;
+    setNewUserForm((prev) =>
+      prev.branchId ? prev : { ...prev, branchId: defaultBranchId(branches, selectedBranchId) },
+    );
+  }, [branches, isCreateModalVisible]);
+
+  const handleResetPassword = (user: User) => {
+    if (isResetting) return;
+    const name = getDisplayName(user);
+    Alert.alert("Cấp lại mật khẩu", resetConfirmText(name), [
+      { text: "Huỷ", style: "cancel" },
+      {
+        text: "Cấp lại",
+        onPress: async () => {
+          setIsResetting(true);
+          try {
+            const password = await resetPassword(user._id);
+            setIsDetailVisible(false);
+            showTempPassword({
+              title: "Đã cấp mật khẩu tạm mới",
+              name,
+              email: user.email,
+              password,
+            });
+          } catch (error) {
+            const message = resetErrorMessage(error);
+            Alert.alert("Lỗi", message);
+            if (message === MSG_USER_GONE) {
+              setIsDetailVisible(false);
+              fetchUsers();
+            }
+          } finally {
+            setIsResetting(false);
+          }
+        },
+      },
+    ]);
   };
 
   const renderUserCard = ({ item: user }: { item: User }) => {
     const badge = getRoleBadge(user.role);
+    const status = STATUS_UI[statusOf(user)];
 
     return (
       <TouchableOpacity
@@ -242,30 +357,11 @@ export default function AccountsManagementScreen() {
             </Text>
           </View>
           <View
-            style={[
-              styles.statusBadge,
-              {
-                backgroundColor:
-                  user.isActive !== false ? "#D1FAE5" : "#FEE2E2",
-              },
-            ]}
+            style={[styles.statusBadge, { backgroundColor: status.background }]}
           >
-            <View
-              style={[
-                styles.statusDot,
-                {
-                  backgroundColor:
-                    user.isActive !== false ? "#10B981" : "#EF4444",
-                },
-              ]}
-            />
-            <Text
-              style={[
-                styles.statusText,
-                { color: user.isActive !== false ? "#059669" : "#DC2626" },
-              ]}
-            >
-              {user.isActive !== false ? "Hoạt động" : "Tạm khóa"}
+            <View style={[styles.statusDot, { backgroundColor: status.dot }]} />
+            <Text style={[styles.statusText, { color: status.color }]}>
+              {status.short}
             </Text>
           </View>
         </View>
@@ -308,7 +404,7 @@ export default function AccountsManagementScreen() {
           { label: "Học sinh", value: stats.students, color: "#3B82F6" },
           { label: "Phụ huynh", value: stats.parents, color: "#10B981" },
           { label: "Giáo viên", value: stats.teachers, color: "#F59E0B" },
-          { label: "Admin", value: stats.admins, color: "#8B5CF6" },
+          { label: "Quản trị", value: stats.admins, color: "#8B5CF6" },
         ].map((stat, index) => (
           <View
             key={index}
@@ -375,6 +471,36 @@ export default function AccountsManagementScreen() {
             </Text>
           </TouchableOpacity>
         ))}
+      </ScrollView>
+
+      {/* Status filter (client side, on the loaded list) */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.statusFilterScroll}
+        contentContainerStyle={styles.tabsContainer}
+      >
+        {STATUS_FILTERS.map((f) => {
+          const active = statusFilter === f.key;
+          return (
+            <TouchableOpacity
+              key={f.key}
+              style={[styles.statusChip, active && styles.statusChipActive]}
+              onPress={() => setStatusFilter(f.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Text
+                style={[
+                  styles.statusChipText,
+                  active && styles.statusChipTextActive,
+                ]}
+              >
+                {f.label} ({statusCounts[f.key]})
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
 
       {/* Users List */}
@@ -490,17 +616,10 @@ export default function AccountsManagementScreen() {
                     <Text
                       style={[
                         styles.infoValue,
-                        {
-                          color:
-                            selectedUser.isActive !== false
-                              ? "#10B981"
-                              : "#EF4444",
-                        },
+                        { color: STATUS_UI[statusOf(selectedUser)].color },
                       ]}
                     >
-                      {selectedUser.isActive !== false
-                        ? "Đang hoạt động"
-                        : "Đã vô hiệu hóa"}
+                      {STATUS_UI[statusOf(selectedUser)].label}
                     </Text>
                   </View>
                 </View>
@@ -525,46 +644,77 @@ export default function AccountsManagementScreen() {
               </View>
 
               <View style={styles.actionButtons}>
-                <TouchableOpacity
-                  style={[
-                    styles.actionButton,
-                    {
-                      backgroundColor:
-                        selectedUser.isActive !== false ? "#FEE2E2" : "#D1FAE5",
-                    },
-                  ]}
-                  onPress={() => {
-                    setIsDetailVisible(false);
-                    handleToggleStatus(selectedUser);
-                  }}
-                >
-                  <Ionicons
-                    name={
-                      selectedUser.isActive !== false
-                        ? "close-circle-outline"
-                        : "checkmark-circle-outline"
-                    }
-                    size={20}
-                    color={
-                      selectedUser.isActive !== false ? "#DC2626" : "#059669"
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.actionButtonText,
-                      {
-                        color:
-                          selectedUser.isActive !== false
-                            ? "#DC2626"
-                            : "#059669",
-                      },
-                    ]}
-                  >
-                    {selectedUser.isActive !== false
-                      ? "Vô hiệu hóa"
-                      : "Kích hoạt"}
-                  </Text>
-                </TouchableOpacity>
+                {canReset(selectedUser._id, currentUserId) && (
+                  <View>
+                    <TouchableOpacity
+                      style={[
+                        styles.actionButton,
+                        { backgroundColor: "#EEF2FF" },
+                        isResetting && { opacity: 0.6 },
+                      ]}
+                      onPress={() => handleResetPassword(selectedUser)}
+                      disabled={isResetting}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Cấp lại mật khẩu cho ${getDisplayName(selectedUser)}`}
+                    >
+                      {isResetting ? (
+                        <ActivityIndicator color="#4F46E5" />
+                      ) : (
+                        <Ionicons name="key-outline" size={20} color="#4F46E5" />
+                      )}
+                      <Text
+                        style={[styles.actionButtonText, { color: "#4F46E5" }]}
+                      >
+                        Cấp lại mật khẩu
+                      </Text>
+                    </TouchableOpacity>
+                    {isDisabledAccount(selectedUser) && (
+                      <Text style={styles.resetNote}>{MSG_DISABLED_NOTE}</Text>
+                    )}
+                  </View>
+                )}
+                {canChangeStatus(selectedUser._id, currentUserId) &&
+                  (() => {
+                    const from = statusOf(selectedUser);
+                    const ui = STATUS_UI[from];
+                    return (
+                      <TouchableOpacity
+                        style={[
+                          styles.actionButton,
+                          { backgroundColor: ui.actionBackground },
+                          isChangingStatus && { opacity: 0.6 },
+                        ]}
+                        onPress={() => handleChangeStatus(selectedUser)}
+                        disabled={isChangingStatus}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${ui.action}: ${getDisplayName(selectedUser)}`}
+                      >
+                        {isChangingStatus ? (
+                          <ActivityIndicator color={ui.actionColor} />
+                        ) : (
+                          <Ionicons
+                            name={
+                              from === "active"
+                                ? "lock-closed-outline"
+                                : from === "locked"
+                                  ? "lock-open-outline"
+                                  : "checkmark-circle-outline"
+                            }
+                            size={20}
+                            color={ui.actionColor}
+                          />
+                        )}
+                        <Text
+                          style={[
+                            styles.actionButtonText,
+                            { color: ui.actionColor },
+                          ]}
+                        >
+                          {ui.action}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })()}
               </View>
             </ScrollView>
           )}
@@ -633,6 +783,41 @@ export default function AccountsManagementScreen() {
               })}
             </View>
 
+            {/* Branch: required for student, parent, teacher */}
+            {needsBranch(newUserForm.role) && (
+              <>
+                <Text style={styles.formLabel}>Cơ sở *</Text>
+                {openBranches.length === 0 ? (
+                  <TouchableOpacity onPress={() => fetchBranches()} accessibilityRole="button">
+                    <Text style={styles.branchEmpty}>
+                      Chưa có danh sách cơ sở. Bấm để tải lại.
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.branchChips}>
+                    {openBranches.map((b) => {
+                      const active = newUserForm.branchId === b._id;
+                      return (
+                        <TouchableOpacity
+                          key={b._id}
+                          style={[styles.branchChip, active && styles.branchChipActive]}
+                          onPress={() =>
+                            setNewUserForm((prev) => ({ ...prev, branchId: b._id }))
+                          }
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: active }}
+                        >
+                          <Text style={[styles.branchChipText, active && styles.branchChipTextActive]}>
+                            {b.name}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+              </>
+            )}
+
             {/* Full Name */}
             <Text style={styles.formLabel}>Họ và tên *</Text>
             <View style={styles.inputContainer}>
@@ -681,20 +866,36 @@ export default function AccountsManagementScreen() {
               />
             </View>
 
-            {/* Password */}
-            <Text style={styles.formLabel}>Mật khẩu *</Text>
-            <View style={styles.inputContainer}>
-              <Ionicons name="lock-closed-outline" size={20} color="#6B7280" />
-              <TextInput
-                style={styles.formInput}
-                placeholder="Nhập mật khẩu (ít nhất 6 ký tự)"
-                placeholderTextColor="#9CA3AF"
-                secureTextEntry
-                value={newUserForm.password}
-                onChangeText={(text) =>
-                  setNewUserForm((prev) => ({ ...prev, password: text }))
-                }
+            {/* Parent: child's email (optional) links the parent to the student */}
+            {newUserForm.role === "parent" && (
+              <>
+                <Text style={styles.formLabel}>Email học sinh (con)</Text>
+                <View style={styles.inputContainer}>
+                  <Ionicons name="school-outline" size={20} color="#6B7280" />
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Email tài khoản học sinh"
+                    placeholderTextColor="#9CA3AF"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    value={newUserForm.childEmail}
+                    onChangeText={(text) =>
+                      setNewUserForm((prev) => ({ ...prev, childEmail: text }))
+                    }
+                  />
+                </View>
+                <Text style={styles.fieldHint}>{CHILD_EMAIL_NOTE}</Text>
+              </>
+            )}
+
+            {/* No password field: the server makes a temporary one. */}
+            <View style={styles.createNote}>
+              <Ionicons
+                name="information-circle-outline"
+                size={18}
+                color="#4F46E5"
               />
+              <Text style={styles.createNoteText}>{MSG_CREATE_NOTE}</Text>
             </View>
 
             {/* Submit Button */}
@@ -718,6 +919,8 @@ export default function AccountsManagementScreen() {
           </ScrollView>
         </SafeAreaView>
       </Modal>
+
+      <TempPasswordSheet info={tempInfo} onClose={() => setTempInfo(null)} />
     </SafeAreaView>
   );
 }
@@ -1039,6 +1242,50 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "600",
   },
+  statusFilterScroll: {
+    flexGrow: 0,
+    marginTop: 8,
+  },
+  statusChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  statusChipActive: {
+    backgroundColor: "#4F46E5",
+    borderColor: "#4F46E5",
+  },
+  statusChipText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#4B5563",
+  },
+  statusChipTextActive: {
+    color: "#FFFFFF",
+  },
+  resetNote: {
+    fontSize: 12,
+    color: "#B45309",
+    marginTop: 6,
+    textAlign: "center",
+  },
+  createNote: {
+    flexDirection: "row",
+    gap: 8,
+    backgroundColor: "#EEF2FF",
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 20,
+  },
+  createNoteText: {
+    flex: 1,
+    fontSize: 13,
+    color: "#3730A3",
+    lineHeight: 19,
+  },
   // Add Button in Header
   addButton: {
     width: 44,
@@ -1076,6 +1323,41 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
     color: "#6B7280",
+  },
+  branchChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  branchChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: "#E5E7EB",
+    backgroundColor: "#FFFFFF",
+  },
+  branchChipActive: {
+    borderColor: "#6366F1",
+    backgroundColor: "#EEF2FF",
+  },
+  branchChipText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#6B7280",
+  },
+  branchChipTextActive: {
+    color: "#4338CA",
+  },
+  branchEmpty: {
+    fontSize: 13,
+    color: "#B45309",
+    lineHeight: 19,
+  },
+  fieldHint: {
+    fontSize: 12,
+    color: "#6B7280",
+    marginTop: 6,
   },
   inputContainer: {
     flexDirection: "row",

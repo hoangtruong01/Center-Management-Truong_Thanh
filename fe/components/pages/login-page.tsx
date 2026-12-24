@@ -7,9 +7,9 @@ import {
   useAuthStore,
   forgotPassword,
   contactAdmin,
-  validateLogin,
 } from "@/lib/stores/auth-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
+import { takeSessionNotice } from "@/lib/api";
 import { Bounce, toast } from "react-toastify";
 import DarkVeil from "@/components/ui/darkveil-background";
 
@@ -27,12 +27,6 @@ interface LoginPageProps {
     gender?: string;
   }) => void;
 }
-
-const BRANCHES = [
-  { id: "cs1", name: "Cơ sở 1 - Quận 1" },
-  { id: "cs2", name: "Cơ sở 2 - Quận 3" },
-  { id: "cs3", name: "Cơ sở 3 - Thủ Đức" },
-];
 
 const ROLE_CONFIG = {
   student: {
@@ -272,7 +266,20 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
 
   // Zustand stores
   const { login, logout } = useAuthStore();
-  const { branches, fetchBranches } = useBranchesStore();
+  const {
+    branches,
+    fetchBranches,
+    isLoading: branchesLoading,
+  } = useBranchesStore();
+
+  // SEC-03 (3.2): câu báo của lần hết phiên trước (vd. bị đăng xuất vì đổi mật khẩu/bị khoá).
+  useEffect(() => {
+    const notice = takeSessionNotice();
+    if (notice) {
+      setError(notice);
+      toast.info(notice);
+    }
+  }, []);
 
   // Fetch branches on mount
   useEffect(() => {
@@ -286,11 +293,8 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
     }
   }, [branches, branchId]);
 
-  // Get actual branches or fallback to demo branches
-  const displayBranches =
-    branches.length > 0
-      ? branches.map((b) => ({ id: b._id, name: b.name }))
-      : BRANCHES;
+  // Chỉ dùng cơ sở thật từ API; rỗng thì ô chọn báo lỗi kèm nút "Thử lại".
+  const displayBranches = branches.map((b) => ({ id: b._id, name: b.name }));
 
   const handleQuickLogin = async (role: Role) => {
     const credentials = buildQuickLoginAttempts(role);
@@ -359,29 +363,12 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
     }
 
     try {
-      // Validate role and branch before login if role is selected
-      if (loginRole && effectiveBranchId) {
-        const validation = await validateLogin({
-          email: loginEmail,
-          role: loginRole,
-          branchId: effectiveBranchId,
-        });
-
-        if (
-          !validation.valid &&
-          validation.errors &&
-          validation.errors.length > 0
-        ) {
-          if (!options?.silent) {
-            setError(validation.errors.join("\n"));
-            toast.error(validation.errors[0]);
-          }
-          setIsLoading(false);
-          return false;
-        }
-      }
-
-      const userData = await login(loginEmail, loginPassword);
+      // BE kiểm vai trò / cơ sở sau khi mật khẩu đúng (403 kèm câu báo).
+      // Vẫn tự so bên dưới cho trường hợp BE cũ (đăng nhập kiểu cũ).
+      const userData = await login(loginEmail, loginPassword, {
+        role: loginRole,
+        branchId: loginRole === "admin" ? undefined : effectiveBranchId,
+      });
 
       const userBranchId =
         typeof userData.branchId === "string"
@@ -738,6 +725,14 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                     value: b.id,
                     label: b.name,
                   }))}
+                  placeholder={
+                    branchesLoading
+                      ? "Đang tải cơ sở..."
+                      : displayBranches.length === 0
+                        ? "Chưa có cơ sở"
+                        : undefined
+                  }
+                  disabled={displayBranches.length === 0}
                 />
 
                 {/* Role Select */}
@@ -770,6 +765,23 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                   placeholder=" Chọn vai trò "
                 />
               </div>
+
+              {/* Không tải được danh sách cơ sở: báo lỗi và cho thử lại (không dùng cơ sở giả). */}
+              {displayBranches.length === 0 && !branchesLoading && (
+                <div
+                  role="alert"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-amber-300/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-100"
+                >
+                  <span>Chưa tải được danh sách cơ sở.</span>
+                  <button
+                    type="button"
+                    onClick={() => fetchBranches().catch(console.error)}
+                    className="shrink-0 rounded-md border border-white/30 px-2 py-1 font-semibold text-white hover:bg-white/15"
+                  >
+                    Thử lại
+                  </button>
+                </div>
+              )}
 
               {/* Email Input */}
               <div className="space-y-1 sm:space-y-2">

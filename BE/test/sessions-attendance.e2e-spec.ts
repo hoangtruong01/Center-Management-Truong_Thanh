@@ -272,7 +272,8 @@ describe('Sessions & Attendance API (e2e)', () => {
 
         await request(app.getHttpServer())
           .post('/sessions')
-          .set('Authorization', `Bearer ${teacherToken}`)
+          // Lớp 2 do giáo viên khác dạy: chỉ admin tạo buổi được (BE-02)
+          .set('Authorization', `Bearer ${adminToken}`)
           .send({
             classId: secondClassId,
             startTime: conflictStart.toISOString(),
@@ -313,7 +314,8 @@ describe('Sessions & Attendance API (e2e)', () => {
 
         await request(app.getHttpServer())
           .post('/sessions')
-          .set('Authorization', `Bearer ${teacherToken}`)
+          // Lớp 2 do giáo viên khác dạy: chỉ admin tạo buổi được (BE-02)
+          .set('Authorization', `Bearer ${adminToken}`)
           .send({
             classId: secondClassId,
             startTime: conflictStart.toISOString(),
@@ -339,6 +341,8 @@ describe('Sessions & Attendance API (e2e)', () => {
         );
         expect(res.body.makeupSession.conflictResolutionRequired).toBe(true);
         expect(res.body.makeupSession.conflictResolutionStatus).toBe('pending');
+        // Còn xung đột phải xử lý tay: buổi bù chờ duyệt dù admin tạo.
+        expect(res.body.makeupSession.status).toBe('pending');
 
         const markResolved = await request(app.getHttpServer())
           .patch(`/sessions/${res.body.makeupSessionId}`)
@@ -387,6 +391,25 @@ describe('Sessions & Attendance API (e2e)', () => {
           role: UserRole.Student,
           status: UserStatus.Active,
         });
+
+        // Học sinh chưa thuộc lớp: không được điểm danh (404).
+        await request(app.getHttpServer())
+          .post('/attendance')
+          .set('Authorization', `Bearer ${teacherToken}`)
+          .send({
+            sessionId: sessionId,
+            studentId: newStudent._id.toString(),
+            status: 'late',
+          })
+          .expect(404);
+
+        const classModel = app.get<typeof mongoose.Model<ClassDocument>>(
+          getModelToken(ClassEntity.name),
+        );
+        await classModel.updateOne(
+          { _id: classId },
+          { $addToSet: { studentIds: newStudent._id } },
+        );
 
         const res = await request(app.getHttpServer())
           .post('/attendance')

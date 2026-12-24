@@ -34,6 +34,35 @@ import {
   StudentRankInfo,
 } from "@/lib/services/grading.service";
 import ChildSelector from "@/components/ChildSelector";
+import PushPromptCard from "@/components/push/PushPromptCard";
+import {
+  fetchAttendanceStreak,
+  streakLine,
+  type AttendanceStreak,
+} from "@/lib/attendance/streak";
+import {
+  alertsFailure,
+  casesText,
+  fetchAlerts,
+  NO_CASES,
+  SUMMARY_LIMIT,
+} from "@/lib/attendance/alerts";
+import {
+  NO_VALUE,
+  countDistinctStudents,
+  countDistinctTeachers,
+  countSessionsThisMonth,
+  countTaughtSessions,
+  formatRating,
+  formatScore,
+  gradeBand,
+} from "@/lib/home/overview";
+import { childLinkText } from "@/lib/children/link-status";
+import {
+  childrenSuffix,
+  familySummary,
+  pendingSummary,
+} from "@/lib/payments/children-summary";
 
 const { width } = Dimensions.get("window");
 
@@ -195,10 +224,28 @@ const getOverviewCards = (
   data: {
     classCount: number;
     pendingPayments: number;
+    /** parent: children with unpaid fees */
+    pendingChildren?: number;
     pendingPaymentAmount: number;
     incidentsCount: number;
+    /** Out of 10, null when there are no grades yet */
+    averageScore: number | null;
+    studentCount: number;
+    teacherCount: number;
+    activeClassCount: number;
+    sessionsThisMonth: number;
+    rating: number | null;
+    ratingCount: number;
   },
 ) => {
+  const band = gradeBand(data.averageScore);
+  const scoreCard = {
+    label: "Điểm TB",
+    value: formatScore(data.averageScore),
+    note: band ? `Xếp loại ${band}` : "Chưa có điểm",
+    icon: "star" as const,
+    colors: ["#F59E0B", "#D97706"],
+  };
   const baseCards = {
     student: [
       {
@@ -218,13 +265,7 @@ const getOverviewCards = (
             ? ["#EF4444", "#DC2626"]
             : ["#10B981", "#059669"],
       },
-      {
-        label: "Điểm TB",
-        value: "8.2",
-        note: "Kết quả tốt",
-        icon: "star" as const,
-        colors: ["#F59E0B", "#D97706"],
-      },
+      scoreCard,
       {
         label: "Sự cố",
         value: data.incidentsCount.toString(),
@@ -244,24 +285,23 @@ const getOverviewCards = (
       {
         label: "Cần thanh toán",
         value: data.pendingPayments > 0 ? data.pendingPayments.toString() : "0",
-        note: data.pendingPayments > 0 ? "Khoản chờ" : "Đã hoàn thành",
+        note:
+          data.pendingPayments > 0
+            ? (data.pendingChildren ?? 0) > 1
+              ? `Của ${data.pendingChildren} con`
+              : "Khoản chờ"
+            : "Đã hoàn thành",
         icon: "wallet" as const,
         colors:
           data.pendingPayments > 0
             ? ["#EF4444", "#DC2626"]
             : ["#10B981", "#059669"],
       },
-      {
-        label: "Điểm TB",
-        value: "8.2",
-        note: "Kết quả tốt",
-        icon: "star" as const,
-        colors: ["#F59E0B", "#D97706"],
-      },
+      scoreCard,
       {
         label: "Xếp loại",
-        value: "Tốt",
-        note: "Đánh giá chung",
+        value: band ?? NO_VALUE,
+        note: band ? "Theo điểm TB" : "Chưa có điểm",
         icon: "trophy" as const,
         colors: ["#8B5CF6", "#7C3AED"],
       },
@@ -276,22 +316,22 @@ const getOverviewCards = (
       },
       {
         label: "Học sinh",
-        value: "45",
-        note: "Tổng số",
+        value: data.studentCount.toString(),
+        note: "Trong các lớp",
         icon: "people" as const,
         colors: ["#3B82F6", "#2563EB"],
       },
       {
         label: "Buổi dạy",
-        value: "12",
+        value: data.sessionsThisMonth.toString(),
         note: "Tháng này",
         icon: "calendar" as const,
         colors: ["#F59E0B", "#D97706"],
       },
       {
         label: "Đánh giá",
-        value: "4.8",
-        note: "Từ học sinh",
+        value: formatRating(data.rating),
+        note: data.ratingCount > 0 ? `${data.ratingCount} lượt đánh giá` : "Chưa có đánh giá",
         icon: "star" as const,
         colors: ["#8B5CF6", "#7C3AED"],
       },
@@ -299,22 +339,22 @@ const getOverviewCards = (
     admin: [
       {
         label: "Lớp học",
-        value: data.classCount.toString(),
+        value: data.activeClassCount.toString(),
         note: "Đang hoạt động",
         icon: "school" as const,
         colors: ["#8B5CF6", "#7C3AED"],
       },
       {
         label: "Học sinh",
-        value: "120",
-        note: "Tổng số",
+        value: data.studentCount.toString(),
+        note: "Trong các lớp",
         icon: "people" as const,
         colors: ["#3B82F6", "#2563EB"],
       },
       {
         label: "Giáo viên",
-        value: "15",
-        note: "Đang dạy",
+        value: data.teacherCount.toString(),
+        note: "Đang phụ trách lớp",
         icon: "person" as const,
         colors: ["#10B981", "#059669"],
       },
@@ -331,12 +371,16 @@ const getOverviewCards = (
   return baseCards[role as keyof typeof baseCards] || baseCards.student;
 };
 
+/** Teacher tile "Cảnh báo vắng": count null while loading or after an error. */
+type AbsenceAlertsTile = { available: boolean; count: number | null };
+
 // Role-specific quick actions
 const getQuickActions = (
   role: string,
   unreadCount: number,
   pendingPayments: number,
   unconfirmedPayouts: number = 0,
+  absenceAlerts: AbsenceAlertsTile = { available: false, count: null },
 ) => {
   const baseActions = {
     student: [
@@ -355,6 +399,14 @@ const getQuickActions = (
         colors: ["#10B981", "#059669"],
         badge: 0,
         onPress: () => router.push("/(tabs)/classes"),
+      },
+      {
+        icon: "document-text" as const,
+        label: "Bài tập",
+        subtitle: "Làm và nộp bài",
+        colors: ["#8B5CF6", "#7C3AED"],
+        badge: 0,
+        onPress: () => router.push("/assignments"),
       },
       {
         icon: "wallet" as const,
@@ -385,6 +437,22 @@ const getQuickActions = (
         colors: ["#10B981", "#059669"],
         badge: 0,
         onPress: () => router.push("/(tabs)/classes"),
+      },
+      {
+        icon: "document-text" as const,
+        label: "Bài tập của con",
+        subtitle: "Tình trạng nộp, điểm",
+        colors: ["#8B5CF6", "#7C3AED"],
+        badge: 0,
+        onPress: () => router.push("/assignments"),
+      },
+      {
+        icon: "checkmark-done" as const,
+        label: "Chuyên cần",
+        subtitle: "Tỉ lệ có mặt của con",
+        colors: ["#14B8A6", "#0D9488"],
+        badge: 0,
+        onPress: () => router.push("/attendance" as any),
       },
       {
         icon: "chatbubbles" as const,
@@ -421,12 +489,28 @@ const getQuickActions = (
         onPress: () => router.push("/(tabs)/schedule"),
       },
       {
+        icon: "refresh-circle" as const,
+        label: "Buổi bù",
+        subtitle: "Yêu cầu học bù",
+        colors: ["#F97316", "#EA580C"],
+        badge: 0,
+        onPress: () => router.push("/makeup" as any),
+      },
+      {
         icon: "school" as const,
         label: "Lớp học",
         subtitle: "Quản lý lớp",
         colors: ["#6366F1", "#4F46E5"],
         badge: 0,
         onPress: () => router.push("/(tabs)/classes"),
+      },
+      {
+        icon: "create" as const,
+        label: "Chấm bài",
+        subtitle: "Bài nộp của lớp",
+        colors: ["#8B5CF6", "#7C3AED"],
+        badge: 0,
+        onPress: () => router.push("/assignments"),
       },
       {
         icon: "document-text" as const,
@@ -444,6 +528,28 @@ const getQuickActions = (
         badge: 0,
         onPress: () => router.push("/incidents-report"),
       },
+      // "Cảnh báo vắng": the teacher's classes only, no parent phone numbers.
+      // Hidden when the server has no /attendance/alerts yet.
+      ...(absenceAlerts.available
+        ? [
+            {
+              icon: "alert-circle" as const,
+              label: "Cảnh báo vắng",
+              subtitle:
+                absenceAlerts.count === null
+                  ? "HS vắng nhiều"
+                  : absenceAlerts.count > 0
+                    ? `${casesText(absenceAlerts.count)} cần chú ý`
+                    : NO_CASES,
+              colors:
+                absenceAlerts.count !== null && absenceAlerts.count > 0
+                  ? ["#EF4444", "#DC2626"]
+                  : ["#10B981", "#059669"],
+              badge: absenceAlerts.count ?? 0,
+              onPress: () => router.push("/attendance/alerts" as any),
+            },
+          ]
+        : []),
     ],
     admin: [
       {
@@ -473,7 +579,7 @@ const getQuickActions = (
       {
         icon: "shield-checkmark" as const,
         label: "Quản lý",
-        subtitle: "Dashboard",
+        subtitle: "Tổng quan",
         colors: ["#F59E0B", "#D97706"],
         badge: 0,
         onPress: () => router.push("/(tabs)/admin"),
@@ -497,7 +603,14 @@ export default function HomeScreen() {
   const { myIncidents, fetchMyIncidents } = useIncidentsStore();
   const { sessions, fetchMySessions } = useScheduleStore();
   const { myRatings, fetchMyRatings } = useFeedbackStore();
-  const { children, selectedChild, fetchChildren } = useChildrenStore();
+  const {
+    children,
+    selectedChild,
+    fetchChildren,
+    isLoading: childrenLoading,
+    loadFailed: childrenLoadFailed,
+    parentId: childrenParentId,
+  } = useChildrenStore();
   const { myPayouts, fetchMyPayouts } = useFinanceStore();
 
   const role = user?.role || "student";
@@ -509,6 +622,35 @@ export default function HomeScreen() {
   const [classRankings, setClassRankings] = useState<
     Record<string, StudentRankInfo>
   >({});
+
+  // Real attendance streak (student: self, parent: selected child).
+  // Hidden when it can't be loaded — never a made-up number.
+  const [streak, setStreak] = useState<AttendanceStreak | null>(null);
+  const streakRequestSeq = useRef(0);
+  const streakStudentId =
+    role === "student" ? user?._id : role === "parent" ? selectedChild?._id : undefined;
+  const fetchStreak = useCallback(async () => {
+    const requestId = ++streakRequestSeq.current;
+    if (!streakStudentId) {
+      setStreak(null);
+      return;
+    }
+    try {
+      const data = await fetchAttendanceStreak(
+        role === "parent" ? streakStudentId : undefined,
+      );
+      if (requestId === streakRequestSeq.current) setStreak(data);
+    } catch {
+      if (requestId === streakRequestSeq.current) setStreak(null);
+    }
+  }, [role, streakStudentId]);
+
+  useEffect(() => {
+    setStreak(null); // other child/account: don't show the previous number
+    fetchStreak();
+  }, [fetchStreak]);
+
+  const streakText = streakLine(streak);
 
   // Fetch children for parent (multi-child support)
   const fetchChildrenData = useCallback(async () => {
@@ -636,6 +778,21 @@ export default function HomeScreen() {
     };
   }, [classRankings]);
 
+  // Teacher tile "Cảnh báo vắng" (limit 1: only total is used).
+  const [absenceAlerts, setAbsenceAlerts] = useState<AbsenceAlertsTile>({
+    available: true,
+    count: null,
+  });
+  const loadAbsenceAlerts = useCallback(async () => {
+    try {
+      const data = await fetchAlerts({ limit: SUMMARY_LIMIT });
+      setAbsenceAlerts({ available: true, count: data.total });
+    } catch (e) {
+      const f = alertsFailure(e, false, "");
+      setAbsenceAlerts({ available: f.kind !== "unavailable", count: null });
+    }
+  }, []);
+
   useEffect(() => {
     loadData();
   }, [role]);
@@ -665,6 +822,7 @@ export default function HomeScreen() {
       await fetchMyRequests();
       await fetchMyIncidents();
     } else if (role === "teacher") {
+      loadAbsenceAlerts();
       await fetchClasses();
       await fetchMySessions();
       await fetchMyRatings();
@@ -673,7 +831,7 @@ export default function HomeScreen() {
     } else {
       await fetchClasses();
     }
-  }, [role, fetchChildrenData, fetchGrades, user?._id]);
+  }, [role, fetchChildrenData, fetchGrades, user?._id, loadAbsenceAlerts]);
 
   // Re-fetch data when selected child changes
   useEffect(() => {
@@ -684,33 +842,20 @@ export default function HomeScreen() {
   }, [selectedChild?._id]);
 
   const onRefresh = async () => {
-    await loadData();
+    await Promise.all([loadData(), fetchStreak()]);
   };
 
-  // Calculate pending payments
-  const pendingPayments =
+  // Calculate pending payments. Parent: every child's fees (family total),
+  // labelled with how many children they cover.
+  const paymentSummary =
     role === "student"
-      ? myRequests.filter(
-        (r) => r.status === "pending" || r.status === "overdue",
-      ).length
+      ? { ...pendingSummary(myRequests), childrenWithPending: 0 }
       : role === "parent"
-        ? childrenRequests
-          .flatMap((c) => c.requests)
-          .filter((r) => r.status === "pending" || r.status === "overdue")
-          .length
-        : 0;
-
-  const pendingPaymentAmount =
-    role === "student"
-      ? myRequests
-        .filter((r) => r.status === "pending" || r.status === "overdue")
-        .reduce((sum, r) => sum + r.finalAmount, 0)
-      : role === "parent"
-        ? childrenRequests
-          .flatMap((c) => c.requests)
-          .filter((r) => r.status === "pending" || r.status === "overdue")
-          .reduce((sum, r) => sum + r.finalAmount, 0)
-        : 0;
+        ? familySummary(childrenRequests)
+        : { count: 0, amount: 0, overdue: 0, childrenWithPending: 0 };
+  const pendingPayments = paymentSummary.count;
+  const pendingPaymentAmount = paymentSummary.amount;
+  const pendingChildrenSuffix = childrenSuffix(paymentSummary);
 
   const pendingIncidents = myIncidents.filter(
     (i) => i.status === "pending" || i.status === "in_progress",
@@ -723,10 +868,24 @@ export default function HomeScreen() {
     classCount: classes.length,
     pendingPayments,
     pendingPaymentAmount,
+    pendingChildren: paymentSummary.childrenWithPending,
     incidentsCount: pendingIncidents,
+    averageScore: gradesData.length > 0 ? averageScore : null,
+    studentCount: countDistinctStudents(classes as any[]),
+    teacherCount: countDistinctTeachers(classes as any[]),
+    activeClassCount: classes.filter((c: any) => c.status === "active").length,
+    sessionsThisMonth: countSessionsThisMonth(sessions),
+    rating: myRatings?.stats?.averageRating ?? null,
+    ratingCount: myRatings?.totalFeedbacks ?? 0,
   });
 
-  const quickActions = getQuickActions(role, unreadCount, pendingPayments, unconfirmedPayouts);
+  const quickActions = getQuickActions(
+    role,
+    unreadCount,
+    pendingPayments,
+    unconfirmedPayouts,
+    absenceAlerts,
+  );
 
   return (
     <SafeAreaView style={styles.container} edges={["left", "right"]}>
@@ -823,30 +982,51 @@ export default function HomeScreen() {
           </ScrollView>
         </View>
 
-        {/* Streak Card - Gamification Element (Student only) */}
-        {role === "student" && (
+        {/* Attendance streak (student / parent's child), real data only.
+            Tapping it opens the Chuyên cần screen; without a streak number
+            the card is just the entry to that screen (no made-up value). */}
+        {(role === "student" || (role === "parent" && !!selectedChild)) && (
           <>
             <View style={styles.section}>
-              <View style={styles.streakCard}>
+              <TouchableOpacity
+                style={styles.streakCard}
+                onPress={() => router.push("/attendance" as any)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  streakText ? `Chuỗi điểm danh: ${streakText}. Xem chuyên cần` : "Xem chuyên cần"
+                }
+              >
                 <LinearGradient
                   colors={["#FEF3C7", "#FDE68A"]}
                   style={styles.streakGradient}
                 >
                   <View style={styles.streakContent}>
-                    <Text style={styles.streakIcon}>🔥</Text>
+                    <Text style={styles.streakIcon}>{streakText ? "🔥" : "📅"}</Text>
                     <View style={styles.streakInfo}>
-                      <Text style={styles.streakTitle}>Chuỗi điểm danh</Text>
-                      <Text style={styles.streakValue}>12 ngày liên tục</Text>
+                      <Text style={styles.streakTitle}>
+                        {streakText
+                          ? role === "parent"
+                            ? "Chuỗi điểm danh của con"
+                            : "Chuỗi điểm danh"
+                          : "Chuyên cần"}
+                      </Text>
+                      <Text style={styles.streakValue}>
+                        {streakText ?? "Xem tỉ lệ có mặt và lịch sử điểm danh"}
+                      </Text>
                     </View>
                     <View style={styles.streakBadge}>
-                      <Ionicons name="flame" size={16} color="#D97706" />
+                      <Ionicons name="chevron-forward" size={16} color="#D97706" />
                     </View>
                   </View>
                 </LinearGradient>
-              </View>
+              </TouchableOpacity>
             </View>
           </>
         )}
+
+        {/* Invitation to turn on push (shown only when it can be asked) */}
+        <PushPromptCard />
 
         {/* Quick Actions */}
         <View style={styles.section}>
@@ -990,9 +1170,12 @@ export default function HomeScreen() {
                 </LinearGradient>
                 <Text style={styles.emptyTitle}>Chưa có thông tin</Text>
                 <Text style={styles.emptyText}>
-                  {user?.childEmail
-                    ? "Đang tải thông tin con..."
-                    : "Chưa liên kết tài khoản con"}
+                  {childLinkText({
+                    isLoading: childrenLoading,
+                    loadFailed: childrenLoadFailed,
+                    loadedParentId: childrenParentId,
+                    userId: user?._id,
+                  })}
                 </Text>
               </View>
             ) : (
@@ -1006,9 +1189,7 @@ export default function HomeScreen() {
                   </LinearGradient>
                   <View style={styles.childHeaderInfo}>
                     <Text style={styles.childName}>
-                      {selectedChild?.name ||
-                        selectedChild?.fullName ||
-                        "Con của bạn"}
+                      {selectedChild?.name || "Con của bạn"}
                     </Text>
                     <Text style={styles.childGrade}>
                       Đang theo học {classes.length} lớp
@@ -1124,6 +1305,7 @@ export default function HomeScreen() {
                         currency: "VND",
                         maximumFractionDigits: 0,
                       }).format(pendingPaymentAmount)}
+                      {pendingChildrenSuffix}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={20} color="#DC2626" />
@@ -1234,10 +1416,7 @@ export default function HomeScreen() {
                     <Ionicons name="calendar" size={18} color="#FFFFFF" />
                   </LinearGradient>
                   <Text style={styles.teacherStatValue}>
-                    {
-                      sessions.filter((s) => new Date(s.endTime) < new Date())
-                        .length
-                    }
+                    {countTaughtSessions(sessions)}
                   </Text>
                   <Text style={styles.teacherStatLabel}>Buổi đã dạy</Text>
                 </View>

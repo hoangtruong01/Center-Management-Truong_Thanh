@@ -8,11 +8,32 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ClassEntity, ClassDocument } from './schemas/class.schema';
+import { exactEnrollment } from './enrollment-dates';
 import { CreateClassDto } from './dto/create-class.dto';
 import { UpdateClassDto } from './dto/update-class.dto';
 import { UserRole } from '../common/enums/role.enum';
-import { UserDocument } from '../users/schemas/user.schema';
+import { User, UserDocument } from '../users/schemas/user.schema';
 import { Session, SessionDocument } from '../sessions/schemas/session.schema';
+import {
+  AccessPolicyService,
+  Actor,
+  NOT_FOUND_MESSAGE,
+  idVariants,
+  isObjectIdString,
+} from '../common/authz';
+
+/** Admin/GV: đủ thông tin để quản lý lớp. */
+const FULL_POPULATE = [
+  { path: 'teacherId', select: 'name email' },
+  { path: 'branchId', select: 'name' },
+  { path: 'studentIds', select: 'name email role branchId' },
+];
+/** HS/PH: chỉ tên, không lộ email bạn cùng lớp hay GV (G2-8, G2-15). */
+const LIMITED_POPULATE = [
+  { path: 'teacherId', select: 'name' },
+  { path: 'branchId', select: 'name' },
+  { path: 'studentIds', select: 'name' },
+];
 
 type ScheduleConflictDetail = {
   classId: string;
@@ -38,7 +59,143 @@ export class ClassesService {
     private readonly classModel: Model<ClassDocument>,
     @InjectModel(Session.name)
     private readonly sessionModel: Model<SessionDocument>,
+    @InjectModel(User.name)
+    private readonly userModel: Model<UserDocument>,
+    private readonly authz: AccessPolicyService,
   ) {}
+
+  private populateFor(actor: Actor) {
+    return actor.role === UserRole.Admin || actor.role === UserRole.Teacher
+      ? FULL_POPULATE
+      : LIMITED_POPULATE;
+  }
+
+  /** Chỉ ghi danh tài khoản học sinh (G2-14). */
+  private async assertAllStudents(studentIds: string[]): Promise<void> {
+    const unique = [...new Set(studentIds)];
+    if (unique.length === 0) return;
+    const count = await this.userModel
+      .countDocuments({
+        _id: { $in: unique.map((id) => new Types.ObjectId(id)) },
+        role: UserRole.Student,
+      })
+      .exec();
+    if (count !== unique.length) {
+      throw new BadRequestException('Chỉ ghi danh được tài khoản học sinh');
+    }
+  }
+
+  /**
+   * Gỡ học sinh khỏi lớp, khớp cả id lưu dạng chuỗi (dữ liệu cũ, G2-V2).
+   * Dùng thẳng collection vì Mongoose ép kiểu điều kiện $pull về ObjectId.
+   */
+  private async pullStudent(classId: string, studentId: string): Promise<void> {
+    // Bỏ cả dòng ngày vào lớp: vào lại sau thì nhận ngày mới.
+    await this.classModel.collection.updateOne(
+      { _id: new Types.ObjectId(classId) },
+      {
+        $pull: {
+          studentIds: { $in: idVariants(studentId) },
+          enrollments: { studentId: { $in: idVariants(studentId) } },
+        },
+      } as Record<string, unknown>,
+    );
+  }
+
+  /** HS đã có trong lớp (khớp cả id lưu dạng chuỗi). */
+  private memberIds(classDoc: { studentIds?: unknown[] }): Set<string> {
+    return new Set((classDoc.studentIds ?? []).map((id) => String(id)));
+  }
+
+  /**
+   * Ghi ngày vào lớp (nguồn exact) cho HS VỪA được thêm (nơi gọi chỉ truyền HS chưa có
+   * trong lớp). Dòng cũ còn sót của HS đó (bị gỡ bằng đường khác) được thay bằng dòng mới.
+   */
+  private async recordEnrollments(
+    classId: string,
+    studentIds: string[],
+    at: Date = new Date(),
+  ): Promise<void> {
+    const unique = [...new Set(studentIds)];
+    if (unique.length === 0) return;
+    const _id = new Types.ObjectId(classId);
+    await this.classModel.collection.bulkWrite(
+      unique.flatMap((sid) => [
+        {
+          updateOne: {
+            filter: { _id },
+            update: {
+              $pull: { enrollments: { studentId: { $in: idVariants(sid) } } },
+            },
+          },
+        },
+        {
+          updateOne: {
+            filter: { _id },
+            update: { $push: { enrollments: exactEnrollment(sid, at) } },
+          },
+        },
+      ]) as never,
+      { ordered: true },
+    );
+  }
+
+  // ---------- Đọc theo quyền người gọi (SEC-04) ----------
+
+  /** Admin: tất cả; GV: lớp mình dạy; HS: lớp mình học; PH: rỗng (dùng ?studentId=). */
+  async findAllForActor(actor: Actor): Promise<ClassEntity[]> {
+    let ids: ReadonlySet<string>;
+    switch (actor.role) {
+      case UserRole.Admin:
+        return this.classModel.find().populate(FULL_POPULATE).exec();
+      case UserRole.Teacher:
+        ids = await this.authz.getTaughtClassIds(actor);
+        break;
+      case UserRole.Student:
+        ids = await this.authz.getEnrolledClassIds(actor.id);
+        break;
+      default:
+        return [];
+    }
+    if (ids.size === 0) return [];
+    return this.classModel
+      .find({ _id: { $in: [...ids].map((id) => new Types.ObjectId(id)) } })
+      .populate(this.populateFor(actor))
+      .exec();
+  }
+
+  /** Lớp của một học sinh: người xem phải xem được HS đó; GV chỉ thấy lớp mình dạy. */
+  async findByStudentForActor(
+    actor: Actor,
+    studentId: string,
+  ): Promise<ClassEntity[]> {
+    if (!isObjectIdString(studentId)) {
+      throw new NotFoundException(NOT_FOUND_MESSAGE);
+    }
+    await this.authz.assertCanViewStudent(actor, studentId);
+    let ids = [...(await this.authz.getEnrolledClassIds(studentId))];
+    if (actor.role === UserRole.Teacher) {
+      const taught = await this.authz.getTaughtClassIds(actor);
+      ids = ids.filter((id) => taught.has(id));
+    }
+    if (ids.length === 0) return [];
+    return this.classModel
+      .find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } })
+      .populate(this.populateFor(actor))
+      .exec();
+  }
+
+  /** Chi tiết lớp: chỉ thành viên lớp (admin, GV của lớp, HS trong lớp, PH có con trong lớp). */
+  async findOneForActor(actor: Actor, id: string): Promise<ClassEntity> {
+    if (!isObjectIdString(id)) throw new NotFoundException(NOT_FOUND_MESSAGE);
+    await this.authz.assertClassMember(actor, id);
+    const doc = await this.classModel
+      .findById(id)
+      .populate(this.populateFor(actor))
+      .exec();
+    if (!doc) throw new NotFoundException(NOT_FOUND_MESSAGE);
+    return doc;
+  }
 
   /**
    * Tự động chuyển trạng thái các khoá học đã kết thúc sang "completed".
@@ -85,6 +242,7 @@ export class ClassesService {
   }
 
   async create(dto: CreateClassDto): Promise<ClassEntity> {
+    await this.assertAllStudents(dto.studentIds ?? []);
     // Convert string IDs to ObjectId
     const data: any = { ...dto };
     if (dto.teacherId) {
@@ -96,6 +254,11 @@ export class ClassesService {
     if (dto.studentIds && dto.studentIds.length > 0) {
       data.studentIds = dto.studentIds.map((id) => new Types.ObjectId(id));
     }
+    // Ngày vào lớp do server ghi, không nhận từ client.
+    const now = new Date();
+    data.enrollments = [...new Set(dto.studentIds ?? [])].map((id) =>
+      exactEnrollment(id, now),
+    );
 
     const doc = new this.classModel(data);
     await doc.save();
@@ -107,42 +270,9 @@ export class ClassesService {
     return doc;
   }
 
-  async findAllForUser(user: UserDocument): Promise<ClassEntity[]> {
-    if (user.role === UserRole.Admin)
-      return this.classModel
-        .find()
-        .populate('teacherId', 'name email')
-        .populate('branchId', 'name')
-        .populate('studentIds', 'name email role branchId')
-        .exec();
-    if (user.role === UserRole.Teacher) {
-      // Query với cả ObjectId và string để handle dữ liệu cũ
-      const userIdString = user._id.toString();
-      const userIdObjectId = new Types.ObjectId(user._id);
-      return this.classModel
-        .find({
-          $or: [{ teacherId: userIdObjectId }, { teacherId: userIdString }],
-        })
-        .populate('teacherId', 'name email')
-        .populate('branchId', 'name')
-        .populate('studentIds', 'name email role branchId')
-        .exec();
-    }
-    if (user.role === UserRole.Parent) {
-      // Parent should use findByStudentId with their child's ID
-      // Return empty array - parent must use studentId query param
-      return [];
-    }
-    // Student role
-    return this.classModel
-      .find({ studentIds: { $in: [new Types.ObjectId(user._id)] } })
-      .populate('teacherId', 'name email')
-      .populate('branchId', 'name')
-      .populate('studentIds', 'name email role branchId')
-      .exec();
-  }
-
+  /** Dùng nội bộ (approvals, imports...), không kiểm quyền. Route dùng findOneForActor. */
   async findOne(id: string): Promise<ClassEntity> {
+    if (!isObjectIdString(id)) throw new NotFoundException('Class not found');
     const doc = await this.classModel
       .findById(id)
       .populate('teacherId', 'name email')
@@ -154,6 +284,8 @@ export class ClassesService {
   }
 
   async update(id: string, dto: UpdateClassDto): Promise<ClassEntity> {
+    if (!isObjectIdString(id)) throw new NotFoundException('Class not found');
+    await this.assertAllStudents(dto.studentIds ?? []);
     // Convert string IDs to ObjectId
     const data: any = { ...dto };
     if (dto.teacherId) {
@@ -164,6 +296,28 @@ export class ClassesService {
     }
     if (dto.studentIds && dto.studentIds.length > 0) {
       data.studentIds = dto.studentIds.map((sid) => new Types.ObjectId(sid));
+    }
+    delete data.enrollments;
+    if (dto.studentIds !== undefined) {
+      // Thay cả danh sách: HS mới nhận ngày hôm nay, HS giữ nguyên giữ ngày cũ (dữ liệu cũ
+      // chưa có dòng thì để trống, vẫn suy như trước), HS bị bỏ ra thì xoá dòng.
+      const current = await this.classModel
+        .findById(id)
+        .select('studentIds +enrollments')
+        .lean()
+        .exec();
+      if (!current) throw new NotFoundException('Class not found');
+      const before = this.memberIds(current);
+      const rowOf = new Map(
+        (current.enrollments ?? []).map((r) => [String(r.studentId), r]),
+      );
+      const now = new Date();
+      const enrollments: ClassEntity['enrollments'] = [];
+      for (const sid of new Set(dto.studentIds)) {
+        if (!before.has(sid)) enrollments.push(exactEnrollment(sid, now));
+        else if (rowOf.has(sid)) enrollments.push(rowOf.get(sid)!);
+      }
+      data.enrollments = enrollments;
     }
 
     const updated = await this.classModel
@@ -274,8 +428,10 @@ export class ClassesService {
     classId: string,
     studentId: string,
   ): Promise<ClassEntity> {
+    if (!isObjectIdString(classId)) throw new NotFoundException('Class not found');
     const classDoc = await this.classModel.findById(classId).exec();
     if (!classDoc) throw new NotFoundException('Class not found');
+    await this.assertAllStudents([studentId]);
 
     const studentObjectId = new Types.ObjectId(studentId);
 
@@ -323,6 +479,7 @@ export class ClassesService {
         { new: true },
       )
       .exec();
+    await this.recordEnrollments(classId, [studentId]);
 
     return this.findOne(classId);
   }
@@ -332,16 +489,11 @@ export class ClassesService {
     classId: string,
     studentId: string,
   ): Promise<ClassEntity> {
+    if (!isObjectIdString(classId)) throw new NotFoundException('Class not found');
     const classDoc = await this.classModel.findById(classId).exec();
     if (!classDoc) throw new NotFoundException('Class not found');
 
-    await this.classModel
-      .findByIdAndUpdate(
-        classId,
-        { $pull: { studentIds: new Types.ObjectId(studentId) } },
-        { new: true },
-      )
-      .exec();
+    await this.pullStudent(classId, studentId);
 
     return this.findOne(classId);
   }
@@ -351,8 +503,10 @@ export class ClassesService {
     classId: string,
     studentIds: string[],
   ): Promise<ClassEntity> {
+    if (!isObjectIdString(classId)) throw new NotFoundException('Class not found');
     const classDoc = await this.classModel.findById(classId).exec();
     if (!classDoc) throw new NotFoundException('Class not found');
+    await this.assertAllStudents(studentIds);
 
     const studentObjectIds = studentIds.map((id) => new Types.ObjectId(id));
 
@@ -363,6 +517,12 @@ export class ClassesService {
         { new: true },
       )
       .exec();
+    // Chỉ HS thật sự mới vào; HS đã trong lớp (kể cả dữ liệu cũ chưa có dòng) giữ nguyên.
+    const before = this.memberIds(classDoc);
+    await this.recordEnrollments(
+      classId,
+      studentIds.filter((sid) => !before.has(sid)),
+    );
 
     return this.findOne(classId);
   }
@@ -425,13 +585,7 @@ export class ClassesService {
       );
     }
 
-    await this.classModel
-      .findByIdAndUpdate(
-        fromClassId,
-        { $pull: { studentIds: new Types.ObjectId(studentId) } },
-        { new: true },
-      )
-      .exec();
+    await this.pullStudent(fromClassId, studentId);
 
     await this.classModel
       .findByIdAndUpdate(
@@ -440,17 +594,10 @@ export class ClassesService {
         { new: true },
       )
       .exec();
+    if (!this.memberIds(toClass).has(studentId)) {
+      await this.recordEnrollments(toClassId, [studentId]);
+    }
 
     return this.findOne(toClassId);
-  }
-
-  // Lấy danh sách lớp của một học sinh (dùng cho parent xem con)
-  async findByStudentId(studentId: string): Promise<ClassEntity[]> {
-    return this.classModel
-      .find({ studentIds: { $in: [new Types.ObjectId(studentId)] } })
-      .populate('teacherId', 'name email')
-      .populate('branchId', 'name')
-      .populate('studentIds', 'name email role branchId')
-      .exec();
   }
 }

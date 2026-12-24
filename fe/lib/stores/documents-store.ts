@@ -46,8 +46,6 @@ export interface UploadDocumentDto {
   visibility?: DocumentVisibility;
 }
 
-export interface UpdateDocumentDto extends Partial<CreateDocumentDto> { }
-
 interface DocumentsState {
   documents: Document[];
   communityDocuments: Document[];
@@ -61,11 +59,11 @@ interface DocumentsState {
   fetchByClass: (classId: string) => Promise<Document[]>;
   uploadDocument: (file: File, data: UploadDocumentDto) => Promise<Document>;
   createDocument: (data: CreateDocumentDto) => Promise<Document>;
-  updateDocument: (id: string, data: UpdateDocumentDto) => Promise<Document>;
   deleteDocument: (id: string) => Promise<void>;
   shareToCommunity: (id: string) => Promise<Document>;
   restrictToClass: (id: string) => Promise<Document>;
-  incrementDownload: (id: string) => Promise<void>;
+  /** Tăng lượt tải trên màn sau khi tải xong (server đã tự đếm). */
+  markDownloaded: (id: string) => void;
   clearError: () => void;
 }
 
@@ -188,26 +186,6 @@ export const useDocumentsStore = create<DocumentsState>((set, get) => ({
     }
   },
 
-  updateDocument: async (id: string, data: UpdateDocumentDto) => {
-    set({ isLoading: true, error: null });
-    try {
-      const response = await api.patch(`/documents/${id}`, data);
-      const updated = response.data;
-      set((state) => ({
-        documents: state.documents.map((doc) =>
-          doc._id === id ? updated : doc,
-        ),
-        isLoading: false,
-      }));
-      return updated;
-    } catch (error: any) {
-      const message =
-        error.response?.data?.message || "Lỗi khi cập nhật tài liệu";
-      set({ error: message, isLoading: false });
-      throw error;
-    }
-  },
-
   deleteDocument: async (id: string) => {
     set({ isLoading: true, error: null });
     try {
@@ -263,20 +241,14 @@ export const useDocumentsStore = create<DocumentsState>((set, get) => ({
     }
   },
 
-  incrementDownload: async (id: string) => {
-    try {
-      await api.patch(`/documents/${id}/download`);
-      set((state) => ({
-        documents: state.documents.map((doc) =>
-          doc._id === id
-            ? { ...doc, downloadCount: doc.downloadCount + 1 }
-            : doc,
-        ),
-      }));
-    } catch (error) {
-      console.error("Error incrementing download:", error);
-    }
-  },
+  markDownloaded: (id: string) =>
+    set((state) => ({
+      documents: state.documents.map((doc) =>
+        doc._id === id
+          ? { ...doc, downloadCount: doc.downloadCount + 1 }
+          : doc,
+      ),
+    })),
 
   clearError: () => set({ error: null }),
 }));

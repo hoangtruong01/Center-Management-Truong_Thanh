@@ -93,6 +93,32 @@ export const INDEX_TARGETS: Target[] = [
   { modelName: 'Payment', schema: PaymentSchema, uniqueChecks: [] },
 ];
 
+/**
+ * Kiểm tra trùng cho unique index của các model chỉ có trong chế độ --all, để script dừng
+ * trước và báo rõ khoá trùng thay vì để createIndexes lỗi E11000.
+ */
+const ALL_MODE_UNIQUE_CHECKS: Record<string, Target['uniqueChecks']> = {
+  // BE-02 feedback (G5b-6): mỗi HS 1 đánh giá đã nộp cho (GV, lớp, đợt).
+  Feedback: [
+    {
+      indexName: 'uniq_submitted_feedback',
+      pipeline: dupPipeline(
+        {
+          status: 'submitted',
+          classId: { $exists: true },
+          evaluationPeriodId: { $exists: true },
+        },
+        {
+          studentId: '$studentId',
+          teacherId: '$teacherId',
+          classId: '$classId',
+          evaluationPeriodId: '$evaluationPeriodId',
+        },
+      ),
+    },
+  ],
+};
+
 export interface SyncResult {
   modelName: string;
   missingBefore: string[];
@@ -109,7 +135,11 @@ export function indexTargets(all: boolean): Target[] {
   if (!all) return INDEX_TARGETS;
   const known = new Set(INDEX_TARGETS.map((t) => t.modelName));
   const rest = MODEL_REGISTRY.filter((m) => !known.has(m.name)).map(
-    (m): Target => ({ modelName: m.name, schema: m.schema, uniqueChecks: [] }),
+    (m): Target => ({
+      modelName: m.name,
+      schema: m.schema,
+      uniqueChecks: ALL_MODE_UNIQUE_CHECKS[m.name] ?? [],
+    }),
   );
   return [...INDEX_TARGETS, ...rest];
 }
@@ -189,7 +219,11 @@ async function main() {
             JSON.stringify(d.samples.slice(0, 3)),
           );
         }
-        console.error('   → Chạy `npm run attendance:dedupe` rồi thử lại.');
+        console.error(
+          r.modelName === 'Feedback'
+            ? '   → Admin xử lý các đánh giá trùng (giữ 1 bản ghi mỗi nhóm) rồi thử lại.'
+            : '   → Chạy `npm run attendance:dedupe` rồi thử lại.',
+        );
         continue;
       }
       if (r.error) {

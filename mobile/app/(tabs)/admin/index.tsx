@@ -27,41 +27,16 @@ import {
   useFinanceStore,
 } from "@/lib/stores";
 import { router } from "expo-router";
-import api from "@/lib/api";
+import { ADMIN_PAYROLL_ENABLED } from "@/lib/finance/flags";
+import { checkExpenseDate } from "@/lib/finance/expense";
+import ExpenseDateField from "@/components/finance/ExpenseDateField";
+import {
+  fetchAdminOverview,
+  countText,
+  type AdminOverview,
+} from "@/lib/admin/overview";
 
 const { width } = Dimensions.get("window");
-
-// Overview stats matching web
-const overviewStats = [
-  {
-    label: "Học sinh",
-    value: "248",
-    trend: "+12% so với tháng trước",
-    icon: "people" as const,
-    colors: ["#3B82F6", "#2563EB"],
-  },
-  {
-    label: "Giáo viên",
-    value: "18",
-    trend: "Hoạt động",
-    icon: "person" as const,
-    colors: ["#10B981", "#059669"],
-  },
-  {
-    label: "Doanh thu",
-    value: "75 Tr",
-    trend: "+29% so với tháng trước",
-    icon: "cash" as const,
-    colors: ["#F59E0B", "#D97706"],
-  },
-  {
-    label: "Khóa học",
-    value: "12",
-    trend: "Đang mở",
-    icon: "book" as const,
-    colors: ["#8B5CF6", "#7C3AED"],
-  },
-];
 
 // Admin menu items matching web tabs
 const adminMenuItems = [
@@ -160,14 +135,19 @@ const adminMenuItems = [
     colors: ["#EC4899", "#DB2777"],
     onPress: () => router.push("/(tabs)/admin/evaluations"),
   },
-  {
-    id: "payroll",
-    icon: "cash" as const,
-    label: "Tính lương",
-    subtitle: "Thanh toán (70/30)",
-    colors: ["#8B5CF6", "#7C3AED"],
-    onPress: () => router.push("/(tabs)/admin/payroll" as any),
-  },
+  // Hidden while ADMIN_PAYROLL_ENABLED is false (no backend route yet).
+  ...(ADMIN_PAYROLL_ENABLED
+    ? [
+        {
+          id: "payroll",
+          icon: "cash" as const,
+          label: "Tính lương",
+          subtitle: "Thanh toán lương giáo viên",
+          colors: ["#8B5CF6", "#7C3AED"],
+          onPress: () => router.push("/(tabs)/admin/payroll" as any),
+        },
+      ]
+    : []),
 ];
 
 // Format currency helper
@@ -228,12 +208,8 @@ export default function AdminDashboardScreen() {
   const [expenseSubmitting, setExpenseSubmitting] = useState(false);
   const [expenseError, setExpenseError] = useState("");
 
-  const [stats, setStats] = useState({
-    students: 0,
-    teachers: 0,
-    parents: 0,
-    totalUsers: 0,
-  });
+  // Counts from GET /admin/stats/overview; null until loaded or on error (→ "—")
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
@@ -252,7 +228,7 @@ export default function AdminDashboardScreen() {
         fetchClasses(),
         fetchIncidents(),
         fetchBranches(),
-        fetchUserStats(),
+        fetchOverviewStats(),
       ]);
     } catch (error) {
       console.error("Error loading admin data:", error);
@@ -261,34 +237,12 @@ export default function AdminDashboardScreen() {
     }
   }, []);
 
-  const fetchUserStats = async () => {
+  const fetchOverviewStats = async () => {
     try {
-      // Fetch user counts by role - BE returns full array, so we count length
-      const [studentsRes, teachersRes, parentsRes] = await Promise.all([
-        api.get("/users?role=student"),
-        api.get("/users?role=teacher"),
-        api.get("/users?role=parent"),
-      ]);
-
-      // API returns array directly
-      const studentsCount = Array.isArray(studentsRes.data)
-        ? studentsRes.data.length
-        : 0;
-      const teachersCount = Array.isArray(teachersRes.data)
-        ? teachersRes.data.length
-        : 0;
-      const parentsCount = Array.isArray(parentsRes.data)
-        ? parentsRes.data.length
-        : 0;
-
-      setStats({
-        students: studentsCount,
-        teachers: teachersCount,
-        parents: parentsCount,
-        totalUsers: studentsCount + teachersCount + parentsCount,
-      });
+      setOverview(await fetchAdminOverview());
     } catch (error) {
-      console.error("Error fetching user stats:", error);
+      console.warn("[admin] stats overview failed", (error as any)?.message);
+      setOverview(null);
     }
   };
 
@@ -309,13 +263,18 @@ export default function AdminDashboardScreen() {
       setExpenseError("Vui lòng nhập nội dung chi phí");
       return;
     }
+    const date = checkExpenseDate(expenseDate);
+    if (!date.ok) {
+      setExpenseError(date.message);
+      return;
+    }
     setExpenseSubmitting(true);
     try {
       await createExpense({
         branchId: selectedFinanceBranch,
         amount: numAmount,
         description: expenseDesc.trim(),
-        expenseDate: expenseDate,
+        expenseDate: date.value,
       });
       await fetchFinanceDashboard(selectedFinanceBranch, selectedFinanceYear);
       setExpenseAmount("");
@@ -344,22 +303,28 @@ export default function AdminDashboardScreen() {
   const dynamicOverviewStats = [
     {
       label: "Học sinh",
-      value: stats.students.toString(),
-      trend: "Tổng số",
+      value: countText(overview?.studentsTotal),
+      trend: overview?.studentsTrend ?? "Tổng số",
       icon: "people" as const,
       colors: ["#3B82F6", "#2563EB"],
     },
     {
       label: "Giáo viên",
-      value: stats.teachers.toString(),
-      trend: "Đang hoạt động",
+      value: countText(overview?.teachersTotal),
+      trend:
+        typeof overview?.teachersActive === "number"
+          ? `${overview.teachersActive} đang hoạt động`
+          : "Tổng số",
       icon: "person" as const,
       colors: ["#10B981", "#059669"],
     },
     {
       label: "Khóa học",
-      value: classes.length.toString(),
-      trend: "Đang mở",
+      value: countText(overview?.classesActive),
+      trend:
+        typeof overview?.classesTotal === "number"
+          ? `Đang mở · ${overview.classesTotal} tổng`
+          : "Đang mở",
       icon: "book" as const,
       colors: ["#F59E0B", "#D97706"],
     },
@@ -902,12 +867,10 @@ export default function AdminDashboardScreen() {
 
               <View style={styles.expenseField}>
                 <Text style={styles.expenseLabel}>Ngày chi</Text>
-                <TextInput
-                  style={styles.expenseInput}
+                <ExpenseDateField
                   value={expenseDate}
-                  onChangeText={setExpenseDate}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor="#9CA3AF"
+                  onChange={setExpenseDate}
+                  inputStyle={styles.expenseInput}
                 />
               </View>
 
@@ -1065,7 +1028,9 @@ export default function AdminDashboardScreen() {
 
           <View style={styles.branchesCard}>
             <View style={styles.branchesInfo}>
-              <Text style={styles.branchesCount}>{branches.length}</Text>
+              <Text style={styles.branchesCount}>
+                {branches.filter((b) => b.isActive).length}
+              </Text>
               <Text style={styles.branchesLabel}>Cơ sở đang hoạt động</Text>
             </View>
             <LinearGradient

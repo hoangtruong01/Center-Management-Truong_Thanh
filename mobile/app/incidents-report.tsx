@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
+import { formatDateTimeVN } from "@/lib/format/date";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
@@ -25,6 +26,7 @@ import {
 } from "@/lib/stores";
 import type { IncidentType, IncidentStatus, Incident } from "@/lib/stores";
 import { notificationService } from "@/lib/services/notification.service";
+import { resolverName } from "@/lib/incidents/resolved";
 
 const safeGoBack = () => {
   router.replace("/(tabs)");
@@ -52,16 +54,7 @@ const getIncidentTypeIcon = (type: IncidentType): string => {
   return option?.icon || "alert-circle";
 };
 
-const formatDate = (dateString: string) => {
-  const date = new Date(dateString);
-  return date.toLocaleDateString("vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-};
+const formatDate = formatDateTimeVN;
 
 // ============ REPORT INCIDENT MODAL ============
 
@@ -416,9 +409,9 @@ function IncidentDetailModal({
                   <Text style={styles.resolvedText}>
                     Đã giải quyết vào {formatDate(incident.resolvedAt)}
                   </Text>
-                  {incident.resolvedBy && (
+                  {resolverName(incident.resolvedBy) && (
                     <Text style={styles.resolvedBy}>
-                      bởi {incident.resolvedBy.name}
+                      bởi {resolverName(incident.resolvedBy)}
                     </Text>
                   )}
                 </View>

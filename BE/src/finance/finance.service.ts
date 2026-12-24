@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { branchIdVariants } from '../utils/branch-id';
@@ -20,6 +20,11 @@ import {
   PayoutStatus,
 } from './schemas/teacher-payout.schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { isDuplicateKeyError } from '../utils/mongo-errors';
+import { User, UserDocument } from '../users/schemas/user.schema';
+import { UserRole } from '../common/enums/role.enum';
+import { UserStatus } from '../common/enums/user-status.enum';
+import { NOT_FOUND_MESSAGE, idVariantsOf } from '../common/authz';
 
 interface MonthlyData {
   month: number;
@@ -74,6 +79,8 @@ export interface ClassFinancialHealthItem {
 
 @Injectable()
 export class FinanceService {
+  private readonly logger = new Logger(FinanceService.name);
+
   constructor(
     @InjectModel(Payment.name) private paymentModel: Model<PaymentDocument>,
     @InjectModel(Expense.name) private expenseModel: Model<ExpenseDocument>,
@@ -83,8 +90,39 @@ export class FinanceService {
     private classModel: Model<ClassDocument>,
     @InjectModel(TeacherPayout.name)
     private payoutModel: Model<TeacherPayoutDocument>,
+    @InjectModel(User.name)
+    private userModel: Model<UserDocument>,
     private readonly notificationsService: NotificationsService,
   ) {}
+
+  /**
+   * Báo lương chỉ cho giáo viên đang hoạt động, đúng lớp GV đó dạy.
+   * Không khớp => 404 như AccessPolicy (không nói rõ sai GV hay sai lớp).
+   */
+  private async assertTeacherOfClass(teacherId: string, classId: string): Promise<void> {
+    const teacher = await this.userModel
+      .exists({
+        _id: new Types.ObjectId(teacherId),
+        role: UserRole.Teacher,
+        status: UserStatus.Active,
+      })
+      .exec();
+    if (!teacher) throw new NotFoundException(NOT_FOUND_MESSAGE);
+    // aggregate để so được cả teacherId lưu dạng chuỗi (dữ liệu cũ)
+    const [cls] = await this.classModel
+      .aggregate<{ _id: Types.ObjectId }>([
+        {
+          $match: {
+            _id: new Types.ObjectId(classId),
+            teacherId: { $in: idVariantsOf([teacherId]) },
+          },
+        },
+        { $project: { _id: 1 } },
+        { $limit: 1 },
+      ])
+      .exec();
+    if (!cls) throw new NotFoundException(NOT_FOUND_MESSAGE);
+  }
 
   async getDashboard(
     branchId: string,
@@ -465,23 +503,58 @@ export class FinanceService {
     blockNumber: number,
     amount: number,
   ) {
-    // 1. Create or update payout record
-    const payout = await this.payoutModel.findOneAndUpdate(
-      { teacherId: new Types.ObjectId(teacherId), classId: new Types.ObjectId(classId), blockNumber },
-      {
-        amount,
-        status: PayoutStatus.NOTIFIED,
-        paymentDate: new Date(),
-      },
-      { upsert: true, new: true },
-    );
-    // 2. Send notification to teacher
-    await this.notificationsService.create({
-      userId: teacherId,
-      title: '💰 Thông báo nhận lương (Tiền mặt)',
-      body: `Chào thầy/cô, lương đợt ${blockNumber} của lớp đã có (Số tiền: ${amount.toLocaleString('vi-VN')} VNĐ). Thầy/cô vui lòng gặp Admin nhận tiền mặt và ấn "Xác nhận" trên app sau khi đã nhận đủ.`,
-      type: 'info',
-    });
+    await this.assertTeacherOfClass(teacherId, classId);
+
+    const filter = {
+      teacherId: new Types.ObjectId(teacherId),
+      classId: new Types.ObjectId(classId),
+      blockNumber,
+    };
+
+    // 1. Đã báo đợt này với đúng số tiền này rồi => không đổi gì, không báo lại:
+    //    - GV đã xác nhận nhận tiền: giữ trạng thái CONFIRMED (trước đây bị đưa về NOTIFIED).
+    //    - GV chưa xác nhận: admin bấm trùng, bỏ qua.
+    const existing = await this.payoutModel.findOne(filter).exec();
+    if (existing && existing.amount === amount) return existing;
+
+    // 2. Báo lần đầu, hoặc số tiền thay đổi => NOTIFIED để GV xác nhận lại đúng số mới
+    //    (kể cả khi đã xác nhận số cũ); bỏ ngày xác nhận cũ.
+    const paymentDate = new Date();
+    const update = {
+      $set: { amount, status: PayoutStatus.NOTIFIED, paymentDate },
+      $unset: { confirmationDate: 1 },
+    };
+    let payout: TeacherPayoutDocument | null;
+    try {
+      payout = await this.payoutModel
+        .findOneAndUpdate(filter, update, { upsert: true, new: true })
+        .exec();
+    } catch (error) {
+      // 2 request báo lần đầu chạy song song: request sau cập nhật bản ghi đã có
+      if (!isDuplicateKeyError(error)) throw error;
+      payout = await this.payoutModel.findOneAndUpdate(filter, update, { new: true }).exec();
+    }
+    if (!payout) throw new BadRequestException('Không lưu được thông tin lương');
+
+    // 3. Báo giáo viên. dedupeKey payout:* để push chỉ hiện câu chung (không lộ số tiền
+    // trên màn hình khoá); thêm số tiền và thời điểm báo để mỗi lần đổi số tiền là 1 thông
+    // báo mới (kể cả đổi về số cũ).
+    try {
+      await this.notificationsService.createOnce(
+        {
+          userId: teacherId,
+          title: '💰 Thông báo nhận lương (Tiền mặt)',
+          body: `Chào thầy/cô, lương đợt ${blockNumber} của lớp đã có (Số tiền: ${amount.toLocaleString('vi-VN')} VNĐ). Thầy/cô vui lòng gặp Admin nhận tiền mặt và ấn "Xác nhận" trên app sau khi đã nhận đủ.`,
+          type: 'info',
+          link: '/payroll',
+        },
+        `payout:${payout._id.toString()}:${amount}:${paymentDate.getTime()}`,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Không tạo được thông báo lương ${payout._id.toString()}: ${(error as Error).message}`,
+      );
+    }
 
     return payout;
   }

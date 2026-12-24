@@ -1,10 +1,12 @@
 import {
   IsDateString,
   IsEnum,
+  IsMongoId,
   IsNumber,
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 
@@ -14,13 +16,14 @@ export enum AssessmentType {
 }
 
 export class CreateAssessmentDto {
-  @IsString()
+  @IsMongoId()
   classId: string;
 
-  @IsString()
+  @IsMongoId()
   studentId: string;
 
   @IsString()
+  @MaxLength(200)
   title: string;
 
   @IsEnum(AssessmentType)
@@ -28,10 +31,15 @@ export class CreateAssessmentDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(100)
   score?: number;
 
+  // Có trần để 1 bản ghi không kéo lệch điểm trên dashboard (cùng trần với điểm/bảng điểm).
   @IsOptional()
   @IsNumber()
+  @Min(1)
+  @Max(100)
   maxScore?: number;
 
   @IsOptional()
@@ -50,5 +58,6 @@ export class CreateAssessmentDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(2000)
   feedback?: string;
 }

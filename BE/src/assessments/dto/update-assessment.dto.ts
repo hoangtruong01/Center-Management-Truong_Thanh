@@ -1,4 +1,7 @@
-import { PartialType } from '@nestjs/mapped-types';
+import { OmitType, PartialType } from '@nestjs/mapped-types';
 import { CreateAssessmentDto } from './create-assessment.dto';
 
-export class UpdateAssessmentDto extends PartialType(CreateAssessmentDto) {}
+/** Không cho đổi học sinh hay lớp của đánh giá đã có (G1-5). Gửi 2 field này => 400. */
+export class UpdateAssessmentDto extends PartialType(
+  OmitType(CreateAssessmentDto, ['classId', 'studentId'] as const),
+) {}

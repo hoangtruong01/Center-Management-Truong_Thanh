@@ -117,7 +117,7 @@ describe('Users API (e2e)', () => {
         .send({
           name: 'No Bypass',
           email: 'nobypass@test.com',
-          password: '123456',
+          password: 'NoBypass2025',
           role: UserRole.Student,
           mustChangePassword: false,
         })
@@ -135,7 +135,7 @@ describe('Users API (e2e)', () => {
       // Đăng nhập được, nhưng bị chặn ở route thường cho tới khi đổi mật khẩu
       const login = await request(app.getHttpServer())
         .post('/auth/login')
-        .send({ email: 'nobypass@test.com', password: '123456' })
+        .send({ email: 'nobypass@test.com', password: 'NoBypass2025' })
         .expect(201);
       expect(login.body.mustChangePassword).toBe(true);
 
@@ -218,13 +218,12 @@ describe('Users API (e2e)', () => {
       });
     });
 
-    it('teacher should be able to list users', async () => {
-      const res = await request(app.getHttpServer())
+    // SEC-04 (a): danh sách user chỉ dành cho admin.
+    it('teacher should not list users', async () => {
+      await request(app.getHttpServer())
         .get('/users')
         .set('Authorization', `Bearer ${teacherToken}`)
-        .expect(200);
-
-      expect(Array.isArray(res.body)).toBe(true);
+        .expect(403);
     });
 
     it('student should not list users', async () => {
@@ -380,6 +379,18 @@ describe('Users API (e2e)', () => {
         mustChangePassword?: boolean;
       } | null;
       expect(saved?.mustChangePassword).not.toBe(true);
+
+      // SEC-03 (3.2): đổi mật khẩu của chính mình thu hồi mọi phiên, kể cả token đang dùng.
+      const revoked = await request(app.getHttpServer())
+        .get(`/users/${adminId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(401);
+      expect(revoked.body.code).toBe('AUTH_SESSION_REVOKED');
+      const relogin = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: 'admin@users-test.com', password: 'Test123!' })
+        .expect(201);
+      adminToken = relogin.body.accessToken;
     });
 
     it('teacher should not update users', async () => {
@@ -513,7 +524,8 @@ describe('Users API (e2e)', () => {
       expect(res.body.length).toBe(0);
     });
 
-    it('should find children by parentPhone match', async () => {
+    // SEC-04: chỉ ghép con theo childrenIds + childEmail. PH tự đổi được SĐT nên khớp SĐT không được tính.
+    it('should NOT find children by parentPhone match', async () => {
       const timestamp3 = Date.now() + 2;
       const phone = `08${timestamp3}`.substring(0, 10);
 
@@ -543,8 +555,7 @@ describe('Users API (e2e)', () => {
         .set('Authorization', `Bearer ${adminToken}`)
         .expect(200);
 
-      expect(res.body.length).toBeGreaterThanOrEqual(1);
-      expect(res.body[0].role).toBe(UserRole.Student);
+      expect(res.body).toEqual([]);
     });
 
     it('should return 404 for non-existent parent', async () => {

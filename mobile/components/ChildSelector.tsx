@@ -47,14 +47,14 @@ export default function ChildSelector({ onChildChange }: ChildSelectorProps) {
                 >
                   <Ionicons name="person" size={14} color="#FFFFFF" />
                   <Text style={styles.chipTextSelected}>
-                    {child.fullName || child.name}
+                    {child.name}
                   </Text>
                 </LinearGradient>
               ) : (
                 <View style={styles.chipInner}>
                   <Ionicons name="person-outline" size={14} color="#6B7280" />
                   <Text style={styles.chipText}>
-                    {child.fullName || child.name}
+                    {child.name}
                   </Text>
                 </View>
               )}

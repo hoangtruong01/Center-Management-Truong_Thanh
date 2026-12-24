@@ -19,7 +19,6 @@ describe('Chat API (e2e)', () => {
   let adminId: string;
   let teacherId: string;
   let studentId: string;
-  let messageId: string;
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
@@ -35,7 +34,9 @@ describe('Chat API (e2e)', () => {
     }).compile();
 
     app = moduleFixture.createNestApplication();
-    app.useGlobalPipes(new ValidationPipe());
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+    );
     await app.init();
 
     // Seed test users
@@ -71,6 +72,15 @@ describe('Chat API (e2e)', () => {
     adminId = users[0]._id.toString();
     teacherId = users[1]._id.toString();
     studentId = users[2]._id.toString();
+
+    // GV dạy HS: 2 người là danh bạ chat của nhau (G5a-4).
+    await app
+      .get<typeof mongoose.Model>(getModelToken('ClassEntity'))
+      .collection.insertOne({
+        name: 'Lớp chat',
+        teacherId: new mongoose.Types.ObjectId(teacherId),
+        studentIds: [new mongoose.Types.ObjectId(studentId)],
+      });
 
     // Login and get tokens
     const adminLogin = await request(app.getHttpServer())
@@ -108,7 +118,6 @@ describe('Chat API (e2e)', () => {
       expect(res.body.content).toBe('Xin chào thầy/cô!');
       expect(res.body.senderId).toBe(studentId);
       expect(res.body.receiverId).toBe(teacherId);
-      messageId = res.body._id;
     });
 
     it('teacher should reply to student', async () => {
@@ -171,14 +180,6 @@ describe('Chat API (e2e)', () => {
         role: UserRole.Parent,
         status: UserStatus.Active,
         childEmail: 'student@chat-test.com',
-      });
-      const classes = app.get<typeof mongoose.Model>(
-        getModelToken('ClassEntity'),
-      ).collection;
-      await classes.insertOne({
-        name: 'Lớp chat',
-        teacherId: new mongoose.Types.ObjectId(teacherId),
-        studentIds: [new mongoose.Types.ObjectId(studentId)],
       });
 
       const res = await request(app.getHttpServer())

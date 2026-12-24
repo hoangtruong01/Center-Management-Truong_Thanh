@@ -21,6 +21,8 @@ import {
 } from "@/lib/stores/payments-store";
 import { StudentPaymentRequest } from "@/lib/stores/payment-requests-store";
 import { usePendingPaymentsStore } from "@/lib/payments/pending-payments";
+import { friendlyError } from "@/lib/errors";
+import { resolvePayer } from "@/lib/payments/payer";
 
 // ==========================================================================
 // Types
@@ -30,6 +32,10 @@ interface PaymentModalProps {
   onClose: () => void;
   request: StudentPaymentRequest | null;
   onSuccess: () => void;
+  /** Role of the signed-in user (parent pays for a child). */
+  payerRole?: string;
+  /** Parent only: the child whose section the fee was opened from. */
+  childStudentId?: string | null;
 }
 
 // ==========================================================================
@@ -94,6 +100,8 @@ export default function PaymentModal({
   onClose,
   request,
   onSuccess,
+  payerRole,
+  childStudentId,
 }: PaymentModalProps) {
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod | null>(
     null,
@@ -315,6 +323,12 @@ export default function PaymentModal({
       );
       return;
     }
+    // Parent: pay for the child being viewed, one child per payment.
+    const payer = resolvePayer(payerRole, childStudentId, [request]);
+    if (!payer.ok) {
+      Alert.alert("Chưa thanh toán được", payer.message);
+      return;
+    }
 
     payingRef.current = true;
     handedOverRef.current = false;
@@ -325,6 +339,7 @@ export default function PaymentModal({
       const result: CreatePaymentResult = await createPayment({
         requestIds: [request._id],
         method: selectedMethod,
+        studentId: payer.studentId,
       });
 
       if (selectedMethod === "PAYOS") {
@@ -368,7 +383,7 @@ export default function PaymentModal({
         );
       }
     } catch (err: any) {
-      const message: string = err?.message || "Có lỗi xảy ra khi tạo giao dịch";
+      const message = friendlyError(err, "Có lỗi xảy ra khi tạo giao dịch");
       if (message.toLowerCase().includes("đã được thanh toán")) {
         // Paid meanwhile (other device / other parent): refresh the list.
         Alert.alert("Khoản phí đã được thanh toán", "Khoản phí này đã được thanh toán trước đó. Danh sách sẽ được cập nhật.", [
@@ -413,7 +428,7 @@ export default function PaymentModal({
         ]);
       }
     } catch (err: any) {
-      Alert.alert("Lỗi", err.message);
+      Alert.alert("Lỗi", friendlyError(err, "Chưa xác nhận được giao dịch. Vui lòng thử lại."));
       setStep("select");
     }
   };

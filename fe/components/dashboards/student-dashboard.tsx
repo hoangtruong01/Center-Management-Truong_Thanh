@@ -1,4 +1,5 @@
 "use client";
+import AccountSecuritySection from "@/components/account/account-security-section";
 import { useState, useEffect, useMemo, useRef } from "react";
 import {
   LineChart,
@@ -28,16 +29,23 @@ import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
 import { useDocumentsStore, Document } from "@/lib/stores/documents-store";
 import { useLeaderboardStore } from "@/lib/stores/leaderboard-store";
 import { useChatStore } from "@/lib/stores/chat-store";
-import api, { API_BASE_URL } from "@/lib/api";
+import api from "@/lib/api";
+import { openDocumentFile } from "@/lib/services/document-files";
 import { AlertTriangle } from "lucide-react";
 import { uploadToCloudinary } from "@/lib/cloudinary";
+import { profileErrorMessage, saveMyProfile } from "@/lib/profile";
 import {
   studentGradingService,
   StudentGradeRecord,
   StudentRankInfo,
 } from "@/lib/services/student-grading.service";
 import { GRADE_CATEGORY_LABELS } from "@/lib/services/teacher-grading.service";
-import { toLocalDateInput } from "@/lib/date";
+import { ATTENDANCE_RATE_HINT, formatAttendanceRate } from "@/lib/attendance-rate";
+import {
+  findOccurrenceSession,
+  occurrenceAttendance,
+  type OccurrenceAttendance,
+} from "@/lib/attendance/occurrence-status";
 
 // Helper functions for week navigation
 const getStartOfWeek = (date: Date): Date => {
@@ -183,7 +191,7 @@ type DaySchedule = {
   time: string;
   status: "confirmed" | "pending" | "unconfirmed";
   sessionId?: string;
-  attendanceStatus?: "present" | "absent" | "late" | "excused" | null;
+  attendanceStatus?: OccurrenceAttendance;
 };
 
 type RankingCategory = "score" | "attendance";
@@ -234,7 +242,7 @@ function GradeDetailModal({
   // Calculate average
   const total = grades.reduce((acc, g) => acc + g.score, 0);
   const max = grades.reduce((acc, g) => acc + g.maxScore, 0);
-  const average = max > 0 ? ((total / max) * 10).toFixed(1) : "N/A";
+  const average = max > 0 ? ((total / max) * 10).toFixed(1) : "—";
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-3">
@@ -337,14 +345,10 @@ function SettingsModal({
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Form state
+  // Form state. HS chỉ tự sửa họ tên, SĐT, ảnh; ngày sinh / giới tính do trung tâm cập nhật.
   const [formData, setFormData] = useState({
     name: user.name,
     phone: user.phone || "",
-    dateOfBirth: user.dateOfBirth
-      ? toLocalDateInput(user.dateOfBirth)
-      : "",
-    gender: user.gender || "",
   });
 
   // Xử lý khi chọn file ảnh
@@ -389,20 +393,19 @@ function SettingsModal({
         }
       }
 
-      await api.patch(`/users/${userId}`, {
+      // Tự sửa hồ sơ: chỉ name, phone, avatarUrl (PATCH /users/me/profile); cập nhật auth-store.
+      await saveMyProfile({
         name: formData.name,
         phone: formData.phone,
-        dateOfBirth: formData.dateOfBirth,
-        gender: formData.gender,
-        avatarURL: avatarUrl,
+        avatarUrl,
       });
 
       toast.success("Cập nhật thông tin thành công!");
       setIsEditing(false);
       // Reload page to reflect changes or rely on parent refetch
       window.location.reload();
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || "Cập nhật thất bại");
+    } catch (error: unknown) {
+      toast.error(profileErrorMessage(error, "Cập nhật thất bại"));
     } finally {
       setIsLoading(false);
     }
@@ -516,7 +519,7 @@ function SettingsModal({
             </div>
           </div>
         )}
-        x{/* Form Inputs */}
+        {/* Form Inputs */}
         <div className="space-y-4 text-sm">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -534,32 +537,19 @@ function SettingsModal({
             </div>
             <div className="space-y-2">
               <label className="text-gray-700 font-medium">Giới tính</label>
-              {isEditing ? (
-                <select
-                  className="w-full rounded-lg border border-blue-300 px-3 py-2.5 transition-all appearance-none"
-                  value={formData.gender}
-                  onChange={(e) => handleInputChange("gender", e.target.value)}
-                >
-                  <option value="">Chọn giới tính</option>
-                  <option value="male">Nam</option>
-                  <option value="female">Nữ</option>
-                  <option value="other">Khác</option>
-                </select>
-              ) : (
-                <input
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2.5 focus:outline-none bg-gray-50 text-gray-700"
-                  defaultValue={
-                    user.gender === "male"
-                      ? "Nam"
-                      : user.gender === "female"
-                        ? "Nữ"
-                        : user.gender === "other"
-                          ? "Khác"
-                          : "Chưa cập nhật"
-                  }
-                  readOnly
-                />
-              )}
+              <input
+                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 focus:outline-none bg-gray-50 text-gray-700"
+                value={
+                  user.gender === "male"
+                    ? "Nam"
+                    : user.gender === "female"
+                      ? "Nữ"
+                      : user.gender === "other"
+                        ? "Khác"
+                        : "Chưa cập nhật"
+                }
+                readOnly
+              />
             </div>
           </div>
 
@@ -567,23 +557,13 @@ function SettingsModal({
             <div className="space-y-2">
               <label className="text-gray-700 font-medium">Ngày sinh</label>
               <input
-                type={isEditing ? "date" : "text"}
-                className={`w-full rounded-lg border px-3 py-2.5 transition-all ${
-                  isEditing
-                    ? "border-blue-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                    : "border-gray-300"
-                }`}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2.5 focus:outline-none bg-gray-50 text-gray-700"
                 value={
-                  isEditing
-                    ? formData.dateOfBirth
-                    : user.dateOfBirth
-                      ? new Date(user.dateOfBirth).toLocaleDateString("vi-VN")
-                      : "Chưa cập nhật"
+                  user.dateOfBirth
+                    ? new Date(user.dateOfBirth).toLocaleDateString("vi-VN")
+                    : "Chưa cập nhật"
                 }
-                onChange={(e) =>
-                  handleInputChange("dateOfBirth", e.target.value)
-                }
-                readOnly={!isEditing}
+                readOnly
               />
             </div>
             <div className="space-y-2">
@@ -678,10 +658,6 @@ function SettingsModal({
                     setFormData({
                       name: user.name,
                       phone: user.phone || "",
-                      dateOfBirth: user.dateOfBirth
-                        ? toLocalDateInput(user.dateOfBirth)
-                        : "",
-                      gender: user.gender || "",
                     });
                   }}
                   variant="outline"
@@ -700,6 +676,7 @@ function SettingsModal({
               </>
             )}
           </div>
+          <AccountSecuritySection />
         </div>
       </Card>
     </div>
@@ -791,7 +768,7 @@ export default function StudentDashboard({
     isLoading: dashboardLoading,
     fetchDashboardData,
   } = useStudentDashboardStore();
-  const { user: authUser, accessToken } = useAuthStore();
+  const { user: authUser } = useAuthStore();
 
   const { records: attendanceRecords, fetchAttendance } = useAttendanceStore();
   const { myRequests, fetchMyRequests } = usePaymentRequestsStore();
@@ -810,6 +787,7 @@ export default function StudentDashboard({
     leaderboard,
     myRank,
     loading: leaderboardLoading,
+    error: leaderboardError,
     fetchLeaderboard,
     fetchMyRank,
   } = useLeaderboardStore();
@@ -1037,8 +1015,13 @@ export default function StudentDashboard({
     };
   }, [classRankings]);
 
-  // Shadow actual data over mock 'grades'
-  const grades = processedSubjects.length > 0 ? processedSubjects : [];
+  const grades = processedSubjects;
+  /** Trung bình điểm các lớp (thang 10, 1 chữ số thập phân); chưa có điểm thì null. */
+  const gradesAverage = useMemo(() => {
+    if (processedSubjects.length === 0) return null;
+    const sum = processedSubjects.reduce((acc, s) => acc + s.score, 0);
+    return Math.round((sum / processedSubjects.length) * 10) / 10;
+  }, [processedSubjects]);
 
   useEffect(() => {
     const fetchFullUserDetails = async () => {
@@ -1084,12 +1067,22 @@ export default function StudentDashboard({
     }
   }, [authUser, user]);
 
-  // Function to increment download count
-  const incrementDownload = async (documentId: string) => {
+  // Tải tài liệu kèm header đăng nhập (không gắn token lên URL); server tự đếm lượt tải.
+  const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
+  const handleDownloadDocument = async (doc: Document) => {
+    if (downloadingDocId) return;
+    setDownloadingDocId(doc._id);
     try {
-      await api.patch(`/documents/${documentId}/download`);
+      await openDocumentFile(doc);
+      setStudentDocuments((docs) =>
+        docs.map((d) =>
+          d._id === doc._id ? { ...d, downloadCount: d.downloadCount + 1 } : d,
+        ),
+      );
     } catch (error) {
-      console.error("Failed to increment download count:", error);
+      toast.error((error as Error).message);
+    } finally {
+      setDownloadingDocId(null);
     }
   };
 
@@ -1181,58 +1174,6 @@ export default function StudentDashboard({
     return record?.status || null;
   };
 
-  // Helper function to get attendance by date and class
-  const getAttendanceByDateAndClass = (date: Date, classId?: string) => {
-    // Format date to compare (YYYY-MM-DD)
-    const targetYear = date.getFullYear();
-    const targetMonth = date.getMonth();
-    const targetDay = date.getDate();
-
-    const record = attendanceRecords.find((r) => {
-      // Check if sessionId is populated with date info
-      const session = r.sessionId as any;
-      if (session?.startTime) {
-        const sessionDate = new Date(session.startTime);
-        const sessionYear = sessionDate.getFullYear();
-        const sessionMonth = sessionDate.getMonth();
-        const sessionDay = sessionDate.getDate();
-
-        if (
-          sessionYear === targetYear &&
-          sessionMonth === targetMonth &&
-          sessionDay === targetDay
-        ) {
-          // If classId provided, match it too
-          if (classId && session.classId) {
-            const sessionClassId =
-              typeof session.classId === "string"
-                ? session.classId
-                : session.classId._id;
-            return sessionClassId === classId;
-          }
-          return true;
-        }
-      }
-      // Also check createdAt if sessionId is not populated
-      if (r.createdAt) {
-        const recordDate = new Date(r.createdAt);
-        const recordYear = recordDate.getFullYear();
-        const recordMonth = recordDate.getMonth();
-        const recordDay = recordDate.getDate();
-
-        if (
-          recordYear === targetYear &&
-          recordMonth === targetMonth &&
-          recordDay === targetDay
-        ) {
-          return true;
-        }
-      }
-      return false;
-    });
-    return record?.status || null;
-  };
-
   // Generate schedule for selected week
   const weekSchedule = useMemo(() => {
     const schedule: DaySchedule[] = [];
@@ -1273,20 +1214,24 @@ export default function StudentDashboard({
         }
       }
 
-      // Get attendance status - try by sessionId first, then by date
-      const sessionId = sessionForDay?._id;
-      let attendanceStatus = sessionId
-        ? getAttendanceForSession(sessionId)
-        : null;
-
-      // If no attendance found by sessionId, try by date and class
-      if (!attendanceStatus && classForDay) {
-        attendanceStatus = getAttendanceByDateAndClass(
-          dayDate,
+      // Trạng thái điểm danh: chỉ từ bản ghi thật hoặc buổi bị huỷ (Nghỉ).
+      // Không tự gán "vắng" (xem lib/attendance/occurrence-status.ts).
+      let attendanceStatus: OccurrenceAttendance = null;
+      if (classForDay) {
+        const occurrence = findOccurrenceSession(
+          dashboardData?.scheduleSessions,
           classForDay.class._id,
+          dayDate,
+          classForDay.schedule.startTime,
         );
-      } else if (!attendanceStatus) {
-        attendanceStatus = getAttendanceByDateAndClass(dayDate);
+        attendanceStatus = occurrenceAttendance({
+          session: occurrence,
+          records: attendanceRecords,
+          classId: classForDay.class._id,
+          day: dayDate,
+        });
+      } else if (sessionForDay?._id) {
+        attendanceStatus = getAttendanceForSession(sessionForDay._id);
       }
 
       // Determine if class time has ended (for today, check end time)
@@ -1309,15 +1254,6 @@ export default function StudentDashboard({
         }
       }
 
-      // If class time ended and no attendance record, default to absent
-      if (
-        !attendanceStatus &&
-        classTimeEnded &&
-        (sessionForDay || classForDay)
-      ) {
-        attendanceStatus = "absent";
-      }
-
       if (sessionForDay) {
         schedule.push({
           day: dayName,
@@ -1330,7 +1266,7 @@ export default function StudentDashboard({
           time: `${sessionForDay.startTime}-${sessionForDay.endTime}`,
           status: classTimeEnded
             ? "confirmed"
-            : sessionForDay.status === "scheduled"
+            : sessionForDay.status === "approved"
               ? "pending"
               : "confirmed",
           sessionId: sessionForDay._id,
@@ -1395,14 +1331,9 @@ export default function StudentDashboard({
         .get("/attendance/streak", { params: { studentId } })
         .then((res) => setAttendanceStreak(res.data))
         .catch(console.error);
-      // Fetch leaderboard (scoped to student's branch)
-      const leaderboardParams: { branchId?: string; limit: number } = {
-        limit: 10,
-      };
-      if (authUser?.branchId) {
-        leaderboardParams.branchId = authUser.branchId;
-      }
-      fetchLeaderboard(leaderboardParams).catch(console.error);
+      // Bảng xếp hạng: server tự lọc theo cơ sở của học sinh (gửi cơ sở khác => 403),
+      // nên không gửi branchId. HS chỉ nhận tối đa 20 dòng.
+      fetchLeaderboard({ limit: 20 }).catch(console.error);
       // Fetch my rank
       fetchMyRank().catch(console.error);
       // Fetch real teacher contacts
@@ -1446,7 +1377,7 @@ export default function StudentDashboard({
                     0,
                   ) / dashboardData.recentGrades.length
                 ).toFixed(1)
-              : "N/A",
+              : "—",
           note:
             dashboardData.recentGrades.length > 0
               ? "Đạt kết quả"
@@ -1456,8 +1387,13 @@ export default function StudentDashboard({
         },
         {
           label: "Chuyên cần",
-          value: `${dashboardData.attendanceStats.rate || 0}%`,
-          note: `${dashboardData.attendanceStats.present}/${dashboardData.attendanceStats.total} buổi`,
+          value: formatAttendanceRate(dashboardData.attendanceStats.rate),
+          // Tử số khớp cách BE tính tỉ lệ: có mặt + đi muộn.
+          note:
+            dashboardData.attendanceStats.total > 0
+              ? `${dashboardData.attendanceStats.present + dashboardData.attendanceStats.late}/${dashboardData.attendanceStats.total} buổi · ${ATTENDANCE_RATE_HINT.toLowerCase()}`
+              : "Chưa có buổi điểm danh",
+          hint: ATTENDANCE_RATE_HINT,
           icon: "✅",
           color: "from-purple-500 to-purple-600",
         },
@@ -1728,6 +1664,7 @@ export default function StudentDashboard({
                   {dynamicOverviewCards.map((card) => (
                     <Card
                       key={card.label}
+                      title={(card as { hint?: string }).hint}
                       className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1"
                     >
                       <div
@@ -2232,7 +2169,7 @@ export default function StudentDashboard({
                             📍 {slot.room || "123"}
                           </div>
                           <div className="text-sm text-gray-900 font-bold">
-                            {slot.time || "N/A"}
+                            {slot.time || "—"}
                           </div>
                           {slot.teacher && (
                             <div className="text-xs text-gray-600">
@@ -2269,12 +2206,10 @@ export default function StudentDashboard({
                                   "✅ Có mặt (muộn)"}
                                 {slot.attendanceStatus === "excused" &&
                                   "📝 Nghỉ phép"}
+                                {slot.attendanceStatus === "cancelled" &&
+                                  "🚫 Nghỉ"}
                               </div>
-                            ) : isPast && slot.code ? (
-                              <div className="w-full text-xs rounded-xl py-2 px-3 font-medium bg-red-100 text-red-700 border border-red-200">
-                                ❌ Vắng
-                              </div>
-                            ) : slot.code ? (
+                            ) : slot.code && !isPast ? (
                               <div className="w-full text-xs rounded-xl py-2 px-3 font-medium bg-amber-100 text-amber-700 border border-amber-200">
                                 ⏳ Chưa xác nhận
                               </div>
@@ -2521,7 +2456,9 @@ export default function StudentDashboard({
                 </div>
                 <div className="text-right">
                   <p className="text-xs text-gray-500">Điểm trung bình</p>
-                  <p className="text-2xl font-bold text-blue-600">78.3</p>
+                  <p className="text-2xl font-bold text-blue-600">
+                    {gradesAverage !== null ? gradesAverage.toFixed(1) : "—"}
+                  </p>
                 </div>
               </div>
               <div className="space-y-3">
@@ -2625,9 +2562,9 @@ export default function StudentDashboard({
                   {rankingView === "score" &&
                     leaderboard?.score?.map((row) => (
                       <div
-                        key={`score-${row.rank}-${row.studentId}`}
+                        key={`score-${row.rank}`}
                         className={`flex items-center justify-between rounded-xl border px-4 py-3 shadow-sm ${
-                          row.studentId === (authUser?._id || user.id)
+                          row.isMe
                             ? "border-blue-300 bg-blue-50"
                             : "border-gray-200 bg-white"
                         }`}
@@ -2652,15 +2589,11 @@ export default function StudentDashboard({
                           <div>
                             <p className="font-semibold text-gray-900 leading-tight">
                               {row.studentName}
-                              {row.studentId === (authUser?._id || user.id) && (
+                              {row.isMe && (
                                 <span className="ml-2 text-xs text-blue-600">
                                   (Bạn)
                                 </span>
                               )}
-                            </p>
-                            <p className="text-xs text-gray-500 leading-tight">
-                              {row.className ||
-                                `${row.totalGrades} bài kiểm tra`}
                             </p>
                           </div>
                         </div>
@@ -2676,9 +2609,9 @@ export default function StudentDashboard({
                   {rankingView === "attendance" &&
                     leaderboard?.attendance?.map((row) => (
                       <div
-                        key={`attendance-${row.rank}-${row.studentId}`}
+                        key={`attendance-${row.rank}`}
                         className={`flex items-center justify-between rounded-xl border px-4 py-3 shadow-sm ${
-                          row.studentId === (authUser?._id || user.id)
+                          row.isMe
                             ? "border-emerald-300 bg-emerald-50"
                             : "border-gray-200 bg-white"
                         }`}
@@ -2703,14 +2636,11 @@ export default function StudentDashboard({
                           <div>
                             <p className="font-semibold text-gray-900 leading-tight">
                               {row.studentName}
-                              {row.studentId === (authUser?._id || user.id) && (
+                              {row.isMe && (
                                 <span className="ml-2 text-xs text-emerald-600">
                                   (Bạn)
                                 </span>
                               )}
-                            </p>
-                            <p className="text-xs text-gray-500 leading-tight">
-                              Đã theo học {row.daysEnrolled} ngày
                             </p>
                           </div>
                         </div>
@@ -2718,15 +2648,21 @@ export default function StudentDashboard({
                           <p className="text-lg font-bold text-emerald-700">
                             {row.attendanceRate}%
                           </p>
-                          <p className="text-xs text-gray-500">
-                            {row.presentCount}/{row.totalSessions} buổi
-                          </p>
+                          <p className="text-xs text-gray-500">Chuyên cần</p>
                         </div>
                       </div>
                     ))}
 
+                  {/* Lỗi (403 khác cơ sở, 404, mạng...) */}
+                  {leaderboardError && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                      {leaderboardError}
+                    </div>
+                  )}
+
                   {/* Empty State */}
                   {!leaderboardLoading &&
+                    !leaderboardError &&
                     ((rankingView === "score" &&
                       (!leaderboard?.score ||
                         leaderboard.score.length === 0)) ||
@@ -3134,20 +3070,16 @@ export default function StudentDashboard({
                             )}
                           </div>
                         </div>
-                        <a
-                          href={`${API_BASE_URL}/documents/${doc._id}/file?token=${accessToken}`}
-                          target="_self"
-                          rel="noopener noreferrer"
-                          className="shrink-0"
-                          onClick={() => incrementDownload(doc._id)}
+                        <Button
+                          size="sm"
+                          className="shrink-0 bg-linear-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white shadow-md"
+                          disabled={downloadingDocId === doc._id}
+                          onClick={() => handleDownloadDocument(doc)}
                         >
-                          <Button
-                            size="sm"
-                            className="bg-linear-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white shadow-md"
-                          >
-                            ⬇️ Tải xuống
-                          </Button>
-                        </a>
+                          {downloadingDocId === doc._id
+                            ? "Đang tải..."
+                            : "⬇️ Tải xuống"}
+                        </Button>
                       </div>
                     );
                   })}
@@ -3201,7 +3133,8 @@ export default function StudentDashboard({
           documents={studentDocuments}
           isLoading={documentsLoading}
           onClose={() => setShowDocumentsModal(false)}
-          onDownload={incrementDownload}
+          onDownload={handleDownloadDocument}
+          downloadingId={downloadingDocId}
         />
       )}
     </div>
@@ -3214,14 +3147,15 @@ function StudentDocumentsModal({
   isLoading,
   onClose,
   onDownload,
+  downloadingId,
 }: {
   documents: Document[];
   isLoading: boolean;
   onClose: () => void;
-  onDownload: (id: string) => void;
+  onDownload: (doc: Document) => void;
+  downloadingId: string | null;
 }) {
   const [filter, setFilter] = useState<"all" | "class" | "community">("all");
-  const { accessToken } = useAuthStore();
 
   const filteredDocs = documents.filter((doc) => {
     if (filter === "all") return true;
@@ -3373,20 +3307,14 @@ function StudentDocumentsModal({
                       )}
                     </div>
                   </div>
-                  <a
-                    href={`${API_BASE_URL}/documents/${doc._id}/file?token=${accessToken}`}
-                    target="_self"
-                    rel="noopener noreferrer"
-                    className="shrink-0"
-                    onClick={() => onDownload(doc._id)}
+                  <Button
+                    size="sm"
+                    className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white"
+                    disabled={downloadingId === doc._id}
+                    onClick={() => onDownload(doc)}
                   >
-                    <Button
-                      size="sm"
-                      className="bg-blue-600 hover:bg-blue-700 text-white"
-                    >
-                      ⬇️ Tải xuống
-                    </Button>
-                  </a>
+                    {downloadingId === doc._id ? "Đang tải..." : "⬇️ Tải xuống"}
+                  </Button>
                 </div>
               );
             })}

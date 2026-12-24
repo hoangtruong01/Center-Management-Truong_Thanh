@@ -11,7 +11,8 @@ export interface UsersStoreUser {
   phone?: string;
   role: "admin" | "teacher" | "student" | "parent";
   branchId?: string;
-  status?: "active" | "pending" | "inactive";
+  /** UserStatus on the server: active | pending | locked. */
+  status?: "active" | "pending" | "locked";
   avatarUrl?: string;
   subjects?: string[];
   createdAt?: string;

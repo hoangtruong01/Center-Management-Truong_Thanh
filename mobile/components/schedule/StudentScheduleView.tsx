@@ -16,6 +16,7 @@ import {
   CLASS_COLORS,
   type TimetableItem,
 } from "@/lib/schedule/constants";
+import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
 
 /**
  * Student / parent view of the schedule screen (week strip + the day's
@@ -221,6 +222,20 @@ export default function StudentScheduleView({
                     icon: "play-circle",
                     label: "Đang học",
                   };
+                case "no_status":
+                  // Ended with no attendance record: no label, never "Vắng".
+                  return {
+                    colors: ["#D1D5DB", "#9CA3AF"],
+                    icon: "",
+                    label: "",
+                  };
+                case "cancelled":
+                  // Lesson cancelled by the centre: "Nghỉ · <lý do>"
+                  return {
+                    colors: ["#6B7280", "#4B5563"],
+                    icon: "remove-circle",
+                    label: cancelledSlotLabel(item.cancelReason),
+                  };
                 default:
                   return { colors: colors, icon: "calendar", label: "Sắp tới" };
               }
@@ -249,6 +264,7 @@ export default function StudentScheduleView({
                     >
                       {item.className}
                     </Text>
+                    {!!attendanceConfig.label && (
                     <View
                       style={[
                         styles.statusBadge,
@@ -269,6 +285,7 @@ export default function StudentScheduleView({
                         {attendanceConfig.label}
                       </Text>
                     </View>
+                    )}
                   </View>
                   <Text
                     style={styles.subject}

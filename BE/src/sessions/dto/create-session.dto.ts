@@ -1,4 +1,15 @@
-import { IsDateString, IsEnum, IsOptional, IsString } from 'class-validator';
+import {
+  IsDateString,
+  IsEnum,
+  IsMongoId,
+  IsOptional,
+  IsString,
+} from 'class-validator';
+import { Transform } from 'class-transformer';
+
+/** Web gửi "" khi ô chọn để trống: coi như không gửi (tránh 500 khi lưu và 403 với GV). */
+const emptyToUndefined = ({ value }: { value: unknown }) =>
+  value === '' ? undefined : value;
 
 export enum SessionStatus {
   Pending = 'pending',
@@ -13,10 +24,12 @@ export enum SessionType {
 }
 
 export class CreateSessionDto {
+  @Transform(emptyToUndefined)
   @IsOptional()
   @IsString()
   classId?: string;
 
+  @Transform(emptyToUndefined)
   @IsOptional()
   @IsString()
   teacherId?: string;
@@ -46,4 +59,12 @@ export class CreateSessionDto {
   @IsOptional()
   @IsString()
   note?: string;
+
+  /**
+   * Buổi gốc mà buổi này học bù. Phải cùng lớp và đã huỷ hoặc đã qua,
+   * không thì 400 SESSION_INVALID_ORIGINAL. Gửi kèm mà không có type thì type = "makeup".
+   */
+  @IsOptional()
+  @IsMongoId()
+  originalSessionId?: string;
 }

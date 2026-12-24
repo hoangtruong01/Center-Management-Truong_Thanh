@@ -18,6 +18,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
+import { classFillPercent, classSizeText, hasClassLimit } from "@/lib/format/numbers";
+import {
+  classEditBody,
+  MSG_CLASS_NAME_REQUIRED,
+  MSG_CLASS_UPDATE_FAILED,
+} from "@/lib/classes/edit";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -77,7 +83,7 @@ const getSubjectColors = (subject: string): [string, string] => {
 };
 
 export default function ClassesScreen() {
-  const { classes, isLoading, fetchClasses, updateClass, createClass } =
+  const { classes, isLoading, fetchClasses, createClass } =
     useClassesStore();
   const { branches, fetchBranches } = useBranchesStore();
   const { users, fetchUsers } = useUsersStore();
@@ -91,7 +97,6 @@ export default function ClassesScreen() {
   const [editForm, setEditForm] = useState({
     name: "",
     maxStudents: "",
-    tuitionFee: "",
     description: "",
   });
 
@@ -133,7 +138,7 @@ export default function ClassesScreen() {
   const [studentSearchQuery, setStudentSearchQuery] = useState("");
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [studentsList, setStudentsList] = useState<
-    Array<{ _id: string; fullName?: string; name?: string; email: string }>
+    Array<{ _id: string; fullName?: string; name?: string; /** staff only; HS/PH get name only */ email?: string }>
   >([]);
 
   const isAdmin = user?.role === "admin";
@@ -157,7 +162,9 @@ export default function ClassesScreen() {
         await fetchClasses();
       }
       fetchBranches();
-      fetchUsers();
+      // Only the admin's "create class" form needs the teacher list. Teachers
+      // do not need it, and students/parents get a 403 from GET /users.
+      if (isAdmin) fetchUsers({ role: "teacher" });
     };
     loadData();
   }, []);
@@ -196,7 +203,6 @@ export default function ClassesScreen() {
     setEditForm({
       name: classItem.name,
       maxStudents: classItem.maxStudents?.toString() || "30",
-      tuitionFee: classItem.tuitionFee?.toString() || "0",
       description: classItem.description || "",
     });
     setIsDetailVisible(true);
@@ -351,19 +357,20 @@ export default function ClassesScreen() {
 
   const handleSaveEdit = async () => {
     if (!selectedClass) return;
+    // The server has no tuition on a class: only name / size / description.
+    const body = classEditBody(editForm);
+    if (!body) {
+      Alert.alert("Thiếu thông tin", MSG_CLASS_NAME_REQUIRED);
+      return;
+    }
 
     try {
-      await api.patch(`/classes/${selectedClass._id}`, {
-        name: editForm.name,
-        maxStudents: parseInt(editForm.maxStudents) || 30,
-        tuitionFee: parseInt(editForm.tuitionFee) || 0,
-        description: editForm.description,
-      });
+      await api.patch(`/classes/${selectedClass._id}`, body);
       Alert.alert("Thành công", "Đã cập nhật thông tin lớp học");
       fetchClasses();
       setIsEditing(false);
     } catch (error) {
-      Alert.alert("Lỗi", "Không thể cập nhật lớp học");
+      Alert.alert("Lỗi", friendlyError(error, MSG_CLASS_UPDATE_FAILED));
     }
   };
 
@@ -452,27 +459,20 @@ export default function ClassesScreen() {
               <Ionicons name="people-outline" size={14} color="#10B981" />
             </View>
             <Text style={styles.detailText}>
-              {item.studentIds?.length || 0}/{item.maxStudents} học sinh
+              {classSizeText(item.studentIds?.length, item.maxStudents)} học sinh
             </Text>
-            <View style={styles.progressBarBg}>
-              <View
-                style={[
-                  styles.progressBar,
-                  {
-                    width: `${((item.studentIds?.length || 0) / item.maxStudents) * 100}%`,
-                  },
-                ]}
-              />
-            </View>
-          </View>
-
-          <View style={styles.detailRow}>
-            <View style={styles.detailIconBg}>
-              <Ionicons name="cash-outline" size={14} color="#F59E0B" />
-            </View>
-            <Text style={styles.detailText}>
-              {new Intl.NumberFormat("vi-VN").format(item.tuitionFee)} VNĐ/tháng
-            </Text>
+            {hasClassLimit(item.maxStudents) && (
+              <View style={styles.progressBarBg}>
+                <View
+                  style={[
+                    styles.progressBar,
+                    {
+                      width: `${classFillPercent(item.studentIds?.length, item.maxStudents)}%`,
+                    },
+                  ]}
+                />
+              </View>
+            )}
           </View>
         </View>
 
@@ -1063,15 +1063,18 @@ export default function ClassesScreen() {
                         >
                           {item.fullName || item.name || "Chưa cập nhật"}
                         </Text>
-                        <Text
-                          style={{
-                            fontSize: 13,
-                            color: "#6B7280",
-                            marginTop: 2,
-                          }}
-                        >
-                          {item.email}
-                        </Text>
+                        {/* BE returns email only to staff (HS/PH get name only) */}
+                        {!!item.email && (
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              color: "#6B7280",
+                              marginTop: 2,
+                            }}
+                          >
+                            {item.email}
+                          </Text>
+                        )}
                       </View>
                       <Ionicons
                         name="person-circle-outline"
@@ -1275,18 +1278,7 @@ export default function ClassesScreen() {
                       />
                       <Text style={styles.infoLabel}>Sĩ số</Text>
                       <Text style={styles.infoValue}>
-                        {selectedClass.studentIds?.length || 0}/
-                        {selectedClass.maxStudents}
-                      </Text>
-                    </View>
-                    <View style={styles.infoCard}>
-                      <Ionicons name="cash-outline" size={20} color="#8B5CF6" />
-                      <Text style={styles.infoLabel}>Học phí</Text>
-                      <Text style={styles.infoValue}>
-                        {new Intl.NumberFormat("vi-VN").format(
-                          selectedClass.tuitionFee || 0,
-                        )}
-                        đ
+                        {classSizeText(selectedClass.studentIds?.length, selectedClass.maxStudents)}
                       </Text>
                     </View>
                   </View>
@@ -1352,18 +1344,6 @@ export default function ClassesScreen() {
                         setEditForm({ ...editForm, maxStudents: text })
                       }
                       placeholder="30"
-                      keyboardType="numeric"
-                    />
-                  </View>
-                  <View style={styles.formGroup}>
-                    <Text style={styles.formLabel}>Học phí (VNĐ/tháng)</Text>
-                    <TextInput
-                      style={styles.formInput}
-                      value={editForm.tuitionFee}
-                      onChangeText={(text) =>
-                        setEditForm({ ...editForm, tuitionFee: text })
-                      }
-                      placeholder="0"
                       keyboardType="numeric"
                     />
                   </View>

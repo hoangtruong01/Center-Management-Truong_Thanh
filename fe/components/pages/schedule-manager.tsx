@@ -12,9 +12,12 @@ import {
   MakeupConflictPolicy,
   CancelAndMakeupResult,
   getTypeColor,
+  getStatusColor,
   getSessionClassName,
   getSessionTeacherName,
   formatSessionTime,
+  SESSION_STATUS_LABEL,
+  SESSION_ERROR_MESSAGES,
   type ScheduleQuery,
 } from "@/lib/stores/schedule-store";
 import { useClassesStore, Class } from "@/lib/stores/classes-store";
@@ -23,7 +26,16 @@ import { useUsersStore } from "@/lib/stores/users-store";
 import { notify } from "@/lib/notify";
 import api from "@/lib/api";
 import SessionFormModal from "./session-form-modal";
+import PendingSessionsPanel from "./pending-sessions-panel";
 import ClassDetailModal from "./class-detail-modal";
+import {
+  cancelledSlotIndex,
+  cancelledSlotLabel,
+  findCancelledSlot,
+  hasSlotStarted,
+  localDateKey,
+  normalizeHHMM,
+} from "@/lib/schedule/cancelled-slots";
 
 interface ScheduleManagerProps {
   userRole?: string;
@@ -146,6 +158,8 @@ export default function ScheduleManager({
   );
   const [showManualResolutionOnly, setShowManualResolutionOnly] =
     useState(false);
+  // Tăng để tải lại lịch sau khi duyệt/từ chối buổi chờ duyệt
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Stores
   const {
@@ -235,6 +249,7 @@ export default function ScheduleManager({
     selectedBranchFilter,
     fetchSchedule,
     fetchStatistics,
+    reloadKey,
   ]);
 
   // Get teachers from users
@@ -466,149 +481,87 @@ export default function ScheduleManager({
     return session.classId._id;
   };
 
-  const buildOccurrenceDateKey = (date: Date) => {
-    const y = date.getFullYear();
-    const m = `${date.getMonth() + 1}`.padStart(2, "0");
-    const d = `${date.getDate()}`.padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  };
+  // Ô lịch cố định đang nghỉ: khớp lớp + ngày + giờ bắt đầu (lib/schedule/cancelled-slots.ts).
+  const cancelledSlots = useMemo(() => cancelledSlotIndex(sessions), [sessions]);
 
-  const buildOccurrenceKey = (
-    classId: string,
-    date: Date,
-    startTime: string,
-    endTime: string,
-    room?: string,
-  ) =>
-    `${classId}|${buildOccurrenceDateKey(date)}|${startTime}|${endTime}|${room || ""}`;
+  /** Buổi huỷ thay cho ô cố định này (ô hiện "Nghỉ · lý do"), hoặc undefined. */
+  const cancelledSlotOf = (event: ClassScheduleEvent, date: Date) =>
+    findCancelledSlot(cancelledSlots, event.classId, date, event.startTime);
 
-  const cancelledOccurrenceKeys = useMemo(() => {
-    const keys = new Set<string>();
-    for (const session of sessions) {
-      if (session.status !== SessionStatus.Cancelled) continue;
-      const classId = getSessionClassId(session);
-      if (!classId) continue;
-      const start = new Date(session.startTime);
-      const end = new Date(session.endTime);
-      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()))
-        continue;
-
-      const startHHmm = `${`${start.getHours()}`.padStart(2, "0")}:${`${start.getMinutes()}`.padStart(2, "0")}`;
-      const endHHmm = `${`${end.getHours()}`.padStart(2, "0")}:${`${end.getMinutes()}`.padStart(2, "0")}`;
-      const dateKey = buildOccurrenceDateKey(start);
-      keys.add(
-        `${classId}|${dateKey}|${startHHmm}|${endHHmm}|${session.room || ""}`,
-      );
-      keys.add(`${classId}|${dateKey}|${startHHmm}|${endHHmm}|`);
+  /** Buổi thường đã huỷ mà ô cố định đang hiển thị thay: không vẽ thêm thẻ riêng. */
+  const isCoveredByFixedSlot = (session: Session) => {
+    if (
+      session.status !== SessionStatus.Cancelled ||
+      session.type !== SessionType.Regular
+    ) {
+      return false;
     }
-    return keys;
-  }, [sessions]);
-
-  const isClassOccurrenceCancelled = (
-    event: ClassScheduleEvent,
-    date: Date,
-  ) => {
-    return (
-      cancelledOccurrenceKeys.has(
-        buildOccurrenceKey(
-          event.classId,
-          date,
-          event.startTime,
-          event.endTime,
-          event.room,
-        ),
-      ) ||
-      cancelledOccurrenceKeys.has(
-        buildOccurrenceKey(event.classId, date, event.startTime, event.endTime),
-      )
+    const classId = getSessionClassId(session);
+    const start = new Date(session.startTime);
+    if (!classId || Number.isNaN(start.getTime())) return false;
+    const hhmm = normalizeHHMM(`${start.getHours()}:${start.getMinutes()}`);
+    if (findCancelledSlot(cancelledSlots, classId, start, hhmm)?.sessionId !== session._id) {
+      return false;
+    }
+    return classScheduleEvents.some(
+      (e) =>
+        e.classId === classId &&
+        e.dayOfWeek === start.getDay() &&
+        normalizeHHMM(e.startTime) === hhmm,
     );
   };
 
-  const deleteSelectedOccurrence = async (reason: string) => {
-    if (!canManageSchedule) {
-      notify.error("Bạn không có quyền xóa buổi học.");
-      return;
-    }
-    if (!selectedClassOccurrence) {
-      notify.error("Không tìm thấy buổi học đã chọn.");
-      return;
-    }
+  const reloadSchedule = () => {
+    const query: ScheduleQuery = {
+      startDate: dateRange.start.toISOString(),
+      endDate: dateRange.end.toISOString(),
+    };
+    if (selectedClassFilter) query.classId = selectedClassFilter;
+    if (selectedTeacherFilter) query.teacherId = selectedTeacherFilter;
+    if (selectedBranchFilter) query.branchId = selectedBranchFilter;
+    return fetchSchedule(query);
+  };
 
-    const normalizedReason = reason.trim();
-    if (!normalizedReason) {
-      notify.warning("Vui lòng nhập lý do xóa buổi học.");
-      return;
-    }
+  // Ô đang mở trong ClassDetailModal: đã nghỉ chưa, đã tới giờ bắt đầu chưa.
+  const selectedOccurrenceDate = selectedClassOccurrence
+    ? new Date(selectedClassOccurrence.dateIso)
+    : null;
+  const selectedOccurrenceCancelled =
+    selectedClassOccurrence && selectedOccurrenceDate
+      ? findCancelledSlot(
+          cancelledSlots,
+          selectedClassOccurrence.classId,
+          selectedOccurrenceDate,
+          selectedClassOccurrence.startTime,
+        )
+      : undefined;
+  const canManageSelectedOccurrence =
+    canManageSchedule &&
+    !!selectedClassOccurrence &&
+    !!selectedOccurrenceDate &&
+    !hasSlotStarted(selectedOccurrenceDate, selectedClassOccurrence.startTime);
 
-    const occurrenceDate = new Date(selectedClassOccurrence.dateIso);
-    if (Number.isNaN(occurrenceDate.getTime())) {
-      notify.error("Ngày buổi học không hợp lệ.");
-      return;
-    }
-
-    const [startHour, startMinute] = selectedClassOccurrence.startTime
-      .split(":")
-      .map((v) => Number(v));
-    const [endHour, endMinute] = selectedClassOccurrence.endTime
-      .split(":")
-      .map((v) => Number(v));
-
-    const startDate = new Date(occurrenceDate);
-    startDate.setHours(startHour, startMinute, 0, 0);
-    const endDate = new Date(occurrenceDate);
-    endDate.setHours(endHour, endMinute, 0, 0);
-
-    const existingSession = sessions.find((session) => {
-      const sid = getSessionClassId(session);
-      if (sid !== selectedClassOccurrence.classId) return false;
-      const sStart = new Date(session.startTime);
-      const sEnd = new Date(session.endTime);
-      return (
-        sStart.getTime() === startDate.getTime() &&
-        sEnd.getTime() === endDate.getTime()
-      );
+  /** "Nghỉ buổi này": BE tạo/huỷ buổi thường của ô và gửi thông báo cho HS, PH, GV. Lỗi ném lại cho hộp. */
+  const skipSelectedOccurrence = async (reason: string) => {
+    if (!selectedClassOccurrence || !selectedOccurrenceDate) return;
+    await api.post("/sessions/skip-occurrence", {
+      classId: selectedClassOccurrence.classId,
+      date: localDateKey(selectedOccurrenceDate),
+      startTime: normalizeHHMM(selectedClassOccurrence.startTime),
+      reason: reason.trim(),
     });
+    await reloadSchedule().catch(console.error);
+    notify.success("Đã cho lớp nghỉ buổi này. Học sinh, phụ huynh và giáo viên sẽ nhận thông báo.");
+  };
 
-    try {
-      if (existingSession) {
-        if (existingSession.status !== SessionStatus.Cancelled) {
-          await updateSession(existingSession._id, {
-            status: SessionStatus.Cancelled,
-            note: normalizedReason,
-          });
-        }
-      } else {
-        const created = await useScheduleStore.getState().createSession({
-          classId: selectedClassOccurrence.classId,
-          startTime: startDate.toISOString(),
-          endTime: endDate.toISOString(),
-          room: selectedClassOccurrence.room,
-          type: SessionType.Regular,
-          note: normalizedReason,
-        });
-
-        await updateSession(created._id, {
-          status: SessionStatus.Cancelled,
-          note: normalizedReason,
-        });
-      }
-
-      const query: ScheduleQuery = {
-        startDate: dateRange.start.toISOString(),
-        endDate: dateRange.end.toISOString(),
-      };
-      if (selectedClassFilter) query.classId = selectedClassFilter;
-      if (selectedTeacherFilter) query.teacherId = selectedTeacherFilter;
-      if (selectedBranchFilter) query.branchId = selectedBranchFilter;
-      await fetchSchedule(query);
-
-      notify.success("Đã xóa buổi học của ngày đã chọn.");
-      setSelectedClassDetail(null);
-      setSelectedClassOccurrence(null);
-    } catch (error: unknown) {
-      notify.error(extractServerMessage(error));
-      throw error;
-    }
+  /** "Khôi phục buổi": đưa buổi đã huỷ về approved. BE không gửi thông báo khôi phục. */
+  const restoreSelectedOccurrence = async () => {
+    if (!selectedOccurrenceCancelled) return;
+    await updateSession(selectedOccurrenceCancelled.sessionId, {
+      status: SessionStatus.Approved,
+    });
+    await reloadSchedule().catch(console.error);
+    notify.success("Đã khôi phục buổi học. Học sinh chưa được báo lại, hãy nhắn lớp nếu cần.");
   };
 
   // Navigate week/month
@@ -642,6 +595,7 @@ export default function ScheduleManager({
     targetDate.setDate(targetDate.getDate() + dayIndex);
 
     return filteredSessions.filter((session) => {
+      if (isCoveredByFixedSlot(session)) return false;
       const sessionStart = new Date(session.startTime);
       const sessionHour = sessionStart.getHours();
       const sessionDate = sessionStart.toDateString();
@@ -649,7 +603,8 @@ export default function ScheduleManager({
     });
   };
 
-  // Get class schedules for a specific day (by dayOfWeek index) and hour
+  // Get class schedules for a specific day (by dayOfWeek index) and hour.
+  // Ô đang nghỉ vẫn hiện (kèm "Nghỉ · lý do"), không bị ẩn.
   const getClassSchedulesForSlot = (
     dayIndex: number,
     hour: number,
@@ -657,32 +612,22 @@ export default function ScheduleManager({
     // Convert dayIndex (0=Monday, 6=Sunday) to dayOfWeek (1=Monday, 0=Sunday)
     const targetDayOfWeek = dayIndex === 6 ? 0 : dayIndex + 1;
 
-    const targetDate = new Date(dateRange.start);
-    targetDate.setDate(targetDate.getDate() + dayIndex);
-
     return classScheduleEvents.filter((event) => {
       const startHour = parseInt(event.startTime.split(":")[0], 10);
-      return (
-        event.dayOfWeek === targetDayOfWeek &&
-        startHour === hour &&
-        !isClassOccurrenceCancelled(event, targetDate)
-      );
+      return event.dayOfWeek === targetDayOfWeek && startHour === hour;
     });
   };
 
   // Get class schedules for a specific date (for month view)
   const getClassSchedulesForDate = (date: Date): ClassScheduleEvent[] => {
     const dayOfWeek = date.getDay(); // 0=Sunday, 1=Monday, etc.
-    return classScheduleEvents.filter(
-      (event) =>
-        event.dayOfWeek === dayOfWeek &&
-        !isClassOccurrenceCancelled(event, date),
-    );
+    return classScheduleEvents.filter((event) => event.dayOfWeek === dayOfWeek);
   };
 
   // Get sessions for a specific date (for month view)
   const getSessionsForDate = (date: Date): Session[] => {
     return filteredSessions.filter((session) => {
+      if (isCoveredByFixedSlot(session)) return false;
       const sessionDate = new Date(session.startTime).toDateString();
       return sessionDate === date.toDateString();
     });
@@ -746,6 +691,11 @@ export default function ScheduleManager({
   };
 
   const extractServerMessage = (error: unknown) => {
+    const code = (error as { response?: { data?: { code?: unknown } } })?.response
+      ?.data?.code;
+    if (typeof code === "string" && SESSION_ERROR_MESSAGES[code]) {
+      return SESSION_ERROR_MESSAGES[code];
+    }
     const message = readErrorMessagePayload(error);
     if (typeof message === "string") return message;
     if (
@@ -861,10 +811,19 @@ export default function ScheduleManager({
             session.type,
           )}`}
           onClick={() => handleEditSession(session)}
-          title={`${className} - ${teacherName}\n${timeStr}`}
+          title={`${className} - ${teacherName}\n${timeStr}${
+            session.status === SessionStatus.Pending ? "\nChờ duyệt" : ""
+          }${
+            session.status === SessionStatus.Cancelled && session.cancelReason
+              ? `\nĐã huỷ: ${session.cancelReason}`
+              : ""
+          }`}
         >
           <div className="font-medium truncate">{className}</div>
-          <div className="text-[10px] opacity-70">{timeStr}</div>
+          <div className="text-[10px] opacity-70">
+            {timeStr}
+            {session.status === SessionStatus.Pending && " · Chờ duyệt"}
+          </div>
         </div>
       );
     }
@@ -882,6 +841,11 @@ export default function ScheduleManager({
             </div>
             <div className="text-sm text-gray-600">{teacherName}</div>
             <div className="text-sm text-gray-500 mt-1">{timeStr}</div>
+            {session.status === SessionStatus.Cancelled && session.cancelReason && (
+              <div className="text-xs text-red-700 mt-1 line-clamp-2">
+                Lý do huỷ: {session.cancelReason}
+              </div>
+            )}
             <div className="flex gap-1.5 mt-2 flex-wrap">
               <span
                 className={`px-2 py-0.5 rounded-full text-xs font-medium ${getTypeColor(
@@ -894,6 +858,15 @@ export default function ScheduleManager({
                     ? "Học bù"
                     : "Kiểm tra"}
               </span>
+              {session.status !== SessionStatus.Approved && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-xs font-medium ${getStatusColor(
+                    session.status,
+                  )}`}
+                >
+                  {SESSION_STATUS_LABEL[session.status] ?? session.status}
+                </span>
+              )}
               {session.conflictResolutionRequired &&
                 session.conflictResolutionStatus === "pending" && (
                   <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
@@ -978,20 +951,38 @@ export default function ScheduleManager({
       }
     };
 
+    // Ô của ngày cụ thể đang nghỉ (buổi thường cùng lớp + ngày + giờ bắt đầu đã huỷ).
+    const cancelled = occurrenceDate
+      ? cancelledSlotOf(event, occurrenceDate)
+      : undefined;
+    const cancelledLabel = cancelled ? cancelledSlotLabel(cancelled.reason) : "";
+    const cardTone = cancelled
+      ? "bg-gray-50 text-gray-500 border-gray-300"
+      : colorClass;
+
     if (compact) {
       return (
         <div
           key={`${event.classId}-${event.dayOfWeek}-${event.startTime}`}
-          className={`p-1.5 rounded text-xs border-l-2 cursor-pointer hover:opacity-80 transition-opacity ${colorClass}`}
+          className={`p-1.5 rounded text-xs border-l-2 cursor-pointer hover:opacity-80 transition-opacity ${cardTone}`}
           title={`${event.className} - ${event.teacherName}\n${
             event.startTime
-          } - ${event.endTime}${event.room ? `\nPhòng: ${event.room}` : ""}\n\nNhấn để xem chi tiết`}
+          } - ${event.endTime}${event.room ? `\nPhòng: ${event.room}` : ""}${
+            cancelled ? `\n${cancelledLabel}` : ""
+          }\n\nNhấn để xem chi tiết`}
           onClick={handleClickClass}
         >
-          <div className="font-medium truncate">{event.className}</div>
+          <div className={`font-medium truncate ${cancelled ? "line-through" : ""}`}>
+            {event.className}
+          </div>
           <div className="text-[10px] opacity-70">
             {event.startTime} - {event.endTime}
           </div>
+          {cancelled && (
+            <div className="mt-0.5 truncate rounded bg-gray-200 px-1 text-[10px] font-medium text-gray-700">
+              {cancelledLabel}
+            </div>
+          )}
         </div>
       );
     }
@@ -999,12 +990,19 @@ export default function ScheduleManager({
     return (
       <Card
         key={`${event.classId}-${event.dayOfWeek}-${event.startTime}`}
-        className={`p-3 transition-shadow border-l-4 cursor-pointer hover:shadow-md ${colorClass}`}
+        className={`p-3 transition-shadow border-l-4 cursor-pointer hover:shadow-md ${cardTone}`}
         onClick={handleClickClass}
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
-            <div className="font-semibold truncate">{event.className}</div>
+            <div className={`font-semibold truncate ${cancelled ? "line-through" : ""}`}>
+              {event.className}
+            </div>
+            {cancelled && (
+              <div className="text-xs font-medium text-gray-700 mt-0.5 line-clamp-2">
+                {cancelledLabel}
+              </div>
+            )}
             <div className="text-sm opacity-80">{event.teacherName}</div>
             <div className="text-sm opacity-70 mt-1">
               {event.startTime} - {event.endTime}
@@ -1284,6 +1282,14 @@ export default function ScheduleManager({
         </div>
       </div>
 
+      {/* Buổi giáo viên tạo/dời giờ, chờ admin duyệt */}
+      {canManageSchedule && (
+        <PendingSessionsPanel
+          branchId={selectedBranchFilter || undefined}
+          onChanged={() => setReloadKey((k) => k + 1)}
+        />
+      )}
+
       {/* Statistics */}
       {statistics && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1450,14 +1456,17 @@ export default function ScheduleManager({
       {selectedClassDetail && (
         <ClassDetailModal
           classData={selectedClassDetail}
-          canDeleteOccurrence={canManageSchedule && !!selectedClassOccurrence}
+          canManageOccurrence={canManageSelectedOccurrence}
           selectedOccurrenceDate={selectedClassOccurrence?.dateIso}
           selectedOccurrenceTimeRange={
             selectedClassOccurrence
               ? `${selectedClassOccurrence.startTime} - ${selectedClassOccurrence.endTime}`
               : undefined
           }
-          onDeleteOccurrence={deleteSelectedOccurrence}
+          selectedOccurrenceRoom={selectedClassOccurrence?.room}
+          occurrenceCancelled={selectedOccurrenceCancelled ?? null}
+          onSkipOccurrence={skipSelectedOccurrence}
+          onRestoreOccurrence={restoreSelectedOccurrence}
           onClose={() => {
             setSelectedClassDetail(null);
             setSelectedClassOccurrence(null);

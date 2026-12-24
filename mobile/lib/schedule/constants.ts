@@ -94,6 +94,13 @@ export interface TimetableItem {
   sessionTitle?: string;
   sessionType?: "makeup" | "exam";
   isIrregular?: boolean;
+  /** Session status from the server: "pending" (waiting for admin), "approved", "cancelled". */
+  sessionStatus?: string;
+  /** Fixed slot whose lesson was cancelled (shown "Nghỉ · <lý do>"). */
+  isCancelledSlot?: boolean;
+  cancelReason?: string;
+  /** id of the cancelled session (admin "Khôi phục buổi"). */
+  cancelledSessionId?: string;
 }
 
 // Class colors for admin view

@@ -19,8 +19,20 @@ export class Submission {
   @Prop({ required: true })
   submittedAt: Date;
 
-  @Prop({ required: true })
-  fileUrl: string;
+  /**
+   * File đầu tiên của bài nộp. Giữ để tương thích client cũ (web giáo viên đọc fileUrl).
+   * Bài nộp mới: luôn bằng fileUrls[0] nếu có file; bài chỉ có chữ thì để trống.
+   */
+  @Prop()
+  fileUrl?: string;
+
+  /** Các file bài làm (tối đa SUBMISSION_MAX_FILES). Bài cũ không có field này. */
+  @Prop({ type: [String], default: undefined })
+  fileUrls?: string[];
+
+  /** Nội dung chữ học sinh làm trực tiếp. */
+  @Prop({ trim: true })
+  content?: string;
 
   @Prop({ type: String, enum: SubmissionStatus, required: true })
   status: SubmissionStatus;
@@ -35,7 +47,24 @@ export class Submission {
   maxScore?: number;
 }
 
+export const SUBMISSION_MAX_FILES = 5;
+export const SUBMISSION_CONTENT_MAX = 5000;
+
 export const SubmissionSchema = SchemaFactory.createForClass(Submission);
+
+/** Danh sách file của một bài nộp, kể cả bài cũ chỉ có fileUrl. */
+export function submissionFiles(s: { fileUrl?: string | null; fileUrls?: string[] | null }): string[] {
+  if (Array.isArray(s.fileUrls) && s.fileUrls.length > 0) return s.fileUrls;
+  return s.fileUrl ? [s.fileUrl] : [];
+}
+
+// Response luôn có fileUrls (mảng) để client mới không phải xử lý bài cũ.
+SubmissionSchema.set('toJSON', {
+  transform: (_doc, ret) => {
+    ret.fileUrls = submissionFiles(ret);
+    return ret;
+  },
+});
 
 // Index để query nhanh
 SubmissionSchema.index({ assignmentId: 1, studentId: 1 });

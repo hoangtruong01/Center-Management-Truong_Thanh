@@ -1,4 +1,5 @@
 "use client";
+import AccountSecuritySection from "@/components/account/account-security-section";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { Bounce, ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -13,7 +14,7 @@ import {
   LineChart,
   Line,
 } from "recharts";
-import { ChevronDown, Camera } from "lucide-react";
+import { ChevronDown, Camera, FileSpreadsheet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -27,15 +28,26 @@ import { useDocumentsStore, UploadDocumentDto } from "@/lib/stores/documents-sto
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useLeaderboardStore } from "@/lib/stores/leaderboard-store";
 import { useFinanceStore } from "@/lib/stores/finance-store";
-import api, { API_BASE_URL } from "@/lib/api";
+import api from "@/lib/api";
+import {
+  cancelledSlotIndex,
+  cancelledSlotLabel,
+  findCancelledSlot,
+  type CancelledSessionLike,
+} from "@/lib/schedule/cancelled-slots";
+import {
+  documentErrorMessage,
+  openDocumentFile,
+  type DownloadableDocument,
+} from "@/lib/services/document-files";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import TeacherGradingTab from "@/components/teacher-grading-tab";
+import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
 import TeacherRatingsTab from "@/components/teacher-ratings-tab";
 import {
   teacherGradingService,
   GRADE_CATEGORY_LABELS,
 } from "@/lib/services/teacher-grading.service";
-import { notificationService } from "@/lib/services/notificationService.service";
 
 // Leaderboard types
 // Grade item returned from API
@@ -221,8 +233,8 @@ function StudentDetailModal({
 
     return {
       average: average.toFixed(1),
-      midterm: midterm ? midterm.score : "N/A",
-      final: final ? final.score : "N/A",
+      midterm: midterm ? midterm.score : "—",
+      final: final ? final.score : "—",
     };
   }, [grades]);
 
@@ -276,7 +288,7 @@ function StudentDetailModal({
               <p className="text-sm text-gray-900">
                 {grades.length > 0
                   ? new Date(grades[0].gradedAt).toLocaleDateString("vi-VN")
-                  : "N/A"}
+                  : "—"}
               </p>
             </Card>
           </div>
@@ -891,12 +903,11 @@ function SettingsModal({
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Form state
+  // GV chỉ tự sửa được họ tên, số điện thoại, ảnh (PATCH /users/me/profile).
+  // Trình độ và ghi chú do trung tâm cập nhật nên chỉ hiển thị.
   const [formData, setFormData] = useState({
     name: user.name,
     phone: user.phone || "",
-    qualification: user.qualification || "",
-    teacherNote: user.teacherNote || "",
   });
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -919,24 +930,13 @@ function SettingsModal({
   };
 
   const handleSave = async () => {
+    const name = formData.name.trim();
+    if (!name) {
+      toast.error("Vui lòng nhập họ và tên");
+      return;
+    }
     setIsLoading(true);
     try {
-      const userId = user._id || user.id;
-      if (!userId) {
-        toast.error("Không tìm thấy thông tin người dùng", {
-          position: "top-right",
-          autoClose: 3000,
-          hideProgressBar: false,
-          closeOnClick: true,
-          pauseOnHover: true,
-          draggable: true,
-          progress: undefined,
-          theme: "light",
-          transition: Bounce,
-        });
-        return;
-      }
-
       let avatarUrl = user.avatarUrl;
 
       if (selectedFile) {
@@ -949,12 +949,10 @@ function SettingsModal({
         }
       }
 
-      await api.patch(`/users/${userId}`, {
-        name: formData.name,
-        phone: formData.phone,
-        qualification: formData.qualification,
-        teacherNote: formData.teacherNote,
-        avatarUrl: avatarUrl,
+      await api.patch("/users/me/profile", {
+        name,
+        phone: formData.phone.trim(),
+        ...(avatarUrl ? { avatarUrl } : {}),
       });
 
       toast.success("Cập nhật thông tin thành công!", {
@@ -971,11 +969,15 @@ function SettingsModal({
       setIsEditing(false);
       window.location.reload();
     } catch (error: unknown) {
-      const err = error as {
-        response?: { data?: { message?: string } };
-        message?: string;
-      };
-      toast.error(err.response?.data?.message || "Cập nhật thất bại", {
+      // Hiện câu của BE (message có thể là chuỗi hoặc mảng lỗi validate).
+      const message = (error as { response?: { data?: { message?: unknown } } })
+        .response?.data?.message;
+      const text = Array.isArray(message)
+        ? message.filter((m) => typeof m === "string").join(". ")
+        : typeof message === "string"
+          ? message
+          : "";
+      toast.error(text || "Cập nhật thất bại", {
         position: "top-right",
         autoClose: 3000,
         hideProgressBar: false,
@@ -1158,19 +1160,9 @@ function SettingsModal({
               Trình độ chuyên môn
             </label>
             <input
-              className={`w-full rounded-lg border px-3 py-2.5 transition-all ${isEditing
-                ? "border-blue-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                : "border-gray-300"
-                }`}
-              value={
-                isEditing
-                  ? formData.qualification
-                  : user.qualification || "Chưa cập nhật"
-              }
-              onChange={(e) =>
-                handleInputChange("qualification", e.target.value)
-              }
-              readOnly={!isEditing}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 bg-gray-50 text-gray-500 cursor-not-allowed"
+              value={user.qualification || "Chưa cập nhật"}
+              readOnly
             />
           </div>
 
@@ -1178,18 +1170,13 @@ function SettingsModal({
             <label className="text-gray-700 font-medium">Ghi chú</label>
             <textarea
               rows={3}
-              className={`w-full rounded-lg border px-3 py-2.5 transition-all ${isEditing
-                ? "border-blue-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                : "border-gray-300"
-                }`}
-              value={
-                isEditing
-                  ? formData.teacherNote
-                  : user.teacherNote || "Chưa có ghi chú"
-              }
-              onChange={(e) => handleInputChange("teacherNote", e.target.value)}
-              readOnly={!isEditing}
+              className="w-full rounded-lg border border-gray-300 px-3 py-2.5 bg-gray-50 text-gray-500 cursor-not-allowed"
+              value={user.teacherNote || "Chưa có ghi chú"}
+              readOnly
             />
+            <p className="text-xs text-gray-500">
+              Liên hệ trung tâm để cập nhật trình độ / ghi chú
+            </p>
           </div>
 
           <div className="flex gap-3 pt-2">
@@ -1226,8 +1213,6 @@ function SettingsModal({
                     setFormData({
                       name: user.name,
                       phone: user.phone || "",
-                      qualification: user.qualification || "",
-                      teacherNote: user.teacherNote || "",
                     });
                   }}
                   variant="outline"
@@ -1246,6 +1231,7 @@ function SettingsModal({
               </>
             )}
           </div>
+          <AccountSecuritySection />
         </div>
       </Card>
     </div>
@@ -1339,6 +1325,7 @@ export default function TeacherDashboard({
     role: string;
   } | null>(null);
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
+  const [exportAttendanceClass, setExportAttendanceClass] = useState<Class | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<StudentItem | null>(
     null,
   );
@@ -1416,13 +1403,46 @@ export default function TeacherDashboard({
     deleteDocument,
     shareToCommunity,
     restrictToClass,
-    incrementDownload,
+    markDownloaded,
     isLoading: documentsLoading,
   } = useDocumentsStore();
-  const { accessToken } = useAuthStore();
+
+  // Tải tài liệu kèm header đăng nhập (không gắn token lên URL); server tự đếm lượt tải.
+  const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
+  const handleDownloadDocument = async (doc: DownloadableDocument) => {
+    if (downloadingDocId) return;
+    setDownloadingDocId(doc._id);
+    try {
+      await openDocumentFile(doc);
+      markDownloaded(doc._id);
+    } catch (error) {
+      toast.error((error as Error).message);
+    } finally {
+      setDownloadingDocId(null);
+    }
+  };
+
+  // Chia sẻ, giới hạn, xoá: chờ server trả lời rồi mới báo thành công.
+  const runDocumentAction = async (
+    action: () => Promise<unknown>,
+    successText: string,
+  ) => {
+    try {
+      await action();
+      toast.success(successText);
+    } catch (error) {
+      toast.error(
+        await documentErrorMessage(error, "Không thực hiện được, vui lòng thử lại", {
+          forbidden: "Bạn không có quyền với tài liệu này",
+          notFound: "Không tìm thấy tài liệu, hoặc bạn không có quyền sửa",
+        }),
+      );
+    }
+  };
   const {
     leaderboard,
     loading: leaderboardLoading,
+    error: leaderboardError,
     fetchTeacherLeaderboard,
   } = useLeaderboardStore();
 
@@ -1497,8 +1517,8 @@ export default function TeacherDashboard({
 
   // Fetch data on mount
   useEffect(() => {
-    // Fetch classes taught by this teacher
-    fetchClasses({ teacherId: user.id });
+    // BE tự giới hạn lớp theo GV đăng nhập
+    fetchClasses();
 
     // Fetch schedule for this week (sessions)
     const { startDate, endDate } = getWeekRange();
@@ -1530,6 +1550,40 @@ export default function TeacherDashboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultClass]);
 
+  // Buổi bị huỷ (lớp nghỉ) trong tuần đang xem: ô cố định tương ứng hiện "Nghỉ · lý do".
+  // /sessions/teacher bỏ buổi huỷ nên lấy riêng qua /sessions/schedule (BE tự giới hạn theo GV).
+  // Lỗi mạng thì giữ danh sách cũ, không làm ô nghỉ hiện lại như buổi thường.
+  const [weekCancelledSessions, setWeekCancelledSessions] = useState<
+    CancelledSessionLike[]
+  >([]);
+  useEffect(() => {
+    const start = new Date(selectedWeekStart);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    end.setHours(23, 59, 59, 999);
+    let ignore = false;
+    api
+      .get("/sessions/schedule", {
+        params: {
+          startDate: start.toISOString(),
+          endDate: end.toISOString(),
+          status: "cancelled",
+        },
+      })
+      .then((res) => {
+        if (!ignore) setWeekCancelledSessions(Array.isArray(res.data) ? res.data : []);
+      })
+      .catch((err) => console.warn("Không tải được buổi nghỉ trong tuần:", err));
+    return () => {
+      ignore = true;
+    };
+  }, [selectedWeekStart]);
+  const cancelledSlots = useMemo(
+    () => cancelledSlotIndex(weekCancelledSessions),
+    [weekCancelledSessions],
+  );
+
   // Build timetable from class schedules (thời khoá biểu)
   const timetableByDay = useMemo(() => {
     const weekStart = new Date(selectedWeekStart);
@@ -1548,6 +1602,8 @@ export default function TeacherDashboard({
         startTime: string;
         endTime: string;
         room?: string;
+        /** Có khi ô này đã nghỉ ("" = huỷ không ghi lý do). */
+        cancelReason?: string;
       }> = [];
 
       classes
@@ -1556,6 +1612,12 @@ export default function TeacherDashboard({
           if (cls.schedule && cls.schedule.length > 0) {
             cls.schedule.forEach((sch) => {
               if (sch.dayOfWeek === dayIndex) {
+                const cancelled = findCancelledSlot(
+                  cancelledSlots,
+                  cls._id,
+                  date,
+                  sch.startTime,
+                );
                 daySchedules.push({
                   classId: cls._id,
                   className: cls.name,
@@ -1563,6 +1625,7 @@ export default function TeacherDashboard({
                   startTime: sch.startTime,
                   endTime: sch.endTime,
                   room: sch.room,
+                  ...(cancelled ? { cancelReason: cancelled.reason } : {}),
                 });
               }
             });
@@ -1586,11 +1649,16 @@ export default function TeacherDashboard({
     // Reorder so Monday is first
     const mondayIndex = days.findIndex((d) => d.day === "THỨ HAI");
     return [...days.slice(mondayIndex), ...days.slice(0, mondayIndex)];
-  }, [classes, selectedWeekStart]);
+  }, [classes, selectedWeekStart, cancelledSlots]);
 
   // Count total weekly sessions from timetable
   const totalWeeklySchedules = useMemo(() => {
-    return timetableByDay.reduce((sum, day) => sum + day.schedules.length, 0);
+    // Không đếm ô đang nghỉ.
+    return timetableByDay.reduce(
+      (sum, day) =>
+        sum + day.schedules.filter((s) => s.cancelReason === undefined).length,
+      0,
+    );
   }, [timetableByDay]);
 
   // Overview statistics
@@ -1654,6 +1722,7 @@ export default function TeacherDashboard({
     return timetableByDay.slice(0, 5).map((d) => ({
       day: d.day.replace("THỨ ", "T"),
       students: d.schedules.reduce((sum, sch) => {
+        if (sch.cancelReason !== undefined) return sum;
         const cls = classes.find((c) => c._id === sch.classId);
         return sum + (cls?.studentIds?.length || 0);
       }, 0),
@@ -1669,23 +1738,7 @@ export default function TeacherDashboard({
 
     const { session, classData } = attendanceSession;
 
-    // Fetch parents for notification mapping
-    const parentMap: Record<string, string> = {};
-    try {
-      const parentsRes = await api.get("/users?role=parent");
-      const parents = parentsRes.data;
-      if (Array.isArray(parents)) {
-        parents.forEach((p: any) => {
-          if (p.childEmail) {
-            parentMap[p.childEmail.toLowerCase().trim()] = p._id || p.id;
-          }
-        });
-      }
-    } catch (error) {
-      console.error("Error fetching parents for notifications:", error);
-    }
-
-    // Save attendance for each student
+    // Lưu từng học sinh. Thông báo vắng/muộn cho HS và PH do BE gửi (?notify=1 trong store).
     for (const record of records) {
       if (record.status) {
         await markAttendance({
@@ -1695,39 +1748,6 @@ export default function TeacherDashboard({
           status: record.status,
           notes: note,
         });
-      }
-    }
-
-    // Send notifications to students and parents
-    for (const record of records) {
-      if (record.status) {
-        const statusText =
-          record.status === "present"
-            ? "Có mặt"
-            : record.status === "absent"
-              ? "Vắng mặt"
-              : record.status === "late"
-                ? "Đi muộn"
-                : "Được phép nghỉ";
-
-        // Notify student
-        notificationService.send({
-          userId: record.studentId,
-          title: "Điểm danh buổi học",
-          body: `${statusText} buổi học ${classData.name} ngày ${new Date(session.startTime).toLocaleDateString("vi-VN")}`,
-          type: (record.status === "absent" ? "warning" : "info") as "warning" | "info" | "success" | "error",
-        }).catch((err) => console.error("Error notifying student:", err));
-
-        // Notify parent if found
-        const parentId = record.email ? parentMap[record.email.toLowerCase().trim()] : null;
-        if (parentId) {
-          notificationService.send({
-            userId: parentId,
-            title: "Thông báo điểm danh",
-            body: `Điểm danh: ${record.name} ${statusText.toLowerCase()} buổi học ${classData.name} ngày ${new Date(session.startTime).toLocaleDateString("vi-VN")}`,
-            type: (record.status === "absent" ? "warning" : "info") as "warning" | "info" | "success" | "error",
-          }).catch((err) => console.error("Error notifying parent:", err));
-        }
       }
     }
   };
@@ -1765,65 +1785,13 @@ export default function TeacherDashboard({
         return;
       }
 
-      // Use new timetable attendance API
+      // Thông báo vắng/muộn cho HS và PH do BE gửi (?notify=1 trong store), mỗi buổi 1 lần.
       await markTimetableAttendance({
         classId: classData._id,
         date: fullDate.toISOString(),
         records: attendanceRecords,
         note: note || undefined,
       });
-
-      // Fetch parents for notification mapping
-      const parentMap: Record<string, string> = {};
-      try {
-        const parentsRes = await api.get("/users?role=parent");
-        const parents = parentsRes.data;
-        if (Array.isArray(parents)) {
-          parents.forEach((p: any) => {
-            if (p.childEmail) {
-              parentMap[p.childEmail.toLowerCase().trim()] = p._id || p.id;
-            }
-          });
-        }
-      } catch (error) {
-        console.error("Error fetching parents for notifications:", error);
-      }
-
-      // Send notifications to students and parents
-      for (const record of records) {
-        if (record.status) {
-          const statusText =
-            record.status === "present"
-              ? "có mặt"
-              : record.status === "absent"
-                ? "vắng mặt"
-                : record.status === "late"
-                  ? "đi muộn"
-                  : "được phép nghỉ";
-
-          try {
-            // Notify student
-            notificationService.send({
-              userId: record.studentId,
-              title: "Điểm danh buổi học",
-              body: `${schedule.className}: "${statusText}" - ${fullDate.toLocaleDateString("vi-VN")}`,
-            }).catch((err) => console.error("Error notifying student:", err));
-
-            // Notify parent if found
-            const parentId = record.email ? parentMap[record.email.toLowerCase().trim()] : null;
-            if (parentId) {
-              notificationService.send({
-                userId: parentId,
-                title: `Điểm danh ${record.name}`,
-                body: `${schedule.className}: "${statusText}" - ${fullDate.toLocaleDateString("vi-VN")}`,
-                type: (record.status === "absent" ? "warning" : "info") as "warning" | "info" | "success" | "error",
-              }).catch((err) => console.error("Error notifying parent:", err));
-            }
-          } catch (notifError) {
-            console.error("Error sending notification:", notifError);
-          }
-        }
-      }
 
       alert("✅ Điểm danh thành công!");
       setTimetableAttendance(null);
@@ -2158,9 +2126,20 @@ export default function TeacherDashboard({
                 {selectedClass && (
                   <Card className="p-4 space-y-3">
                     <div className="rounded-lg bg-blue-50 border border-blue-100 p-4">
-                      <p className="font-semibold text-gray-900">
-                        {selectedClass.name}
-                      </p>
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="font-semibold text-gray-900">
+                          {selectedClass.name}
+                        </p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setExportAttendanceClass(selectedClass)}
+                          className="shrink-0 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                        >
+                          <FileSpreadsheet className="w-4 h-4 mr-1.5" />
+                          Xuất điểm danh
+                        </Button>
+                      </div>
                       <p className="text-xs text-gray-600">
                         Môn: {selectedClass.subject || "Chưa xác định"} | Khối:{" "}
                         {selectedClass.grade || "Chưa xác định"} | Số học sinh:{" "}
@@ -2233,6 +2212,14 @@ export default function TeacherDashboard({
                   </Card>
                 )}
               </>
+            )}
+            {exportAttendanceClass && (
+              <ExportAttendanceDialog
+                classes={[
+                  { _id: exportAttendanceClass._id, name: exportAttendanceClass.name },
+                ]}
+                onClose={() => setExportAttendanceClass(null)}
+              />
             )}
           </TabsContent>
 
@@ -2326,19 +2313,26 @@ export default function TeacherDashboard({
                             const classData = classes.find(
                               (c) => c._id === sch.classId,
                             );
-                            const canAttend = isWithinClassTime(
-                              day.fullDate,
-                              sch.startTime,
-                              sch.endTime,
-                            );
+                            // Ô đã nghỉ: không mở điểm danh (lưu điểm danh sẽ tạo lại buổi cho ô này).
+                            const isCancelled = sch.cancelReason !== undefined;
+                            const canAttend =
+                              !isCancelled &&
+                              isWithinClassTime(
+                                day.fullDate,
+                                sch.startTime,
+                                sch.endTime,
+                              );
 
                             return (
                               <div
                                 key={`${sch.classId}-${idx}`}
-                                className={`rounded-lg border border-gray-200 bg-linear-to-br from-blue-50 to-indigo-50 p-3 space-y-2 text-center shadow-sm cursor-pointer hover:shadow-md transition-shadow ${canAttend ? "ring-2 ring-green-400" : ""
-                                  }`}
+                                className={`rounded-lg border p-3 space-y-2 text-center shadow-sm transition-shadow ${isCancelled
+                                  ? "border-gray-200 bg-gray-50 opacity-80 cursor-default"
+                                  : "border-gray-200 bg-linear-to-br from-blue-50 to-indigo-50 cursor-pointer hover:shadow-md"
+                                  } ${canAttend ? "ring-2 ring-green-400" : ""}`}
+                                title={isCancelled ? cancelledSlotLabel(sch.cancelReason) : undefined}
                                 onClick={() => {
-                                  if (classData) {
+                                  if (classData && !isCancelled) {
                                     setTimetableAttendance({
                                       schedule: sch,
                                       classData,
@@ -2347,9 +2341,16 @@ export default function TeacherDashboard({
                                   }
                                 }}
                               >
-                                <div className="text-sm font-semibold text-blue-700">
+                                <div
+                                  className={`text-sm font-semibold ${isCancelled ? "text-gray-500 line-through" : "text-blue-700"}`}
+                                >
                                   {sch.className}
                                 </div>
+                                {isCancelled && (
+                                  <div className="text-xs font-medium text-gray-700 bg-gray-200 rounded-md py-1 px-2 line-clamp-2">
+                                    {cancelledSlotLabel(sch.cancelReason)}
+                                  </div>
+                                )}
                                 <div className="text-xs text-gray-600">
                                   {sch.subject}
                                 </div>
@@ -2522,30 +2523,31 @@ export default function TeacherDashboard({
                               </p>
                             </div>
                             <div className="flex gap-2">
-                              <a
-                                href={`${API_BASE_URL}/documents/${doc._id}/file?token=${accessToken}`}
-                                target="_self"
-                                rel="noopener noreferrer"
-                                onClick={() => incrementDownload(doc._id)}
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="flex items-center gap-1"
+                                disabled={downloadingDocId === doc._id}
+                                onClick={() => handleDownloadDocument(doc)}
                               >
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  className="flex items-center gap-1"
-                                >
-                                  <DownloadIcon className="h-4 w-4" />
-                                  <span className="hidden sm:inline">Tải</span>
-                                </Button>
-                              </a>
+                                <DownloadIcon className="h-4 w-4" />
+                                <span className="hidden sm:inline">
+                                  {downloadingDocId === doc._id
+                                    ? "Đang tải..."
+                                    : "Tải"}
+                                </span>
+                              </Button>
                               {doc.visibility === "class" ? (
                                 <Button
                                   variant="outline"
                                   size="sm"
                                   className="text-purple-600 hover:bg-purple-50"
-                                  onClick={() => {
-                                    shareToCommunity(doc._id);
-                                    toast.success("Đã chia sẻ ra cộng đồng!");
-                                  }}
+                                  onClick={() =>
+                                    runDocumentAction(
+                                      () => shareToCommunity(doc._id),
+                                      "Đã chia sẻ ra cộng đồng!",
+                                    )
+                                  }
                                 >
                                   🌐 Chia sẻ
                                 </Button>
@@ -2554,10 +2556,12 @@ export default function TeacherDashboard({
                                   variant="outline"
                                   size="sm"
                                   className="text-blue-600 hover:bg-blue-50"
-                                  onClick={() => {
-                                    restrictToClass(doc._id);
-                                    toast.success("Đã giới hạn chỉ lớp học!");
-                                  }}
+                                  onClick={() =>
+                                    runDocumentAction(
+                                      () => restrictToClass(doc._id),
+                                      "Đã giới hạn chỉ lớp học!",
+                                    )
+                                  }
                                 >
                                   🔒 Giới hạn
                                 </Button>
@@ -2572,8 +2576,10 @@ export default function TeacherDashboard({
                                       "Bạn có chắc muốn xoá tài liệu này?",
                                     )
                                   ) {
-                                    deleteDocument(doc._id);
-                                    toast.success("Đã xoá tài liệu!");
+                                    runDocumentAction(
+                                      () => deleteDocument(doc._id),
+                                      "Đã xoá tài liệu!",
+                                    );
                                   }
                                 }}
                               >
@@ -2811,8 +2817,16 @@ export default function TeacherDashboard({
                       </div>
                     ))}
 
+                  {/* Lỗi (404 lớp không do mình dạy, mạng...) */}
+                  {leaderboardError && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                      {leaderboardError}
+                    </div>
+                  )}
+
                   {/* Empty State */}
                   {!leaderboardLoading &&
+                    !leaderboardError &&
                     ((rankingView === "score" &&
                       (!leaderboard?.score ||
                         leaderboard.score.length === 0)) ||
@@ -2989,8 +3003,9 @@ export default function TeacherDashboard({
               toast.success("Tải lên tài liệu thành công!");
               setShowUploadModal(false);
             } catch (error: unknown) {
-              const err = error as { message?: string };
-              toast.error(err.message || "Lỗi khi tải lên tài liệu");
+              toast.error(
+                await documentErrorMessage(error, "Lỗi khi tải lên tài liệu"),
+              );
             }
           }}
         />

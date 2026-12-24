@@ -17,8 +17,14 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import type { UserDocument } from '../users/schemas/user.schema';
+import { CurrentActor, type Actor } from '../common/authz';
+
+const ALL_ROLES = [
+  UserRole.Admin,
+  UserRole.Teacher,
+  UserRole.Student,
+  UserRole.Parent,
+];
 
 @ApiTags('Attendance')
 @ApiBearerAuth()
@@ -27,63 +33,145 @@ import type { UserDocument } from '../users/schemas/user.schema';
 export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}
 
+  /**
+   * ?notify=1: gửi cảnh báo vắng/muộn cho HS và PH ngay khi lưu (client mới, không tự gửi).
+   * Không có thì chỉ gửi khi bật ATTENDANCE_NOTIFY_ON_MARK (app cũ vẫn tự gửi từ máy).
+   * Dùng query, không dùng header: header lạ làm CORS preflight chặn cả request.
+   */
   @Post()
   @Roles(UserRole.Admin, UserRole.Teacher)
-  mark(@CurrentUser() user: UserDocument, @Body() dto: CreateAttendanceDto) {
-    return this.attendanceService.mark(user, dto);
+  mark(
+    @CurrentActor() actor: Actor,
+    @Body() dto: CreateAttendanceDto,
+    @Query('notify') notify?: string,
+  ) {
+    return this.attendanceService.mark(actor, dto, { notify: notify === '1' });
   }
 
-  // New endpoint for timetable-based attendance
+  // Điểm danh theo thời khoá biểu (web + hàng đợi offline của mobile). ?notify=1 như trên.
   @Post('timetable')
   @Roles(UserRole.Admin, UserRole.Teacher)
   markFromTimetable(
-    @CurrentUser() user: UserDocument,
+    @CurrentActor() actor: Actor,
     @Body() dto: TimetableAttendanceDto,
+    @Query('notify') notify?: string,
   ) {
-    return this.attendanceService.markFromTimetable(user, dto);
+    return this.attendanceService.markFromTimetable(actor, dto, {
+      notify: notify === '1',
+    });
   }
 
   @Get()
+  @Roles(...ALL_ROLES)
   list(
+    @CurrentActor() actor: Actor,
     @Query('sessionId') sessionId?: string,
     @Query('studentId') studentId?: string,
+    @Query('classId') classId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ) {
-    if (sessionId) return this.attendanceService.listBySession(sessionId);
-    if (studentId) return this.attendanceService.listByStudent(studentId);
+    if (sessionId) {
+      return this.attendanceService.listBySessionForActor(actor, sessionId);
+    }
+    if (studentId || actor.role === UserRole.Student) {
+      return this.attendanceService.listByStudentForActor(actor, studentId, {
+        classId,
+        from,
+        to,
+      });
+    }
     return [];
   }
 
   @Get('session/:sessionId')
-  getBySession(@Param('sessionId') sessionId: string) {
-    return this.attendanceService.listBySession(sessionId);
+  @Roles(...ALL_ROLES)
+  getBySession(
+    @CurrentActor() actor: Actor,
+    @Param('sessionId') sessionId: string,
+  ) {
+    return this.attendanceService.listBySessionForActor(actor, sessionId);
   }
 
   @Get('by-class-date')
   @Roles(UserRole.Admin, UserRole.Teacher)
   getByClassAndDate(
+    @CurrentActor() actor: Actor,
     @Query('classId') classId: string,
     @Query('date') date: string,
   ) {
-    return this.attendanceService.getByClassAndDate(classId, date);
+    return this.attendanceService.getByClassAndDate(actor, classId, date);
   }
 
   @Get('statistics')
-  getStatistics(@Query('studentId') studentId: string) {
-    return this.attendanceService.getStatistics(studentId);
+  @Roles(...ALL_ROLES)
+  getStatistics(
+    @CurrentActor() actor: Actor,
+    @Query('studentId') studentId?: string,
+    @Query('classId') classId?: string,
+  ) {
+    return this.attendanceService.getStatisticsForActor(
+      actor,
+      studentId,
+      classId,
+    );
   }
 
   @Get('streak')
-  getStreak(@Query('studentId') studentId: string) {
-    return this.attendanceService.getStreak(studentId);
+  @Roles(...ALL_ROLES)
+  getStreak(
+    @CurrentActor() actor: Actor,
+    @Query('studentId') studentId?: string,
+  ) {
+    return this.attendanceService.getStreakForActor(actor, studentId);
+  }
+
+  /** HS vắng kéo dài (>= 3 buổi liên tiếp hoặc >= 20% trong 30 ngày), theo lớp. */
+  @Get('alerts')
+  @Roles(UserRole.Admin, UserRole.Teacher)
+  getAlerts(
+    @CurrentActor() actor: Actor,
+    @Query('branchId') branchId?: string,
+    @Query('classId') classId?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.attendanceService.getAlertsForActor(actor, {
+      branchId,
+      classId,
+      limit,
+    });
+  }
+
+  /**
+   * Tỉ lệ chuyên cần tổng hợp theo lớp (mặc định 30 ngày gần nhất).
+   * perStudent=1 (cần classId): thêm studentStats theo từng HS của lớp.
+   */
+  @Get('class-summary')
+  @Roles(UserRole.Admin, UserRole.Teacher)
+  getClassSummary(
+    @CurrentActor() actor: Actor,
+    @Query('branchId') branchId?: string,
+    @Query('classId') classId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('perStudent') perStudent?: string,
+  ) {
+    return this.attendanceService.getClassSummaryForActor(actor, {
+      branchId,
+      classId,
+      from,
+      to,
+      perStudent,
+    });
   }
 
   @Patch(':id')
   @Roles(UserRole.Admin, UserRole.Teacher)
   update(
-    @CurrentUser() user: UserDocument,
+    @CurrentActor() actor: Actor,
     @Param('id') id: string,
     @Body() dto: UpdateAttendanceDto,
   ) {
-    return this.attendanceService.update(user, id, dto);
+    return this.attendanceService.update(actor, id, dto);
   }
 }

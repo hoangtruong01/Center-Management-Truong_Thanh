@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -20,13 +21,31 @@ import { InvitesService } from '../invites/invites.service';
 import { RegisterByInviteDto } from './dto/register-by-invite.dto';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
-import { isBlockedStatus } from './jwt.strategy';
+import {
+  isBlockedStatus,
+  isTokenRevoked,
+  sessionRevokedError,
+} from './jwt.strategy';
+import { sameId } from '../common/authz';
+import { LoginAttemptsService } from './login-attempts/login-attempts.service';
+import {
+  isPersonalPassword,
+  MSG_PASSWORD_PERSONAL,
+} from '../common/security/password-policy';
+
+/** SEC-03 (3.4): lỗi khi mật khẩu đúng nhưng chọn sai vai trò / cơ sở ở màn đăng nhập. */
+export const AUTH_ERROR = {
+  ROLE_MISMATCH: 'AUTH_ROLE_MISMATCH',
+  BRANCH_MISMATCH: 'AUTH_BRANCH_MISMATCH',
+} as const;
 
 interface JwtPayload {
   sub: string;
   email: string;
   role: UserRole;
   branchId?: string;
+  /** SEC-03 (3.2): tokenVersion lúc ký. */
+  tv?: number;
 }
 
 type UserIdentity = Pick<
@@ -38,6 +57,7 @@ type UserIdentity = Pick<
   | 'mustChangePassword'
   | 'passwordHash'
 > & {
+  tokenVersion?: number;
   id?: string;
   _id?: unknown;
   toObject?: () => Record<string, unknown>;
@@ -50,6 +70,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly invitesService: InvitesService,
     private readonly approvalsService: ApprovalsService,
+    private readonly loginAttempts: LoginAttemptsService,
   ) {}
 
   private extractUserId(user: UserIdentity): string {
@@ -94,6 +115,7 @@ export class AuthService {
       email: user.email,
       role: user.role,
       branchId: user.branchId,
+      tv: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0,
     };
     const accessToken = this.jwtService.sign(payload, {
       secret: jwtSecret,
@@ -158,11 +180,40 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
+    // SEC-03 (3.3): đang khoá thì 429 trước cả bước so mật khẩu (kể cả mật khẩu đúng).
+    await this.loginAttempts.assertNotLocked(dto.email);
     const user = await this.validateUser(dto.email, dto.password);
-    if (!user) throw new UnauthorizedException('Invalid credentials');
+    if (!user) {
+      // Email không có cũng đếm như sai mật khẩu. Lần sai thứ 5 ném 429.
+      await this.loginAttempts.recordFailure(dto.email);
+      throw new UnauthorizedException('Invalid credentials');
+    }
     if (user.status !== UserStatus.Active) {
       throw new UnauthorizedException('User is not active');
     }
+    // SEC-03 (3.4): chỉ kiểm khi mật khẩu đã đúng => người không biết mật khẩu không dò được
+    // vai trò/cơ sở. Câu báo không nêu vai trò hay cơ sở thật. App cũ không gửi 2 trường này.
+    if (dto.role && user.role !== dto.role) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: AUTH_ERROR.ROLE_MISMATCH,
+        message: 'Tài khoản không đăng nhập được ở mục này',
+      });
+    }
+    if (
+      dto.branchId &&
+      user.role !== UserRole.Admin &&
+      user.branchId &&
+      !sameId(user.branchId, dto.branchId)
+    ) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: AUTH_ERROR.BRANCH_MISMATCH,
+        message: 'Tài khoản không đăng nhập được ở cơ sở này',
+      });
+    }
+    // Đăng nhập thành công: xoá bộ đếm. Sai vai trò/cơ sở ở trên không đếm, không xoá.
+    await this.loginAttempts.clear(dto.email);
     const tokens = this.signTokens(user);
     const sanitizedUser = this.sanitize(user);
     return {
@@ -201,18 +252,32 @@ export class AuthService {
         throw new BadRequestException('Mật khẩu hiện tại không đúng');
       }
     }
+    // SEC-03 (3.5): không giống / chứa phần trước @ của email, không trùng SĐT.
+    if (isPersonalPassword(dto.newPassword, user)) {
+      throw new BadRequestException(MSG_PASSWORD_PERSONAL);
+    }
     if (await bcrypt.compare(dto.newPassword, user.passwordHash)) {
-      throw new BadRequestException(
-        'Mật khẩu mới phải khác mật khẩu hiện tại',
-      );
+      throw new BadRequestException('Mật khẩu mới phải khác mật khẩu hiện tại');
     }
 
     const payload: UpdateUserDto = {
       password: dto.newPassword,
       mustChangePassword: false,
     };
-    await this.usersService.update(actorId, payload);
-    return { message: 'Đổi mật khẩu thành công' };
+    // SEC-03 (3.2): tự đổi → thu hồi mọi phiên (kể cả phiên này) rồi cấp token mới.
+    // Lần đổi bắt buộc không thu hồi (phiên khác đã bị thu hồi lúc admin reset).
+    const updated = await this.usersService.update(actorId, payload, {
+      keepSessions: user.mustChangePassword === true,
+    });
+    const tokens = this.signTokens(updated as UserIdentity);
+    return { message: 'Đổi mật khẩu thành công', ...tokens };
+  }
+
+  /** SEC-03 (3.2): đăng xuất mọi thiết bị: mọi token hiện có hết hiệu lực. */
+  async logoutAll(actor: { _id?: unknown; id?: string }) {
+    const actorId = this.extractUserId(actor as UserIdentity);
+    await this.usersService.bumpTokenVersion(actorId);
+    return { message: 'Đã đăng xuất khỏi mọi thiết bị' };
   }
 
   async registerByInvite(dto: RegisterByInviteDto) {
@@ -242,6 +307,7 @@ export class AuthService {
       throw new UnauthorizedException('Server auth configuration missing');
     }
 
+    let revoked = false;
     try {
       const payload = this.jwtService.verify(dto.refreshToken, {
         secret: refreshJwtSecret,
@@ -252,10 +318,16 @@ export class AuthService {
       if (isBlockedStatus(user.status)) {
         throw new UnauthorizedException('User is not active');
       }
+      // SEC-03 (3.2): refresh token của phiên đã thu hồi.
+      if (isTokenRevoked(payload, user)) {
+        revoked = true;
+        throw sessionRevokedError();
+      }
       const userIdentity = user as UserIdentity;
       const tokens = this.signTokens(userIdentity);
       return { user: this.sanitize(userIdentity), ...tokens };
     } catch {
+      if (revoked) throw sessionRevokedError();
       throw new UnauthorizedException('Invalid refresh token');
     }
   }
@@ -302,49 +374,12 @@ export class AuthService {
     };
   }
 
-  async validateLogin(dto: { email: string; role: string; branchId: string }) {
-    const user = await this.usersService.findByEmail(dto.email);
-
-    if (!user) {
-      return { valid: true }; // Không tiết lộ email không tồn tại
-    }
-
-    const errors: string[] = [];
-
-    // Kiểm tra vai trò
-    if (user.role !== dto.role) {
-      errors.push(
-        `Vai trò không đúng. Tài khoản này có vai trò "${this.translateRole(user.role)}".`,
-      );
-    }
-
-    // Kiểm tra chi nhánh (admin không cần kiểm tra chi nhánh)
-    const userBranchId = user.branchId?.toString?.() || '';
-    if (
-      user.role !== 'admin' &&
-      userBranchId &&
-      userBranchId !== dto.branchId
-    ) {
-      errors.push('Cơ sở không đúng. Vui lòng chọn đúng cơ sở của bạn.');
-    }
-
-    if (errors.length > 0) {
-      return {
-        valid: false,
-        errors,
-      };
-    }
-
+  /**
+   * DEPRECATED (SEC-03 3.4): bản cũ trả lời không cần mật khẩu => dò được email có tồn tại
+   * và vai trò thật. Giữ route 1 bản phát hành cho app cũ, luôn trả {valid:true}.
+   * Kiểm vai trò/cơ sở đã chuyển vào POST /auth/login (sau khi mật khẩu đúng).
+   */
+  validateLogin(): { valid: true } {
     return { valid: true };
-  }
-
-  private translateRole(role: string): string {
-    const roleMap: Record<string, string> = {
-      student: 'Học sinh',
-      teacher: 'Giáo viên',
-      parent: 'Phụ huynh',
-      admin: 'Quản trị viên',
-    };
-    return roleMap[role] || role;
   }
 }

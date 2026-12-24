@@ -18,8 +18,9 @@ import { Redirect, router } from "expo-router";
 import api, { isNetworkError } from "@/lib/api";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { serverMessage } from "@/lib/offline/attendance-queue";
+import { saveTokensFromResponse } from "@/lib/auth/session-tokens";
 
-const MIN_LENGTH = 6; // same rule as the server (ChangePasswordDto)
+const MIN_LENGTH = 8; // same rule as the server (ChangePasswordDto, SEC-03 3.5)
 const MAX_LENGTH = 128;
 
 /**
@@ -76,7 +77,11 @@ export default function ChangePasswordScreen() {
     setSubmitting(true);
     try {
       // Forced change: the server does not ask for the current password.
-      await api.post("/auth/change-password", { newPassword: password });
+      const res = await api.post("/auth/change-password", {
+        newPassword: password,
+      });
+      // Server mới trả token mới: lưu lại (server cũ không trả thì giữ phiên cũ).
+      await saveTokensFromResponse(res.data, useAuthStore.getState().applyTokens);
       await useAuthStore.getState().completePasswordChange();
       // Start the app again from the root so every screen reloads its data
       // (screens left underneath got 403 while the change was pending).
@@ -89,7 +94,7 @@ export default function ChangePasswordScreen() {
       } else if ((e?.response?.status ?? 0) >= 500) {
         setError("Máy chủ đang gặp sự cố. Vui lòng thử lại sau ít phút.");
       } else {
-        setError(serverMessage(e));
+        setError(serverMessage(e, "Chưa đổi được mật khẩu. Vui lòng thử lại."));
       }
     }
   };

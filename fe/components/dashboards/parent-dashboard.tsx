@@ -1,4 +1,5 @@
 "use client";
+import AccountSecuritySection from "@/components/account/account-security-section";
 import { useMemo, useState, useEffect, useRef } from "react";
 import {
   LineChart,
@@ -30,13 +31,20 @@ import {
 import { useAuthStore } from "@/lib/stores/auth-store";
 import api from "@/lib/api";
 import { uploadToCloudinary } from "@/lib/cloudinary";
+import { profileErrorMessage, saveMyProfile } from "@/lib/profile";
 import {
   studentGradingService,
   StudentGradeRecord,
   StudentRankInfo,
 } from "@/lib/services/student-grading.service";
+import {
+  findOccurrenceSession,
+  occurrenceAttendance,
+  type OccurrenceAttendance,
+} from "@/lib/attendance/occurrence-status";
 import { Bounce, ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
+import { ATTENDANCE_RATE_HINT, EMPTY_ATTENDANCE_STATS, formatAttendanceRate } from "@/lib/attendance-rate";
 
 // Day names for schedule
 const dayNames = [
@@ -156,7 +164,7 @@ type ParentDaySchedule = {
     startTime: string;
     endTime: string;
     room?: string;
-    attendanceStatus: "present" | "absent" | "late" | "excused" | null;
+    attendanceStatus: OccurrenceAttendance;
     sessionStatus: "past" | "in-progress" | "upcoming";
   }>;
 };
@@ -255,10 +263,11 @@ function SettingsModal({
         }
       }
 
-      await api.patch(`/users/${userId}`, {
+      // Tự sửa hồ sơ: chỉ name, phone, avatarUrl (PATCH /users/me/profile); cập nhật auth-store.
+      await saveMyProfile({
         name: formData.name,
         phone: formData.phone,
-        avatarURL: avatarUrl,
+        avatarUrl,
       });
 
       toast.success("Cập nhật thông tin thành công!", {
@@ -275,8 +284,7 @@ function SettingsModal({
       setIsEditing(false);
       window.location.reload();
     } catch (error: unknown) {
-      const err = error as { response?: { data?: { message?: string } } };
-      toast.error(err.response?.data?.message || "Cập nhật thất bại", {
+      toast.error(profileErrorMessage(error, "Cập nhật thất bại"), {
         position: "top-right",
         autoClose: 3000,
         hideProgressBar: false,
@@ -516,6 +524,7 @@ function SettingsModal({
               </>
             )}
           </div>
+          <AccountSecuritySection />
         </div>
       </Card>
     </div>
@@ -619,7 +628,7 @@ function DetailModal({
                     courses.reduce((acc, c) => acc + parseFloat(c.score), 0) /
                     courses.length
                   ).toFixed(1)
-                  : "N/A"}
+                  : "—"}
               </p>
             </Card>
             <Card className="p-3 bg-green-50 border-green-100">
@@ -1102,13 +1111,7 @@ export default function ParentDashboard({
     ).values(),
   );
 
-  const attendanceStats = dashboardData?.attendanceStats || {
-    present: 0,
-    absent: 0,
-    late: 0,
-    total: 0,
-    rate: 0,
-  };
+  const attendanceStats = dashboardData?.attendanceStats || EMPTY_ATTENDANCE_STATS;
 
   // Dynamic overview stats
   const dynamicOverviewStats = dashboardData
@@ -1132,7 +1135,7 @@ export default function ParentDashboard({
               dashboardData.recentGrades.length /
               10
             ).toFixed(1)
-            : "N/A",
+            : "—",
         note: "Kết quả học tập",
         icon: "⭐",
         color: "from-emerald-500 to-emerald-600",
@@ -1140,14 +1143,19 @@ export default function ParentDashboard({
       {
         label: "Buổi học",
         value: attendanceStats.total,
-        note: `${attendanceStats.present} buổi tham dự`,
+        // Đi muộn vẫn tính là có tham dự, khớp cách BE tính tỉ lệ.
+        note: `${attendanceStats.present + attendanceStats.late} buổi tham dự`,
         icon: "📅",
         color: "from-amber-500 to-orange-500",
       },
       {
         label: "Chuyên cần",
-        value: `${attendanceStats.rate}%`,
-        note: "Tỉ lệ tham gia",
+        value: formatAttendanceRate(attendanceStats.rate),
+        note:
+          attendanceStats.total > 0
+            ? `Tỉ lệ tham gia · ${ATTENDANCE_RATE_HINT.toLowerCase()}`
+            : "Chưa có buổi điểm danh",
+        hint: ATTENDANCE_RATE_HINT,
         icon: "🏆",
         color: "from-purple-500 to-purple-600",
       },
@@ -1249,82 +1257,20 @@ export default function ParentDashboard({
           const scheduleArray = classItem.schedule || [];
           scheduleArray.forEach((sched) => {
             if (sched.dayOfWeek === dayOfWeek) {
-              const targetYear = dayDate.getFullYear();
-              const targetMonth = dayDate.getMonth();
-              const targetDay = dayDate.getDate();
-
-              // Look up attendance from records
-              let attendanceStatus:
-                | "present"
-                | "absent"
-                | "late"
-                | "excused"
-                | null = null;
-
-              let attendanceRecord = dashboardData.attendanceRecords?.find(
-                (r) => {
-                  const session = r.sessionId as {
-                    _id: string;
-                    startTime: string;
-                    classId: { _id: string; name: string } | string;
-                  };
-                  if (session?.startTime) {
-                    const sessionDate = new Date(session.startTime);
-                    if (
-                      sessionDate.getFullYear() === targetYear &&
-                      sessionDate.getMonth() === targetMonth &&
-                      sessionDate.getDate() === targetDay
-                    ) {
-                      const sessionClassId =
-                        typeof session.classId === "object" && session.classId
-                          ? (session.classId as { _id: string })._id
-                          : session.classId;
-                      return sessionClassId === classItem._id;
-                    }
-                  }
-                  return false;
-                },
+              // Chỉ hiện trạng thái có thật: bản ghi điểm danh hoặc buổi bị huỷ (Nghỉ).
+              // Không tự gán "vắng" (xem lib/attendance/occurrence-status.ts).
+              const occurrence = findOccurrenceSession(
+                dashboardData.upcomingSessions,
+                classItem._id,
+                dayDate,
+                sched.startTime,
               );
-
-              if (!attendanceRecord) {
-                attendanceRecord = dashboardData.attendanceRecords?.find(
-                  (r) => {
-                    const session = r.sessionId as {
-                      _id: string;
-                      startTime: string;
-                      classId: { _id: string; name: string } | string;
-                    };
-                    if (session?.startTime) {
-                      const sessionDate = new Date(session.startTime);
-                      return (
-                        sessionDate.getFullYear() === targetYear &&
-                        sessionDate.getMonth() === targetMonth &&
-                        sessionDate.getDate() === targetDay
-                      );
-                    }
-                    return false;
-                  },
-                );
-              }
-
-              if (attendanceRecord) {
-                attendanceStatus = attendanceRecord.status;
-              } else {
-                const sessionRecord = dashboardData.upcomingSessions?.find(
-                  (s) => {
-                    const sessionDate = new Date(s.date);
-                    return (
-                      sessionDate.getFullYear() === targetYear &&
-                      sessionDate.getMonth() === targetMonth &&
-                      sessionDate.getDate() === targetDay &&
-                      s.classId === classItem._id
-                    );
-                  },
-                );
-                if (sessionRecord) {
-                  attendanceStatus = sessionRecord.attendanceStatus || null;
-                }
-              }
+              const attendanceStatus = occurrenceAttendance({
+                session: occurrence,
+                records: dashboardData.attendanceRecords,
+                classId: classItem._id,
+                day: dayDate,
+              });
 
               // Determine session status: past / in-progress / upcoming
               let sessionStatus: "past" | "in-progress" | "upcoming" =
@@ -1347,11 +1293,6 @@ export default function ParentDashboard({
                 } else {
                   sessionStatus = "upcoming";
                 }
-              }
-
-              // Auto absent: if session is past and no attendance was recorded
-              if (sessionStatus === "past" && !attendanceStatus) {
-                attendanceStatus = "absent";
               }
 
               items.push({
@@ -1397,34 +1338,6 @@ export default function ParentDashboard({
       onLogout();
     }, 500);
   };
-  // Weekly schedule with attendance
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const scheduleWithAttendance = dashboardData?.upcomingSessions?.length
-    ? dashboardData.upcomingSessions.slice(0, 7).map((s) => {
-      const sessionDate = new Date(s.date);
-      const days = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-      return {
-        day: days[sessionDate.getDay()],
-        date: sessionDate.toLocaleDateString("vi-VN", {
-          day: "2-digit",
-          month: "2-digit",
-        }),
-        code: s.className.substring(0, 7).toUpperCase(),
-        time: `${new Date(s.startTime).toLocaleTimeString("vi-VN", {
-          hour: "2-digit",
-          minute: "2-digit",
-        })}-${new Date(s.endTime).toLocaleTimeString("vi-VN", {
-          hour: "2-digit",
-          minute: "2-digit",
-        })}`,
-        room: "Phòng học",
-        teacher: "Giáo viên",
-        status: s.status === "completed" ? "confirmed" : "pending",
-        attendanceStatus: s.attendanceStatus,
-      };
-    })
-    : [];
-
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -1645,6 +1558,7 @@ export default function ParentDashboard({
                   {dynamicOverviewStats.map((item) => (
                     <Card
                       key={item.label}
+                      title={(item as { hint?: string }).hint}
                       className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1"
                     >
                       <div
@@ -1893,7 +1807,11 @@ export default function ParentDashboard({
                                   👨‍🏫 {item.teacherName}
                                 </div>
                                 {/* Attendance / Session Status */}
-                                {item.sessionStatus === "in-progress" ? (
+                                {item.attendanceStatus === "cancelled" ? (
+                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-gray-100 text-gray-600 border border-gray-200">
+                                    🚫 Nghỉ
+                                  </div>
+                                ) : item.sessionStatus === "in-progress" ? (
                                   <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-green-100 text-green-700 border border-green-200 animate-pulse">
                                     🟢 Đang học
                                   </div>

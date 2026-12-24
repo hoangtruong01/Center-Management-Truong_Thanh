@@ -13,6 +13,8 @@ import {
 } from '../src/notifications/schemas/notification.schema';
 import { UserRole } from '../src/common/enums/role.enum';
 import { UserStatus } from '../src/common/enums/user-status.enum';
+import { ChatGateway } from '../src/chat/chat.gateway';
+import { NotificationsService } from '../src/notifications/notifications.service';
 
 describe('Notifications API (e2e)', () => {
   let app: INestApplication;
@@ -253,14 +255,38 @@ describe('Notifications API (e2e)', () => {
       expect(after?.read).toBe(false);
     });
 
-    it('đánh dấu thông báo chung không đổi cờ read dùng chung', async () => {
+    it('đánh dấu thông báo chung: chỉ người gọi thấy đã đọc, người khác vẫn chưa đọc (BE-18)', async () => {
       const broadcast = await seedNotif({});
+      const res = await request(server())
+        .patch(`/notifications/${broadcast._id}/read`)
+        .set(auth(studentToken))
+        .expect(200);
+      expect(res.body.read).toBe(true);
+      expect(res.body.readBy).toBeUndefined();
+
+      // gọi lại không thêm trùng
       await request(server())
         .patch(`/notifications/${broadcast._id}/read`)
         .set(auth(studentToken))
         .expect(200);
       const after = await notifModel.findById(broadcast._id).lean();
-      expect(after?.read).toBe(false);
+      expect(after?.read).toBe(false); // cờ dùng chung không bị đổi
+      expect(after?.readBy?.map(String)).toEqual([studentId]);
+
+      const readOf = async (token: string) => {
+        const list = await request(server())
+          .get('/notifications')
+          .set(auth(token))
+          .expect(200);
+        const item = (list.body as { _id: string; read: boolean; readBy?: unknown }[]).find(
+          (n) => n._id === broadcast._id.toString(),
+        );
+        expect(item?.readBy).toBeUndefined();
+        return item?.read;
+      };
+      expect(await readOf(studentToken)).toBe(true);
+      expect(await readOf(student2Token)).toBe(false);
+      expect(await readOf(parentToken)).toBe(false);
     });
 
     it('id sai định dạng trả 404', async () => {
@@ -272,7 +298,7 @@ describe('Notifications API (e2e)', () => {
   });
 
   describe('PATCH /notifications/read-all', () => {
-    it('chỉ đổi thông báo riêng của người gọi', async () => {
+    it('đổi thông báo riêng của người gọi và đánh dấu riêng người gọi đã đọc thông báo chung', async () => {
       const mine = await seedNotif({
         userId: new mongoose.Types.ObjectId(student2Id),
       });
@@ -286,9 +312,17 @@ describe('Notifications API (e2e)', () => {
         .expect(200);
       expect((await notifModel.findById(mine._id).lean())?.read).toBe(true);
       expect((await notifModel.findById(others._id).lean())?.read).toBe(false);
-      expect((await notifModel.findById(broadcast._id).lean())?.read).toBe(
-        false,
-      );
+      const b = await notifModel.findById(broadcast._id).lean();
+      expect(b?.read).toBe(false);
+      expect(b?.readBy?.map(String)).toContain(student2Id);
+      expect(b?.readBy?.map(String)).not.toContain(studentId);
+
+      // sau read-all, mọi thông báo của student2 đều đã đọc
+      const list = await request(server())
+        .get('/notifications')
+        .set(auth(student2Token))
+        .expect(200);
+      expect((list.body as { read: boolean }[]).every((n) => n.read)).toBe(true);
     });
   });
 
@@ -356,6 +390,91 @@ describe('Notifications API (e2e)', () => {
       expect(await notifModel.findById(mine._id)).toBeNull();
       expect(await notifModel.findById(others._id)).not.toBeNull();
       expect(await notifModel.findById(broadcast._id)).not.toBeNull();
+    });
+  });
+
+  describe('Thời gian thực (notification:new)', () => {
+    type Emitted = { room: string; event: string; payload: Record<string, unknown> };
+    let emitted: Emitted[];
+    let originalServer: unknown;
+    let gateway: { server: unknown };
+
+    beforeEach(() => {
+      emitted = [];
+      gateway = app.get(ChatGateway) as unknown as { server: unknown };
+      originalServer = gateway.server;
+      gateway.server = {
+        to: (room: string) => ({
+          emit: (event: string, payload: Record<string, unknown>) =>
+            emitted.push({ room, event, payload }),
+        }),
+      };
+    });
+
+    afterEach(() => {
+      gateway.server = originalServer;
+    });
+
+    it('thông báo riêng phát tới room của người nhận, payload đủ trường', async () => {
+      const res = await request(server())
+        .post('/notifications')
+        .set(auth(adminToken))
+        .send({ title: 'RT', body: 'Riêng', type: 'info', userId: studentId })
+        .expect(201);
+      expect(emitted).toHaveLength(1);
+      expect(emitted[0].room).toBe(`user_${studentId}`);
+      expect(emitted[0].event).toBe('notification:new');
+      expect(emitted[0].payload).toMatchObject({
+        _id: res.body._id,
+        title: 'RT',
+        body: 'Riêng',
+        type: 'info',
+        userId: studentId,
+        read: false,
+      });
+      expect(typeof emitted[0].payload.createdAt).toBe('string');
+    });
+
+    it('thông báo chung phát tới room authenticated với userId null', async () => {
+      await request(server())
+        .post('/notifications')
+        .set(auth(adminToken))
+        .send({ title: 'RT chung', body: 'Tất cả' })
+        .expect(201);
+      expect(emitted).toHaveLength(1);
+      expect(emitted[0].room).toBe('authenticated');
+      expect(emitted[0].payload.userId).toBeNull();
+    });
+
+    it('notify-admin phát tới từng admin', async () => {
+      await request(server())
+        .post('/notifications/notify-admin')
+        .set(auth(studentToken))
+        .send({ title: 'Sự cố', body: 'Báo admin' })
+        .expect(201);
+      expect(emitted.map((e) => e.room)).toEqual([`user_${adminId}`]);
+    });
+
+    it('createOnce chỉ phát ở lần tạo thật, lần trùng không phát', async () => {
+      const svc = app.get(NotificationsService);
+      const dto = { title: 'Một lần', body: 'x', userId: parentId };
+      expect(await svc.createOnce(dto, 'rt-test-key')).toBe(true);
+      expect(await svc.createOnce(dto, 'rt-test-key')).toBe(false);
+      expect(emitted).toHaveLength(1);
+      expect(emitted[0].room).toBe(`user_${parentId}`);
+    });
+
+    it('lỗi khi phát không làm hỏng việc tạo thông báo', async () => {
+      gateway.server = {
+        to: () => {
+          throw new Error('socket down');
+        },
+      };
+      await request(server())
+        .post('/notifications')
+        .set(auth(adminToken))
+        .send({ title: 'Vẫn lưu', body: 'x', userId: studentId })
+        .expect(201);
     });
   });
 

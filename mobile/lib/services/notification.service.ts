@@ -59,43 +59,6 @@ export const notificationService = {
       throw error;
     }
   },
-  notifyMakeUpClass: async (dto: {
-    classId: string;
-    className: string;
-    subject: string;
-    date: string;
-    startTime: string;
-    endTime: string;
-    room?: string;
-  }) => {
-    try {
-      const response = await api.post("/notifications/notify-makeup", dto);
-      return response.data;
-    } catch (error) {
-      console.error("Lỗi thông báo học bù:", error);
-      throw error;
-    }
-  },
-  notifyAttendance: async (params: {
-    studentId: string;
-    studentName: string;
-    status: string;
-    className: string;
-    date: string;
-  }) => {
-    const statusMap: any = {
-      present: "có mặt",
-      absent: "vắng mặt",
-      late: "đi trễ",
-      excused: "vắng có phép",
-    };
-    const statusText = statusMap[params.status] || params.status;
-
-    return notificationService.send({
-      userId: params.studentId,
-      title: "Cập nhật điểm danh",
-      body: `Học sinh ${params.studentName} đã được điểm danh ${statusText} lớp ${params.className} ngày ${params.date}`,
-      type: params.status === "present" ? "success" : "warning",
-    });
-  },
+  // Attendance notifications are sent by the server (POST /attendance… ?notify=1,
+  // BE f8ebcff): the app must not send its own.
 };

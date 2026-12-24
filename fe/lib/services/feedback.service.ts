@@ -79,21 +79,35 @@ export interface PendingEvaluationsResponse {
   pendingEvaluations: PendingEvaluation[];
 }
 
-export interface TeacherRating {
-  feedbacks: {
-    _id: string;
-    rating: number;
-    criteria?: EvaluationCriteria;
-    comment?: string;
-    className?: string;
-    periodName?: string;
-    createdAt: string;
-  }[];
-  stats: {
-    averageRating: number;
-    averageCriteria: EvaluationCriteria | null;
-  };
+/** Số liệu tổng hợp. null khi chưa đủ số lượt tối thiểu (BE ẩn để không lộ người đánh giá). */
+export interface RatingStats {
+  averageRating: number | null;
+  averageCriteria: EvaluationCriteria | null;
+}
+
+/** Tổng hợp theo lớp + đợt đánh giá (GET /feedback/my-ratings → classes[]). */
+export interface TeacherRatingGroup extends RatingStats {
+  className?: string;
+  periodName?: string;
   totalFeedbacks: number;
+  /** Nhận xét đã sắp theo chữ cái; rỗng khi commentsHidden. */
+  comments: string[];
+  commentsHidden: boolean;
+  statsHidden: boolean;
+}
+
+/** GET /feedback/my-ratings: GV chỉ thấy tổng hợp, không thấy điểm hay ngày của từng lượt. */
+export interface TeacherRating {
+  stats: RatingStats;
+  statsHidden?: boolean;
+  totalFeedbacks: number;
+  /** Số lượt từ 4 sao; null khi chưa đủ số lượt tối thiểu. */
+  goodRatings: number | null;
+  /** Số lượt tối thiểu để hiện nhận xét và số liệu (hiện là 3). */
+  minFeedbacksForComments: number;
+  classes: TeacherRatingGroup[];
+  /** Giữ cho app cũ: nhận xét của các nhóm đủ ngưỡng. */
+  feedbacks: { comment: string; className?: string; periodName?: string }[];
 }
 
 export interface TeacherStatistic {

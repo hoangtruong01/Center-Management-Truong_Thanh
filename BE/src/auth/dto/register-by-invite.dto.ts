@@ -1,4 +1,5 @@
-import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString } from 'class-validator';
+import { IsNewPassword } from '../../common/security/password-policy';
 
 export class RegisterByInviteDto {
   @IsString()
@@ -14,6 +15,6 @@ export class RegisterByInviteDto {
   @IsString()
   phone?: string;
 
-  @MinLength(6)
+  @IsNewPassword()
   password: string;
 }

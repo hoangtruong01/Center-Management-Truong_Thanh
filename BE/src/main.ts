@@ -3,7 +3,6 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
-import { join } from 'path';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
@@ -52,14 +51,14 @@ async function bootstrap() {
         : true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
+    // Cho web đọc tên file gốc khi tải bài nộp / file Excel.
+    exposedHeaders: ['Content-Disposition'],
     credentials: false,
     maxAge: 86_400,
   });
 
-  // Serve static files from uploads directory
-  app.useStaticAssets(join(process.cwd(), 'uploads'), {
-    prefix: '/uploads',
-  });
+  // Không phục vụ công khai thư mục uploads: file tài liệu chỉ tải qua
+  // GET /documents/:id/file (có kiểm quyền). Trước đây ai biết tên file cũng tải được.
 
   app.useGlobalPipes(
     new ValidationPipe({

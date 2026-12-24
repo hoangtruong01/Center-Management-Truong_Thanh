@@ -13,6 +13,44 @@ export enum SessionType {
   Exam = "exam",
 }
 
+/** Mã lỗi BE trả trong body { statusCode, code, message } (BE/src/sessions, SESSION_ERROR). */
+export const SESSION_ERROR_MESSAGES: Record<string, string> = {
+  SESSION_CLASS_REQUIRED: "Buổi học phải gắn với một lớp. Hãy chọn lớp.",
+  SESSION_IN_PAST: "Không tạo hoặc dời buổi học vào thời điểm đã qua.",
+  SESSION_INVALID_RANGE: "Giờ kết thúc phải sau giờ bắt đầu.",
+  SESSION_FIELD_ADMIN_ONLY:
+    "Chỉ admin được đổi lớp, giáo viên hoặc trạng thái của buổi học. Hãy liên hệ admin.",
+  SESSION_REASON_WITHOUT_CANCEL: "Chỉ ghi lý do khi huỷ hoặc từ chối buổi học.",
+  SESSION_INVALID_ORIGINAL:
+    "Buổi được bù không hợp lệ: phải cùng lớp và đã huỷ hoặc đã qua.",
+  SESSION_NOT_IN_SCHEDULE:
+    "Ngày giờ này không có trong lịch cố định của lớp. Hãy tải lại lịch.",
+  SESSION_ALREADY_HELD: "Buổi đã diễn ra hoặc đã điểm danh, không cho nghỉ được.",
+};
+
+/** Câu báo lỗi tiếng Việt cho thao tác với buổi học: theo code trước, rồi tới message của BE. */
+export function sessionErrorMessage(error: unknown, fallback: string): string {
+  const res = (error as {
+    response?: { status?: number; data?: { code?: unknown; message?: unknown } };
+  })?.response;
+  const code = res?.data?.code;
+  if (typeof code === "string" && SESSION_ERROR_MESSAGES[code]) {
+    return SESSION_ERROR_MESSAGES[code];
+  }
+  const message = res?.data?.message;
+  if (typeof message === "string" && message.trim()) return message;
+  if (Array.isArray(message) && message.length > 0) return message.join(", ");
+  if (res?.status === 404) return "Không tìm thấy buổi học, hoặc bạn không có quyền xem.";
+  if (res?.status === 403) return "Bạn không có quyền thực hiện thao tác này.";
+  return fallback;
+}
+
+export const SESSION_STATUS_LABEL: Record<SessionStatus, string> = {
+  [SessionStatus.Pending]: "Chờ duyệt",
+  [SessionStatus.Approved]: "Đã duyệt",
+  [SessionStatus.Cancelled]: "Đã huỷ",
+};
+
 export interface Session {
   _id: string;
   classId?:
@@ -153,6 +191,8 @@ export interface UpdateSessionData {
   conflictResolutionRequired?: boolean;
   conflictResolutionStatus?: "pending" | "resolved";
   note?: string;
+  /** Lý do từ chối/huỷ (chỉ admin, đi kèm status = "cancelled"), tối đa 500 ký tự. */
+  cancelReason?: string;
 }
 
 export interface ScheduleQuery {
@@ -164,23 +204,64 @@ export interface ScheduleQuery {
   status?: SessionStatus;
 }
 
-export interface GenerateSessionsData {
-  classId: string;
-  startDate: string;
-  endDate: string;
-  type?: SessionType;
-}
-
 export interface ConflictCheckData {
-  teacherId: string;
+  /** Admin: GV cần kiểm; bỏ trống được khi có classId (lớp chưa gán GV). */
+  teacherId?: string;
   startTime: string;
   endTime: string;
   excludeSessionId?: string;
+  /** Có thì BE kiểm thêm HS của lớp trùng lịch lớp khác (studentConflicts). */
+  classId?: string;
+}
+
+/** Buổi lớp khác mà HS bị trùng. Chỉ admin nhận. */
+export interface StudentConflictSession {
+  sessionId: string;
+  classId: string;
+  className: string;
+  teacherName: string | null;
+  startTime: string;
+  endTime: string;
+  status: "approved" | "pending";
+}
+
+export interface StudentConflict {
+  studentId: string;
+  studentName: string;
+  /** Chỉ admin có (tối đa 5 buổi); GV chỉ thấy tên HS. */
+  sessions?: StudentConflictSession[];
+}
+
+export interface StudentConflicts {
+  /** Số HS bị trùng. */
+  total: number;
+  items: StudentConflict[];
 }
 
 export interface ConflictResult {
+  /** Chỉ lịch giáo viên. */
   hasConflict: boolean;
   conflicts: Session[];
+  /** Chỉ có khi gửi classId và BE đã hỗ trợ. Chỉ để cảnh báo, không chặn lưu. */
+  studentConflicts?: StudentConflicts;
+}
+
+/**
+ * POST /sessions/check-conflict. Gửi classId mà lỗi (BE cũ chưa nhận classId trả 400 khi web
+ * deploy trước; lớp ngoài phạm vi trả 404) thì gọi lại 1 lần không có classId để giữ cảnh báo
+ * trùng lịch GV như trước; khi đó không có cảnh báo HS.
+ */
+export async function checkSessionConflict(data: ConflictCheckData): Promise<ConflictResult> {
+  try {
+    const response = await api.post<ConflictResult>("/sessions/check-conflict", data);
+    return response.data;
+  } catch (error) {
+    if (!data.classId || !data.teacherId) throw error;
+    const withoutClass: ConflictCheckData = { ...data };
+    delete withoutClass.classId;
+    const response = await api.post<ConflictResult>("/sessions/check-conflict", withoutClass);
+    return response.data;
+  }
 }
 
 export interface SessionStatistics {
@@ -221,20 +302,6 @@ interface ScheduleActions {
   updateSession: (id: string, data: UpdateSessionData) => Promise<Session>;
   deleteSession: (id: string) => Promise<void>;
 
-  // Bulk operations
-  generateSessions: (
-    data: GenerateSessionsData,
-  ) => Promise<{ message: string; sessions: Session[] }>;
-  bulkCreateSessions: (
-    classId: string,
-    sessions: Array<{
-      startTime: string;
-      endTime: string;
-      type?: SessionType;
-      note?: string;
-    }>,
-  ) => Promise<Session[]>;
-
   // Utility
   checkConflict: (data: ConflictCheckData) => Promise<ConflictResult>;
   cancelAndMakeupSession: (
@@ -270,7 +337,7 @@ export const useScheduleStore = create<ScheduleState & ScheduleActions>(
         set({ sessions: response.data, isLoading: false });
       } catch (error: any) {
         set({
-          error: error.response?.data?.message || "Failed to fetch schedule",
+          error: sessionErrorMessage(error, "Không tải được lịch học"),
           isLoading: false,
         });
         throw error;
@@ -291,7 +358,7 @@ export const useScheduleStore = create<ScheduleState & ScheduleActions>(
       } catch (error: any) {
         set({
           error:
-            error.response?.data?.message || "Failed to fetch teacher schedule",
+            sessionErrorMessage(error, "Không tải được lịch dạy"),
           isLoading: false,
         });
         throw error;
@@ -312,7 +379,7 @@ export const useScheduleStore = create<ScheduleState & ScheduleActions>(
       } catch (error: any) {
         set({
           error:
-            error.response?.data?.message || "Failed to fetch student schedule",
+            sessionErrorMessage(error, "Không tải được lịch học của học sinh"),
           isLoading: false,
         });
         throw error;
@@ -327,7 +394,7 @@ export const useScheduleStore = create<ScheduleState & ScheduleActions>(
         return response.data;
       } catch (error: any) {
         set({
-          error: error.response?.data?.message || "Failed to fetch session",
+          error: sessionErrorMessage(error, "Không tải được buổi học"),
           isLoading: false,
         });
         throw error;
@@ -347,7 +414,7 @@ export const useScheduleStore = create<ScheduleState & ScheduleActions>(
         set({ statistics: response.data, isLoading: false });
       } catch (error: any) {
         set({
-          error: error.response?.data?.message || "Failed to fetch statistics",
+          error: sessionErrorMessage(error, "Không tải được thống kê buổi học"),
           isLoading: false,
         });
         throw error;
@@ -366,7 +433,7 @@ export const useScheduleStore = create<ScheduleState & ScheduleActions>(
         return newSession;
       } catch (error: any) {
         set({
-          error: error.response?.data?.message || "Failed to create session",
+          error: sessionErrorMessage(error, "Không tạo được buổi học"),
           isLoading: false,
         });
         throw error;
@@ -391,7 +458,7 @@ export const useScheduleStore = create<ScheduleState & ScheduleActions>(
         return updatedSession;
       } catch (error: any) {
         set({
-          error: error.response?.data?.message || "Failed to update session",
+          error: sessionErrorMessage(error, "Không cập nhật được buổi học"),
           isLoading: false,
         });
         throw error;
@@ -410,71 +477,15 @@ export const useScheduleStore = create<ScheduleState & ScheduleActions>(
         }));
       } catch (error: any) {
         set({
-          error: error.response?.data?.message || "Failed to delete session",
+          error: sessionErrorMessage(error, "Không xoá được buổi học"),
           isLoading: false,
         });
         throw error;
       }
     },
 
-    generateSessions: async (data: GenerateSessionsData) => {
-      set({ isLoading: true, error: null });
-      try {
-        const response = await api.post("/sessions/generate", data);
-        const result = response.data;
-        set((state) => ({
-          sessions: [...state.sessions, ...result.sessions],
-          isLoading: false,
-        }));
-        return result;
-      } catch (error: any) {
-        set({
-          error: error.response?.data?.message || "Failed to generate sessions",
-          isLoading: false,
-        });
-        throw error;
-      }
-    },
 
-    bulkCreateSessions: async (
-      classId: string,
-      sessions: Array<{
-        startTime: string;
-        endTime: string;
-        type?: SessionType;
-        note?: string;
-      }>,
-    ) => {
-      set({ isLoading: true, error: null });
-      try {
-        const response = await api.post("/sessions/bulk", {
-          classId,
-          sessions,
-        });
-        const createdSessions = response.data;
-        set((state) => ({
-          sessions: [...state.sessions, ...createdSessions],
-          isLoading: false,
-        }));
-        return createdSessions;
-      } catch (error: any) {
-        set({
-          error:
-            error.response?.data?.message || "Failed to bulk create sessions",
-          isLoading: false,
-        });
-        throw error;
-      }
-    },
-
-    checkConflict: async (data: ConflictCheckData) => {
-      try {
-        const response = await api.post("/sessions/check-conflict", data);
-        return response.data;
-      } catch (error: any) {
-        throw error;
-      }
-    },
+    checkConflict: (data: ConflictCheckData) => checkSessionConflict(data),
 
     cancelAndMakeupSession: async (id: string, data: CancelAndMakeupData) => {
       set({ isLoading: true, error: null });
@@ -505,7 +516,7 @@ export const useScheduleStore = create<ScheduleState & ScheduleActions>(
           typeof responseMessage === "string"
             ? responseMessage
             : responseMessage?.message ||
-              "Failed to cancel and create make-up session";
+              sessionErrorMessage(error, "Không huỷ và xếp được buổi học bù");
         set({
           error: message,
           isLoading: false,

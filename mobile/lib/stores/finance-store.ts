@@ -1,5 +1,8 @@
 import { create } from "zustand";
 import api from "../api";
+import { friendlyError } from "@/lib/errors";
+import { expenseBody } from "@/lib/finance/expense";
+import { ADMIN_PAYROLL_ENABLED } from "@/lib/finance/flags";
 
 export interface FinanceDashboard {
   branchId: string;
@@ -77,10 +80,12 @@ export interface TeacherPayout {
   blockNumber: number;
   amount: number;
   status: "notified" | "confirmed";
-  notifiedAt: string;
-  confirmedAt?: string;
-  paymentMethod: string;
-  notes?: string;
+  /** set when admin notifies the payout */
+  paymentDate?: string;
+  /** set when the teacher confirms */
+  confirmationDate?: string;
+  note?: string;
+  createdAt?: string;
 }
 
 export interface PayrollBlock {
@@ -142,7 +147,6 @@ interface FinanceState {
   fetchPayroll: (branchId: string, month?: number, year?: number) => Promise<void>;
   fetchMyPayouts: () => Promise<void>;
   confirmPayout: (payoutId: string) => Promise<void>;
-  payTeacher: (data: any) => Promise<void>;
   createExpense: (data: CreateExpenseDto) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
   clearError: () => void;
@@ -168,7 +172,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     } catch (error: any) {
       set({
         isLoading: false,
-        error: error.response?.data?.message || "Lỗi tải dashboard tài chính",
+        error: friendlyError(error, "Lỗi tải dashboard tài chính"),
       });
     }
   },
@@ -183,7 +187,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     } catch (error: any) {
       set({
         isLoading: false,
-        error: error.response?.data?.message || "Lỗi tải sức khỏe tài chính lớp",
+        error: friendlyError(error, "Lỗi tải sức khỏe tài chính lớp"),
       });
     }
   },
@@ -198,7 +202,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     } catch (error: any) {
       set({
         isLoading: false,
-        error: error.response?.data?.message || "Lỗi tải báo cáo lớp hàng tuần",
+        error: friendlyError(error, "Lỗi tải báo cáo lớp hàng tuần"),
       });
     }
   },
@@ -217,12 +221,18 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     } catch (error: any) {
       set({
         isLoading: false,
-        error: error.response?.data?.message || "Lỗi tải danh sách chi phí",
+        error: friendlyError(error, "Lỗi tải danh sách chi phí"),
       });
     }
   },
 
   fetchPayroll: async (branchId, month, year) => {
+    // GET /admin/finance/payroll does not exist on the server yet (404).
+    // The screen is already hidden by the flag; never call it while off.
+    if (!ADMIN_PAYROLL_ENABLED) {
+      set({ payrollSummaries: [] });
+      return;
+    }
     set({ isLoading: true, error: null });
     try {
       const params: any = { branchId };
@@ -233,7 +243,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     } catch (error: any) {
       set({
         isLoading: false,
-        error: error.response?.data?.message || "Lỗi tải dữ liệu tính lương",
+        error: friendlyError(error, "Lỗi tải dữ liệu tính lương"),
       });
     }
   },
@@ -241,12 +251,13 @@ export const useFinanceStore = create<FinanceState>((set) => ({
   createExpense: async (data) => {
     set({ isLoading: true, error: null });
     try {
-      await api.post("/admin/finance/expenses", data);
+      // expenseDate only when it is a valid day (empty → left out, server uses today)
+      await api.post("/admin/finance/expenses", expenseBody(data));
       set({ isLoading: false });
     } catch (error: any) {
       set({
         isLoading: false,
-        error: error.response?.data?.message || "Lỗi tạo chi phí",
+        error: friendlyError(error, "Lỗi tạo chi phí"),
       });
       throw error;
     }
@@ -260,7 +271,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     } catch (error: any) {
       set({
         isLoading: false,
-        error: error.response?.data?.message || "Lỗi tải lịch sử nhận lương",
+        error: friendlyError(error, "Lỗi tải lịch sử nhận lương"),
       });
     }
   },
@@ -275,21 +286,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     } catch (error: any) {
       set({
         isLoading: false,
-        error: error.response?.data?.message || "Lỗi khi xác nhận nhận tiền",
-      });
-      throw error;
-    }
-  },
-
-  payTeacher: async (data) => {
-    set({ isLoading: true, error: null });
-    try {
-      await api.post("/admin/finance/payroll/payout", data);
-      set({ isLoading: false });
-    } catch (error: any) {
-      set({
-        isLoading: false,
-        error: error.response?.data?.message || "Lỗi khi thông báo lương",
+        error: friendlyError(error, "Lỗi khi xác nhận nhận tiền"),
       });
       throw error;
     }
@@ -303,7 +300,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     } catch (error: any) {
       set({
         isLoading: false,
-        error: error.response?.data?.message || "Lỗi xóa chi phí",
+        error: friendlyError(error, "Lỗi xóa chi phí"),
       });
       throw error;
     }

@@ -1,9 +1,9 @@
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsNewPassword } from '../../common/security/password-policy';
 
 export class ChangePasswordDto {
-  @IsString()
-  @MinLength(6, { message: 'Mật khẩu mới phải có ít nhất 6 ký tự' })
-  @MaxLength(128)
+  /** SEC-03 (3.5): 8–128 ký tự, không phổ biến; không giống email/SĐT (kiểm ở service). */
+  @IsNewPassword()
   newPassword: string;
 
   /**

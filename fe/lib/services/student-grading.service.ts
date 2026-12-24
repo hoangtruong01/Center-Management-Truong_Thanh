@@ -60,14 +60,20 @@ class StudentGradingService {
   }
 }
 
+/**
+ * Dòng xếp hạng trong lớp (GET /grades/class/:id/ranking). Học sinh/phụ huynh chỉ
+ * nhận rank, studentName, averageScore, isMe; admin/giáo viên nhận thêm các trường còn lại.
+ */
 export interface ClassRankingItem {
-  studentId: string;
+  rank: number;
   studentName: string;
+  averageScore: number;
+  /** Chỉ HS/PH: dòng của chính mình (hoặc của con). */
+  isMe?: boolean;
+  studentId?: string;
   studentCode?: string;
   avatar?: string;
-  averageScore: number;
-  totalGrades: number;
-  rank: number;
+  totalGrades?: number;
 }
 
 export interface StudentRankInfo {

@@ -1,0 +1,44 @@
+/**
+ * Thông tin con mà phụ huynh nhận được (GET /users/parent/:id/children, GET /users/child-by-email).
+ * Đúng các trường web (parent-dashboard-store) và mobile (children-store) đang đọc.
+ * Không có SĐT/tên phụ huynh, học bổng, ghi chú nội bộ.
+ */
+export interface ParentChildView {
+  _id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  studentCode?: string;
+  dateOfBirth?: Date;
+  avatarUrl?: string;
+  status?: string;
+  branchId?: string;
+}
+
+type ChildLike = {
+  _id?: unknown;
+  name?: string;
+  email?: string;
+  phone?: string;
+  studentCode?: string;
+  dateOfBirth?: Date;
+  avatarUrl?: string;
+  status?: string;
+  branchId?: unknown;
+  toObject?: () => unknown;
+};
+
+export function toParentChildView(child: ChildLike): ParentChildView {
+  const c = (
+    typeof child.toObject === 'function' ? child.toObject() : child
+  ) as ChildLike;
+  const view: ParentChildView = { _id: String(c._id), name: c.name ?? '' };
+  if (c.email) view.email = c.email;
+  if (c.phone) view.phone = c.phone;
+  if (c.studentCode) view.studentCode = c.studentCode;
+  if (c.dateOfBirth) view.dateOfBirth = c.dateOfBirth;
+  if (c.avatarUrl) view.avatarUrl = c.avatarUrl;
+  if (c.status) view.status = c.status;
+  if (c.branchId) view.branchId = String(c.branchId);
+  return view;
+}

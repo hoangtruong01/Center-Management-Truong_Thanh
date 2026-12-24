@@ -42,7 +42,7 @@ export default function AdminLayout() {
         name="index"
         options={{
           headerShown: false,
-          title: "Admin Dashboard",
+          title: "Tổng quan quản trị",
         }}
       />
       <Stack.Screen
@@ -121,7 +121,7 @@ export default function AdminLayout() {
         name="payroll"
         options={{
           headerShown: true,
-          title: "Tính lương (70/30)",
+          title: "Tính lương",
           headerLeft: () => <BackButton />,
         }}
       />

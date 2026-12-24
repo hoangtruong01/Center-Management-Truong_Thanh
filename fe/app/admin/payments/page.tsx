@@ -4,7 +4,7 @@ import { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
-import { usePaymentsStore } from "@/lib/stores/payments-store";
+import { defaultPaymentsRange, usePaymentsStore } from "@/lib/stores/payments-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import {
   Trash2,
   Search,
   X,
+  FileSpreadsheet,
 } from "lucide-react";
 import api from "@/lib/api";
 import { notify } from "@/lib/notify";
@@ -28,6 +29,9 @@ import ReconciliationTab, {
   paymentMethodLabel,
   useReconciliation,
 } from "@/components/admin/payments/reconciliation-tab";
+import CancelCashDialog from "@/components/admin/payments/cancel-cash-dialog";
+import ExportTuitionDebtDialog from "@/components/reports/export-tuition-debt-dialog";
+import { PaymentApiError } from "@/lib/payment-config";
 
 interface ClassInfo {
   _id: string;
@@ -50,12 +54,32 @@ interface StudentInfo {
 interface PaymentWithStudent {
   _id: string;
   studentId?: StudentInfo;
+  paidBy?: string | { _id?: string; name?: string } | null;
   amount: number;
   method: string;
   status: string;
+  failReason?: string;
   createdAt: string;
   branchName?: string;
   subjectName?: string;
+}
+
+function paymentStatusBadge(status: string): { label: string; className: string } {
+  switch (status) {
+    case "success":
+      return { label: "Thành công", className: "bg-green-100 text-green-800" };
+    case "pending":
+    case "init":
+      return { label: "Đang xử lý", className: "bg-yellow-100 text-yellow-800" };
+    case "pending_cash":
+      return { label: "Chờ nộp tiền mặt", className: "bg-amber-100 text-amber-800" };
+    case "cancelled":
+      return { label: "Đã huỷ", className: "bg-gray-100 text-gray-700" };
+    case "failed":
+      return { label: "Thất bại", className: "bg-red-100 text-red-800" };
+    default:
+      return { label: status, className: "bg-red-100 text-red-800" };
+  }
 }
 
 interface StudentPaymentStatus {
@@ -90,10 +114,14 @@ export default function AdminPaymentRequestsPage() {
   const {
     pendingCashPayments,
     allPayments,
+    allPaymentsRange,
     fetchPendingCashPayments,
     fetchAllPayments,
     confirmCashPayment,
+    cancelCashPayment,
   } = usePaymentsStore();
+  const [cancellingCash, setCancellingCash] =
+    useState<PaymentWithStudent | null>(null);
   const { branches, fetchBranches } = useBranchesStore();
 
   const [classes, setClasses] = useState<ClassInfo[]>([]);
@@ -114,6 +142,7 @@ export default function AdminPaymentRequestsPage() {
   // === Filter state ===
   const [filterBranch, setFilterBranch] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [showExportDebt, setShowExportDebt] = useState(false);
 
   const [viewingRequest, setViewingRequest] = useState<string | null>(null);
   const [studentsData, setStudentsData] = useState<StudentsData | null>(null);
@@ -412,13 +441,13 @@ export default function AdminPaymentRequestsPage() {
   };
 
   const handleCancelRequest = async (id: string) => {
-    if (!confirm("Ban co chac muon huy yeu cau nay?")) {
+    if (!confirm("Bạn có chắc muốn huỷ yêu cầu này?")) {
       return;
     }
 
     try {
       await cancelClassRequest(id);
-      notify.success("Da huy yeu cau thanh cong");
+      notify.success("Đã huỷ yêu cầu thành công");
       fetchClassRequests();
     } catch (err) {
       notify.error(err instanceof Error ? err.message : "Có lỗi xảy ra");
@@ -426,14 +455,33 @@ export default function AdminPaymentRequestsPage() {
   };
 
   const handleConfirmCash = async (paymentId: string) => {
-    if (!confirm("Xac nhan da thu tien?")) return;
+    if (!confirm("Xác nhận trung tâm đã nhận đủ tiền mặt cho khoản này?")) return;
 
     try {
       await confirmCashPayment(paymentId);
-      notify.success("Da xac nhan thanh cong!");
+      notify.success("Đã xác nhận thanh toán tiền mặt");
       fetchPendingCashPayments();
     } catch (err) {
       notify.error(err instanceof Error ? err.message : "Có lỗi xảy ra");
+    }
+  };
+
+  const handleCancelCash = async (reason: string) => {
+    if (!cancellingCash) return;
+    try {
+      await cancelCashPayment(cancellingCash._id, reason);
+      notify.success("Đã huỷ yêu cầu nộp tiền mặt");
+      setCancellingCash(null);
+      fetchAllPayments();
+    } catch (err) {
+      if (err instanceof PaymentApiError && (err.status === 409 || err.status === 404)) {
+        // Admin khác đã xác nhận hoặc huỷ trước: làm mới danh sách.
+        notify.warning("Yêu cầu này đã được xác nhận hoặc huỷ trước đó");
+        setCancellingCash(null);
+        fetchPendingCashPayments();
+        return;
+      }
+      throw err; // hộp thoại hiện lỗi và cho thử lại
     }
   };
 
@@ -644,8 +692,30 @@ export default function AdminPaymentRequestsPage() {
                 </button>
               )}
             </div>
+            <Button
+              variant="outline"
+              onClick={() => setShowExportDebt(true)}
+              className="border-emerald-600 text-emerald-700 hover:bg-emerald-50"
+            >
+              <FileSpreadsheet className="w-4 h-4 mr-2" />
+              Xuất công nợ
+            </Button>
           </div>
         </Card>
+
+        {showExportDebt && (
+          <ExportTuitionDebtDialog
+            branches={branches.map((b) => ({ _id: b._id, name: b.name }))}
+            classes={classes.map((c) => ({
+              _id: c._id,
+              name: c.name,
+              branchId: getBranchId(c),
+            }))}
+            // Bộ lọc cơ sở của trang lưu theo tên, đổi ra mã để điền sẵn.
+            defaultBranchId={branches.find((b) => b.name === filterBranch)?._id}
+            onClose={() => setShowExportDebt(false)}
+          />
+        )}
 
         {/* Tab: Requests */}
         {activeTab === "requests" && (
@@ -858,7 +928,7 @@ export default function AdminPaymentRequestsPage() {
                         {payment.studentId?.name || "Học sinh"}
                       </p>
                       <p className="text-sm text-gray-500">
-                        MSHS: {payment.studentId?.studentCode || "N/A"}
+                        MSHS: {payment.studentId?.studentCode || "—"}
                       </p>
                       <p className="text-xs text-gray-400">
                         {new Date(payment.createdAt).toLocaleString("vi-VN")}
@@ -870,6 +940,13 @@ export default function AdminPaymentRequestsPage() {
                         {payment.amount.toLocaleString("vi-VN")} đ
                       </p>
                       <Button
+                        variant="outline"
+                        onClick={() => setCancellingCash(payment)}
+                        className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700 mr-4"
+                      >
+                        Huỷ yêu cầu
+                      </Button>
+                      <Button
                         onClick={() => handleConfirmCash(payment._id)}
                         className="bg-green-600 hover:bg-green-700"
                       >
@@ -880,6 +957,14 @@ export default function AdminPaymentRequestsPage() {
                   </div>
                 ))}
               </div>
+            )}
+
+            {cancellingCash && (
+              <CancelCashDialog
+                target={cancellingCash}
+                onConfirm={handleCancelCash}
+                onClose={() => setCancellingCash(null)}
+              />
             )}
           </Card>
         )}
@@ -897,6 +982,46 @@ export default function AdminPaymentRequestsPage() {
 
         {activeTab === "history" && (
           <Card className="p-0 overflow-hidden">
+            {/* Khoảng ngày giao dịch (mặc định 90 ngày gần nhất), lọc ở BE */}
+            <div className="flex flex-wrap items-end gap-3 px-4 py-3 border-b border-gray-100">
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Từ ngày
+                </label>
+                <Input
+                  type="date"
+                  value={allPaymentsRange.from}
+                  max={allPaymentsRange.to}
+                  onChange={(e) =>
+                    e.target.value &&
+                    fetchAllPayments({ ...allPaymentsRange, from: e.target.value })
+                  }
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">
+                  Đến ngày
+                </label>
+                <Input
+                  type="date"
+                  value={allPaymentsRange.to}
+                  min={allPaymentsRange.from}
+                  onChange={(e) =>
+                    e.target.value &&
+                    fetchAllPayments({ ...allPaymentsRange, to: e.target.value })
+                  }
+                />
+              </div>
+              <Button
+                variant="outline"
+                onClick={() => fetchAllPayments(defaultPaymentsRange())}
+              >
+                90 ngày gần nhất
+              </Button>
+              <p className="text-xs text-gray-500">
+                {filteredAllPayments.length} giao dịch
+              </p>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-left">
                 <thead className="bg-gray-50 text-gray-700 uppercase">
@@ -923,7 +1048,7 @@ export default function AdminPaymentRequestsPage() {
                       </td>
                       <td className="px-4 py-3">
                         <p className="font-medium text-gray-900">
-                          {p.studentId?.name || "N/A"}
+                          {p.studentId?.name || "—"}
                         </p>
                         <p className="text-xs text-gray-500">
                           {p.studentId?.email}
@@ -942,19 +1067,20 @@ export default function AdminPaymentRequestsPage() {
                         {paymentMethodLabel(p.method)}
                       </td>
                       <td className="px-4 py-3">
-                        {p.status === "success" ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">
-                            Thành công
-                          </span>
-                        ) : p.status === "pending" ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">
-                            Đang xử lý
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800">
-                            {p.status}
-                          </span>
-                        )}
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${paymentStatusBadge(p.status).className}`}
+                        >
+                          {paymentStatusBadge(p.status).label}
+                        </span>
+                        {(p.status === "cancelled" || p.status === "failed") &&
+                          p.failReason && (
+                            <p
+                              className="mt-1 max-w-55 text-xs text-gray-500 line-clamp-2"
+                              title={p.failReason}
+                            >
+                              {p.failReason}
+                            </p>
+                          )}
                       </td>
                       <td className="px-4 py-3 text-gray-500">
                         {new Date(p.createdAt).toLocaleString("vi-VN")}

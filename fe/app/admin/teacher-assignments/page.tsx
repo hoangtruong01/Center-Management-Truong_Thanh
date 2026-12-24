@@ -6,7 +6,9 @@ import {
     Assignment,
     Submission,
     CreateAssignmentDto,
+    assignmentErrorMessage,
 } from '@/lib/services/teacher-assignment.service';
+import { SubmissionWork } from '@/components/assignments/submission-work';
 
 export default function TeacherAssignmentsPage() {
     const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -74,7 +76,12 @@ export default function TeacherAssignmentsPage() {
             setSelectedSubmission(null);
         } catch (error) {
             console.error('Failed to grade submission:', error);
-            alert('Không thể chấm bài. Vui lòng thử lại.');
+            const message = error instanceof Error ? error.message : '';
+            alert(
+                message && !message.startsWith('Request failed')
+                    ? `Không lưu được điểm: ${message}`
+                    : 'Không thể chấm bài. Vui lòng thử lại.',
+            );
         }
     };
 
@@ -284,13 +291,23 @@ function CreateAssignmentModal({
             return;
         }
 
+        // Ô datetime-local không có múi giờ: đổi sang ISO theo giờ máy trước khi gửi.
+        const due = new Date(formData.dueDate);
+        if (Number.isNaN(due.getTime()) || due.getTime() <= Date.now()) {
+            alert('Hạn nộp phải sau thời điểm hiện tại');
+            return;
+        }
+
         try {
             setLoading(true);
-            await teacherAssignmentService.createAssignment(formData as CreateAssignmentDto);
+            await teacherAssignmentService.createAssignment({
+                ...(formData as CreateAssignmentDto),
+                dueDate: due.toISOString(),
+            });
             onSuccess();
         } catch (error) {
             console.error('Failed to create assignment:', error);
-            alert('Không thể tạo bài tập. Vui lòng thử lại.');
+            alert(assignmentErrorMessage(error, 'Không thể tạo bài tập. Vui lòng thử lại.'));
         } finally {
             setLoading(false);
         }
@@ -473,11 +490,14 @@ function SubmissionsModal({
                             <tbody className="bg-white divide-y divide-gray-200">
                                 {submissions.map((submission) => (
                                     <tr key={submission._id} className="hover:bg-gray-50">
-                                        <td className="px-6 py-4 whitespace-nowrap">
+                                        <td className="px-6 py-4 align-top">
                                             <div className="text-sm font-medium text-gray-900">
                                                 {submission.studentId.name}
                                             </div>
                                             <div className="text-sm text-gray-500">{submission.studentId.email}</div>
+                                            <div className="mt-2 min-w-60">
+                                                <SubmissionWork submission={submission} compact />
+                                            </div>
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                                             {new Date(submission.submittedAt).toLocaleString('vi-VN')}
@@ -495,29 +515,23 @@ function SubmissionsModal({
                                         <td className="px-6 py-4 whitespace-nowrap text-sm">
                                             {submission.graded ? (
                                                 <span className="text-green-600 font-medium">
-                                                    {submission.grade}/{submission.maxScore}
+                                                    {submission.score ?? submission.grade}/{submission.maxScore}
                                                 </span>
                                             ) : (
                                                 <span className="text-gray-400">Chưa chấm</span>
                                             )}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                                            <a
-                                                href={submission.fileUrl}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="text-blue-600 hover:text-blue-900 mr-3"
+                                            <button
+                                                onClick={() => onGrade(submission)}
+                                                className={
+                                                    submission.graded
+                                                        ? 'text-gray-600 hover:text-gray-900'
+                                                        : 'text-green-600 hover:text-green-900'
+                                                }
                                             >
-                                                Xem File
-                                            </a>
-                                            {!submission.graded && (
-                                                <button
-                                                    onClick={() => onGrade(submission)}
-                                                    className="text-green-600 hover:text-green-900"
-                                                >
-                                                    Chấm Điểm
-                                                </button>
-                                            )}
+                                                {submission.graded ? 'Chấm lại' : 'Chấm Điểm'}
+                                            </button>
                                         </td>
                                     </tr>
                                 ))}
@@ -542,8 +556,13 @@ function GradeModal({
     onClose: () => void;
     onSubmit: (score: number, feedback?: string) => void;
 }) {
-    const [score, setScore] = useState<number>(maxScore);
-    const [feedback, setFeedback] = useState('');
+    // Chấm lại: điền sẵn điểm và nhận xét cũ.
+    const isRegrade = submission.graded;
+    const previousScore = submission.score ?? submission.grade;
+    const [score, setScore] = useState<number>(
+        isRegrade && typeof previousScore === 'number' ? previousScore : maxScore,
+    );
+    const [feedback, setFeedback] = useState(submission.feedback ?? '');
     const [loading, setLoading] = useState(false);
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -562,9 +581,14 @@ function GradeModal({
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div className="bg-white rounded-lg p-8 max-w-md w-full">
-                <h2 className="text-2xl font-bold mb-4">Chấm Bài</h2>
+                <h2 className="text-2xl font-bold mb-4">{isRegrade ? 'Chấm lại' : 'Chấm Bài'}</h2>
                 <p className="text-gray-600 mb-6">
                     Học sinh: <span className="font-medium">{submission.studentId.name}</span>
+                    {isRegrade && typeof previousScore === 'number' && (
+                        <span className="block text-sm">
+                            Điểm hiện tại: {previousScore}/{submission.maxScore ?? maxScore}. Lưu sẽ thay điểm cũ.
+                        </span>
+                    )}
                 </p>
 
                 <form onSubmit={handleSubmit} className="space-y-4">

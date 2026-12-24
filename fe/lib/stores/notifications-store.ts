@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import api from "@/lib/api";
 import { notificationService } from "@/lib/services/notificationService.service";
+import type { NotificationRealtimePayload } from "@/lib/socket";
+
+const KNOWN_TYPES = ["info", "success", "warning", "error", "reminder"] as const;
+type NotificationType = (typeof KNOWN_TYPES)[number];
+const toType = (t?: string): NotificationType =>
+  (KNOWN_TYPES as readonly string[]).includes(t ?? "") ? (t as NotificationType) : "info";
 
 export interface Notification {
   _id: string;
@@ -37,6 +43,8 @@ interface NotificationsActions {
   markAllAsRead: () => Promise<void>;
   deleteNotification: (id: string) => Promise<void>;
   clearAll: () => Promise<void>;
+  /** Thêm thông báo nhận qua socket ("notification:new"); bỏ qua nếu đã có. */
+  addIncoming: (n: NotificationRealtimePayload) => void;
   clearError: () => void;
 }
 
@@ -152,6 +160,27 @@ export const useNotificationsStore = create<
       set({ error: message });
       throw new Error(message);
     }
+  },
+
+  addIncoming: (n) => {
+    set((state) => {
+      if (state.notifications.some((x) => x._id === n._id)) return state;
+      const item: Notification = {
+        _id: n._id,
+        id: n._id,
+        userId: n.userId,
+        title: n.title,
+        message: n.body,
+        type: toType(n.type),
+        isRead: n.read,
+        createdAt: n.createdAt,
+      };
+      const notifications = [item, ...state.notifications];
+      return {
+        notifications,
+        unreadCount: notifications.filter((x) => !x.isRead).length,
+      };
+    });
   },
 
   clearError: () => {

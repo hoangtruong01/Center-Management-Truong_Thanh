@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -10,6 +10,16 @@ import { CreateIncidentDto } from './dto/create-incident.dto';
 import { UpdateIncidentDto } from './dto/update-incident.dto';
 import { UserDocument } from '../users/schemas/user.schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { UserRole } from '../common/enums/role.enum';
+import { NOT_FOUND_MESSAGE, isObjectIdString, sameId } from '../common/authz';
+
+function notFound(): never {
+  throw new NotFoundException({
+    statusCode: 404,
+    code: 'NOT_FOUND',
+    message: NOT_FOUND_MESSAGE,
+  });
+}
 
 interface FindAllFilters {
   status?: IncidentStatus;
@@ -47,6 +57,9 @@ export class IncidentsService {
       query.type = filters.type;
     }
     if (filters?.reporterId) {
+      if (!isObjectIdString(filters.reporterId)) {
+        throw new BadRequestException('reporterId không hợp lệ');
+      }
       query.reporterId = new Types.ObjectId(filters.reporterId);
     }
 
@@ -58,24 +71,33 @@ export class IncidentsService {
       .exec();
   }
 
+  /** Sự cố của chính người gọi. resolvedBy chỉ kèm tên (app hiện "bởi <tên>"), không lộ email admin. */
   async findByUser(userId: string): Promise<Incident[]> {
     return this.incidentModel
       .find({ reporterId: new Types.ObjectId(userId) })
+      .populate('resolvedBy', 'name')
       .sort({ createdAt: -1 })
       .exec();
   }
 
-  async findOne(id: string): Promise<Incident> {
+  /**
+   * GET /incidents/:id: admin xem mọi sự cố; người khác chỉ xem sự cố do mình báo.
+   * Không có hoặc không được xem đều trả cùng một 404 (SEC-04), không lộ sự cố có tồn tại hay không.
+   */
+  async findOne(user: Pick<UserDocument, '_id' | 'role'>, id: string): Promise<Incident> {
+    if (!isObjectIdString(id)) notFound();
+    const isAdmin = user.role === UserRole.Admin;
     const incident = await this.incidentModel
       .findById(id)
       .populate('reporterId', 'name email role')
-      .populate('resolvedBy', 'name email')
+      .populate('resolvedBy', isAdmin ? 'name email' : 'name')
       .exec();
 
-    if (!incident) {
-      throw new NotFoundException('Không tìm thấy sự cố');
+    if (!incident) notFound();
+    if (!isAdmin) {
+      const reporter = incident.reporterId as unknown as { _id?: unknown } | null;
+      if (!sameId(reporter?._id ?? incident.reporterId, user._id)) notFound();
     }
-
     return incident;
   }
 
@@ -84,6 +106,7 @@ export class IncidentsService {
     dto: UpdateIncidentDto,
     adminId?: string,
   ): Promise<Incident> {
+    if (!isObjectIdString(id)) notFound();
     const updateData: any = { ...dto };
 
     // Nếu status thay đổi thành resolved, cập nhật resolvedBy và resolvedAt
@@ -106,6 +129,7 @@ export class IncidentsService {
   }
 
   async remove(id: string): Promise<void> {
+    if (!isObjectIdString(id)) notFound();
     const result = await this.incidentModel.findByIdAndDelete(id).exec();
     if (!result) {
       throw new NotFoundException('Không tìm thấy sự cố');

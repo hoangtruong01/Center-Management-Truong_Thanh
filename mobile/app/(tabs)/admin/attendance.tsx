@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -18,16 +18,42 @@ import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
+import { router } from "expo-router";
 import api from "@/lib/api";
+import { formatTimeRangeVN, formatWeekdayDateVN } from "@/lib/format/date";
+import {
+  AlertsData,
+  alertsFailure,
+  casesText,
+  ClassSummary,
+  NO_CASES,
+  countForClass,
+  fetchAlerts,
+  fetchClassSummary,
+  RATE_COLORS,
+  rateBand,
+  rateText,
+  ruleText,
+  SUMMARY_LIMIT,
+} from "@/lib/attendance/alerts";
 import {
   useClassesStore,
   useAttendanceStore,
   useBranchesStore,
 } from "@/lib/stores";
+import type { Session as StoreSession } from "@/lib/stores/sessions-store";
 import {
-  useSessionsStore,
-  Session as StoreSession,
-} from "@/lib/stores/sessions-store";
+  dayRange,
+  scheduleParams,
+  sessionClassId,
+  sessionClassName,
+  sessionStatusOf,
+  sessionTeacherName,
+  shiftDateKey,
+  toDateKey,
+  weekLabel,
+  weekRange,
+} from "@/lib/attendance/admin-sessions";
 import { AttendanceRecord as StoreAttendanceRecord } from "@/lib/stores/attendance-store";
 import { Class as StoreClass } from "@/lib/stores/classes-store";
 
@@ -56,14 +82,19 @@ const attendanceStatusConfig = {
 // View mode: 'classes' for class list view like web, 'sessions' for session-based view
 type ViewMode = "classes" | "sessions";
 
+/** "Cảnh báo vắng" card (GET /attendance/alerts, limit 1: only total and byClass are used). */
+type AlertCardState =
+  | { status: "loading" }
+  | { status: "ready"; data: AlertsData }
+  | { status: "unavailable" }
+  | { status: "error"; offline: boolean };
+
+/** 30-day rate per class (GET /attendance/class-summary). */
+type SummaryStatus = "loading" | "ready" | "error" | "unavailable";
+
 export default function AdminAttendanceScreen() {
   const { classes, fetchClasses } = useClassesStore();
   const { branches, fetchBranches } = useBranchesStore();
-  const {
-    sessions,
-    fetchSessions,
-    isLoading: sessionsLoading,
-  } = useSessionsStore();
   const { fetchSessionAttendance } = useAttendanceStore();
 
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -76,7 +107,13 @@ export default function AdminAttendanceScreen() {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("classes");
 
-  // Session-based states
+  // Session-based states: one week (containing selectedDate) from
+  // GET /sessions/schedule, kept here so the schedule tab's store is untouched.
+  const week = useMemo(() => weekRange(selectedDate), [selectedDate]);
+  const [sessions, setSessions] = useState<StoreSession[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
+  const sessionsRequest = useRef(0);
   const [selectedSessionFilter, setSelectedSessionFilter] = useState<
     string | null
   >(null);
@@ -95,22 +132,151 @@ export default function AdminAttendanceScreen() {
   const [classAttendanceData, setClassAttendanceData] = useState<
     StoreAttendanceRecord[]
   >([]);
+  const [classUnrecorded, setClassUnrecorded] = useState(0);
+  const [classAttendanceError, setClassAttendanceError] = useState<
+    string | null
+  >(null);
 
   // Stats
   const [stats, setStats] = useState({
     totalClasses: 0,
     totalStudents: 0,
-    presentRate: 0,
-    alertCount: 0,
   });
+  // Today's real attendance rate, summed over today's classes (null = no
+  // attendance recorded today yet, or it could not be loaded).
+  const [todayRate, setTodayRate] = useState<number | null>(null);
+  const [todayRecorded, setTodayRecorded] = useState(0);
+  const [todayRateFailed, setTodayRateFailed] = useState(false);
+
+  const [alertState, setAlertState] = useState<AlertCardState>({
+    status: "loading",
+  });
+  const [summaryStatus, setSummaryStatus] = useState<SummaryStatus>("loading");
+  const [summary, setSummary] = useState<Map<string, ClassSummary>>(
+    () => new Map(),
+  );
+  const insightsRequest = useRef(0);
 
   useEffect(() => {
     loadData();
   }, []);
 
+  // Alerts and 30-day rates follow the branch chip ("Tất cả" = no branchId).
+  const loadInsights = async (branchId: string | null) => {
+    const req = ++insightsRequest.current;
+    setAlertState({ status: "loading" });
+    setSummaryStatus("loading");
+    const [alerts, rates] = await Promise.allSettled([
+      fetchAlerts({ branchId, limit: SUMMARY_LIMIT }),
+      fetchClassSummary({ branchId }),
+    ]);
+    if (req !== insightsRequest.current) return;
+
+    if (alerts.status === "fulfilled") {
+      setAlertState({ status: "ready", data: alerts.value });
+    } else {
+      const f = alertsFailure(alerts.reason, false, "");
+      setAlertState(
+        f.kind === "unavailable"
+          ? { status: "unavailable" }
+          : { status: "error", offline: f.kind === "error" && f.offline },
+      );
+    }
+
+    if (rates.status === "fulfilled") {
+      setSummary(rates.value);
+      setSummaryStatus("ready");
+    } else {
+      const f = alertsFailure(rates.reason, false, "");
+      setSummaryStatus(f.kind === "unavailable" ? "unavailable" : "error");
+    }
+  };
+
+  useEffect(() => {
+    loadInsights(selectedBranch);
+  }, [selectedBranch]);
+
+  const openAlerts = (classId?: string) => {
+    const params: Record<string, string> = {};
+    if (selectedBranch) params.branchId = selectedBranch;
+    if (classId) params.classId = classId;
+    router.push({ pathname: "/attendance/alerts", params } as any);
+  };
+
   const loadData = async () => {
-    await Promise.all([fetchClasses(), fetchSessions(), fetchBranches()]);
+    await Promise.all([fetchClasses(), fetchBranches()]);
     calculateStats();
+    await loadTodayRate();
+  };
+
+  /** Sessions of the selected week (GET /sessions/schedule, populated). */
+  const loadWeekSessions = async () => {
+    const req = ++sessionsRequest.current;
+    setSessionsLoading(true);
+    setSessionsError(null);
+    try {
+      const res = await api.get("/sessions/schedule", {
+        params: scheduleParams(week),
+      });
+      if (req !== sessionsRequest.current) return;
+      setSessions(Array.isArray(res.data) ? res.data : []);
+    } catch (error) {
+      if (req !== sessionsRequest.current) return;
+      console.warn("[attendance] schedule failed", (error as any)?.message);
+      setSessions([]);
+      setSessionsError("Không tải được buổi học. Kéo xuống để thử lại.");
+    } finally {
+      if (req === sessionsRequest.current) setSessionsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (viewMode === "sessions") loadWeekSessions();
+  }, [viewMode, week]);
+
+  const loadTodayRate = async () => {
+    const today = toDateKey(new Date());
+    const classIds = new Set<string>();
+    let todaySessions: StoreSession[] = [];
+    try {
+      const res = await api.get("/sessions/schedule", {
+        params: scheduleParams(dayRange(today)),
+      });
+      todaySessions = Array.isArray(res.data) ? res.data : [];
+    } catch (error) {
+      console.warn("[attendance] today schedule failed", (error as any)?.message);
+      setTodayRecorded(0);
+      setTodayRateFailed(true);
+      setTodayRate(null);
+      return;
+    }
+    for (const s of todaySessions) {
+      if ((s as any).status === "cancelled") continue;
+      const id = sessionClassId(s as any);
+      if (id) classIds.add(id);
+    }
+    const results = await Promise.allSettled(
+      [...classIds].map((classId) =>
+        api.get("/attendance/by-class-date", { params: { classId, date: today } }),
+      ),
+    );
+    let attended = 0;
+    let total = 0;
+    let failed = false;
+    for (const r of results) {
+      if (r.status !== "fulfilled") {
+        failed = true;
+        continue;
+      }
+      const records = Array.isArray(r.value.data) ? r.value.data : [];
+      for (const rec of records) {
+        total += 1;
+        if (rec?.status === "present" || rec?.status === "late") attended += 1;
+      }
+    }
+    setTodayRecorded(total);
+    setTodayRateFailed(failed && total === 0);
+    setTodayRate(total > 0 ? Math.round((attended / total) * 100) : null);
   };
 
   const calculateStats = () => {
@@ -121,10 +287,16 @@ export default function AdminAttendanceScreen() {
     setStats({
       totalClasses: classes.length,
       totalStudents,
-      presentRate: 100, // Will be updated from actual attendance data
-      alertCount: 0, // Students with 3+ consecutive absences
     });
   };
+
+  const todayRateText = todayRate === null ? "—" : `${todayRate}%`;
+  const todayRateSubtitle =
+    todayRate !== null
+      ? `Tỷ lệ có mặt hôm nay · ${todayRecorded} lượt điểm danh`
+      : todayRateFailed
+        ? "Không tải được điểm danh hôm nay"
+        : "Hôm nay chưa có điểm danh";
 
   useEffect(() => {
     calculateStats();
@@ -132,7 +304,11 @@ export default function AdminAttendanceScreen() {
 
   const onRefresh = async () => {
     setIsRefreshing(true);
-    await loadData();
+    await Promise.all([
+      loadData(),
+      loadInsights(selectedBranch),
+      viewMode === "sessions" ? loadWeekSessions() : Promise.resolve(),
+    ]);
     setIsRefreshing(false);
   };
 
@@ -152,7 +328,9 @@ export default function AdminAttendanceScreen() {
       result = result.filter(
         (c) =>
           c.name?.toLowerCase().includes(query) ||
-          c.teacher?.fullName?.toLowerCase().includes(query),
+          (c.teacher?.fullName ?? c.teacher?.name)
+            ?.toLowerCase()
+            .includes(query),
       );
     }
 
@@ -160,17 +338,99 @@ export default function AdminAttendanceScreen() {
   }, [classes, selectedBranch, searchQuery]);
 
   const filteredSessions = selectedSessionFilter
-    ? sessions.filter((s) => s.classId?._id === selectedSessionFilter)
+    ? sessions.filter((s) => sessionClassId(s as any) === selectedSessionFilter)
     : sessions;
 
   // Get attendance stats for a class
   const getClassAttendanceStats = (classData: StoreClass) => {
     const totalStudents =
       classData.students?.length || classData.studentIds?.length || 0;
-    return {
-      totalStudents,
-      hasConsecutiveAbsent: false,
-    };
+    const item = summary.get(classData._id);
+    const atRisk =
+      alertState.status === "ready"
+        ? countForClass(alertState.data.byClass, classData._id)
+        : 0;
+    return { totalStudents, summaryItem: item, atRisk };
+  };
+
+  const renderAlertCard = () => {
+    if (alertState.status === "unavailable") return null;
+
+    if (alertState.status === "loading") {
+      return (
+        <View
+          style={[styles.alertCard, styles.alertCardNeutral]}
+          accessibilityLabel="Đang tải cảnh báo vắng"
+        >
+          <View style={[styles.skeletonLine, { width: "45%" }]} />
+          <View style={[styles.skeletonLine, { width: "75%" }]} />
+        </View>
+      );
+    }
+
+    if (alertState.status === "error") {
+      return (
+        <View style={[styles.alertCard, styles.alertCardNeutral]}>
+          <View style={styles.alertCardRow}>
+            <Ionicons name="warning-outline" size={20} color="#9CA3AF" />
+            <Text style={[styles.alertCardTitle, { color: "#6B7280" }]}>
+              Cảnh báo vắng
+            </Text>
+            <Text style={[styles.alertCardCount, { color: "#6B7280" }]}>—</Text>
+          </View>
+          <View style={styles.alertCardRow}>
+            <Text style={[styles.alertCardSub, { flex: 1 }]}>
+              {alertState.offline
+                ? "Không có kết nối mạng"
+                : "Chưa tải được cảnh báo vắng"}
+            </Text>
+            {!alertState.offline && (
+              <TouchableOpacity
+                onPress={() => loadInsights(selectedBranch)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.alertCardRetry}>Thử lại</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      );
+    }
+
+    const { data } = alertState;
+    if (data.total === 0) {
+      return (
+        <View style={[styles.alertCard, styles.alertCardGood]}>
+          <View style={styles.alertCardRow}>
+            <Ionicons name="checkmark-circle" size={20} color="#059669" />
+            <Text style={[styles.alertCardTitle, { color: "#065F46" }]}>
+              {NO_CASES}
+            </Text>
+          </View>
+          <Text style={[styles.alertCardSub, { color: "#047857" }]}>
+            {ruleText(data)}
+          </Text>
+        </View>
+      );
+    }
+
+    return (
+      <TouchableOpacity
+        style={[styles.alertCard, styles.alertCardWarn]}
+        onPress={() => openAlerts()}
+        activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={`Cảnh báo vắng: ${casesText(data.total)} cần chú ý. Mở danh sách`}
+      >
+        <View style={styles.alertCardRow}>
+          <Ionicons name="warning" size={20} color="#D97706" />
+          <Text style={styles.alertCardTitle}>Cảnh báo vắng</Text>
+          <Text style={styles.alertCardCount}>{casesText(data.total)}</Text>
+          <Ionicons name="chevron-forward" size={18} color="#B45309" />
+        </View>
+        <Text style={styles.alertCardSub}>{ruleText(data)}</Text>
+      </TouchableOpacity>
+    );
   };
 
   // Handle view class detail
@@ -179,6 +439,9 @@ export default function AdminAttendanceScreen() {
     setIsDetailVisible(true);
     setIsLoadingAttendance(true);
 
+    setClassAttendanceError(null);
+    setClassUnrecorded(0);
+    setClassAttendanceData([]);
     try {
       // Use the dedicated endpoint that finds sessions + attendance for the class on the given day
       const attendanceRes = await api.get("/attendance/by-class-date", {
@@ -190,63 +453,24 @@ export default function AdminAttendanceScreen() {
         ? attendanceRes.data
         : [];
 
-      if (attendanceRecords.length > 0) {
-        // Merge real records + auto-absent for unrecorded students
-        const recordedIds = new Set(
-          attendanceRecords.map((r) =>
-            String(
-              typeof r.studentId === "object" ? r.studentId._id : r.studentId,
-            ),
+      // Only real records. Students without a record are counted, not shown
+      // as absent: the day may have no session, be in the future, or not be
+      // marked yet (the server records absences for past sessions itself).
+      const recordedIds = new Set(
+        attendanceRecords.map((r) =>
+          String(
+            typeof r.studentId === "object" ? r.studentId._id : r.studentId,
           ),
-        );
-        const autoAbsentRecords = (classData.students || [])
-          .filter((student) => !recordedIds.has(String(student._id)))
-          .map((student) => ({
-            _id: `auto-absent-${student._id}`,
-            studentId: {
-              _id: student._id,
-              fullName: student.fullName || student.name || "Học sinh",
-            },
-            status: "absent" as const,
-            sessionId: "",
-            notes: "Chưa điểm danh - Tự động ghi vắng",
-          }));
-        setClassAttendanceData([
-          ...attendanceRecords,
-          ...autoAbsentRecords,
-        ] as unknown as StoreAttendanceRecord[]);
-      } else {
-        // No attendance recorded yet — default all students to absent
-        const studentAttendance = (classData.students || []).map((student) => ({
-          _id: student._id,
-          studentId: {
-            _id: student._id,
-            fullName: student.fullName || student.name || "Học sinh",
-          },
-          status: "absent" as const,
-          sessionId: "",
-          notes: "Chưa điểm danh - Tự động ghi vắng",
-        }));
-        setClassAttendanceData(
-          studentAttendance as unknown as StoreAttendanceRecord[],
-        );
-      }
-    } catch (error) {
-      console.error("Error fetching attendance:", error);
-      // Fallback: auto-absent
-      const studentAttendance = (classData.students || []).map((student) => ({
-        _id: student._id,
-        studentId: {
-          _id: student._id,
-          fullName: student.fullName || student.name || "Học sinh",
-        },
-        status: "absent" as const,
-        sessionId: "",
-        notes: "Chưa điểm danh - Tự động ghi vắng",
-      }));
-      setClassAttendanceData(
-        studentAttendance as unknown as StoreAttendanceRecord[],
+        ),
       );
+      const roster = classData.students?.length
+        ? classData.students.map((s) => String(s._id))
+        : (classData.studentIds || []).map((id) => String(id));
+      setClassUnrecorded(roster.filter((id) => !recordedIds.has(id)).length);
+      setClassAttendanceData(attendanceRecords);
+    } catch (error) {
+      console.warn("[attendance] by-class-date failed", (error as any)?.message);
+      setClassAttendanceError("Không tải được điểm danh. Kéo xuống để thử lại.");
     } finally {
       setIsLoadingAttendance(false);
     }
@@ -258,55 +482,10 @@ export default function AdminAttendanceScreen() {
     setIsLoadingAttendance(true);
 
     try {
+      // The server already adds automatic absences, only for approved
+      // sessions that have ended; show its list as is.
       const attendance = await fetchSessionAttendance(session._id);
-
-      // Auto-absent: fill absent for students not recorded after session ends
-      const classId =
-        typeof session.classId === "object"
-          ? session.classId?._id
-          : session.classId;
-      const sessionClass = classes.find((c) => c._id === classId);
-
-      if (sessionClass?.students && sessionClass.students.length > 0) {
-        // Check if session has already ended
-        const now = new Date();
-        const sessionEnd = session.endTime ? new Date(session.endTime) : null;
-        const isPastSession = sessionEnd ? now > sessionEnd : true;
-
-        if (isPastSession) {
-          // Build set of student IDs already recorded (normalize to string for reliable comparison)
-          const recordedIds = new Set(
-            (attendance || []).map((r) =>
-              String(
-                typeof r.studentId === "object" ? r.studentId._id : r.studentId,
-              ),
-            ),
-          );
-
-          // Add absent only for students NOT already recorded by the teacher
-          const autoAbsentRecords = sessionClass.students
-            .filter((student) => !recordedIds.has(String(student._id)))
-            .map((student) => ({
-              _id: `auto-absent-${student._id}`,
-              studentId: {
-                _id: student._id,
-                fullName: student.fullName || student.name || "Học sinh",
-              },
-              status: "absent" as const,
-              sessionId: session._id,
-              notes: "Chưa điểm danh - Tự động ghi vắng",
-            }));
-
-          setSessionAttendance([
-            ...(attendance || []),
-            ...autoAbsentRecords,
-          ] as unknown as StoreAttendanceRecord[]);
-        } else {
-          setSessionAttendance(attendance || []);
-        }
-      } else {
-        setSessionAttendance(attendance || []);
-      }
+      setSessionAttendance(attendance || []);
     } catch (error) {
       console.error("Error fetching attendance:", error);
       setSessionAttendance([]);
@@ -326,24 +505,11 @@ export default function AdminAttendanceScreen() {
     return "Học sinh";
   };
 
-  // Helper to get class name from session
-  const getClassName = (session: StoreSession): string => {
-    if (typeof session.classId === "object" && session.classId?.name) {
-      return session.classId.name;
-    }
-    return "Không có lớp";
-  };
+  const getClassName = (session: StoreSession): string =>
+    sessionClassName(session as any);
 
-  // Helper to get teacher name from session
-  const getTeacherName = (session: StoreSession): string | null => {
-    if (
-      typeof session.teacherId === "object" &&
-      (session.teacherId?.fullName || session.teacherId?.name)
-    ) {
-      return session.teacherId.fullName || session.teacherId.name || null;
-    }
-    return null;
-  };
+  const getTeacherName = (session: StoreSession): string | null =>
+    sessionTeacherName(session as any);
 
   // Helper to get branch name
   const getBranchName = (classData: StoreClass): string => {
@@ -367,26 +533,13 @@ export default function AdminAttendanceScreen() {
     return "Chưa phân công";
   };
 
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString("vi-VN", {
-      weekday: "long",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    });
-  };
-
   // Render class card (new web-like view)
   const renderClassCard = ({ item: classData }: { item: StoreClass }) => {
     const stats = getClassAttendanceStats(classData);
 
     return (
       <TouchableOpacity
-        style={[
-          styles.classCard,
-          stats.hasConsecutiveAbsent && styles.classCardAlert,
-        ]}
+        style={styles.classCard}
         onPress={() => handleViewClassDetail(classData)}
         activeOpacity={0.7}
       >
@@ -413,33 +566,94 @@ export default function AdminAttendanceScreen() {
               <Text style={styles.statItemLabel}>HS</Text>
               <Text style={styles.statItemValue}>{stats.totalStudents}</Text>
             </View>
-            <View style={styles.statItem}>
-              <Text style={styles.statItemLabel}>Điểm danh</Text>
-              <Text
-                style={[
-                  styles.statItemValue,
-                  { color: "#9CA3AF", fontSize: 11 },
-                ]}
-              >
-                Chọn để xem
-              </Text>
-            </View>
+            {summaryStatus === "unavailable" ? (
+              <View style={styles.statItem}>
+                <Text style={styles.statItemLabel}>Điểm danh</Text>
+                <Text
+                  style={[
+                    styles.statItemValue,
+                    { color: "#9CA3AF", fontSize: 11 },
+                  ]}
+                >
+                  Chọn để xem
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.statItem}>
+                <Text style={styles.statItemLabel}>Có mặt 30 ngày</Text>
+                <Text
+                  style={[
+                    styles.statItemValue,
+                    {
+                      color:
+                        RATE_COLORS[rateBand(stats.summaryItem?.rate ?? null)],
+                    },
+                  ]}
+                >
+                  {summaryStatus === "loading"
+                    ? "…"
+                    : rateText(stats.summaryItem?.rate ?? null)}
+                </Text>
+                {summaryStatus === "ready" &&
+                  stats.summaryItem &&
+                  stats.summaryItem.rate === null && (
+                    <Text style={styles.noRateText}>
+                      Chưa có buổi điểm danh
+                    </Text>
+                  )}
+              </View>
+            )}
           </View>
+          {typeof stats.summaryItem?.rate === "number" &&
+            summaryStatus === "ready" && (
+              <View
+                style={styles.rateTrack}
+                accessibilityLabel={`Có mặt 30 ngày ${stats.summaryItem.rate}%`}
+              >
+                <View
+                  style={[
+                    styles.rateFill,
+                    {
+                      width: `${Math.max(0, Math.min(100, stats.summaryItem.rate))}%`,
+                      backgroundColor:
+                        RATE_COLORS[rateBand(stats.summaryItem.rate)],
+                    },
+                  ]}
+                />
+              </View>
+            )}
         </View>
 
-        <TouchableOpacity
-          style={styles.viewDetailButton}
-          onPress={() => handleViewClassDetail(classData)}
-        >
-          <Ionicons name="eye-outline" size={16} color="#3B82F6" />
-          <Text style={styles.viewDetailText}>Xem chi tiết</Text>
-          <Ionicons name="chevron-forward" size={16} color="#D1D5DB" />
-        </TouchableOpacity>
+        <View style={styles.classCardFooter}>
+          {stats.atRisk > 0 && (
+            <TouchableOpacity
+              style={styles.riskPill}
+              onPress={() => openAlerts(classData._id)}
+              accessibilityRole="button"
+              accessibilityLabel={`${stats.atRisk} học sinh nguy cơ vắng. Mở danh sách`}
+            >
+              <Ionicons name="warning" size={14} color="#B45309" />
+              <Text style={styles.riskPillText}>
+                {stats.atRisk} HS nguy cơ
+              </Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={styles.viewDetailButton}
+            onPress={() => handleViewClassDetail(classData)}
+          >
+            <Ionicons name="eye-outline" size={16} color="#3B82F6" />
+            <Text style={styles.viewDetailText}>Xem chi tiết</Text>
+            <Ionicons name="chevron-forward" size={16} color="#D1D5DB" />
+          </TouchableOpacity>
+        </View>
       </TouchableOpacity>
     );
   };
 
-  const renderSessionCard = ({ item: session }: { item: StoreSession }) => (
+  const renderSessionCard = ({ item: session }: { item: StoreSession }) => {
+    const statusView = sessionStatusOf(session);
+    return (
     <TouchableOpacity
       style={styles.sessionCard}
       onPress={() => handleViewSessionAttendance(session)}
@@ -447,13 +661,7 @@ export default function AdminAttendanceScreen() {
     >
       <View style={styles.sessionHeader}>
         <LinearGradient
-          colors={
-            session.status === "completed"
-              ? ["#10B981", "#059669"]
-              : session.status === "cancelled"
-                ? ["#EF4444", "#DC2626"]
-                : ["#3B82F6", "#2563EB"]
-          }
+          colors={statusView.gradient}
           style={styles.sessionIcon}
         >
           <Ionicons name="calendar" size={20} color="#FFFFFF" />
@@ -461,9 +669,9 @@ export default function AdminAttendanceScreen() {
 
         <View style={styles.sessionInfo}>
           <Text style={styles.sessionClass}>{getClassName(session)}</Text>
-          <Text style={styles.sessionDate}>{formatDate(session.date)}</Text>
+          <Text style={styles.sessionDate}>{formatWeekdayDateVN(session.startTime)}</Text>
           <Text style={styles.sessionTime}>
-            {session.startTime} - {session.endTime}
+            {formatTimeRangeVN(session.startTime, session.endTime)}
           </Text>
         </View>
 
@@ -471,34 +679,11 @@ export default function AdminAttendanceScreen() {
           <View
             style={[
               styles.statusBadge,
-              {
-                backgroundColor:
-                  session.status === "completed"
-                    ? "#D1FAE5"
-                    : session.status === "cancelled"
-                      ? "#FEE2E2"
-                      : "#DBEAFE",
-              },
+              { backgroundColor: statusView.bg },
             ]}
           >
-            <Text
-              style={[
-                styles.statusText,
-                {
-                  color:
-                    session.status === "completed"
-                      ? "#059669"
-                      : session.status === "cancelled"
-                        ? "#DC2626"
-                        : "#2563EB",
-                },
-              ]}
-            >
-              {session.status === "completed"
-                ? "Đã học"
-                : session.status === "cancelled"
-                  ? "Đã hủy"
-                  : "Chờ học"}
+            <Text style={[styles.statusText, { color: statusView.color }]}>
+              {statusView.label}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={20} color="#D1D5DB" />
@@ -512,7 +697,8 @@ export default function AdminAttendanceScreen() {
         </View>
       )}
     </TouchableOpacity>
-  );
+    );
+  };
 
   const renderAttendanceItem = ({
     item: record,
@@ -559,8 +745,8 @@ export default function AdminAttendanceScreen() {
         <View style={styles.headerContent}>
           <Ionicons name="checkbox" size={28} color="rgba(255,255,255,0.9)" />
           <View style={styles.headerInfo}>
-            <Text style={styles.headerValue}>{stats.presentRate}%</Text>
-            <Text style={styles.headerSubtitle}>Tỷ lệ có mặt hôm nay</Text>
+            <Text style={styles.headerValue}>{todayRateText}</Text>
+            <Text style={styles.headerSubtitle}>{todayRateSubtitle}</Text>
           </View>
         </View>
       </LinearGradient>
@@ -587,9 +773,9 @@ export default function AdminAttendanceScreen() {
             <Ionicons name="checkmark" size={14} color="#FFFFFF" />
           </LinearGradient>
           <Text style={[styles.statValue, { color: "#10B981" }]}>
-            {stats.presentRate}%
+            {todayRateText}
           </Text>
-          <Text style={styles.statLabel}>Có mặt</Text>
+          <Text style={styles.statLabel}>Có mặt hôm nay</Text>
         </View>
         <View style={styles.statCard}>
           <LinearGradient
@@ -604,6 +790,8 @@ export default function AdminAttendanceScreen() {
           <Text style={styles.statLabel}>Học sinh</Text>
         </View>
       </View>
+
+      {renderAlertCard()}
 
       {/* View Mode Toggle */}
       <View style={styles.viewModeContainer}>
@@ -837,6 +1025,25 @@ export default function AdminAttendanceScreen() {
       {/* Class Filter - for sessions view */}
       {viewMode === "sessions" && (
         <>
+          <View style={styles.weekNavRow}>
+            <TouchableOpacity
+              style={styles.weekNavButton}
+              onPress={() => setSelectedDate((d) => shiftDateKey(d, -7))}
+              accessibilityRole="button"
+              accessibilityLabel="Tuần trước"
+            >
+              <Ionicons name="chevron-back" size={20} color="#0D9488" />
+            </TouchableOpacity>
+            <Text style={styles.weekNavText}>Tuần {weekLabel(week)}</Text>
+            <TouchableOpacity
+              style={styles.weekNavButton}
+              onPress={() => setSelectedDate((d) => shiftDateKey(d, 7))}
+              accessibilityRole="button"
+              accessibilityLabel="Tuần sau"
+            >
+              <Ionicons name="chevron-forward" size={20} color="#0D9488" />
+            </TouchableOpacity>
+          </View>
           <Text style={styles.filterTitle}>Lọc theo lớp</Text>
           <ScrollView
             horizontal
@@ -897,12 +1104,7 @@ export default function AdminAttendanceScreen() {
   return (
     <SafeAreaView style={styles.container} edges={["left", "right"]}>
       {/* Content */}
-      {sessionsLoading && !isRefreshing ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#14B8A6" />
-          <Text style={styles.loadingText}>Đang tải...</Text>
-        </View>
-      ) : viewMode === "classes" ? (
+      {viewMode === "classes" ? (
         <FlatList
           style={{ flex: 1 }}
           data={filteredClasses}
@@ -927,7 +1129,7 @@ export default function AdminAttendanceScreen() {
       ) : (
         <FlatList
           style={{ flex: 1 }}
-          data={filteredSessions}
+          data={sessionsLoading && !isRefreshing ? [] : filteredSessions}
           renderItem={renderSessionCard}
           keyExtractor={(item) => item._id}
           contentContainerStyle={styles.listContent}
@@ -936,15 +1138,27 @@ export default function AdminAttendanceScreen() {
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />
           }
-          ListEmptyComponent={() => (
+          ListEmptyComponent={() =>
+            sessionsLoading ? (
+              <View style={styles.loadingContainer}>
+                <ActivityIndicator size="large" color="#14B8A6" />
+                <Text style={styles.loadingText}>Đang tải...</Text>
+              </View>
+            ) : (
             <View style={styles.emptyContainer}>
               <Ionicons name="calendar-outline" size={48} color="#D1D5DB" />
-              <Text style={styles.emptyTitle}>Không có buổi học</Text>
+              <Text style={styles.emptyTitle}>
+                {sessionsError ? "Không tải được" : "Không có buổi học"}
+              </Text>
               <Text style={styles.emptyText}>
-                Chưa có buổi học nào được tạo
+                {sessionsError ??
+                  (selectedSessionFilter
+                    ? "Lớp này không có buổi học trong tuần đã chọn"
+                    : "Không có buổi học trong tuần đã chọn")}
               </Text>
             </View>
-          )}
+            )
+          }
         />
       )}
 
@@ -1069,20 +1283,38 @@ export default function AdminAttendanceScreen() {
                   <View style={styles.loadingContainer}>
                     <ActivityIndicator size="small" color="#14B8A6" />
                   </View>
+                ) : classAttendanceError ? (
+                  <View style={styles.emptyAttendance}>
+                    <Ionicons name="cloud-offline-outline" size={40} color="#D1D5DB" />
+                    <Text style={styles.emptyAttendanceText}>
+                      {classAttendanceError}
+                    </Text>
+                  </View>
                 ) : classAttendanceData.length === 0 ? (
                   <View style={styles.emptyAttendance}>
                     <Ionicons name="people-outline" size={40} color="#D1D5DB" />
                     <Text style={styles.emptyAttendanceText}>
-                      Lớp chưa có học sinh
+                      {(selectedClassDetail.students?.length ||
+                        selectedClassDetail.studentIds?.length ||
+                        0) === 0
+                        ? "Lớp chưa có học sinh"
+                        : "Ngày này chưa có điểm danh (không có buổi học hoặc giáo viên chưa điểm danh)"}
                     </Text>
                   </View>
                 ) : (
-                  <FlatList
-                    data={classAttendanceData}
-                    renderItem={renderAttendanceItem}
-                    keyExtractor={(item) => item._id}
-                    scrollEnabled={false}
-                  />
+                  <>
+                    <FlatList
+                      data={classAttendanceData}
+                      renderItem={renderAttendanceItem}
+                      keyExtractor={(item) => item._id}
+                      scrollEnabled={false}
+                    />
+                    {classUnrecorded > 0 && (
+                      <Text style={styles.emptyAttendanceText}>
+                        {classUnrecorded} học sinh chưa có điểm danh ngày này
+                      </Text>
+                    )}
+                  </>
                 )}
               </>
             )}
@@ -1102,10 +1334,10 @@ export default function AdminAttendanceScreen() {
                     {getClassName(selectedSession)}
                   </Text>
                   <Text style={styles.detailInfoDate}>
-                    {formatDate(selectedSession.date)}
+                    {formatWeekdayDateVN(selectedSession.startTime)}
                   </Text>
                   <Text style={styles.detailInfoTime}>
-                    🕐 {selectedSession.startTime} - {selectedSession.endTime}
+                    🕐 {formatTimeRangeVN(selectedSession.startTime, selectedSession.endTime)}
                   </Text>
                   {getTeacherName(selectedSession) && (
                     <Text style={styles.detailInfoTeacher}>
@@ -1361,6 +1593,30 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     color: "#1F2937",
   },
+  // Week navigation (sessions view)
+  weekNavRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginHorizontal: 16,
+    marginTop: 12,
+    backgroundColor: "#F0FDFA",
+    borderRadius: 10,
+    paddingHorizontal: 4,
+  },
+  weekNavButton: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  weekNavText: {
+    flex: 1,
+    textAlign: "center",
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#0F766E",
+  },
   // Filter
   filterTitle: {
     fontSize: 14,
@@ -1425,10 +1681,6 @@ const styles = StyleSheet.create({
     borderColor: "#F3F4F6",
     overflow: "hidden",
   },
-  classCardAlert: {
-    borderColor: "#FEE2E2",
-    backgroundColor: "#FFF5F5",
-  },
   classCardContent: {
     padding: 16,
   },
@@ -1458,20 +1710,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#1F2937",
   },
-  alertBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#EF4444",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    gap: 4,
-  },
-  alertBadgeText: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: "#FFFFFF",
-  },
   classCardTeacher: {
     fontSize: 12,
     color: "#6B7280",
@@ -1497,14 +1735,101 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#1F2937",
   },
+  classCardFooter: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderTopWidth: 1,
+    borderTopColor: "#F3F4F6",
+    paddingLeft: 12,
+  },
   viewDetailButton: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
     gap: 6,
+  },
+  riskPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#FEF3C7",
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  riskPillText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#B45309",
+  },
+  noRateText: {
+    fontSize: 10,
+    color: "#9CA3AF",
+    marginTop: 2,
+  },
+  rateTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#E5E7EB",
+    marginTop: 10,
+    overflow: "hidden",
+  },
+  rateFill: {
+    height: 6,
+    borderRadius: 3,
+  },
+  // "Cảnh báo vắng" card
+  alertCard: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    gap: 6,
+  },
+  alertCardWarn: {
+    backgroundColor: "#FFFBEB",
+    borderColor: "#FDBA74",
+  },
+  alertCardGood: {
+    backgroundColor: "#ECFDF5",
+    borderColor: "#A7F3D0",
+  },
+  alertCardNeutral: {
+    backgroundColor: "#FFFFFF",
+    borderColor: "#E5E7EB",
+  },
+  alertCardRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  alertCardTitle: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#92400E",
+  },
+  alertCardCount: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#B45309",
+  },
+  alertCardSub: {
+    fontSize: 12,
+    color: "#92400E",
+  },
+  alertCardRetry: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#2563EB",
+  },
+  skeletonLine: {
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: "#E5E7EB",
   },
   viewDetailText: {
     fontSize: 14,

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { useAuthStore } from "@/lib/stores/auth-store";
-import { useOfflineAttendanceStore } from "./attendance-queue";
+import { isWaiting, useOfflineAttendanceStore } from "./attendance-queue";
 
 const RETRY_INTERVAL_MS = 60_000;
 
@@ -16,7 +16,7 @@ export function useAttendanceSync() {
   const userId = useAuthStore((s) => s.user?._id);
   const role = useAuthStore((s) => s.user?.role);
   const pendingCount = useOfflineAttendanceStore(
-    (s) => s.items.filter((i) => !i.failedMessage).length,
+    (s) => s.items.filter(isWaiting).length,
   );
 
   // Not while the account must change its default password (server says 403).
