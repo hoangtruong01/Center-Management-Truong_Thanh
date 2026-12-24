@@ -98,7 +98,11 @@ export default function ClassDetailModal({
                         : "Học bù"}
                     </Text>
                   </View>
-                  <SessionStatusBadge status={item.sessionStatus} />
+                  <SessionStatusBadge
+                status={item.sessionStatus}
+                cancelledSlot={item.isCancelledSlot}
+                reason={item.cancelReason}
+              />
                 </View>
                 <Text style={styles.classDetailName}>
                   {item.sessionTitle ||

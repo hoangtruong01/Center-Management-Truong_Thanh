@@ -59,6 +59,16 @@ import {
   TIME_SLOTS,
   type TimetableItem,
 } from "@/lib/schedule/constants";
+import {
+  cancelledReason,
+  cancelledSlotFields,
+  cancelledSlotIndex,
+} from "@/lib/schedule/cancelled-slots";
+
+const onlyCancelled = (data: unknown): any[] =>
+  Array.isArray(data)
+    ? data.filter((s: any) => String(s?.status ?? "").toLowerCase() === "cancelled")
+    : [];
 
 
 export default function ScheduleScreen() {
@@ -122,6 +132,12 @@ export default function ScheduleScreen() {
   const [adminDaySessions, setAdminDaySessions] = useState<any[]>([]);
   const [adminExtraSessions, setAdminExtraSessions] = useState<any[]>([]);
   const [teacherExtraSessions, setTeacherExtraSessions] = useState<any[]>([]);
+  // Cancelled sessions of the week (every role): their fixed slot shows "Nghỉ".
+  const [weekCancelledSessions, setWeekCancelledSessions] = useState<any[]>([]);
+  const cancelledIndex = useMemo(
+    () => cancelledSlotIndex(weekCancelledSessions),
+    [weekCancelledSessions],
+  );
   const [showCreateSessionModal, setShowCreateSessionModal] = useState(false);
   const [sessionForm, setSessionForm] = useState({
     branchId: "",
@@ -204,6 +220,7 @@ export default function ScheduleScreen() {
           const data = res.data;
           const daySessions = Array.isArray(data) ? data : [];
           setAdminDaySessions(daySessions);
+          setWeekCancelledSessions(onlyCancelled(daySessions));
           setAdminExtraSessions(
             daySessions
               ? daySessions.filter(
@@ -214,6 +231,7 @@ export default function ScheduleScreen() {
         } catch {
           setAdminDaySessions([]);
           setAdminExtraSessions([]);
+          setWeekCancelledSessions([]);
         }
       }
       // For teacher, fetch irregular sessions assigned to them
@@ -231,8 +249,10 @@ export default function ScheduleScreen() {
                 )
               : [],
           );
+          setWeekCancelledSessions(onlyCancelled(data));
         } catch {
           setTeacherExtraSessions([]);
+          setWeekCancelledSessions([]);
         }
       }
     } else if (user.role === "student") {
@@ -241,6 +261,8 @@ export default function ScheduleScreen() {
       // Also fetch sessions for attendance status
       const { startDate, endDate } = getWeekRange(currentWeekStart);
       await fetchStudentSchedule(user._id, startDate, endDate);
+      // /sessions/student leaves cancelled sessions out; get them separately.
+      setWeekCancelledSessions(await fetchCancelled(startDate, endDate));
       // Fetch attendance records for student
       try {
         const attendanceRes = await api.get("/attendance", {
@@ -266,6 +288,11 @@ export default function ScheduleScreen() {
         const { startDate, endDate } = getWeekRange(currentWeekStart);
         await fetchStudentSchedule(cId, startDate, endDate);
         if (!isCurrentChild()) return;
+        // Cancelled sessions of all the parent's children; matched by classId,
+        // so only the selected child's classes are affected.
+        const cancelled = await fetchCancelled(startDate, endDate);
+        if (!isCurrentChild()) return;
+        setWeekCancelledSessions(cancelled);
         // Fetch attendance records for child
         try {
           const attendanceRes = await api.get("/attendance", {
@@ -288,6 +315,18 @@ export default function ScheduleScreen() {
   const onRefresh = async () => {
     await loadSchedule();
   };
+
+  /** Cancelled sessions in the range (GET /sessions/schedule?status=cancelled). */
+  async function fetchCancelled(startDate: string, endDate: string) {
+    try {
+      const res = await api.get("/sessions/schedule", {
+        params: { startDate, endDate, status: "cancelled" },
+      });
+      return Array.isArray(res.data) ? res.data : [];
+    } catch {
+      return [];
+    }
+  }
 
   // Generate dates for the week
   const getWeekDates = () => {
@@ -343,6 +382,9 @@ export default function ScheduleScreen() {
               startTime: sch.startTime,
               endTime: sch.endTime,
               room: undefined,
+              ...cancelledSlotFields(
+                cancelledReason(cancelledIndex, cls._id, selectedDate, sch.startTime),
+              ),
             });
           }
         });
@@ -392,7 +434,7 @@ export default function ScheduleScreen() {
     timetable.sort((a, b) => a.startTime.localeCompare(b.startTime));
 
     return timetable;
-  }, [classes, selectedDate, user, teacherExtraSessions]);
+  }, [classes, selectedDate, user, teacherExtraSessions, cancelledIndex]);
 
   // Build timetable by week for teacher (giống web)
   interface DaySchedule {
@@ -448,6 +490,9 @@ export default function ScheduleScreen() {
                 endTime: sch.endTime,
                 room: sch.room,
                 studentCount,
+                ...cancelledSlotFields(
+                  cancelledReason(cancelledIndex, cls._id, date, sch.startTime),
+                ),
               });
             }
           });
@@ -511,7 +556,7 @@ export default function ScheduleScreen() {
     // Reorder so Monday is first
     const mondayIndex = days.findIndex((d) => d.day === "THỨ HAI");
     return [...days.slice(mondayIndex), ...days.slice(0, mondayIndex)];
-  }, [classes, currentWeekStart, user, teacherExtraSessions]);
+  }, [classes, currentWeekStart, user, teacherExtraSessions, cancelledIndex]);
 
   // Build timetable for admin - all classes with filters
   const adminTimetable = useMemo((): TimetableItem[] => {
@@ -546,35 +591,6 @@ export default function ScheduleScreen() {
       );
     }
 
-    const dateKey = `${selectedDate.getFullYear()}-${(selectedDate.getMonth() + 1).toString().padStart(2, "0")}-${selectedDate.getDate().toString().padStart(2, "0")}`;
-    const cancelledFixedOccurrenceKeys = new Set<string>();
-    adminDaySessions.forEach((session: any) => {
-      if ((session?.status || "").toLowerCase() !== "cancelled") return;
-      const classId =
-        typeof session.classId === "object"
-          ? session.classId?._id
-          : session.classId;
-      if (!classId || !session.startTime || !session.endTime) return;
-
-      const startDate = new Date(session.startTime);
-      const endDate = new Date(session.endTime);
-      if (
-        Number.isNaN(startDate.getTime()) ||
-        Number.isNaN(endDate.getTime()) ||
-        `${startDate.getFullYear()}-${(startDate.getMonth() + 1).toString().padStart(2, "0")}-${startDate.getDate().toString().padStart(2, "0")}` !==
-          dateKey
-      ) {
-        return;
-      }
-
-      const startHHmm = `${startDate.getHours().toString().padStart(2, "0")}:${startDate.getMinutes().toString().padStart(2, "0")}`;
-      const endHHmm = `${endDate.getHours().toString().padStart(2, "0")}:${endDate.getMinutes().toString().padStart(2, "0")}`;
-      cancelledFixedOccurrenceKeys.add(
-        `${classId}|${startHHmm}|${endHHmm}|${session.room || ""}`,
-      );
-      cancelledFixedOccurrenceKeys.add(`${classId}|${startHHmm}|${endHHmm}|`);
-    });
-
     filteredClasses.forEach((cls, classIndex) => {
       const teacherName =
         typeof cls.teacherId === "object" && cls.teacherId?.name
@@ -590,15 +606,7 @@ export default function ScheduleScreen() {
       if (cls.schedule && cls.schedule.length > 0) {
         cls.schedule.forEach((sch: any) => {
           if (sch.dayOfWeek === dayIndex) {
-            const cancelKey = `${cls._id}|${sch.startTime}|${sch.endTime}|${sch.room || ""}`;
-            const cancelKeyNoRoom = `${cls._id}|${sch.startTime}|${sch.endTime}|`;
-            if (
-              cancelledFixedOccurrenceKeys.has(cancelKey) ||
-              cancelledFixedOccurrenceKeys.has(cancelKeyNoRoom)
-            ) {
-              return;
-            }
-
+            // A cancelled lesson keeps its slot, shown "Nghỉ · <lý do>".
             timetable.push({
               classId: cls._id,
               className: cls.name,
@@ -609,6 +617,9 @@ export default function ScheduleScreen() {
               teacherName,
               branchName,
               colorIndex: classIndex % CLASS_COLORS.length,
+              ...cancelledSlotFields(
+                cancelledReason(cancelledIndex, cls._id, selectedDate, sch.startTime),
+              ),
             });
           }
         });
@@ -683,6 +694,7 @@ export default function ScheduleScreen() {
     branches,
     adminDaySessions,
     adminExtraSessions,
+    cancelledIndex,
   ]);
 
   // Admin list view - all classes regardless of selected day
@@ -823,7 +835,16 @@ export default function ScheduleScreen() {
               return false;
             });
 
-            if (attendanceRecord) {
+            // Cancelled lesson: "Nghỉ", never the automatic "Vắng" below.
+            const cancelReasonText = cancelledReason(
+              cancelledIndex,
+              cls._id,
+              selectedDate,
+              sch.startTime,
+            );
+            if (cancelReasonText !== undefined) {
+              attendanceStatus = "cancelled";
+            } else if (attendanceRecord) {
               attendanceStatus = attendanceRecord.status;
             } else {
               // Determine status based on time
@@ -873,6 +894,7 @@ export default function ScheduleScreen() {
               teacherName,
               colorIndex: classIndex % CLASS_COLORS.length,
               attendanceStatus,
+              ...cancelledSlotFields(cancelReasonText),
             });
           }
         });
@@ -941,6 +963,7 @@ export default function ScheduleScreen() {
     filteredSessions,
     selectedChild?._id,
     studentAttendanceRecords,
+    cancelledIndex,
   ]);
 
   // Check if day has classes for student
@@ -1431,7 +1454,11 @@ export default function ScheduleScreen() {
                   : "Cố định"}
               </Text>
             </View>
-            <SessionStatusBadge status={item.sessionStatus} />
+            <SessionStatusBadge
+                status={item.sessionStatus}
+                cancelledSlot={item.isCancelledSlot}
+                reason={item.cancelReason}
+              />
           </View>
           <Text style={styles.subject} numberOfLines={1} ellipsizeMode="tail">
             {item.isIrregular && item.sessionTitle

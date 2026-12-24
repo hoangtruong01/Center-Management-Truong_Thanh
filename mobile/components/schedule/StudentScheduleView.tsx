@@ -16,6 +16,7 @@ import {
   CLASS_COLORS,
   type TimetableItem,
 } from "@/lib/schedule/constants";
+import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
 
 /**
  * Student / parent view of the schedule screen (week strip + the day's
@@ -220,6 +221,13 @@ export default function StudentScheduleView({
                     colors: ["#06B6D4", "#0891B2"],
                     icon: "play-circle",
                     label: "Đang học",
+                  };
+                case "cancelled":
+                  // Lesson cancelled by the centre: "Nghỉ · <lý do>"
+                  return {
+                    colors: ["#6B7280", "#4B5563"],
+                    icon: "remove-circle",
+                    label: cancelledSlotLabel(item.cancelReason),
                   };
                 default:
                   return { colors: colors, icon: "calendar", label: "Sắp tới" };

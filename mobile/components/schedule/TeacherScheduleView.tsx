@@ -228,11 +228,11 @@ export default function TeacherScheduleView({
                 classData?.students?.length ||
                 classData?.studentIds?.length ||
                 0;
-              const canAttend = isWithinClassTime(
-                selectedDate,
-                item.startTime,
-                item.endTime,
-              );
+              // A cancelled lesson ("Nghỉ") is never open for attendance.
+              const isOff = !!item.isCancelledSlot;
+              const canAttend =
+                !isOff &&
+                isWithinClassTime(selectedDate, item.startTime, item.endTime);
 
               return (
                 <View
@@ -263,6 +263,7 @@ export default function TeacherScheduleView({
                       >
                         {item.className}
                       </Text>
+                      {!isOff && (
                       <View
                         style={[
                           styles.statusBadge,
@@ -287,7 +288,12 @@ export default function TeacherScheduleView({
                           {canAttend ? "Đang diễn ra" : "Sắp tới"}
                         </Text>
                       </View>
-                      <SessionStatusBadge status={item.sessionStatus} />
+                      )}
+                      <SessionStatusBadge
+                status={item.sessionStatus}
+                cancelledSlot={item.isCancelledSlot}
+                reason={item.cancelReason}
+              />
                     </View>
                     <Text
                       style={styles.subject}
@@ -329,7 +335,11 @@ export default function TeacherScheduleView({
                         styles.attendanceButton,
                         !canAttend && styles.attendanceButtonDisabled,
                       ]}
-                      onPress={() => onOpenAttendance(item)}
+                      onPress={() => {
+                        if (!isOff) onOpenAttendance(item);
+                      }}
+                      disabled={isOff}
+                      accessibilityState={{ disabled: isOff || !canAttend }}
                       activeOpacity={0.7}
                     >
                       <Ionicons
@@ -343,7 +353,7 @@ export default function TeacherScheduleView({
                           !canAttend && styles.attendanceButtonTextDisabled,
                         ]}
                       >
-                        {canAttend ? "Điểm danh" : "Chưa đến giờ"}
+                        {isOff ? "Nghỉ" : canAttend ? "Điểm danh" : "Chưa đến giờ"}
                       </Text>
                     </TouchableOpacity>
                   </View>
