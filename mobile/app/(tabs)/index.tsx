@@ -58,6 +58,11 @@ import {
   gradeBand,
 } from "@/lib/home/overview";
 import { childLinkText } from "@/lib/children/link-status";
+import {
+  childrenSuffix,
+  familySummary,
+  pendingSummary,
+} from "@/lib/payments/children-summary";
 
 const { width } = Dimensions.get("window");
 
@@ -219,6 +224,8 @@ const getOverviewCards = (
   data: {
     classCount: number;
     pendingPayments: number;
+    /** parent: children with unpaid fees */
+    pendingChildren?: number;
     pendingPaymentAmount: number;
     incidentsCount: number;
     /** Out of 10, null when there are no grades yet */
@@ -278,7 +285,12 @@ const getOverviewCards = (
       {
         label: "Cần thanh toán",
         value: data.pendingPayments > 0 ? data.pendingPayments.toString() : "0",
-        note: data.pendingPayments > 0 ? "Khoản chờ" : "Đã hoàn thành",
+        note:
+          data.pendingPayments > 0
+            ? (data.pendingChildren ?? 0) > 1
+              ? `Của ${data.pendingChildren} con`
+              : "Khoản chờ"
+            : "Đã hoàn thành",
         icon: "wallet" as const,
         colors:
           data.pendingPayments > 0
@@ -833,30 +845,17 @@ export default function HomeScreen() {
     await Promise.all([loadData(), fetchStreak()]);
   };
 
-  // Calculate pending payments
-  const pendingPayments =
+  // Calculate pending payments. Parent: every child's fees (family total),
+  // labelled with how many children they cover.
+  const paymentSummary =
     role === "student"
-      ? myRequests.filter(
-        (r) => r.status === "pending" || r.status === "overdue",
-      ).length
+      ? { ...pendingSummary(myRequests), childrenWithPending: 0 }
       : role === "parent"
-        ? childrenRequests
-          .flatMap((c) => c.requests)
-          .filter((r) => r.status === "pending" || r.status === "overdue")
-          .length
-        : 0;
-
-  const pendingPaymentAmount =
-    role === "student"
-      ? myRequests
-        .filter((r) => r.status === "pending" || r.status === "overdue")
-        .reduce((sum, r) => sum + r.finalAmount, 0)
-      : role === "parent"
-        ? childrenRequests
-          .flatMap((c) => c.requests)
-          .filter((r) => r.status === "pending" || r.status === "overdue")
-          .reduce((sum, r) => sum + r.finalAmount, 0)
-        : 0;
+        ? familySummary(childrenRequests)
+        : { count: 0, amount: 0, overdue: 0, childrenWithPending: 0 };
+  const pendingPayments = paymentSummary.count;
+  const pendingPaymentAmount = paymentSummary.amount;
+  const pendingChildrenSuffix = childrenSuffix(paymentSummary);
 
   const pendingIncidents = myIncidents.filter(
     (i) => i.status === "pending" || i.status === "in_progress",
@@ -869,6 +868,7 @@ export default function HomeScreen() {
     classCount: classes.length,
     pendingPayments,
     pendingPaymentAmount,
+    pendingChildren: paymentSummary.childrenWithPending,
     incidentsCount: pendingIncidents,
     averageScore: gradesData.length > 0 ? averageScore : null,
     studentCount: countDistinctStudents(classes as any[]),
@@ -1305,6 +1305,7 @@ export default function HomeScreen() {
                         currency: "VND",
                         maximumFractionDigits: 0,
                       }).format(pendingPaymentAmount)}
+                      {pendingChildrenSuffix}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={20} color="#DC2626" />

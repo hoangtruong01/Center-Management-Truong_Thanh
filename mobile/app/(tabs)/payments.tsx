@@ -18,6 +18,11 @@ import {
   ChildPaymentRequests,
 } from "@/lib/stores";
 import PaymentModal from "@/components/PaymentModal";
+import {
+  childrenSuffix,
+  familySummary,
+  pendingSummary,
+} from "@/lib/payments/children-summary";
 
 const { width } = Dimensions.get("window");
 
@@ -203,9 +208,8 @@ function ChildPaymentSection({
   onPay?: (request: StudentPaymentRequest) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
-  const pendingCount = childData.requests.filter(
-    (r) => r.status === "pending" || r.status === "overdue"
-  ).length;
+  const childPending = pendingSummary(childData.requests);
+  const pendingCount = childPending.count;
 
   return (
     <View style={styles.childSection}>
@@ -228,7 +232,8 @@ function ChildPaymentSection({
               {pendingCount > 0 && (
                 <Text style={{ color: "#EF4444" }}>
                   {" "}
-                  • {pendingCount} chưa thanh toán
+                  • {pendingCount} chưa thanh toán ·{" "}
+                  {formatCurrency(childPending.amount)}
                 </Text>
               )}
             </Text>
@@ -328,22 +333,18 @@ export default function PaymentsScreen() {
     const totalPending = pending.reduce((sum, r) => sum + r.finalAmount, 0);
     const overdue = myRequests.filter((r) => r.status === "overdue").length;
 
-    return { pending: pending.length, totalPending, overdue };
+    return { pending: pending.length, totalPending, overdue, suffix: "" };
   };
 
+  // Family total; each payment is still made per child (one section each).
   const getParentSummary = () => {
-    const allRequests = childrenRequests.flatMap((c) => c.requests);
-    const pending = allRequests.filter(
-      (r) => r.status === "pending" || r.status === "overdue"
-    );
-    const totalPending = pending.reduce((sum, r) => sum + r.finalAmount, 0);
-    const overdue = allRequests.filter((r) => r.status === "overdue").length;
-
+    const s = familySummary(childrenRequests);
     return {
-      pending: pending.length,
-      totalPending,
-      overdue,
-      children: childrenRequests.length,
+      pending: s.count,
+      totalPending: s.amount,
+      overdue: s.overdue,
+      children: s.childCount,
+      suffix: childrenSuffix(s),
     };
   };
 
@@ -389,6 +390,7 @@ export default function PaymentsScreen() {
               <Text style={styles.summaryNote}>
                 {summary.pending} khoản chưa thanh toán
                 {summary.overdue > 0 && ` • ${summary.overdue} quá hạn`}
+                {summary.suffix}
               </Text>
             </View>
             <View style={styles.summaryIcon}>
