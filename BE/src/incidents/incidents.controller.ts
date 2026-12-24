@@ -63,8 +63,8 @@ export class IncidentsController {
   // Lấy chi tiết sự cố
   @Get(':id')
   @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Student, UserRole.Parent)
-  findOne(@Param('id') id: string) {
-    return this.incidentsService.findOne(id);
+  findOne(@Param('id') id: string, @CurrentUser() user: UserDocument) {
+    return this.incidentsService.findOne(user, id);
   }
 
   // Cập nhật sự cố (chỉ Admin)
