@@ -37,6 +37,7 @@ import type {
   IncidentStatus,
   Incident,
 } from "@/lib/stores";
+import { resolverName } from "@/lib/incidents/resolved";
 
 // ============ SHARED HELPERS ============
 
@@ -862,9 +863,9 @@ function IncidentDetailModal({
                   <Text style={styles.resolvedText}>
                     Đã giải quyết vào {formatDate(incident.resolvedAt)}
                   </Text>
-                  {incident.resolvedBy && (
+                  {resolverName(incident.resolvedBy) && (
                     <Text style={styles.resolvedBy}>
-                      bởi {incident.resolvedBy.name}
+                      bởi {resolverName(incident.resolvedBy)}
                     </Text>
                   )}
                 </View>

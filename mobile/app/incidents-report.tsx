@@ -26,6 +26,7 @@ import {
 } from "@/lib/stores";
 import type { IncidentType, IncidentStatus, Incident } from "@/lib/stores";
 import { notificationService } from "@/lib/services/notification.service";
+import { resolverName } from "@/lib/incidents/resolved";
 
 const safeGoBack = () => {
   router.replace("/(tabs)");
@@ -408,9 +409,9 @@ function IncidentDetailModal({
                   <Text style={styles.resolvedText}>
                     Đã giải quyết vào {formatDate(incident.resolvedAt)}
                   </Text>
-                  {incident.resolvedBy && (
+                  {resolverName(incident.resolvedBy) && (
                     <Text style={styles.resolvedBy}>
-                      bởi {incident.resolvedBy.name}
+                      bởi {resolverName(incident.resolvedBy)}
                     </Text>
                   )}
                 </View>

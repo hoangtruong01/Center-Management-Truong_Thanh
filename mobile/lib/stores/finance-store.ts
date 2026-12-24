@@ -80,10 +80,12 @@ export interface TeacherPayout {
   blockNumber: number;
   amount: number;
   status: "notified" | "confirmed";
-  notifiedAt: string;
-  confirmedAt?: string;
-  paymentMethod: string;
-  notes?: string;
+  /** set when admin notifies the payout */
+  paymentDate?: string;
+  /** set when the teacher confirms */
+  confirmationDate?: string;
+  note?: string;
+  createdAt?: string;
 }
 
 export interface PayrollBlock {

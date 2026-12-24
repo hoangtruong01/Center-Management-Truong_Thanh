@@ -28,55 +28,11 @@ import {
   inAppRouteFor,
   openNotificationTarget,
 } from "@/lib/notifications/open-target";
+import { notificationTypeConfig } from "@/lib/notifications/type-config";
 
 const { width } = Dimensions.get("window");
 
-const getNotificationConfig = (type: Notification["type"]) => {
-  switch (type) {
-    case "success":
-      return {
-        icon: "checkmark-circle" as const,
-        colors: ["#10B981", "#059669"],
-        bgColor: "#D1FAE5",
-        label: "Thành công",
-      };
-    case "warning":
-      return {
-        icon: "warning" as const,
-        colors: ["#F59E0B", "#D97706"],
-        bgColor: "#FEF3C7",
-        label: "Cảnh báo",
-      };
-    case "error":
-      return {
-        icon: "close-circle" as const,
-        colors: ["#EF4444", "#DC2626"],
-        bgColor: "#FEE2E2",
-        label: "Lỗi",
-      };
-    case "assignment":
-      return {
-        icon: "document-text" as const,
-        colors: ["#8B5CF6", "#7C3AED"],
-        bgColor: "#EDE9FE",
-        label: "Bài tập mới",
-      };
-    case "grade":
-      return {
-        icon: "ribbon" as const,
-        colors: ["#0EA5E9", "#0284C7"],
-        bgColor: "#E0F2FE",
-        label: "Đã chấm điểm",
-      };
-    default:
-      return {
-        icon: "information-circle" as const,
-        colors: ["#3B82F6", "#2563EB"],
-        bgColor: "#DBEAFE",
-        label: "Thông tin",
-      };
-  }
-};
+const getNotificationConfig = notificationTypeConfig;
 
 const formatDate = (date: Date) => {
   const d = toDate(date);
