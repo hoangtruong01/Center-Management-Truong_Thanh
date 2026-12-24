@@ -220,6 +220,9 @@ Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 
 - [ ] ★ Sai mật khẩu 5 lần liền → báo bị tạm khoá kèm số phút chờ. Lần thứ 6 nhập ĐÚNG mật khẩu vẫn bị chặn.
 - [ ] Admin mở khoá hoặc cấp lại mật khẩu cho tài khoản đó → đăng nhập được ngay, không phải chờ.
 - [ ] ★ Trình duyệt 1 đang dùng tài khoản X; admin khoá X ở trình duyệt 2 → trình duyệt 1 về màn đăng nhập ở thao tác tiếp theo, hiện "Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại".
+- [ ] ★ Hồ sơ → Đổi mật khẩu, nhập sai mật khẩu hiện tại → hiện "Mật khẩu hiện tại không đúng". Mật khẩu mới "12345678" → bị từ chối vì quá phổ biến.
+- [ ] ★ Đổi đúng → vẫn ở lại web; trình duyệt thứ hai đang đăng nhập cùng tài khoản về màn đăng nhập ở thao tác tiếp theo.
+- [ ] Hồ sơ → Đăng xuất khỏi mọi thiết bị → xác nhận → cả 2 trình duyệt về màn đăng nhập.
 
 **B. Admin**
 - [ ] ★ Lịch, ngày mai, bấm ô của lớp cố định → trong chi tiết lớp có khối "🚫 Nghỉ buổi này".
@@ -312,8 +315,7 @@ Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 
   - Tải ảnh đại diện có chữ ký từ BE (signed upload), sau đó tắt preset không ký. Cần `CLOUDINARY_API_SECRET`, chủ dự án quyết.
   - Chi nhánh: BE đã ghi `status` và `isActive` khớp nhau (bước C6b dọn dữ liệu cũ). Bỏ hẳn `isActive` khi không còn ai dùng app cũ.
   - Mobile: `expo-clipboard`, `expo-screen-capture`, cài cùng đợt build EAS.
-  - Thu hồi phiên: socket đang mở chưa bị ngắt ngay khi bị thu hồi (chỉ kiểm lúc kết nối, tự hết theo hạn token). Nút "Đăng xuất mọi thiết bị" trên web/app (BE đã có `POST /auth/logout-all`).
-  - Web chưa có màn tự đổi mật khẩu (chỉ có màn đổi bắt buộc lần đầu).
+  - Thu hồi phiên: socket đang mở chưa bị ngắt ngay khi bị thu hồi (chỉ kiểm lúc kết nối, tự hết theo hạn token).
   - Gợi ý đổi mật khẩu khi đăng nhập bằng mật khẩu cũ yếu (SEC-03 3.5, phần C).
   - Màn điểm danh admin trên web gọi `/attendance/statistics` riêng cho từng học sinh (lớp 40 học sinh là 41 lần gọi). Nên có 1 endpoint thống kê theo lớp.
   - BE-16: quy tắc chia lương.
