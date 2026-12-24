@@ -1439,21 +1439,42 @@ export class AttendanceService {
     return this.getStreak(scope.studentId, scope.sessionIds);
   }
 
-  private studentRecordFilter(
+  /**
+   * Bản ghi điểm danh của HS được tính vào thống kê / chuỗi ngày.
+   * Bỏ bản ghi của buổi sau đó bị huỷ (lớp nghỉ): buổi không diễn ra thì không tính
+   * có mặt hay vắng, giống bảng điểm danh lớp chỉ lấy buổi đã duyệt.
+   */
+  private async studentRecordFilter(
     studentId: string,
     sessionIds?: Types.ObjectId[] | null,
-  ): Record<string, unknown> {
+  ): Promise<Record<string, unknown>> {
     const filter: Record<string, unknown> = {
       studentId: new Types.ObjectId(studentId),
     };
     if (sessionIds) filter.sessionId = { $in: sessionIds };
+    const recordSessionIds = await this.model
+      .distinct('sessionId', filter)
+      .exec();
+    if (recordSessionIds.length === 0) return filter;
+    const cancelled = await this.sessionModel
+      .find({ _id: { $in: recordSessionIds }, status: SessionStatus.Cancelled })
+      .distinct('_id')
+      .exec();
+    if (cancelled.length > 0) {
+      filter.sessionId = {
+        ...(sessionIds ? { $in: sessionIds } : {}),
+        $nin: cancelled,
+      };
+    }
     return filter;
   }
 
   // Get statistics for a student (sessionIds: giới hạn theo buổi, dùng cho GV)
   async getStatistics(studentId: string, sessionIds?: Types.ObjectId[] | null) {
     const [records, gaps] = await Promise.all([
-      this.model.find(this.studentRecordFilter(studentId, sessionIds)).exec(),
+      this.studentRecordFilter(studentId, sessionIds).then((filter) =>
+        this.model.find(filter).exec(),
+      ),
       this.studentAutoAbsentGaps(studentId, sessionIds, new Date()),
     ]);
 
@@ -1476,11 +1497,13 @@ export class AttendanceService {
   async getStreak(studentId: string, sessionIds?: Types.ObjectId[] | null) {
     const now = new Date();
     const [stored, gaps] = await Promise.all([
-      this.model
-        .find(this.studentRecordFilter(studentId, sessionIds))
-        .populate('sessionId', 'startTime')
-        .sort({ createdAt: -1 })
-        .exec(),
+      this.studentRecordFilter(studentId, sessionIds).then((filter) =>
+        this.model
+          .find(filter)
+          .populate('sessionId', 'startTime')
+          .sort({ createdAt: -1 })
+          .exec(),
+      ),
       this.studentAutoAbsentGaps(studentId, sessionIds, now),
     ]);
     // Bản ghi tạm (vắng, createdAt = now) đứng đầu như bản ghi mới nhất.

@@ -29,6 +29,11 @@ import {
 } from './dto/schedule-query.dto';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
+import {
+  Attendance,
+  AttendanceDocument,
+} from '../attendance/schemas/attendance.schema';
+import { SkipOccurrenceDto } from './dto/skip-occurrence.dto';
 import { isDuplicateKeyError } from '../utils/mongo-errors';
 import { UserRole } from '../common/enums/role.enum';
 import {
@@ -75,7 +80,13 @@ export const SESSION_ERROR = {
   REASON_WITHOUT_CANCEL: 'SESSION_REASON_WITHOUT_CANCEL',
   /** originalSessionId không cùng lớp, hoặc buổi gốc chưa huỷ và chưa qua. 400 */
   INVALID_ORIGINAL: 'SESSION_INVALID_ORIGINAL',
+  /** skip-occurrence: ngày/giờ không khớp lịch cố định của lớp. 400 */
+  NOT_IN_SCHEDULE: 'SESSION_NOT_IN_SCHEDULE',
+  /** skip-occurrence: buổi đã bắt đầu hoặc đã có điểm danh. 409 */
+  ALREADY_HELD: 'SESSION_ALREADY_HELD',
 } as const;
+
+const ALREADY_HELD_MESSAGE = 'Buổi đã diễn ra, không cho nghỉ được';
 
 /** Màn lịch học trên app (HS/PH xem buổi bù). */
 const SCHEDULE_LINK = '/(tabs)/schedule';
@@ -109,6 +120,9 @@ export const sessionNotificationKey = {
   /** Mỗi người nhận 1 lần cho mỗi giờ bắt đầu: dời giờ rồi duyệt lại thì báo lại. */
   makeupApproved: (sessionId: string, startTime: Date, recipientKey: string) =>
     `session:makeup:${sessionId}:${startTime.toISOString()}:${recipientKey}`,
+  /** Mỗi người nhận (theo HS hoặc GV) 1 lần cho mỗi buổi bị huỷ. */
+  cancelled: (sessionId: string, recipientKey: string) =>
+    `session:cancelled:${sessionId}:${recipientKey}`,
 };
 
 /** Trường của buổi học chỉ admin được đổi. */
@@ -205,6 +219,8 @@ export class SessionsService {
     @InjectModel(Session.name) private model: Model<SessionDocument>,
     @InjectModel(ClassEntity.name) private classModel: Model<ClassDocument>,
     @InjectModel(User.name) private userModel: Model<UserDocument>,
+    @InjectModel(Attendance.name)
+    private attendanceModel: Model<AttendanceDocument>,
     private readonly authz: AccessPolicyService,
     private readonly notifications: NotificationsService,
   ) {}
@@ -1586,7 +1602,202 @@ export class SessionsService {
     ) {
       await this.notifyReviewResult(updated);
     }
+
+    // Admin huỷ buổi đã duyệt: báo HS, PH và GV (trước đây không báo ai).
+    if (
+      this.authz.isAdmin(actor) &&
+      current.status === SessionStatus.Approved &&
+      updated.status === SessionStatus.Cancelled
+    ) {
+      await this.notifySessionCancelled(updated);
+    }
     return updated;
+  }
+
+  /**
+   * POST /sessions/skip-occurrence (chỉ admin): cho lớp nghỉ 1 buổi trong lịch cố định.
+   * - Ô (lớp, ngày, giờ bắt đầu) đã có buổi thường đang hoạt động → chuyển sang cancelled.
+   * - Chưa có → tạo buổi thường rồi huỷ ngay, để HS/PH/GV và lượt quét điểm danh thấy buổi nghỉ.
+   * - Gọi lại khi ô đã nghỉ → trả buổi đã huỷ, không tạo thêm, không báo lại.
+   * Nguyên tử nhờ unique index buổi thường đang hoạt động (uniq_active_regular_session_slot):
+   * 2 request song song không thể cùng chèn buổi mới cho 1 ô.
+   * Khôi phục: PATCH /sessions/:id {status: "approved"} (có kiểm trùng ô).
+   */
+  async skipOccurrence(actor: Actor, dto: SkipOccurrenceDto) {
+    const classId = new Types.ObjectId(dto.classId);
+    const cls = await this.classModel
+      .findById(classId, { schedule: 1 })
+      .lean<{ schedule?: ClassEntity['schedule'] }>()
+      .exec();
+    if (!cls) this.notFound();
+
+    const slot = normalizeTimeKey(dto.startTime);
+    let start: Date | null = null;
+    try {
+      start = slot ? vnDateTime(dto.date, slot) : null;
+    } catch {
+      start = null;
+    }
+    // Ngày không có thật (VD 2026-02-30) thì vnDateTime tràn sang ngày khác.
+    const realDate = !!start && vnDateKey(start) === dto.date;
+    const sched = realDate
+      ? (cls.schedule ?? []).find(
+          (s) =>
+            Number(s.dayOfWeek) === vnDayOfWeek(dto.date) &&
+            normalizeTimeKey(s.startTime) === slot,
+        )
+      : undefined;
+    const endSlot = sched ? normalizeTimeKey(sched.endTime) : null;
+    if (!start || !slot || !sched || !endSlot) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: SESSION_ERROR.NOT_IN_SCHEDULE,
+        message: 'Ngày giờ này không có trong lịch cố định của lớp.',
+      });
+    }
+
+    const filter = {
+      classId,
+      dateKey: dto.date,
+      slotKey: slot,
+      type: SessionType.Regular,
+    };
+    const alreadyHeld = () =>
+      new ConflictException({
+        statusCode: 409,
+        code: SESSION_ERROR.ALREADY_HELD,
+        message: ALREADY_HELD_MESSAGE,
+      });
+    if (start.getTime() <= Date.now()) throw alreadyHeld();
+    const existingIds = await this.model.find(filter).distinct('_id').exec();
+    if (
+      existingIds.length > 0 &&
+      (await this.attendanceModel.exists({ sessionId: { $in: existingIds } }))
+    ) {
+      throw alreadyHeld();
+    }
+
+    const cancelFields = {
+      status: SessionStatus.Cancelled,
+      cancelReason: dto.reason,
+      cancelledBy: new Types.ObjectId(actor.id),
+      cancelledAt: new Date(),
+    };
+
+    // 1) Buổi đang hoạt động ở ô này (approved hoặc pending) → huỷ.
+    const before = await this.model
+      .findOneAndUpdate({ ...filter, isActive: true }, { $set: cancelFields })
+      .exec();
+    if (before) {
+      const cancelled = await this.model.findById(before._id).exec();
+      if (cancelled && before.status === SessionStatus.Approved) {
+        await this.notifySessionCancelled(cancelled);
+      }
+      return cancelled;
+    }
+
+    // 2) Chưa có buổi hoạt động: lấy buổi đã huỷ sẵn (gọi lại), hoặc chèn buổi mới
+    //    ở trạng thái đã duyệt (unique index chặn chèn trùng), rồi huỷ ngay ở bước 3.
+    let doc: SessionDocument | null = null;
+    for (let attempt = 0; attempt < 2 && !doc; attempt++) {
+      try {
+        doc = await this.model
+          .findOneAndUpdate(
+            filter,
+            {
+              $setOnInsert: {
+                startTime: start,
+                endTime: vnDateTime(dto.date, endSlot),
+                ...initialApproval(actor.id, true),
+                createdBy: new Types.ObjectId(actor.id),
+                ...(sched.room ? { room: sched.room } : {}),
+              },
+            },
+            { upsert: true, new: true },
+          )
+          .exec();
+      } catch (error) {
+        // Request song song vừa chèn buổi cho ô này: thử lại sẽ khớp buổi đó.
+        if (!isDuplicateKeyError(error) || attempt > 0) throw error;
+      }
+    }
+    if (!doc) this.notFound();
+    if (doc.status === SessionStatus.Cancelled) return doc;
+
+    // 3) Huỷ buổi vừa chèn. Request song song đã huỷ trước thì thôi (bên đó đã báo).
+    const cancelled = await this.model
+      .findOneAndUpdate(
+        { _id: doc._id, isActive: true },
+        { $set: cancelFields },
+        { new: true },
+      )
+      .exec();
+    if (!cancelled) return this.model.findById(doc._id).exec();
+    await this.notifySessionCancelled(cancelled);
+    return cancelled;
+  }
+
+  /**
+   * Buổi đã duyệt bị huỷ (admin cho nghỉ): báo HS, PH của lớp và GV của buổi.
+   * Chỉ báo buổi chưa bắt đầu. Khoá: session:cancelled:<sessionId>:<studentId | teacherId>.
+   * Lỗi chỉ ghi log, không làm hỏng thao tác huỷ.
+   */
+  private async notifySessionCancelled(session: SessionDocument): Promise<number> {
+    if (
+      session.status !== SessionStatus.Cancelled ||
+      new Date(session.startTime).getTime() <= Date.now()
+    ) {
+      return 0;
+    }
+    const classId = toIdString(session.classId);
+    if (!classId) return 0;
+    let created = 0;
+    try {
+      const sessionId = session._id.toString();
+      const start = new Date(session.startTime);
+      const cls = await this.classModel
+        .findById(classId, { name: 1, teacherId: 1 })
+        .lean<{ name?: string; teacherId?: unknown }>()
+        .exec();
+      const reason = session.cancelReason?.trim();
+      const body =
+        `${cls?.name ? `Lớp ${cls.name} ` : 'Lớp '}nghỉ buổi ` +
+        `${vnTimeKey(start)}–${vnTimeKey(session.endTime)} ngày ${formatVnDate(start)}.` +
+        `${reason ? ` Lý do: ${reason}` : ''}`;
+      const content = {
+        title: 'Lớp nghỉ học',
+        body,
+        type: 'warning',
+        link: SCHEDULE_LINK,
+      };
+
+      const targets: Array<{ userId: string; studentId?: string; key: string }> = (
+        await findClassRecipients(this.classModel, this.userModel, classId)
+      ).map((r) => ({ ...r, key: r.studentId }));
+      const teacherId =
+        toIdString(session.teacherId) ?? toIdString(cls?.teacherId);
+      if (teacherId) targets.push({ userId: teacherId, key: teacherId });
+
+      for (const t of targets) {
+        const key = sessionNotificationKey.cancelled(sessionId, t.key);
+        try {
+          const ok = await this.notifications.createOnce(
+            { ...content, userId: t.userId, ...(t.studentId ? { studentId: t.studentId } : {}) },
+            key,
+          );
+          if (ok) created++;
+        } catch (error) {
+          this.logger.warn(
+            `Không tạo được thông báo ${key} cho ${t.userId}: ${(error as Error).message}`,
+          );
+        }
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Không gửi được thông báo lớp nghỉ: ${(error as Error).message}`,
+      );
+    }
+    return created;
   }
 
   /**

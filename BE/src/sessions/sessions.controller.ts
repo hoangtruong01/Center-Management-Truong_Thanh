@@ -21,6 +21,7 @@ import {
   MyRequestsQueryDto,
 } from './dto/schedule-query.dto';
 import { CancelAndMakeupSessionDto } from './dto/cancel-and-makeup-session.dto';
+import { SkipOccurrenceDto } from './dto/skip-occurrence.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -90,6 +91,13 @@ export class SessionsController {
     @Body() dto: GenerateSessionsDto,
   ) {
     return this.sessionsService.generateSessions(user, dto);
+  }
+
+  // Cho lớp nghỉ 1 buổi trong lịch cố định (huỷ buổi đã có hoặc tạo buổi huỷ), báo HS/PH/GV
+  @Post('skip-occurrence')
+  @Roles(UserRole.Admin)
+  skipOccurrence(@CurrentActor() actor: Actor, @Body() dto: SkipOccurrenceDto) {
+    return this.sessionsService.skipOccurrence(actor, dto);
   }
 
   // Tạo nhiều sessions cùng lúc
