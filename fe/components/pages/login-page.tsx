@@ -10,6 +10,11 @@ import {
 } from "@/lib/stores/auth-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { takeSessionNotice } from "@/lib/api";
+import {
+  pickDefaultBranchId,
+  readLastBranchId,
+  saveLastBranchId,
+} from "@/lib/auth/last-branch";
 import { Bounce, toast } from "react-toastify";
 import DarkVeil from "@/components/ui/darkveil-background";
 
@@ -286,10 +291,16 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
     fetchBranches().catch(console.error);
   }, [fetchBranches]);
 
-  // Set default branchId when branches are loaded
+  // Set default branchId when branches are loaded: cơ sở của lần đăng nhập trước nếu còn,
+  // nếu không thì cơ sở đầu tiên.
   useEffect(() => {
     if (branches.length > 0 && !branchId) {
-      setBranchId(branches[0]._id);
+      setBranchId(
+        pickDefaultBranchId(
+          branches.map((b) => b._id),
+          readLastBranchId(),
+        ),
+      );
     }
   }, [branches, branchId]);
 
@@ -429,6 +440,11 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
         logout();
         setIsLoading(false);
         return false;
+      }
+
+      // Nhớ cơ sở cho lần đăng nhập sau (admin không chọn cơ sở nên không lưu).
+      if (userData.role !== "admin") {
+        saveLastBranchId(effectiveBranchId || userBranchId);
       }
 
       // Show success toast
