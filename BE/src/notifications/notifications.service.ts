@@ -21,6 +21,12 @@ import { UserRole } from '../common/enums/role.enum';
 import { ClassEntity, ClassDocument, ClassSchema } from '../classes/schemas/class.schema';
 
 import { isDuplicateKeyError } from '../utils/mongo-errors';
+import {
+  AccessPolicyService,
+  NOT_FOUND_MESSAGE,
+} from '../common/authz/access-policy.service';
+import { toActor } from '../common/authz/actor';
+import { sameId, toIdString } from '../common/authz/id.util';
 import { ChatGateway } from '../chat/chat.gateway';
 import { ADMIN_REPORT_KEY_PREFIX, PushService } from '../push/push.service';
 import {
@@ -61,6 +67,7 @@ export class NotificationsService {
     private readonly userModel: Model<UserDocument>,
     @InjectModel(ClassEntity.name)
     private readonly classModel: Model<ClassDocument>,
+    private readonly policy: AccessPolicyService,
     @Optional() private readonly gateway?: ChatGateway,
     @Optional() private readonly push?: PushService,
   ) { }
@@ -179,20 +186,9 @@ export class NotificationsService {
             'Giáo viên phải chọn người nhận thông báo',
           );
         }
-        const target = await this.userModel
-          .findById(dto.userId)
-          .select('role')
-          .lean()
-          .exec();
-        if (
-          !target ||
-          (target.role !== UserRole.Student && target.role !== UserRole.Parent)
-        ) {
-          throw new ForbiddenException(
-            'Giáo viên chỉ gửi thông báo cho học sinh hoặc phụ huynh',
-          );
-        }
-        return this.create(dto);
+        const studentId = await this.teacherRecipientStudentId(sender, dto);
+        const { studentId: _ignored, ...rest } = dto;
+        return this.create(studentId ? { ...rest, studentId } : rest);
       }
 
       case UserRole.Student:
@@ -207,6 +203,48 @@ export class NotificationsService {
       default:
         throw new ForbiddenException('Không có quyền tạo thông báo');
     }
+  }
+
+  /**
+   * GV chỉ gửi cho học sinh thuộc lớp mình đang dạy, hoặc phụ huynh của học sinh đó.
+   * Người nhận không có / không thuộc phạm vi đều trả cùng một 404 (SEC-04).
+   * Trả studentId được phép gắn vào thông báo: chỉ giữ dto.studentId khi đó là chính HS
+   * nhận, hoặc con của PH nhận mà GV đang dạy; ngược lại bỏ qua.
+   */
+  private async teacherRecipientStudentId(
+    sender: UserDocument,
+    dto: CreateNotificationDto,
+  ): Promise<string | undefined> {
+    const teacher = toActor(sender);
+    const target = await this.userModel
+      .findById(dto.userId)
+      .select('role childrenIds childEmail')
+      .lean()
+      .exec();
+    if (!target) throw new NotFoundException(NOT_FOUND_MESSAGE);
+
+    if (target.role === UserRole.Student) {
+      if (!(await this.policy.isTeacherOfStudent(teacher, target._id))) {
+        throw new NotFoundException(NOT_FOUND_MESSAGE);
+      }
+      return dto.studentId && sameId(dto.studentId, target._id)
+        ? toIdString(target._id) ?? undefined
+        : undefined;
+    }
+
+    if (target.role === UserRole.Parent) {
+      const childIds = await this.policy.getChildIds(toActor(target));
+      const taught: string[] = [];
+      for (const id of childIds) {
+        if (await this.policy.isTeacherOfStudent(teacher, id)) taught.push(id);
+      }
+      if (taught.length === 0) throw new NotFoundException(NOT_FOUND_MESSAGE);
+      return dto.studentId && taught.some((id) => sameId(id, dto.studentId))
+        ? toIdString(dto.studentId) ?? undefined
+        : undefined;
+    }
+
+    throw new NotFoundException(NOT_FOUND_MESSAGE);
   }
 
   /**

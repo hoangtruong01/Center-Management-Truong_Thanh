@@ -15,6 +15,7 @@ import { UserRole } from '../src/common/enums/role.enum';
 import { UserStatus } from '../src/common/enums/user-status.enum';
 import { ChatGateway } from '../src/chat/chat.gateway';
 import { NotificationsService } from '../src/notifications/notifications.service';
+import { ClassEntity, ClassDocument } from '../src/classes/schemas/class.schema';
 
 describe('Notifications API (e2e)', () => {
   let app: INestApplication;
@@ -32,6 +33,8 @@ describe('Notifications API (e2e)', () => {
   let studentId: string;
   let student2Id: string;
   let parentId: string;
+  /** Phụ huynh của student2 (HS không thuộc lớp GV dạy). */
+  let parent2Id: string;
 
   const server = () => app.getHttpServer();
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -83,10 +86,26 @@ describe('Notifications API (e2e)', () => {
       mk('Student User', 'student@notif-test.com', UserRole.Student),
       mk('Student Two', 'student2@notif-test.com', UserRole.Student),
       mk('Parent User', 'parent@notif-test.com', UserRole.Parent),
+      mk('Parent Two', 'parent2@notif-test.com', UserRole.Parent),
     ]);
-    [adminId, teacherId, studentId, student2Id, parentId] = users.map((u) =>
+    [adminId, teacherId, studentId, student2Id, parentId, parent2Id] = users.map((u) =>
       u._id.toString(),
     );
+    // GV dạy lớp có studentId; student2 học lớp khác. parent = PH của studentId,
+    // parent2 = PH của student2.
+    await userModel.updateOne({ _id: parentId }, { childrenIds: [studentId] });
+    await userModel.updateOne({ _id: parent2Id }, { childrenIds: [student2Id] });
+    const classModel = app.get<mongoose.Model<ClassDocument>>(
+      getModelToken(ClassEntity.name),
+    );
+    await classModel.create([
+      { name: 'Lớp của GV', teacherId, studentIds: [studentId] },
+      {
+        name: 'Lớp khác',
+        teacherId: new mongoose.Types.ObjectId(),
+        studentIds: [student2Id],
+      },
+    ]);
 
     adminToken = await login('admin@notif-test.com');
     teacherToken = await login('teacher@notif-test.com');
@@ -150,7 +169,7 @@ describe('Notifications API (e2e)', () => {
       expect(await notifModel.countDocuments({ userId: null })).toBe(before);
     });
 
-    it('giáo viên gửi cho admin, giáo viên hoặc id không tồn tại bị 403', async () => {
+    it('giáo viên gửi cho admin, giáo viên hoặc id không tồn tại: cùng 404 (SEC-04)', async () => {
       for (const userId of [
         adminId,
         teacherId,
@@ -160,8 +179,43 @@ describe('Notifications API (e2e)', () => {
           .post('/notifications')
           .set(auth(teacherToken))
           .send({ title: 'x', body: 'y', userId })
-          .expect(403);
+          .expect(404);
       }
+    });
+
+    it('giáo viên gửi cho HS lớp khác hoặc PH của HS đó: 404, không tạo thông báo', async () => {
+      for (const userId of [student2Id, parent2Id]) {
+        const res = await request(server())
+          .post('/notifications')
+          .set(auth(teacherToken))
+          .send({ title: 'Ngoài lớp', body: 'y', userId })
+          .expect(404);
+        expect(res.body.message).toBe('Không tìm thấy dữ liệu');
+      }
+      expect(await notifModel.countDocuments({ title: 'Ngoài lớp' })).toBe(0);
+    });
+
+    it('studentId không thuộc người nhận bị bỏ qua; đúng con đang học thì giữ', async () => {
+      const toStudent = await request(server())
+        .post('/notifications')
+        .set(auth(teacherToken))
+        .send({ title: 'a', body: 'b', userId: studentId, studentId: student2Id })
+        .expect(201);
+      expect(toStudent.body.studentId).toBeUndefined();
+
+      const toParentOther = await request(server())
+        .post('/notifications')
+        .set(auth(teacherToken))
+        .send({ title: 'a', body: 'b', userId: parentId, studentId: student2Id })
+        .expect(201);
+      expect(toParentOther.body.studentId).toBeUndefined();
+
+      const toParentOwn = await request(server())
+        .post('/notifications')
+        .set(auth(teacherToken))
+        .send({ title: 'a', body: 'b', userId: parentId, studentId })
+        .expect(201);
+      expect(toParentOwn.body.studentId).toBe(studentId);
     });
 
     it('học sinh gửi không userId: BE gán cho chính học sinh, không thành thông báo chung', async () => {
