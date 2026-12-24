@@ -3,14 +3,25 @@ import { useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Class } from "@/lib/stores/classes-store";
+import { sessionErrorMessage } from "@/lib/stores/schedule-store";
 import { getSubjectColor } from "@/lib/constants/subjects";
+import {
+  SKIP_REASON_MAX,
+  isValidSkipReason,
+} from "@/lib/schedule/cancelled-slots";
 
 interface ClassDetailModalProps {
   classData: Class;
-  canDeleteOccurrence?: boolean;
+  /** Admin, đã chọn 1 ô cụ thể và ô chưa tới giờ bắt đầu. */
+  canManageOccurrence?: boolean;
   selectedOccurrenceDate?: string;
   selectedOccurrenceTimeRange?: string;
-  onDeleteOccurrence?: (reason: string) => Promise<void>;
+  selectedOccurrenceRoom?: string;
+  /** Ô đang nghỉ (có buổi thường đã huỷ đúng lớp + ngày + giờ bắt đầu). */
+  occurrenceCancelled?: { reason: string } | null;
+  /** Ném lỗi để hộp hiện câu báo tại chỗ. */
+  onSkipOccurrence?: (reason: string) => Promise<void>;
+  onRestoreOccurrence?: () => Promise<void>;
   onClose: () => void;
 }
 
@@ -44,16 +55,34 @@ const STATUS_CONFIG = {
 
 export default function ClassDetailModal({
   classData,
-  canDeleteOccurrence = false,
+  canManageOccurrence = false,
   selectedOccurrenceDate,
   selectedOccurrenceTimeRange,
-  onDeleteOccurrence,
+  selectedOccurrenceRoom,
+  occurrenceCancelled,
+  onSkipOccurrence,
+  onRestoreOccurrence,
   onClose,
 }: ClassDetailModalProps) {
-  const [showDeleteOccurrenceForm, setShowDeleteOccurrenceForm] =
-    useState(false);
-  const [deleteReason, setDeleteReason] = useState("");
-  const [isDeletingOccurrence, setIsDeletingOccurrence] = useState(false);
+  const [showSkipForm, setShowSkipForm] = useState(false);
+  const [skipReason, setSkipReason] = useState("");
+  const [isSubmittingOccurrence, setIsSubmittingOccurrence] = useState(false);
+  const [occurrenceError, setOccurrenceError] = useState("");
+  const skipReasonLength = skipReason.trim().length;
+
+  // "Thứ 4, 31/12/2026 · 18:00 - 19:30 · P2"
+  const occurrenceLine = useMemo(() => {
+    if (!selectedOccurrenceDate) return "";
+    const d = new Date(selectedOccurrenceDate);
+    if (Number.isNaN(d.getTime())) return "";
+    return [
+      `${DAYS_OF_WEEK_NAMES[d.getDay()]}, ${d.toLocaleDateString("vi-VN")}`,
+      selectedOccurrenceTimeRange,
+      selectedOccurrenceRoom,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }, [selectedOccurrenceDate, selectedOccurrenceTimeRange, selectedOccurrenceRoom]);
 
   // Get teacher name
   const teacherName = useMemo(() => {
@@ -81,22 +110,38 @@ export default function ClassDetailModal({
     ? getSubjectColor(classData.subject)
     : "bg-gray-100 text-gray-800";
 
-  const handleCancelDeleteOccurrence = () => {
-    setShowDeleteOccurrenceForm(false);
-    setDeleteReason("");
+  const handleCancelSkipForm = () => {
+    setShowSkipForm(false);
+    setSkipReason("");
+    setOccurrenceError("");
   };
 
-  const handleConfirmDeleteOccurrence = async () => {
-    if (!onDeleteOccurrence) return;
-    if (!deleteReason.trim()) return;
-
-    setIsDeletingOccurrence(true);
+  const handleConfirmSkip = async () => {
+    if (!onSkipOccurrence || !isValidSkipReason(skipReason)) return;
+    setIsSubmittingOccurrence(true);
+    setOccurrenceError("");
     try {
-      await onDeleteOccurrence(deleteReason.trim());
-      setShowDeleteOccurrenceForm(false);
-      setDeleteReason("");
+      await onSkipOccurrence(skipReason.trim());
+      setShowSkipForm(false);
+      setSkipReason("");
+    } catch (error: unknown) {
+      setOccurrenceError(sessionErrorMessage(error, "Không cho nghỉ buổi được. Vui lòng thử lại."));
     } finally {
-      setIsDeletingOccurrence(false);
+      setIsSubmittingOccurrence(false);
+    }
+  };
+
+  const handleRestoreOccurrence = async () => {
+    if (!onRestoreOccurrence) return;
+    if (!window.confirm("Khôi phục buổi học này?")) return;
+    setIsSubmittingOccurrence(true);
+    setOccurrenceError("");
+    try {
+      await onRestoreOccurrence();
+    } catch (error: unknown) {
+      setOccurrenceError(sessionErrorMessage(error, "Không khôi phục được buổi học. Vui lòng thử lại."));
+    } finally {
+      setIsSubmittingOccurrence(false);
     }
   };
 
@@ -218,76 +263,112 @@ export default function ClassDetailModal({
             </div>
           )}
 
-          {canDeleteOccurrence &&
-            selectedOccurrenceDate &&
-            onDeleteOccurrence && (
-              <div className="mb-6">
-                <h4 className="text-sm font-semibold text-gray-700 mb-2 flex items-center gap-2">
-                  🗑️ Xóa buổi học trong ngày
-                </h4>
-                <div className="rounded-lg border border-red-200 bg-red-50 p-3">
-                  <p className="text-sm text-red-800">
-                    Ngày:{" "}
-                    {new Date(selectedOccurrenceDate).toLocaleDateString(
-                      "vi-VN",
-                    )}
-                    {selectedOccurrenceTimeRange
-                      ? ` - ${selectedOccurrenceTimeRange}`
-                      : ""}
+          {canManageOccurrence && selectedOccurrenceDate && (
+            <div className="mb-6">
+              {occurrenceCancelled ? (
+                <div className="rounded-lg border border-gray-300 bg-gray-50 p-3">
+                  <h4 className="text-sm font-semibold text-gray-700 mb-1">
+                    Buổi này đang nghỉ
+                  </h4>
+                  <p className="text-sm text-gray-700">{occurrenceLine}</p>
+                  <p className="mt-1 text-sm text-gray-700">
+                    Lý do: {occurrenceCancelled.reason || "(không ghi)"}
                   </p>
-                  <p className="mt-1 text-xs text-red-700">
-                    Thao tác này chỉ xóa buổi của ngày đã chọn trên thời khóa
-                    biểu, không ảnh hưởng lịch cố định cả tuần.
-                  </p>
-
-                  {!showDeleteOccurrenceForm ? (
-                    <Button
-                      size="sm"
-                      className="mt-3 bg-red-600 hover:bg-red-700 text-white"
-                      onClick={() => setShowDeleteOccurrenceForm(true)}
-                    >
-                      Xóa buổi ngày này
-                    </Button>
-                  ) : (
-                    <div className="mt-3">
-                      <label className="block text-xs font-medium text-red-700 mb-1">
-                        Lý do xóa buổi học{" "}
-                        <span className="text-red-600">*</span>
-                      </label>
-                      <textarea
-                        value={deleteReason}
-                        onChange={(e) => setDeleteReason(e.target.value)}
-                        className="w-full rounded-md border border-red-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-300"
-                        rows={2}
-                        placeholder="Nhập lý do xóa buổi học trong ngày..."
-                      />
-                      <div className="mt-2 flex items-center justify-end gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={handleCancelDeleteOccurrence}
-                          disabled={isDeletingOccurrence}
-                        >
-                          Hủy
-                        </Button>
-                        <Button
-                          size="sm"
-                          className="bg-red-600 hover:bg-red-700 text-white"
-                          onClick={handleConfirmDeleteOccurrence}
-                          disabled={
-                            isDeletingOccurrence || !deleteReason.trim()
-                          }
-                        >
-                          {isDeletingOccurrence
-                            ? "Đang xóa..."
-                            : "Xác nhận xóa"}
-                        </Button>
-                      </div>
+                  {occurrenceError && (
+                    <p className="mt-2 text-sm text-red-600">⚠ {occurrenceError}</p>
+                  )}
+                  {onRestoreOccurrence && (
+                    <div className="mt-3 flex justify-end">
+                      <Button
+                        size="sm"
+                        className="bg-blue-600 hover:bg-blue-700 text-white"
+                        onClick={handleRestoreOccurrence}
+                        disabled={isSubmittingOccurrence}
+                      >
+                        {isSubmittingOccurrence ? "Đang khôi phục..." : "Khôi phục buổi"}
+                      </Button>
                     </div>
                   )}
                 </div>
-              </div>
-            )}
+              ) : (
+                onSkipOccurrence && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 p-3">
+                    <h4 className="text-sm font-semibold text-red-800 mb-1">
+                      🚫 Nghỉ buổi này
+                    </h4>
+                    <p className="text-sm text-red-800">{occurrenceLine}</p>
+
+                    {!showSkipForm ? (
+                      <Button
+                        size="sm"
+                        className="mt-3 bg-red-600 hover:bg-red-700 text-white"
+                        onClick={() => {
+                          setOccurrenceError("");
+                          setShowSkipForm(true);
+                        }}
+                      >
+                        Nghỉ buổi này
+                      </Button>
+                    ) : (
+                      <div className="mt-3">
+                        <div className="mb-1 flex items-center justify-between text-xs">
+                          <label
+                            htmlFor="skip-occurrence-reason"
+                            className="font-medium text-red-700"
+                          >
+                            Lý do nghỉ <span className="text-red-600">*</span>
+                          </label>
+                          <span
+                            className={
+                              skipReasonLength > SKIP_REASON_MAX
+                                ? "text-red-600 font-medium"
+                                : "text-gray-500"
+                            }
+                          >
+                            {skipReasonLength}/{SKIP_REASON_MAX}
+                          </span>
+                        </div>
+                        <textarea
+                          id="skip-occurrence-reason"
+                          value={skipReason}
+                          onChange={(e) => setSkipReason(e.target.value)}
+                          className="w-full rounded-md border border-red-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-300"
+                          rows={2}
+                          placeholder="VD: Giáo viên ốm"
+                        />
+                        <p className="mt-1 text-xs text-gray-600">
+                          ℹ Học sinh, phụ huynh và giáo viên sẽ nhận thông báo.
+                        </p>
+                        {occurrenceError && (
+                          <p className="mt-2 text-sm text-red-600">⚠ {occurrenceError}</p>
+                        )}
+                        <div className="mt-2 flex items-center justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleCancelSkipForm}
+                            disabled={isSubmittingOccurrence}
+                          >
+                            Huỷ
+                          </Button>
+                          <Button
+                            size="sm"
+                            className="bg-red-600 hover:bg-red-700 text-white"
+                            onClick={handleConfirmSkip}
+                            disabled={
+                              isSubmittingOccurrence || !isValidSkipReason(skipReason)
+                            }
+                          >
+                            {isSubmittingOccurrence ? "Đang lưu..." : "Xác nhận nghỉ"}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              )}
+            </div>
+          )}
 
           {/* Description */}
           {classData.description && (

@@ -23,6 +23,9 @@ export const SESSION_ERROR_MESSAGES: Record<string, string> = {
   SESSION_REASON_WITHOUT_CANCEL: "Chỉ ghi lý do khi huỷ hoặc từ chối buổi học.",
   SESSION_INVALID_ORIGINAL:
     "Buổi được bù không hợp lệ: phải cùng lớp và đã huỷ hoặc đã qua.",
+  SESSION_NOT_IN_SCHEDULE:
+    "Ngày giờ này không có trong lịch cố định của lớp. Hãy tải lại lịch.",
+  SESSION_ALREADY_HELD: "Buổi đã diễn ra hoặc đã điểm danh, không cho nghỉ được.",
 };
 
 /** Câu báo lỗi tiếng Việt cho thao tác với buổi học: theo code trước, rồi tới message của BE. */

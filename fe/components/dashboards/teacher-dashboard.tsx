@@ -29,6 +29,12 @@ import { useLeaderboardStore } from "@/lib/stores/leaderboard-store";
 import { useFinanceStore } from "@/lib/stores/finance-store";
 import api from "@/lib/api";
 import {
+  cancelledSlotIndex,
+  cancelledSlotLabel,
+  findCancelledSlot,
+  type CancelledSessionLike,
+} from "@/lib/schedule/cancelled-slots";
+import {
   documentErrorMessage,
   openDocumentFile,
   type DownloadableDocument,
@@ -1542,6 +1548,40 @@ export default function TeacherDashboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultClass]);
 
+  // Buổi bị huỷ (lớp nghỉ) trong tuần đang xem: ô cố định tương ứng hiện "Nghỉ · lý do".
+  // /sessions/teacher bỏ buổi huỷ nên lấy riêng qua /sessions/schedule (BE tự giới hạn theo GV).
+  // Lỗi mạng thì giữ danh sách cũ, không làm ô nghỉ hiện lại như buổi thường.
+  const [weekCancelledSessions, setWeekCancelledSessions] = useState<
+    CancelledSessionLike[]
+  >([]);
+  useEffect(() => {
+    const start = new Date(selectedWeekStart);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    end.setHours(23, 59, 59, 999);
+    let ignore = false;
+    api
+      .get("/sessions/schedule", {
+        params: {
+          startDate: start.toISOString(),
+          endDate: end.toISOString(),
+          status: "cancelled",
+        },
+      })
+      .then((res) => {
+        if (!ignore) setWeekCancelledSessions(Array.isArray(res.data) ? res.data : []);
+      })
+      .catch((err) => console.warn("Không tải được buổi nghỉ trong tuần:", err));
+    return () => {
+      ignore = true;
+    };
+  }, [selectedWeekStart]);
+  const cancelledSlots = useMemo(
+    () => cancelledSlotIndex(weekCancelledSessions),
+    [weekCancelledSessions],
+  );
+
   // Build timetable from class schedules (thời khoá biểu)
   const timetableByDay = useMemo(() => {
     const weekStart = new Date(selectedWeekStart);
@@ -1560,6 +1600,8 @@ export default function TeacherDashboard({
         startTime: string;
         endTime: string;
         room?: string;
+        /** Có khi ô này đã nghỉ ("" = huỷ không ghi lý do). */
+        cancelReason?: string;
       }> = [];
 
       classes
@@ -1568,6 +1610,12 @@ export default function TeacherDashboard({
           if (cls.schedule && cls.schedule.length > 0) {
             cls.schedule.forEach((sch) => {
               if (sch.dayOfWeek === dayIndex) {
+                const cancelled = findCancelledSlot(
+                  cancelledSlots,
+                  cls._id,
+                  date,
+                  sch.startTime,
+                );
                 daySchedules.push({
                   classId: cls._id,
                   className: cls.name,
@@ -1575,6 +1623,7 @@ export default function TeacherDashboard({
                   startTime: sch.startTime,
                   endTime: sch.endTime,
                   room: sch.room,
+                  ...(cancelled ? { cancelReason: cancelled.reason } : {}),
                 });
               }
             });
@@ -1598,11 +1647,16 @@ export default function TeacherDashboard({
     // Reorder so Monday is first
     const mondayIndex = days.findIndex((d) => d.day === "THỨ HAI");
     return [...days.slice(mondayIndex), ...days.slice(0, mondayIndex)];
-  }, [classes, selectedWeekStart]);
+  }, [classes, selectedWeekStart, cancelledSlots]);
 
   // Count total weekly sessions from timetable
   const totalWeeklySchedules = useMemo(() => {
-    return timetableByDay.reduce((sum, day) => sum + day.schedules.length, 0);
+    // Không đếm ô đang nghỉ.
+    return timetableByDay.reduce(
+      (sum, day) =>
+        sum + day.schedules.filter((s) => s.cancelReason === undefined).length,
+      0,
+    );
   }, [timetableByDay]);
 
   // Overview statistics
@@ -1666,6 +1720,7 @@ export default function TeacherDashboard({
     return timetableByDay.slice(0, 5).map((d) => ({
       day: d.day.replace("THỨ ", "T"),
       students: d.schedules.reduce((sum, sch) => {
+        if (sch.cancelReason !== undefined) return sum;
         const cls = classes.find((c) => c._id === sch.classId);
         return sum + (cls?.studentIds?.length || 0);
       }, 0),
@@ -2256,19 +2311,26 @@ export default function TeacherDashboard({
                             const classData = classes.find(
                               (c) => c._id === sch.classId,
                             );
-                            const canAttend = isWithinClassTime(
-                              day.fullDate,
-                              sch.startTime,
-                              sch.endTime,
-                            );
+                            // Ô đã nghỉ: không mở điểm danh (lưu điểm danh sẽ tạo lại buổi cho ô này).
+                            const isCancelled = sch.cancelReason !== undefined;
+                            const canAttend =
+                              !isCancelled &&
+                              isWithinClassTime(
+                                day.fullDate,
+                                sch.startTime,
+                                sch.endTime,
+                              );
 
                             return (
                               <div
                                 key={`${sch.classId}-${idx}`}
-                                className={`rounded-lg border border-gray-200 bg-linear-to-br from-blue-50 to-indigo-50 p-3 space-y-2 text-center shadow-sm cursor-pointer hover:shadow-md transition-shadow ${canAttend ? "ring-2 ring-green-400" : ""
-                                  }`}
+                                className={`rounded-lg border p-3 space-y-2 text-center shadow-sm transition-shadow ${isCancelled
+                                  ? "border-gray-200 bg-gray-50 opacity-80 cursor-default"
+                                  : "border-gray-200 bg-linear-to-br from-blue-50 to-indigo-50 cursor-pointer hover:shadow-md"
+                                  } ${canAttend ? "ring-2 ring-green-400" : ""}`}
+                                title={isCancelled ? cancelledSlotLabel(sch.cancelReason) : undefined}
                                 onClick={() => {
-                                  if (classData) {
+                                  if (classData && !isCancelled) {
                                     setTimetableAttendance({
                                       schedule: sch,
                                       classData,
@@ -2277,9 +2339,16 @@ export default function TeacherDashboard({
                                   }
                                 }}
                               >
-                                <div className="text-sm font-semibold text-blue-700">
+                                <div
+                                  className={`text-sm font-semibold ${isCancelled ? "text-gray-500 line-through" : "text-blue-700"}`}
+                                >
                                   {sch.className}
                                 </div>
+                                {isCancelled && (
+                                  <div className="text-xs font-medium text-gray-700 bg-gray-200 rounded-md py-1 px-2 line-clamp-2">
+                                    {cancelledSlotLabel(sch.cancelReason)}
+                                  </div>
+                                )}
                                 <div className="text-xs text-gray-600">
                                   {sch.subject}
                                 </div>
