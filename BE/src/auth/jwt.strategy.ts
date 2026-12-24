@@ -1,10 +1,11 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { UsersService } from '../users/users.service';
 import { RequestWithUser } from '../common/interfaces/request-with-user';
 import { UserDocument } from '../users/schemas/user.schema';
 import { UserStatus } from '../common/enums/user-status.enum';
+import { checkJwtSecrets } from '../common/security/jwt-secrets';
 
 /** Pending/Locked bị chặn. Bản ghi cũ không có status vẫn qua (mặc định schema là active). */
 export function isBlockedStatus(status: unknown): boolean {
@@ -47,6 +48,15 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!jwtSecret) {
       throw new Error('Missing required env JWT_SECRET');
     }
+    // Production: dừng nếu khoá là giá trị mẫu / access trùng refresh; khoá ngắn chỉ cảnh báo.
+    checkJwtSecrets(
+      {
+        NODE_ENV: process.env.NODE_ENV,
+        JWT_SECRET: jwtSecret,
+        REFRESH_JWT_SECRET: process.env.REFRESH_JWT_SECRET,
+      },
+      (m) => new Logger('JwtSecrets').warn(m),
+    );
 
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
