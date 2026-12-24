@@ -37,6 +37,22 @@ export function isLegacyScopeRejection(error: unknown): boolean {
   return /property (role|branchId) should not exist/i.test(text);
 }
 
+/**
+ * SEC-03 (3.3): 429 khi đăng nhập. Có code AUTH_TOO_MANY_ATTEMPTS (sai 5 lần, khoá
+ * theo email): câu của BE (kèm số phút). Không code (giới hạn theo IP): câu chờ chung.
+ */
+export function loginRateLimitMessage(error: unknown): string | null {
+  const res = (error as ApiErrorShape)?.response;
+  if (res?.status !== 429) return null;
+  if (res.data?.code === "AUTH_TOO_MANY_ATTEMPTS") {
+    const raw = res.data?.message;
+    return typeof raw === "string" && raw
+      ? raw
+      : "Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút";
+  }
+  return "Bạn thử đăng nhập quá nhanh. Vui lòng đợi một chút rồi thử lại.";
+}
+
 /** 403 sai vai trò / sai cơ sở: câu của BE; còn lại null. */
 export function loginScopeErrorMessage(error: unknown): string | null {
   const res = (error as ApiErrorShape)?.response;
@@ -292,6 +308,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
         } catch (error: unknown) {
           const message =
             loginScopeErrorMessage(error) ??
+            loginRateLimitMessage(error) ??
             translateErrorMessage(error, "Đăng nhập thất bại");
           set({
             isLoading: false,

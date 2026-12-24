@@ -47,6 +47,14 @@ export function loginErrorMessage(error: any): string | null {
     if (code === AUTH_BRANCH_MISMATCH) return MSG_BRANCH_MISMATCH;
     return null;
   }
+  if (status === 429) {
+    // SEC-03 (3.3): khoá theo email (có code) hoặc giới hạn theo IP (không code).
+    if (error?.response?.data?.code === AUTH_TOO_MANY_ATTEMPTS) {
+      const raw = error?.response?.data?.message;
+      return typeof raw === "string" && raw.length > 0 ? raw : MSG_TOO_MANY_ATTEMPTS;
+    }
+    return MSG_LOGIN_RATE_LIMIT;
+  }
   if (status === 400) return MSG_BAD_CREDENTIALS;
   if (status === 401) {
     const raw = error?.response?.data?.message;
@@ -104,4 +112,35 @@ export async function postLogin<T>(
     if (hadScope && isLegacyScopeRejection(error)) return post({ email, password });
     throw error;
   }
+}
+
+// ---- Đăng nhập sai nhiều lần (SEC-03 3.3) ----
+// 5 lần sai trong 15 phút → server khoá email đó 15 phút: 429 { code, retryAfter }
+// + header Retry-After. Giới hạn theo IP (30 lần/phút) cũng trả 429 nhưng không có code.
+
+export const AUTH_TOO_MANY_ATTEMPTS = "AUTH_TOO_MANY_ATTEMPTS";
+export const MSG_TOO_MANY_ATTEMPTS = "Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút";
+export const MSG_LOGIN_RATE_LIMIT = "Bạn thử đăng nhập quá nhanh. Vui lòng đợi một chút rồi thử lại.";
+
+const positiveSeconds = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+  return Number.isFinite(n) && n > 0 ? Math.ceil(n) : null;
+};
+
+/** Số giây phải chờ trước khi thử lại (chỉ với 429), hoặc null. */
+export function loginRetryAfter(error: any): number | null {
+  if (error?.response?.status !== 429) return null;
+  const headers = error?.response?.headers ?? {};
+  return (
+    positiveSeconds(error?.response?.data?.retryAfter) ??
+    positiveSeconds(headers["retry-after"] ?? headers["Retry-After"])
+  );
+}
+
+/** Nhãn nút khi đang chờ: "Thử lại sau 14:05". */
+export function formatRetryWait(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  const m = Math.floor(s / 60);
+  const r = String(s % 60).padStart(2, "0");
+  return `Thử lại sau ${m}:${r}`;
 }

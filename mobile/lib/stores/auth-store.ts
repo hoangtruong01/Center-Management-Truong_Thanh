@@ -12,6 +12,7 @@ import { serverText } from "@/lib/errors";
 import { unregisterPushToken } from "@/lib/push/push";
 import {
   loginErrorMessage,
+  loginRetryAfter,
   postLogin,
   type LoginScope,
 } from "@/lib/auth/login-input";
@@ -208,7 +209,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isLoading: false,
         isAuthenticated: false,
       });
-      throw new Error(errorMessage);
+      // 429: màn đăng nhập khoá nút trong retryAfter giây (SEC-03 3.3).
+      throw Object.assign(new Error(errorMessage), {
+        retryAfter: loginRetryAfter(error),
+      });
     }
   },
 

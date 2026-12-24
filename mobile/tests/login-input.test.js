@@ -75,6 +75,43 @@ test("login screen and store use these helpers", () => {
   assert.ok(store.includes("postLogin("));
 });
 
+// ---- 3.3: đăng nhập sai nhiều lần (429) ----
+
+const http429 = (data = {}, headers = {}) => ({ isAxiosError: true, response: { status: 429, data, headers } });
+
+test("429 khoá theo email → câu của BE; 429 theo IP (không code) → câu chờ chung", () => {
+  const msg = "Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút";
+  assert.equal(L.loginErrorMessage(http429({ code: "AUTH_TOO_MANY_ATTEMPTS", message: msg, retryAfter: 900 })), msg);
+  assert.equal(L.loginErrorMessage(http429({ code: "AUTH_TOO_MANY_ATTEMPTS" })), L.MSG_TOO_MANY_ATTEMPTS);
+  assert.equal(L.loginErrorMessage(http429({ message: "ThrottlerException: Too Many Requests" })), L.MSG_LOGIN_RATE_LIMIT);
+});
+
+test("loginRetryAfter: body.retryAfter, rồi header Retry-After; không phải 429 → null", () => {
+  assert.equal(L.loginRetryAfter(http429({ retryAfter: 899.2 })), 900);
+  assert.equal(L.loginRetryAfter(http429({}, { "retry-after": "60" })), 60);
+  assert.equal(L.loginRetryAfter(http429({ retryAfter: 0 }, { "retry-after": "30" })), 30);
+  assert.equal(L.loginRetryAfter(http429({})), null);
+  assert.equal(L.loginRetryAfter(http429({ retryAfter: "abc" })), null);
+  assert.equal(L.loginRetryAfter(httpError(401, { retryAfter: 900 })), null);
+  assert.equal(L.loginRetryAfter(new Error("Network Error")), null);
+});
+
+test("formatRetryWait: m:ss, làm tròn lên, không âm", () => {
+  assert.equal(L.formatRetryWait(900), "Thử lại sau 15:00");
+  assert.equal(L.formatRetryWait(845.2), "Thử lại sau 14:06");
+  assert.equal(L.formatRetryWait(5), "Thử lại sau 0:05");
+  assert.equal(L.formatRetryWait(-3), "Thử lại sau 0:00");
+});
+
+test("store gắn retryAfter vào lỗi; màn đăng nhập khoá nút và đếm ngược", () => {
+  const store = fs.readFileSync(path.join(ROOT, "lib/stores/auth-store.ts"), "utf8");
+  assert.ok(store.includes("retryAfter: loginRetryAfter(error)"));
+  const screen = fs.readFileSync(path.join(ROOT, "app/(auth)/login.tsx"), "utf8");
+  assert.ok(screen.includes("disabled={isLoading || isWaiting}"));
+  assert.ok(screen.includes("formatRetryWait(waitSeconds)"));
+  assert.ok(screen.includes("setRetryUntil(t + err.retryAfter * 1000)"));
+});
+
 // ---- 3.4: vai trò / cơ sở gửi kèm đăng nhập, thử lại kiểu cũ khi BE cũ từ chối ----
 
 test("buildLoginBody: chỉ gửi role/branchId khi có", () => {
