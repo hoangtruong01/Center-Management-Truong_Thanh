@@ -1,7 +1,7 @@
 /**
- * Admin payments list. GET /payments/admin/all takes no query params and
- * returns every payment (payments.controller.ts getAllPayments), so the status
- * tabs filter on the app side.
+ * Admin payments list. GET /payments/admin/all accepts optional from/to/limit
+ * (BE 1fdc227); the app sends none, so it gets every payment. It has no status
+ * filter, so the status tabs filter on the app side.
  */
 export type PaymentTab = "all" | "pending_cash" | "success" | "pending" | "cancelled";
 

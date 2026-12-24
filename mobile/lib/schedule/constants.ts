@@ -99,6 +99,8 @@ export interface TimetableItem {
   /** Fixed slot whose lesson was cancelled (shown "Nghỉ · <lý do>"). */
   isCancelledSlot?: boolean;
   cancelReason?: string;
+  /** id of the cancelled session (admin "Khôi phục buổi"). */
+  cancelledSessionId?: string;
 }
 
 // Class colors for admin view

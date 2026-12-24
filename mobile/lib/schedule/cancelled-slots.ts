@@ -28,6 +28,7 @@ const refId = (v: any): string =>
   v && typeof v === "object" ? String(v._id ?? "") : v ? String(v) : "";
 
 export interface SessionLike {
+  _id?: unknown;
   classId?: unknown;
   startTime?: string;
   status?: string | null;
@@ -106,4 +107,18 @@ export async function loadCancelledSessions(
   } catch {
     return cache.get(key) ?? previous;
   }
+}
+
+/** slotKey → id of the cancelled session (for "Khôi phục buổi"). */
+export function cancelledSessionIdIndex(sessions: SessionLike[] | undefined | null): Map<string, string> {
+  const index = new Map<string, string>();
+  for (const s of sessions ?? []) {
+    if (String(s?.status ?? "").toLowerCase() !== "cancelled") continue;
+    const id = refId(s._id);
+    const classId = refId(s.classId);
+    const start = s.startTime ? new Date(s.startTime) : null;
+    if (!id || !classId || !start || Number.isNaN(start.getTime())) continue;
+    index.set(slotKey(classId, start, `${start.getHours()}:${start.getMinutes()}`), id);
+  }
+  return index;
 }

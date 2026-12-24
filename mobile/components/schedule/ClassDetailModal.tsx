@@ -4,16 +4,25 @@ import {
   ScrollView,
   TouchableOpacity,
   Modal,
+  TextInput,
 } from "react-native";
+import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { styles } from "@/components/schedule/styles";
 import SessionStatusBadge from "@/components/schedule/SessionStatusBadge";
 import { fullDaysOfWeek, type TimetableItem } from "@/lib/schedule/constants";
+import {
+  SKIP_NOTICE,
+  SKIP_REASON_MAX,
+  skipReasonError,
+} from "@/lib/schedule/skip-occurrence";
 
 /**
  * Admin detail sheet of the schedule screen: an irregular session (make-up /
  * exam, with "Xóa buổi học bất thường") or a regular class with its weekly
- * schedule. Moved out of app/(tabs)/schedule.tsx unchanged.
+ * schedule. For a regular slot of the selected day the admin can
+ * "Nghỉ buổi này" (inline reason form) or "Khôi phục buổi"; the screen decides
+ * when (canSkipSlot / canRestoreSlot) and does the request.
  */
 
 interface Props {
@@ -26,6 +35,166 @@ interface Props {
   isAdmin: boolean;
   deleting: boolean;
   onDeleteSession: () => void;
+  /** show "Nghỉ buổi này" (admin, fixed slot, not started) */
+  canSkip?: boolean;
+  /** show "Khôi phục buổi" (admin, cancelled fixed slot, not started) */
+  canRestore?: boolean;
+  slotBusy?: boolean;
+  /** resolves true when the slot was cancelled */
+  onSkip?: (reason: string) => Promise<boolean>;
+  onRestore?: () => void;
+}
+
+function SlotActions({
+  item,
+  canSkip,
+  canRestore,
+  busy,
+  onSkip,
+  onRestore,
+}: {
+  item: TimetableItem;
+  canSkip: boolean;
+  canRestore: boolean;
+  busy: boolean;
+  onSkip?: (reason: string) => Promise<boolean>;
+  onRestore?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [touched, setTouched] = useState(false);
+  const error = skipReasonError(reason);
+
+  if (!canSkip && !canRestore && !item.isCancelledSlot) return null;
+
+  const submit = async () => {
+    setTouched(true);
+    if (error || !onSkip) return;
+    const ok = await onSkip(reason);
+    if (ok) {
+      setOpen(false);
+      setReason("");
+      setTouched(false);
+    }
+  };
+
+  return (
+    <View style={styles.classDetailSection}>
+      <Text style={styles.sectionTitle}>
+        Buổi {item.startTime} – {item.endTime}
+      </Text>
+      {item.isCancelledSlot ? (
+        <View style={{ flexDirection: "row", marginBottom: 8 }}>
+          <SessionStatusBadge
+            status={item.sessionStatus}
+            cancelledSlot
+            reason={item.cancelReason}
+          />
+        </View>
+      ) : null}
+
+      {canRestore ? (
+        <TouchableOpacity
+          style={[
+            styles.deleteSessionButton,
+            { backgroundColor: "#0061FF" },
+            busy && styles.deleteSessionButtonDisabled,
+          ]}
+          onPress={onRestore}
+          disabled={busy}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+        >
+          <Ionicons name="refresh" size={18} color="#FFFFFF" />
+          <Text style={styles.deleteSessionButtonText}>
+            {busy ? "Đang khôi phục..." : "Khôi phục buổi"}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {canSkip && !open ? (
+        <TouchableOpacity
+          style={styles.deleteSessionButton}
+          onPress={() => setOpen(true)}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+        >
+          <Ionicons name="close-circle-outline" size={18} color="#FFFFFF" />
+          <Text style={styles.deleteSessionButtonText}>Nghỉ buổi này</Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {canSkip && open ? (
+        <View style={{ marginTop: 8, gap: 8 }}>
+          <Text style={styles.infoText}>Lý do nghỉ</Text>
+          <TextInput
+            value={reason}
+            onChangeText={setReason}
+            onBlur={() => setTouched(true)}
+            placeholder="VD: Giáo viên ốm, nghỉ lễ..."
+            maxLength={SKIP_REASON_MAX}
+            multiline
+            editable={!busy}
+            accessibilityLabel="Lý do nghỉ"
+            style={{
+              borderWidth: 1,
+              borderColor: touched && error ? "#EF4444" : "#D1D5DB",
+              borderRadius: 10,
+              padding: 10,
+              minHeight: 70,
+              textAlignVertical: "top",
+              color: "#111827",
+            }}
+          />
+          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            <Text style={{ fontSize: 12, color: "#EF4444" }}>
+              {touched && error ? error : ""}
+            </Text>
+            <Text style={{ fontSize: 12, color: "#6B7280" }}>
+              {reason.trim().length}/{SKIP_REASON_MAX}
+            </Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Ionicons name="notifications-outline" size={16} color="#6B7280" />
+            <Text style={styles.infoText}>{SKIP_NOTICE}</Text>
+          </View>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <TouchableOpacity
+              style={[
+                styles.deleteSessionButton,
+                { flex: 1, backgroundColor: "#E5E7EB" },
+              ]}
+              onPress={() => {
+                setOpen(false);
+                setReason("");
+                setTouched(false);
+              }}
+              disabled={busy}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.deleteSessionButtonText, { color: "#374151" }]}>
+                Huỷ
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.deleteSessionButton,
+                { flex: 1 },
+                (busy || (touched && !!error)) && styles.deleteSessionButtonDisabled,
+              ]}
+              onPress={submit}
+              disabled={busy}
+              accessibilityRole="button"
+            >
+              <Text style={styles.deleteSessionButtonText}>
+                {busy ? "Đang gửi..." : "Cho nghỉ"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 export default function ClassDetailModal({
@@ -36,6 +205,11 @@ export default function ClassDetailModal({
   isAdmin,
   deleting,
   onDeleteSession,
+  canSkip = false,
+  canRestore = false,
+  slotBusy = false,
+  onSkip,
+  onRestore,
 }: Props) {
   return (
     <Modal
@@ -252,6 +426,18 @@ export default function ClassDetailModal({
                   </Text>
                 )}
               </View>
+
+              {item ? (
+                <SlotActions
+                  key={`${item.classId}|${item.startTime}|${item.cancelledSessionId ?? ""}`}
+                  item={item}
+                  canSkip={canSkip}
+                  canRestore={canRestore}
+                  busy={slotBusy}
+                  onSkip={onSkip}
+                  onRestore={onRestore}
+                />
+              ) : null}
             </ScrollView>
           ) : null}
         </View>

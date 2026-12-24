@@ -64,8 +64,18 @@ import {
   cancelledReason,
   cancelledSlotFields,
   cancelledSlotIndex,
+  cancelledSessionIdIndex,
   loadCancelledSessions,
+  slotKey,
 } from "@/lib/schedule/cancelled-slots";
+import {
+  RESTORE_BODY,
+  SKIP_NOTICE,
+  canRestoreSlot,
+  canSkipSlot,
+  skipOccurrenceBody,
+  skipReasonError,
+} from "@/lib/schedule/skip-occurrence";
 import {
   approvedSlotKeys,
   attendanceSlotIndex,
@@ -105,6 +115,7 @@ export default function ScheduleScreen() {
   const [viewMode, setViewMode] = useState<"day" | "list">("day"); // Admin view modes
   const [selectedClassDetail, setSelectedClassDetail] = useState<any>(null);
   const [showClassDetailModal, setShowClassDetailModal] = useState(false);
+  const [isSlotBusy, setIsSlotBusy] = useState(false);
 
   // Teacher attendance states
   const [showAttendanceModal, setShowAttendanceModal] = useState(false);
@@ -143,6 +154,11 @@ export default function ScheduleScreen() {
   const [weekCancelledSessions, setWeekCancelledSessions] = useState<any[]>([]);
   const cancelledIndex = useMemo(
     () => cancelledSlotIndex(weekCancelledSessions),
+    [weekCancelledSessions],
+  );
+  // Admin: id of the cancelled session per slot, for "Khôi phục buổi".
+  const cancelledIdIndex = useMemo(
+    () => cancelledSessionIdIndex(weekCancelledSessions),
     [weekCancelledSessions],
   );
   // Student/parent: cancelled sessions per week (kept on error, reused when a
@@ -650,6 +666,9 @@ export default function ScheduleScreen() {
               ...cancelledSlotFields(
                 cancelledReason(cancelledIndex, cls._id, selectedDate, sch.startTime),
               ),
+              cancelledSessionId: cancelledIdIndex.get(
+                slotKey(cls._id, selectedDate, sch.startTime),
+              ),
             });
           }
         });
@@ -725,6 +744,7 @@ export default function ScheduleScreen() {
     adminDaySessions,
     adminExtraSessions,
     cancelledIndex,
+    cancelledIdIndex,
   ]);
 
   // Admin list view - all classes regardless of selected day
@@ -1571,6 +1591,71 @@ export default function ScheduleScreen() {
     }
   };
 
+  // Admin "Nghỉ buổi này": BE cancels the slot and notifies students,
+  // parents and the teacher. Force-refresh past the week cache.
+  const handleSkipSlot = async (reason: string): Promise<boolean> => {
+    const item = selectedScheduleItem;
+    if (!item || item.isIrregular || skipReasonError(reason)) return false;
+    try {
+      setIsSlotBusy(true);
+      await api.post(
+        "/sessions/skip-occurrence",
+        skipOccurrenceBody({
+          classId: item.classId,
+          date: selectedDate,
+          startTime: item.startTime,
+          reason,
+        }),
+      );
+      setShowClassDetailModal(false);
+      setSelectedScheduleItem(null);
+      Alert.alert("Đã cho nghỉ buổi học", SKIP_NOTICE);
+      await loadSchedule(true);
+      return true;
+    } catch (error: any) {
+      Alert.alert(
+        "Không cho nghỉ được",
+        friendlyError(error, "Không cho nghỉ được buổi này"),
+      );
+      return false;
+    } finally {
+      setIsSlotBusy(false);
+    }
+  };
+
+  // Admin "Khôi phục buổi": cancelled session back to approved.
+  const handleRestoreSlot = () => {
+    const id = selectedScheduleItem?.cancelledSessionId;
+    if (!id) return;
+    Alert.alert(
+      "Khôi phục buổi học",
+      "Buổi này sẽ học lại theo lịch cố định.",
+      [
+        { text: "Huỷ", style: "cancel" },
+        {
+          text: "Khôi phục",
+          onPress: async () => {
+            try {
+              setIsSlotBusy(true);
+              await api.patch(`/sessions/${id}`, RESTORE_BODY);
+              setShowClassDetailModal(false);
+              setSelectedScheduleItem(null);
+              Alert.alert("Thành công", "Đã khôi phục buổi học");
+              await loadSchedule(true);
+            } catch (error: any) {
+              Alert.alert(
+                "Không khôi phục được",
+                friendlyError(error, "Không khôi phục được buổi học"),
+              );
+            } finally {
+              setIsSlotBusy(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const handleDeleteIrregularSession = async () => {
     if (!selectedScheduleItem?.isIrregular || !selectedScheduleItem.sessionId) {
       return;
@@ -1911,6 +1996,11 @@ export default function ScheduleScreen() {
           isAdmin={isAdmin}
           deleting={isDeletingSession}
           onDeleteSession={handleDeleteIrregularSession}
+          canSkip={canSkipSlot(isAdmin, selectedScheduleItem, selectedDate)}
+          canRestore={canRestoreSlot(isAdmin, selectedScheduleItem, selectedDate)}
+          slotBusy={isSlotBusy}
+          onSkip={handleSkipSlot}
+          onRestore={handleRestoreSlot}
         />
 
         {/* FAB - Add Irregular Session */}
