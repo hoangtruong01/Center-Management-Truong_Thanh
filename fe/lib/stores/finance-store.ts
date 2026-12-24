@@ -184,7 +184,6 @@ export const useFinanceStore = create<FinanceState>((set) => ({
       const response = await api.get(
         `/admin/finance/dashboard?branchId=${branchId}&year=${year}`,
       );
-      console.log("✅ Dashboard data:", response.data);
       set({ dashboard: response.data, isLoading: false });
     } catch (error: any) {
       const message =
@@ -235,7 +234,6 @@ export const useFinanceStore = create<FinanceState>((set) => ({
       const response = await api.get(
         `/admin/finance/expenses?branchId=${branchId}`,
       );
-      console.log("✅ Expenses data:", response.data);
       set({ expenses: response.data.expenses || [], isLoading: false });
     } catch (error: any) {
       const message =
@@ -266,7 +264,6 @@ export const useFinanceStore = create<FinanceState>((set) => ({
   createExpense: async (data: CreateExpenseDto) => {
     set({ isLoading: true, error: null });
     try {
-      console.log("💰 Creating expense:", data);
       await api.post("/admin/finance/expenses", data);
       console.log("✅ Expense created successfully");
       set({ isLoading: false });
