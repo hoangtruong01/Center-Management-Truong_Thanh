@@ -19,7 +19,7 @@ import { useAuthStore, useChatStore, Conversation, Message, ChatUser } from "@/l
 import { LinearGradient } from "expo-linear-gradient";
 import ComposerNote from "@/components/chat/ComposerNote";
 import { DASH, toDate } from "@/lib/format/date";
-import { CHAT_MAX_LENGTH, validateChatText } from "@/lib/chat/send";
+import { CHAT_MAX_LENGTH, idOf, validateChatText } from "@/lib/chat/send";
 
 // Format time for display
 const formatTime = (dateString: string) => {
@@ -123,7 +123,7 @@ function ChatDetailModal({
     const canSend = !!inputText.trim() && !sending;
 
     const renderMessage = ({ item }: { item: Message }) => {
-        const isOwnMessage = item.senderId._id === user?._id;
+        const isOwnMessage = !!user?._id && idOf(item.senderId) === user._id;
 
         return (
             <View

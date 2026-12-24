@@ -128,14 +128,14 @@ export default function ProfileScreen() {
   };
 
   const [profileForm, setProfileForm] = useState({
-    fullName: user?.fullName || user?.name || "",
+    fullName: user?.name || "",
     phone: user?.phone || "",
   });
 
   useEffect(() => {
     if (user) {
       setProfileForm({
-        fullName: user.fullName || user.name || "",
+        fullName: user.name || "",
         phone: user.phone || "",
       });
     }
@@ -181,7 +181,6 @@ export default function ProfileScreen() {
         updateUser({
           ...user!,
           name: body.name,
-          fullName: body.name,
           phone: savedPhone(body.phone),
         });
       }
@@ -245,7 +244,7 @@ export default function ProfileScreen() {
           color: "#3B82F6",
           onPress: () => {
             setProfileForm({
-              fullName: user?.fullName || user?.name || "",
+              fullName: user?.name || "",
               phone: user?.phone || "",
             });
             setShowProfileModal(true);

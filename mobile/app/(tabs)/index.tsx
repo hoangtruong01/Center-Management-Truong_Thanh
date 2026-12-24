@@ -57,6 +57,7 @@ import {
   formatScore,
   gradeBand,
 } from "@/lib/home/overview";
+import { childLinkText } from "@/lib/children/link-status";
 
 const { width } = Dimensions.get("window");
 
@@ -590,7 +591,14 @@ export default function HomeScreen() {
   const { myIncidents, fetchMyIncidents } = useIncidentsStore();
   const { sessions, fetchMySessions } = useScheduleStore();
   const { myRatings, fetchMyRatings } = useFeedbackStore();
-  const { children, selectedChild, fetchChildren } = useChildrenStore();
+  const {
+    children,
+    selectedChild,
+    fetchChildren,
+    isLoading: childrenLoading,
+    loadFailed: childrenLoadFailed,
+    parentId: childrenParentId,
+  } = useChildrenStore();
   const { myPayouts, fetchMyPayouts } = useFinanceStore();
 
   const role = user?.role || "student";
@@ -1162,9 +1170,12 @@ export default function HomeScreen() {
                 </LinearGradient>
                 <Text style={styles.emptyTitle}>Chưa có thông tin</Text>
                 <Text style={styles.emptyText}>
-                  {user?.childEmail
-                    ? "Đang tải thông tin con..."
-                    : "Chưa liên kết tài khoản con"}
+                  {childLinkText({
+                    isLoading: childrenLoading,
+                    loadFailed: childrenLoadFailed,
+                    loadedParentId: childrenParentId,
+                    userId: user?._id,
+                  })}
                 </Text>
               </View>
             ) : (
@@ -1178,9 +1189,7 @@ export default function HomeScreen() {
                   </LinearGradient>
                   <View style={styles.childHeaderInfo}>
                     <Text style={styles.childName}>
-                      {selectedChild?.name ||
-                        selectedChild?.fullName ||
-                        "Con của bạn"}
+                      {selectedChild?.name || "Con của bạn"}
                     </Text>
                     <Text style={styles.childGrade}>
                       Đang theo học {classes.length} lớp

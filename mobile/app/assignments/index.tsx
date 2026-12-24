@@ -136,7 +136,7 @@ function StudentAssignments() {
       ? Math.round((gradedScores.reduce((a, b) => a + b, 0) / gradedScores.length) * 10) / 10
       : null;
 
-  const childName = selectedChild?.fullName || selectedChild?.name;
+  const childName = selectedChild?.name;
 
   const renderBody = () => {
     if (isParent && !selectedChild) {

@@ -231,7 +231,7 @@ export default function AssignmentDetailScreen() {
 
   const state = stateOf(assignment, submission);
   const canSubmit = isStudent && !submission;
-  const childName = selectedChild?.fullName || selectedChild?.name || "Con";
+  const childName = selectedChild?.name || "Con";
 
   return (
     <KeyboardAvoidingView

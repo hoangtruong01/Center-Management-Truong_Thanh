@@ -65,7 +65,8 @@ export function httpErrorMessage(error: any): string {
   return MSG_FAILED;
 }
 
-const idOf = (v: any): string =>
+/** Id of a ref that may be populated ({_id}), a raw id, {$oid}, or null. */
+export const idOf = (v: any): string =>
   v && typeof v === "object" ? String(v._id ?? v.$oid ?? "") : v ? String(v) : "";
 
 /**

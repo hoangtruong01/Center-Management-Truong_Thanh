@@ -5,17 +5,21 @@ import {
     appendUnique,
     conversationOf,
     hasSavedCopy,
+    idOf,
     sendChatMessage,
     type SendResult,
 } from '../chat/send';
 
+export interface ChatUserRef {
+    _id: string;
+    name: string;
+    role: string;
+}
+
 export interface Message {
     _id: string;
-    senderId: {
-        _id: string;
-        name: string;
-        role: string;
-    };
+    /** Populated in message lists; a raw id in conversations' lastMessage; null if the sender was deleted. */
+    senderId: ChatUserRef | string | null;
     receiverId: {
         _id: string;
         name: string;
@@ -263,7 +267,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
                 const updatedMessages = { ...state.messages };
                 if (updatedMessages[otherUserId]) {
                     updatedMessages[otherUserId] = updatedMessages[otherUserId].map(msg =>
-                        msg.senderId._id === otherUserId ? { ...msg, isRead: true } : msg
+                        idOf(msg.senderId) === otherUserId ? { ...msg, isRead: true } : msg
                     );
                 }
 

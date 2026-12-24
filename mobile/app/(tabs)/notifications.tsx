@@ -158,7 +158,7 @@ export default function NotificationsScreen() {
   );
   const childName = (id: string) => {
     const child = children.find((c) => c._id === id);
-    return child?.fullName || child?.name;
+    return child?.name;
   };
   const otherChildText =
     otherChildIds.length === 1 && childName(otherChildIds[0])
@@ -238,7 +238,7 @@ export default function NotificationsScreen() {
 
     let message = "Bạn có chắc chắn muốn xóa tất cả thông báo không?";
     if (filterByChild) {
-      const name = selectedChild?.fullName || selectedChild?.name;
+      const name = selectedChild?.name;
       message = `Xóa ${personalCount} thông báo đang hiện${name ? ` (của ${name} và của bạn)` : ""}? Thông báo của con khác và thông báo chung của trung tâm vẫn được giữ lại.`;
     } else if (hasBroadcasts) {
       message = `Xóa ${personalCount} thông báo của bạn? Thông báo chung của trung tâm vẫn được giữ lại.`;
@@ -389,7 +389,7 @@ export default function NotificationsScreen() {
                   style={[styles.childChip, active && styles.childChipActive]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
-                  accessibilityLabel={`Xem thông báo của ${child.fullName || child.name}`}
+                  accessibilityLabel={`Xem thông báo của ${child.name}`}
                 >
                   <Text
                     style={[
@@ -397,7 +397,7 @@ export default function NotificationsScreen() {
                       active && styles.childChipTextActive,
                     ]}
                   >
-                    {child.fullName || child.name}
+                    {child.name}
                   </Text>
                 </TouchableOpacity>
               );
