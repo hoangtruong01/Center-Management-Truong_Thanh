@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   Logger,
   NotFoundException,
@@ -20,7 +22,7 @@ import { ClassEntity, ClassDocument, ClassSchema } from '../classes/schemas/clas
 
 import { isDuplicateKeyError } from '../utils/mongo-errors';
 import { ChatGateway } from '../chat/chat.gateway';
-import { PushService } from '../push/push.service';
+import { ADMIN_REPORT_KEY_PREFIX, PushService } from '../push/push.service';
 import {
   AUTHENTICATED_ROOM,
   NOTIFICATION_NEW_EVENT,
@@ -28,12 +30,29 @@ import {
   userRoom,
 } from './notification-events';
 
+/**
+ * POST /notifications/notify-admin (giữ cho app cũ): mỗi người tối đa 5 lần/phút,
+ * nội dung cắt ngắn, push chỉ hiện câu chung (xem pushTextFor).
+ */
+export const NOTIFY_ADMIN_LIMIT = 5;
+export const NOTIFY_ADMIN_WINDOW_MS = 60_000;
+export const NOTIFY_ADMIN_TITLE_MAX = 100;
+export const NOTIFY_ADMIN_BODY_MAX = 500;
+export const NOTIFY_ADMIN_RATE_LIMITED = 'NOTIFY_ADMIN_RATE_LIMITED';
+
+const clip = (s: string, max: number) => {
+  const t = (s ?? '').trim();
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+
 /** Dữ liệu tạo thông báo từ server: như DTO của client, thêm link do server đặt. */
 export type NotificationInput = CreateNotificationDto & { link?: string };
 
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
+  /** Mốc thời gian các lần gọi notify-admin gần đây, theo người gửi (bộ nhớ trong tiến trình). */
+  private readonly notifyAdminHits = new Map<string, number[]>();
 
   constructor(
     @InjectModel(Notification.name)
@@ -281,6 +300,50 @@ export class NotificationsService {
     // Chỉ xoá thông báo riêng của người gọi, không đụng thông báo chung.
     await this.model.deleteMany({ userId: user._id }).exec();
     return { message: 'Xóa tất cả thông báo thành công' };
+  }
+
+  /**
+   * Route notify-admin của app cũ: học sinh / phụ huynh / GV gửi tin cho mọi admin.
+   * Giới hạn theo người gửi, cắt ngắn nội dung, bỏ userId/studentId do client gửi, và
+   * gắn khoá admin-report:… để push chỉ hiện câu chung trên màn hình khoá.
+   */
+  async notifyAdminsFromUser(dto: CreateNotificationDto, sender: UserDocument) {
+    this.takeNotifyAdminSlot(sender._id.toString());
+    return this.notifyAdmins(
+      {
+        title: clip(dto.title, NOTIFY_ADMIN_TITLE_MAX) || 'Báo cáo mới',
+        body: clip(dto.body, NOTIFY_ADMIN_BODY_MAX),
+        type: dto.type ? clip(dto.type, 30) : undefined,
+      },
+      {
+        dedupeKey: `${ADMIN_REPORT_KEY_PREFIX}${sender._id.toString()}:${new Types.ObjectId().toString()}`,
+      },
+    );
+  }
+
+  private takeNotifyAdminSlot(senderId: string) {
+    const now = Date.now();
+    const since = now - NOTIFY_ADMIN_WINDOW_MS;
+    // Dọn người gửi đã hết cửa sổ để Map không phình.
+    for (const [id, hits] of this.notifyAdminHits) {
+      if (hits[hits.length - 1] <= since) this.notifyAdminHits.delete(id);
+    }
+    const hits = (this.notifyAdminHits.get(senderId) ?? []).filter((t) => t > since);
+    if (hits.length >= NOTIFY_ADMIN_LIMIT) {
+      const retryAfter = Math.max(1, Math.ceil((hits[0] + NOTIFY_ADMIN_WINDOW_MS - now) / 1000));
+      this.notifyAdminHits.set(senderId, hits);
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          code: NOTIFY_ADMIN_RATE_LIMITED,
+          message: `Bạn gửi quá nhiều lần. Thử lại sau ${retryAfter} giây.`,
+          retryAfter,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    hits.push(now);
+    this.notifyAdminHits.set(senderId, hits);
   }
 
   async notifyAdmins(

@@ -37,8 +37,11 @@ export class NotificationsController {
 
   @Post('notify-admin')
   @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Parent, UserRole.Student)
-  notifyAdmin(@Body() dto: CreateNotificationDto) {
-    return this.notificationsService.notifyAdmins(dto);
+  notifyAdmin(
+    @Body() dto: CreateNotificationDto,
+    @CurrentUser() user: UserDocument,
+  ) {
+    return this.notificationsService.notifyAdminsFromUser(dto, user);
   }
 
   @Post('notify-makeup')

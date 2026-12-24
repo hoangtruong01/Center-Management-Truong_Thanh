@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -10,6 +10,7 @@ import { CreateIncidentDto } from './dto/create-incident.dto';
 import { UpdateIncidentDto } from './dto/update-incident.dto';
 import { UserDocument } from '../users/schemas/user.schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { INCIDENT_KEY_PREFIX } from '../push/push.service';
 import { UserRole } from '../common/enums/role.enum';
 import { NOT_FOUND_MESSAGE, isObjectIdString, sameId } from '../common/authz';
 
@@ -29,6 +30,8 @@ interface FindAllFilters {
 
 @Injectable()
 export class IncidentsService {
+  private readonly logger = new Logger(IncidentsService.name);
+
   constructor(
     @InjectModel(Incident.name)
     private readonly incidentModel: Model<IncidentDocument>,
@@ -44,7 +47,28 @@ export class IncidentsService {
       reporterPhone: (user as any).phone || '',
       reporterRole: user.role,
     });
-    return incident.save();
+    const saved = await incident.save();
+    await this.notifyAdminsOfIncident(String(saved._id));
+    return saved;
+  }
+
+  /**
+   * Báo mọi admin có sự cố mới, mỗi sự cố 1 lần (khoá incident:<id>). Nội dung là câu
+   * chung, không chép mô tả của người báo. Lỗi chỉ ghi log, không làm hỏng việc tạo sự cố.
+   */
+  private async notifyAdminsOfIncident(incidentId: string): Promise<void> {
+    try {
+      await this.notificationsService.notifyAdmins(
+        {
+          title: 'Sự cố mới',
+          body: 'Có báo cáo sự cố mới. Mở ứng dụng để xem chi tiết.',
+          type: 'incident',
+        },
+        { dedupeKey: `${INCIDENT_KEY_PREFIX}${incidentId}` },
+      );
+    } catch (error) {
+      this.logger.warn(`Không gửi được thông báo sự cố mới: ${(error as Error).message}`);
+    }
   }
 
   async findAll(filters?: FindAllFilters): Promise<Incident[]> {
