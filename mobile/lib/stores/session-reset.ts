@@ -13,7 +13,6 @@ import { usePaymentRequestsStore } from "./payment-requests-store";
 import { usePaymentsStore } from "./payments-store";
 import { useScheduleStore } from "./schedule-store";
 import { useSessionsStore } from "./sessions-store";
-import { useTuitionStore } from "./tuition-store";
 import { useUsersStore } from "./users-store";
 import { useOfflineAttendanceStore } from "../offline/attendance-queue";
 import { usePendingPaymentsStore } from "../payments/pending-payments";
@@ -58,7 +57,6 @@ export function resetSessionStores() {
     usePaymentsStore,
     useScheduleStore,
     useSessionsStore,
-    useTuitionStore,
     useUsersStore,
   ];
 

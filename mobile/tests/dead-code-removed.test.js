@@ -47,4 +47,15 @@ test("users-store status matches UserStatus (active | pending | locked)", () => 
   assert.match(src, /status\?: "active" \| "pending" \| "locked";/);
 });
 
+test("tuition-store removed (no screen used it; payments go through payment-requests)", () => {
+  assert.ok(!fs.existsSync(path.join(ROOT, "lib/stores/tuition-store.ts")));
+  assert.ok(!/tuition-store/.test(read("lib/stores/index.ts")));
+  assert.ok(!/useTuitionStore/.test(read("lib/stores/session-reset.ts")));
+});
+
+test("payment-requests-store: no unused class requests (GET /payment-requests/class)", () => {
+  const src = read("lib/stores/payment-requests-store.ts");
+  assert.ok(!/fetchClassRequests|classRequests|ClassPaymentRequest/.test(src));
+});
+
 console.log(`${passed} passed`);
