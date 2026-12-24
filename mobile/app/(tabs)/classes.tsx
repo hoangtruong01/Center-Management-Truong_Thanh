@@ -138,7 +138,7 @@ export default function ClassesScreen() {
   const [studentSearchQuery, setStudentSearchQuery] = useState("");
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [studentsList, setStudentsList] = useState<
-    Array<{ _id: string; fullName?: string; name?: string; email: string }>
+    Array<{ _id: string; fullName?: string; name?: string; /** staff only; HS/PH get name only */ email?: string }>
   >([]);
 
   const isAdmin = user?.role === "admin";
@@ -1063,15 +1063,18 @@ export default function ClassesScreen() {
                         >
                           {item.fullName || item.name || "Chưa cập nhật"}
                         </Text>
-                        <Text
-                          style={{
-                            fontSize: 13,
-                            color: "#6B7280",
-                            marginTop: 2,
-                          }}
-                        >
-                          {item.email}
-                        </Text>
+                        {/* BE returns email only to staff (HS/PH get name only) */}
+                        {!!item.email && (
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              color: "#6B7280",
+                              marginTop: 2,
+                            }}
+                          >
+                            {item.email}
+                          </Text>
+                        )}
                       </View>
                       <Ionicons
                         name="person-circle-outline"

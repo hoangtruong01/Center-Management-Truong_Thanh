@@ -15,6 +15,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useChildrenStore } from "@/lib/stores/children-store";
 import { formatDateVN } from "@/lib/format/date";
+import { gradeCategoryLabel, gradeCategoryOf } from "@/lib/grades/category";
 import {
   gradingService,
   StudentGradeRecord,
@@ -26,16 +27,6 @@ const safeGoBack = () => {
   } else {
     router.replace("/(tabs)");
   }
-};
-
-const CATEGORY_LABELS: Record<string, string> = {
-  test_15p: "Kiểm tra 15 phút",
-  test_45p: "Kiểm tra 1 tiết",
-  test_60p: "Kiểm tra 1 tiết",
-  mid_term: "Thi giữa kỳ",
-  final_term: "Thi cuối kỳ",
-  assignment: "Bài tập về nhà",
-  other: "Khác",
 };
 
 export default function GradeDetailScreen() {
@@ -119,7 +110,7 @@ export default function GradeDetailScreen() {
   const groupedScores = useMemo(() => {
     const groups: Record<string, StudentGradeRecord[]> = {};
     classGrades.forEach((g) => {
-      const cat = g.gradingSheetId?.category || "other";
+      const cat = gradeCategoryOf(g);
       if (!groups[cat]) groups[cat] = [];
       groups[cat].push(g);
     });
@@ -195,7 +186,7 @@ export default function GradeDetailScreen() {
                   <View key={cat}>
                     <View style={styles.scoreRow}>
                       <Text style={styles.scoreLabel}>
-                        {CATEGORY_LABELS[cat] || cat}
+                        {gradeCategoryLabel(cat)}
                       </Text>
                       <View style={styles.multiScore}>
                         {groupedScores[cat].map((g, i) => (
