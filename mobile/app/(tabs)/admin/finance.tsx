@@ -21,6 +21,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFinanceStore } from "@/lib/stores/finance-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { checkExpenseDate } from "@/lib/finance/expense";
+import { paidRateText } from "@/lib/finance/class-health";
 import ExpenseDateField from "@/components/finance/ExpenseDateField";
 
 const { width } = Dimensions.get("window");
@@ -639,7 +640,7 @@ export default function FinanceScreen() {
                       </View>
                       <View style={{ flex: 1, alignItems: "center" }}>
                         <Text style={[styles.tableCell, { color: "#3B82F6", fontWeight: "600" }]}>
-                          {item.paidRate}%
+                          {paidRateText(item.paidRate)}
                         </Text>
                       </View>
                       <View style={{ flex: 1.2, alignItems: "flex-end" }}>

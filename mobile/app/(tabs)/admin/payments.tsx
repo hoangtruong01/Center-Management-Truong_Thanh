@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -18,6 +18,11 @@ import { moneyText } from "@/lib/format/numbers";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/lib/api";
+import {
+  PAYMENT_TABS,
+  filterPaymentsByTab,
+  summarizePayments,
+} from "@/lib/admin/payments-list";
 
 const { width } = Dimensions.get("window");
 
@@ -72,71 +77,40 @@ const statusConfig: Record<string, ReturnType<typeof getStatusConfig>> = {
   failed: getStatusConfig("failed"),
 };
 
-const statusTabs = [
-  { key: "all", label: "Tất cả" },
-  { key: "pending_cash", label: "Chờ xác nhận TM" },
-  { key: "success", label: "Đã thanh toán" },
-  { key: "pending", label: "Đang xử lý" },
-  { key: "cancelled", label: "Đã huỷ" },
-];
+const statusTabs = PAYMENT_TABS;
 
 export default function AdminPaymentsScreen() {
-  const [payments, setPayments] = useState<Payment[]>([]);
+  // Whole list from BE; tabs filter it here (BE ignores query params).
+  const [allPayments, setAllPayments] = useState<Payment[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState("all");
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
   const [isDetailVisible, setIsDetailVisible] = useState(false);
 
-  // Summary stats
-  const [summary, setSummary] = useState({
-    totalRevenue: 0,
-    totalPending: 0,
-    totalCompleted: 0,
-    totalCount: 0,
-  });
+  const payments = useMemo(
+    () => filterPaymentsByTab(allPayments, selectedStatus),
+    [allPayments, selectedStatus],
+  );
+  // Summary cards describe the whole list, whatever tab is open.
+  const summary = useMemo(() => summarizePayments(allPayments), [allPayments]);
 
   useEffect(() => {
     fetchPayments();
-  }, [selectedStatus]);
+  }, []);
 
   const fetchPayments = async () => {
     setIsLoading(true);
     try {
-      const params: any = { limit: 100 };
-      if (selectedStatus !== "all") {
-        params.status = selectedStatus;
-      }
-
-      const response = await api.get("/payments/admin/all", { params });
-      const data = response.data.data || response.data || [];
-      setPayments(Array.isArray(data) ? data : []);
-
-      if (selectedStatus === "all") {
-        calculateSummary(data);
-      }
+      const response = await api.get("/payments/admin/all");
+      const data = response.data?.data || response.data || [];
+      setAllPayments(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error("Error fetching payments:", error);
       Alert.alert("Lỗi", "Không thể tải danh sách thanh toán");
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const calculateSummary = (data: Payment[]) => {
-    const total = data.reduce(
-      (acc, p) => (p.status === "success" ? acc + (p.amount || 0) : acc),
-      0,
-    );
-    const pending = data.filter((p) => p.status === "pending_cash" || p.status === "pending").length;
-    const completed = data.filter((p) => p.status === "success").length;
-
-    setSummary({
-      totalRevenue: total,
-      totalPending: pending,
-      totalCompleted: completed,
-      totalCount: data.length,
-    });
   };
 
   const onRefresh = async () => {
