@@ -144,13 +144,9 @@ interface ClassesActions {
   clearError: () => void;
 }
 
+/** GET /classes chỉ đọc studentId; GV/HS/PH được BE tự giới hạn theo tài khoản đăng nhập. */
 interface FetchClassesParams {
-  page?: number;
-  limit?: number;
-  teacherId?: string;
-  branchId?: string;
-  status?: "active" | "inactive" | "completed";
-  search?: string;
+  studentId?: string;
 }
 
 interface CreateClassData {

@@ -60,8 +60,9 @@ interface FetchAttendanceParams {
   studentId?: string;
   classId?: string;
   sessionId?: string;
-  startDate?: string;
-  endDate?: string;
+  /** BE đọc from/to (ISO), không phải startDate/endDate. */
+  from?: string;
+  to?: string;
 }
 
 interface MarkAttendanceData {
@@ -87,8 +88,6 @@ interface MarkTimetableAttendanceData {
 interface FetchStatisticsParams {
   studentId?: string;
   classId?: string;
-  startDate?: string;
-  endDate?: string;
 }
 
 export const useAttendanceStore = create<AttendanceState & AttendanceActions>(

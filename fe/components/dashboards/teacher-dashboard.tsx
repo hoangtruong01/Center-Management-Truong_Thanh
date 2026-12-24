@@ -1509,8 +1509,8 @@ export default function TeacherDashboard({
 
   // Fetch data on mount
   useEffect(() => {
-    // Fetch classes taught by this teacher
-    fetchClasses({ teacherId: user.id });
+    // BE tự giới hạn lớp theo GV đăng nhập
+    fetchClasses();
 
     // Fetch schedule for this week (sessions)
     const { startDate, endDate } = getWeekRange();
