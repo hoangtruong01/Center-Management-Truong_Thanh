@@ -223,6 +223,7 @@ Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 
 - [ ] ★ Hồ sơ → Đổi mật khẩu, nhập sai mật khẩu hiện tại → hiện "Mật khẩu hiện tại không đúng". Mật khẩu mới "12345678" → bị từ chối vì quá phổ biến.
 - [ ] ★ Đổi đúng → vẫn ở lại web; trình duyệt thứ hai đang đăng nhập cùng tài khoản về màn đăng nhập ở thao tác tiếp theo.
 - [ ] Hồ sơ → Đăng xuất khỏi mọi thiết bị → xác nhận → cả 2 trình duyệt về màn đăng nhập.
+- [ ] Đăng nhập học sinh ở cơ sở thứ 2 → đăng xuất → màn đăng nhập chọn sẵn cơ sở thứ 2. Đăng nhập thất bại thì lần sau không đổi cơ sở chọn sẵn.
 
 **B. Admin**
 - [ ] ★ Lịch, ngày mai, bấm ô của lớp cố định → trong chi tiết lớp có khối "🚫 Nghỉ buổi này".
@@ -231,6 +232,7 @@ Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 
 - [ ] ★ Bấm lại ô đó → khối "Buổi này đang nghỉ" có lý do; "Khôi phục buổi" → ô trở lại bình thường, có câu nhắc "Học sinh chưa được báo lại, hãy nhắn lớp nếu cần".
 - [ ] Ô hôm qua, hoặc hôm nay đã qua giờ bắt đầu → không có khối Nghỉ / Khôi phục.
 - [ ] Xem theo tháng → ô nghỉ vẫn hiện "Nghỉ · lý do".
+- [ ] ★ Sửa buổi học, đổi giờ ngay khi vừa mở (mạng chậm càng dễ thấy) → giờ vừa đổi vẫn còn, không nhảy về giá trị cũ khi danh sách lớp tải xong.
 - [ ] ★ Xoá một cơ sở còn lớp học → bị chặn, hiện "Cơ sở còn lớp học hoặc tài khoản. Hãy chuyển sang Tạm ngưng thay vì xoá."; cơ sở vẫn còn.
 - [ ] ★ Thanh toán, tab lịch sử: mặc định "Từ ngày" là 90 ngày trước, "Đến ngày" là hôm nay. Đổi "Từ ngày" sang một năm trước → hiện thêm giao dịch cũ (nếu có). Bấm "90 ngày gần nhất" → về khoảng mặc định.
 
@@ -238,6 +240,7 @@ Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 
 - [ ] ★ Thời khoá biểu, tuần có buổi vừa cho nghỉ → ô đó xám, gạch ngang, nhãn "Nghỉ · GV ốm".
 - [ ] ★ Bấm vào ô nghỉ → KHÔNG mở bảng điểm danh.
 - [ ] Sau khi admin khôi phục buổi, tải lại trang → ô trở lại bình thường, mở được điểm danh.
+- [ ] ★ Chấm điểm: bấm "Chấm Điểm" phiếu A rồi bấm nhanh phiếu B → nút mờ trong lúc tải, không mở nhầm danh sách học sinh của phiếu kia.
 
 **D. Học sinh**
 - [ ] ★ Lịch trên trang chủ: buổi bị cho nghỉ hiện "🚫 Nghỉ", KHÔNG hiện "Vắng".
@@ -275,6 +278,8 @@ Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 
 | Admin cho lớp nghỉ một buổi trong lịch cố định ("Nghỉ buổi này"), hoặc huỷ một buổi đã duyệt: học sinh, phụ huynh và giáo viên nhận thông báo "Lớp nghỉ học" kèm ngày giờ và lý do. Buổi đã bắt đầu hoặc đã điểm danh thì không cho nghỉ. Khôi phục buổi thì không gửi thông báo lại. | Admin, giáo viên, học sinh, phụ huynh |
 | Trên lịch, buổi bị huỷ hiện "Nghỉ" thay vì biến mất hoặc hiện như có học. Học sinh không còn bị hiện "Vắng" vào ngày lớp nghỉ hoặc buổi chưa được duyệt. | Mọi người |
 | Đổi mật khẩu, bị admin đặt lại mật khẩu hoặc bị khoá: mọi thiết bị đang đăng nhập tài khoản đó bị đăng xuất. | Mọi người |
+| Màn hình đăng nhập (web) nhớ cơ sở của lần đăng nhập thành công gần nhất và chọn sẵn cơ sở đó. Chỉ lưu mã cơ sở trên trình duyệt, không lưu email hay mật khẩu. Admin không chọn cơ sở nên không ảnh hưởng. | Giáo viên, học sinh, phụ huynh |
+| Thông báo đẩy trên màn hình khoá chỉ còn câu chung (ví dụ điểm danh, chuyển lớp), không ghi lý do nghỉ buổi hay nội dung chi tiết. Nội dung đầy đủ xem trong ứng dụng. | Mọi người dùng app |
 
 ---
 
@@ -286,6 +291,7 @@ Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 
   - **Tải tài liệu** trên app cũ vốn đã lỗi từ trước (app gửi mã đăng nhập trên đường dẫn, backend chưa từng nhận cách này). App mới đã sửa.
   - **Giáo viên đăng tài liệu** trên app cũ vốn đã lỗi từ trước (app gửi sai địa chỉ). App mới đã sửa.
   - **Thông báo học bù:** backend mới tự báo học sinh và phụ huynh khi buổi bù được duyệt. Nếu admin tạo buổi bù bằng app **cũ**, app cũ vẫn gửi thêm một thông báo nữa, nên phụ huynh nhận 2 lần. Trong thời gian chuyển đổi, admin nên tạo buổi bù trên web.
+  - **Phản hồi sự cố:** backend mới tự báo người đã báo sự cố khi admin chuyển sang "Đang xử lý", "Đã giải quyết" hoặc "Từ chối" (push trên màn hình khoá chỉ có câu chung, ghi chú của admin xem trong app). Nếu admin cập nhật sự cố bằng app mobile **cũ**, app cũ vẫn tự gửi thêm một thông báo, nên người báo nhận 2 lần, và thông báo của app cũ vẫn hiện nguyên ghi chú trên màn hình khoá. Trong thời gian chuyển đổi, admin nên xử lý sự cố trên web.
   - **Màn tài khoản của admin** trên app cũ: nút "Vô hiệu hóa / Kích hoạt" vốn đã lỗi từ trước (app gửi sai trường). App mới đã sửa thành Khoá / Mở khoá / Duyệt.
   - **Thông báo điểm danh** trên app cũ: app cũ tự gửi thông báo cho học sinh, không gửi cho phụ huynh. App mới để máy chủ gửi cho cả hai. Xem mục 1.6.
 - Thứ tự deploy: **backend trước**, rồi mới phát hành app mới. Nếu web lên trước backend vài phút: điểm danh trên web vẫn lưu được nhưng chưa gửi thông báo, chưa có cảnh báo học sinh trùng lịch, và đăng nhập web tự thử lại theo cách cũ (xem dòng dưới).
@@ -319,6 +325,7 @@ Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 
   - Gợi ý đổi mật khẩu khi đăng nhập bằng mật khẩu cũ yếu (SEC-03 3.5, phần C).
   - BE-16: quy tắc chia lương.
   - Biên lai học phí cho phụ huynh.
-- e2e: toàn bộ xanh (902/902 tại 28f39b0).
+  - Lint web (nhóm phong cách) sau khi nâng `eslint-config-next` 16.5.3: hàm gọi trước dòng khai báo, đồng bộ state trong effect, `Date.now()` khi render, 13 chỗ `window.location.href` đến `/payment` và `/admin/payments` (nên đổi sang `router.push`); cộng với `no-explicit-any` và `unused-vars` có từ trước. Bước lint của CI web đang để `continue-on-error: true` nên không làm đỏ CI; dọn xong thì bỏ cờ này.
+- e2e: toàn bộ xanh (933/933 tại e83eb23).
 - Test chập chờn đã biết: `test/sessions-access.e2e-spec.ts` › "POST /sessions/bulk: admin => mọi buổi approved; GV => mọi buổi pending" từng đỏ 1 lần khi chạy cả bộ test lúc máy nặng. Chạy riêng file 12 lần và chạy lại cả bộ 2 lần đều xanh. Nếu gặp lại: chạy lại riêng file; đỏ lặp lại thì lưu toàn bộ output gửi BE.
 - `POST /notifications/notify-makeup` (body không có DTO) chỉ còn app mobile cũ gọi. Xoá khi không còn ai dùng app cũ.
