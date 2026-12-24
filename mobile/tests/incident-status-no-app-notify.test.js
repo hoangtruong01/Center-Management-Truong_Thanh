@@ -26,6 +26,15 @@ test("admin incidents: no app-side notification to the reporter", () => {
   assert.match(src, /adminNote: resolution/, "note still saved on the incident");
 });
 
+test("admin incidents: Từ chối sends the note just typed, other status changes do not", () => {
+  const src = code("app/(tabs)/admin/incidents.tsx");
+  const fn = src.slice(src.indexOf("const handleUpdateStatus"), src.indexOf("const handleResolve"));
+  assert.match(fn, /const note = resolution\.trim\(\);/);
+  assert.match(fn, /\.\.\.\(newStatus === "rejected" && note \? \{ adminNote: note \} : \{\}\)/);
+  assert.match(fn, /status: newStatus,/);
+  assert.match(src, /handleUpdateStatus\(selectedIncident, "rejected"\)/);
+});
+
 test("branches store: no console.log of API data", () => {
   assert.doesNotMatch(code("lib/stores/branches-store.ts"), /console\.log\(/);
 });

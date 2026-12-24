@@ -136,7 +136,13 @@ export default function AdminIncidentsScreen() {
     newStatus: IncidentStatus,
   ) => {
     try {
-      await updateIncident(incident._id, { status: newStatus });
+      // "Từ chối": send the note the admin just typed (the box is prefilled
+      // with the old note), so the BE tells the reporter the current reason.
+      const note = resolution.trim();
+      await updateIncident(incident._id, {
+        status: newStatus,
+        ...(newStatus === "rejected" && note ? { adminNote: note } : {}),
+      });
 
       // BE (21fa44d) notifies the reporter itself on a status change, with a
       // generic lock-screen text; the app must not send its own.
