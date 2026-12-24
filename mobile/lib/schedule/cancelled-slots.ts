@@ -70,3 +70,40 @@ export function cancelledSlotFields(reason: string | undefined) {
     ? {}
     : { sessionStatus: "cancelled", isCancelledSlot: true, cancelReason: reason };
 }
+
+// ---- loading cancelled sessions for students / parents ----------------------
+
+/**
+ * One week of cancelled sessions per viewer. A parent gets the cancellations
+ * of ALL their children in one call (BE scopes /sessions/schedule to the
+ * parent), so the key is the signed-in user + week, not the selected child:
+ * switching child reuses it.
+ */
+export function cancelledCacheKey(userId: string, weekStartISO: string): string {
+  return `${userId}|${weekStartISO}`;
+}
+
+export type CancelledFetch = () => Promise<unknown[]>;
+
+/**
+ * Cached list unless `force` (pull to refresh). On a network/server error keep
+ * what we had (this week's cache, else the previous list): dropping it would
+ * turn past "Nghỉ" slots back into an automatic "Vắng".
+ */
+export async function loadCancelledSessions(
+  cache: Map<string, unknown[]>,
+  key: string,
+  fetcher: CancelledFetch,
+  previous: unknown[],
+  force = false,
+): Promise<unknown[]> {
+  if (!force && cache.has(key)) return cache.get(key)!;
+  try {
+    const data = await fetcher();
+    const list = Array.isArray(data) ? data : [];
+    cache.set(key, list);
+    return list;
+  } catch {
+    return cache.get(key) ?? previous;
+  }
+}

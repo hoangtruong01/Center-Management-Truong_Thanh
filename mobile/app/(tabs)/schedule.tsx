@@ -1,5 +1,5 @@
 import { toLocalDateString, toLocalNoonISO } from "@/lib/date";
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -60,9 +60,11 @@ import {
   type TimetableItem,
 } from "@/lib/schedule/constants";
 import {
+  cancelledCacheKey,
   cancelledReason,
   cancelledSlotFields,
   cancelledSlotIndex,
+  loadCancelledSessions,
 } from "@/lib/schedule/cancelled-slots";
 
 const onlyCancelled = (data: unknown): any[] =>
@@ -138,6 +140,10 @@ export default function ScheduleScreen() {
     () => cancelledSlotIndex(weekCancelledSessions),
     [weekCancelledSessions],
   );
+  // Student/parent: cancelled sessions per week (kept on error, reused when a
+  // parent switches child), plus the last list shown.
+  const cancelledCache = useRef(new Map<string, unknown[]>());
+  const lastCancelled = useRef<unknown[]>([]);
   const [showCreateSessionModal, setShowCreateSessionModal] = useState(false);
   const [sessionForm, setSessionForm] = useState({
     branchId: "",
@@ -204,7 +210,8 @@ export default function ScheduleScreen() {
     }
   }, [isAdmin]);
 
-  const loadSchedule = async () => {
+  /** force: pull to refresh (skip the week cache). */
+  const loadSchedule = async (force = false) => {
     if (!user) return;
 
     if (user.role === "teacher" || user.role === "admin") {
@@ -260,9 +267,13 @@ export default function ScheduleScreen() {
       await fetchClasses();
       // Also fetch sessions for attendance status
       const { startDate, endDate } = getWeekRange(currentWeekStart);
-      await fetchStudentSchedule(user._id, startDate, endDate);
-      // /sessions/student leaves cancelled sessions out; get them separately.
-      setWeekCancelledSessions(await fetchCancelled(startDate, endDate));
+      // /sessions/student leaves cancelled sessions out; get them separately,
+      // in parallel.
+      const [, cancelled] = await Promise.all([
+        fetchStudentSchedule(user._id, startDate, endDate),
+        getCancelled(startDate, endDate, force),
+      ]);
+      showCancelled(cancelled);
       // Fetch attendance records for student
       try {
         const attendanceRes = await api.get("/attendance", {
@@ -286,13 +297,15 @@ export default function ScheduleScreen() {
         await fetchClasses(undefined, cId);
         if (!isCurrentChild()) return;
         const { startDate, endDate } = getWeekRange(currentWeekStart);
-        await fetchStudentSchedule(cId, startDate, endDate);
+        // Cancelled sessions of all the parent's children (one list per week,
+        // reused across children); matched by classId, so only the selected
+        // child's classes are affected.
+        const [, cancelled] = await Promise.all([
+          fetchStudentSchedule(cId, startDate, endDate),
+          getCancelled(startDate, endDate, force),
+        ]);
         if (!isCurrentChild()) return;
-        // Cancelled sessions of all the parent's children; matched by classId,
-        // so only the selected child's classes are affected.
-        const cancelled = await fetchCancelled(startDate, endDate);
-        if (!isCurrentChild()) return;
-        setWeekCancelledSessions(cancelled);
+        showCancelled(cancelled);
         // Fetch attendance records for child
         try {
           const attendanceRes = await api.get("/attendance", {
@@ -313,19 +326,31 @@ export default function ScheduleScreen() {
   };
 
   const onRefresh = async () => {
-    await loadSchedule();
+    await loadSchedule(true);
   };
 
-  /** Cancelled sessions in the range (GET /sessions/schedule?status=cancelled). */
-  async function fetchCancelled(startDate: string, endDate: string) {
-    try {
-      const res = await api.get("/sessions/schedule", {
-        params: { startDate, endDate, status: "cancelled" },
-      });
-      return Array.isArray(res.data) ? res.data : [];
-    } catch {
-      return [];
-    }
+  /**
+   * Cancelled sessions of the week (GET /sessions/schedule?status=cancelled).
+   * Cached per user + week; on error the last list stays (no false "Vắng").
+   */
+  function getCancelled(startDate: string, endDate: string, force: boolean) {
+    return loadCancelledSessions(
+      cancelledCache.current,
+      cancelledCacheKey(user?._id ?? "", startDate),
+      async () => {
+        const res = await api.get("/sessions/schedule", {
+          params: { startDate, endDate, status: "cancelled" },
+        });
+        return Array.isArray(res.data) ? res.data : [];
+      },
+      lastCancelled.current,
+      force,
+    );
+  }
+
+  function showCancelled(list: unknown[]) {
+    lastCancelled.current = list;
+    setWeekCancelledSessions(list as any[]);
   }
 
   // Generate dates for the week

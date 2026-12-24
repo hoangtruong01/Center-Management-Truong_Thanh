@@ -85,4 +85,63 @@ test("views show the label; teacher cannot open attendance on a cancelled slot",
   assert.ok(t.includes('isOff ? "Nghỉ"'));
 });
 
-console.log(`${passed} passed`);
+// ---- loading for students / parents (async) ----
+const atest = async (name, fn) => {
+  try { await fn(); passed++; console.log("ok  ", name); }
+  catch (e) { console.log("FAIL", name, "\n   ", e.message); process.exitCode = 1; }
+};
+
+(async () => {
+  await atest("cache key is user + week (a parent switching child reuses it)", async () => {
+    assert.equal(C.cancelledCacheKey("p1", "2026-12-21T00:00"), "p1|2026-12-21T00:00");
+  });
+
+  await atest("first load fetches and caches; next load reuses without calling", async () => {
+    const cache = new Map();
+    let calls = 0;
+    const fetcher = async () => { calls++; return [{ _id: "s1" }]; };
+    const a = await C.loadCancelledSessions(cache, "p1|w1", fetcher, []);
+    const b = await C.loadCancelledSessions(cache, "p1|w1", fetcher, []);
+    assert.equal(calls, 1);
+    assert.deepEqual(a, [{ _id: "s1" }]);
+    assert.strictEqual(a, b);
+  });
+
+  await atest("force (pull to refresh) fetches again and replaces the cache", async () => {
+    const cache = new Map([["p1|w1", [{ _id: "old" }]]]);
+    const out = await C.loadCancelledSessions(cache, "p1|w1", async () => [{ _id: "new" }], [], true);
+    assert.deepEqual(out, [{ _id: "new" }]);
+    assert.deepEqual(cache.get("p1|w1"), [{ _id: "new" }]);
+  });
+
+  await atest("error keeps this week's cached list (no false Vắng)", async () => {
+    const cache = new Map([["p1|w1", [{ _id: "kept" }]]]);
+    const out = await C.loadCancelledSessions(cache, "p1|w1", async () => { throw new Error("offline"); }, [{ _id: "prev" }], true);
+    assert.deepEqual(out, [{ _id: "kept" }]);
+  });
+
+  await atest("error with nothing cached keeps the previous list, never []", async () => {
+    const cache = new Map();
+    const prev = [{ _id: "prev" }];
+    const out = await C.loadCancelledSessions(cache, "p1|w2", async () => { throw new Error("500"); }, prev);
+    assert.strictEqual(out, prev);
+    assert.equal(cache.has("p1|w2"), false); // failure not cached: next visit retries
+  });
+
+  await atest("non-array response is treated as empty", async () => {
+    const out = await C.loadCancelledSessions(new Map(), "k", async () => null, [{ _id: "x" }]);
+    assert.deepEqual(out, []);
+  });
+
+  await atest("screen: parallel load, cache + keep-on-error, refresh forces", async () => {
+    const src = read("app/(tabs)/schedule.tsx");
+    assert.ok(/Promise\.all\(\[\s*fetchStudentSchedule\(user\._id, startDate, endDate\),\s*getCancelled\(startDate, endDate, force\)/.test(src));
+    assert.ok(/Promise\.all\(\[\s*fetchStudentSchedule\(cId, startDate, endDate\),\s*getCancelled\(startDate, endDate, force\)/.test(src));
+    assert.ok(src.includes("loadCancelledSessions("));
+    assert.ok(src.includes("await loadSchedule(true);"));
+    assert.ok(!/fetchCancelled/.test(src));
+  });
+
+  console.log(`${passed} passed`);
+})();
+
