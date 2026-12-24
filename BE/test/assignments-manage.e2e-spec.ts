@@ -112,7 +112,7 @@ describe('Giao, sửa, xoá bài tập (e2e)', () => {
     await mkClass('c9B', 'teacher1', ['student2']);
     await mkClass('c8C', 'teacher2', []);
 
-    for (const key of ['admin', 'teacher1', 'teacher2', 'student1']) {
+    for (const key of ['admin', 'teacher1', 'teacher2', 'student1', 'parent1']) {
       const res = await http()
         .post('/auth/login')
         .send({ email: `${key}@am.test`, password: 'Test123!' })
@@ -429,6 +429,27 @@ describe('Giao, sửa, xoá bài tập (e2e)', () => {
 
       expect(await files.countDocuments({ assignmentId: new Types.ObjectId(id) })).toBe(2);
       expect([pending, attached].map(onDisk)).toEqual([true, true]);
+    });
+  });
+  describe('không lộ email GV cho HS/PH', () => {
+    it('HS/PH: GET /assignments/:id và /assignments/class/:id chỉ có createdBy.name', async () => {
+      const id = await createOk('teacher1', 'Bài kiểm tra email', 'c9A');
+      for (const who of ['student1', 'parent1']) {
+        const one = await http().get(`/assignments/${id}`).set(as(who)).expect(200);
+        expect(one.body.createdBy).toEqual({ _id: ids.teacher1, name: 'teacher1' });
+        const list = await http().get(`/assignments/class/${ids.c9A}`).set(as(who)).expect(200);
+        const row = list.body.find((a: { _id: string }) => a._id === id);
+        expect(row.createdBy).toEqual({ _id: ids.teacher1, name: 'teacher1' });
+        expect(JSON.stringify(one.body) + JSON.stringify(list.body)).not.toContain('teacher1@am.test');
+      }
+    });
+
+    it('GV/admin vẫn nhận createdBy.email', async () => {
+      const id = await createOk('teacher1', 'Bài kiểm tra email 2', 'c9A');
+      for (const who of ['teacher1', 'admin']) {
+        const one = await http().get(`/assignments/${id}`).set(as(who)).expect(200);
+        expect(one.body.createdBy.email).toBe('teacher1@am.test');
+      }
     });
   });
 });

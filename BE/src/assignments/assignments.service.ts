@@ -109,12 +109,22 @@ export class AssignmentsService {
     return ids.length;
   }
 
-  private populated(id: unknown) {
+  /**
+   * Trường của người tạo bài được trả về. HS/PH chỉ nhận tên, không lộ email GV;
+   * admin/GV giữ như cũ (name email).
+   */
+  private creatorFields(actor: Actor): string {
+    return actor.role === UserRole.Admin || actor.role === UserRole.Teacher
+      ? 'name email'
+      : 'name';
+  }
+
+  private populated(id: unknown, actor: Actor) {
     return this.assignmentModel
       .findById(id)
       .populate('classId', 'name')
       .populate('subjectId', 'name')
-      .populate('createdBy', 'name email');
+      .populate('createdBy', this.creatorFields(actor));
   }
 
   /**
@@ -135,7 +145,7 @@ export class AssignmentsService {
     // Báo HS trong lớp và PH; lỗi chỉ ghi log (xem AssignmentNotificationsService)
     await this.assignmentNotifications.notifyNewAssignment(assignment);
 
-    return this.populated(assignment._id).exec();
+    return this.populated(assignment._id, actor).exec();
   }
 
   /**
@@ -170,7 +180,7 @@ export class AssignmentsService {
       .find({ classId: new Types.ObjectId(classId) })
       .populate('classId', 'name')
       .populate('subjectId', 'name')
-      .populate('createdBy', 'name email')
+      .populate('createdBy', this.creatorFields(actor))
       .sort({ dueDate: -1 })
       .exec();
   }
@@ -184,7 +194,7 @@ export class AssignmentsService {
     if (!this.authz.isAdmin(actor)) {
       await this.authz.assertClassMember(actor, toIdString(lite.classId) ?? '');
     }
-    const assignment = await this.populated(id).exec();
+    const assignment = await this.populated(id, actor).exec();
     if (!assignment) this.notFound();
 
     if (actor.role !== UserRole.Admin && actor.role !== UserRole.Teacher) {
