@@ -210,6 +210,42 @@ Chuẩn bị: 2 điện thoại; 4 tài khoản demo (admin, giáo viên, học 
 - [ ] Phụ huynh chưa liên kết con → trang chủ hiện "Chưa liên kết tài khoản con", không hiện mãi "Đang tải...".
 - [ ] Có thông báo "Lớp nghỉ học" của con.
 
+### 3.2 Kiểm tay trên web (bản mới)
+
+Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 tài khoản demo như mục 3.1; một lớp có lịch cố định vào ngày mai; một cơ sở còn lớp học. Dòng có ★ dễ hỏng nhất, làm trước.
+
+**A. Đăng nhập (mọi vai trò)**
+- [ ] ★ Tài khoản học sinh nhưng chọn vai trò "Giáo viên" → hiện "Tài khoản không đăng nhập được ở mục này", không vào được.
+- [ ] ★ Chọn sai cơ sở → hiện "Tài khoản không đăng nhập được ở cơ sở này".
+- [ ] ★ Sai mật khẩu 5 lần liền → báo bị tạm khoá kèm số phút chờ. Lần thứ 6 nhập ĐÚNG mật khẩu vẫn bị chặn.
+- [ ] Admin mở khoá hoặc cấp lại mật khẩu cho tài khoản đó → đăng nhập được ngay, không phải chờ.
+- [ ] ★ Trình duyệt 1 đang dùng tài khoản X; admin khoá X ở trình duyệt 2 → trình duyệt 1 về màn đăng nhập ở thao tác tiếp theo, hiện "Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại".
+
+**B. Admin**
+- [ ] ★ Lịch, ngày mai, bấm ô của lớp cố định → trong chi tiết lớp có khối "🚫 Nghỉ buổi này".
+- [ ] Để trống lý do → nút "Xác nhận nghỉ" không bấm được. Gõ quá 200 ký tự → bộ đếm đỏ, nút vẫn khoá.
+- [ ] ★ Nhập "GV ốm", xác nhận → báo thành công; ô đó hiện mờ, tên lớp gạch ngang, nhãn "Nghỉ · GV ốm"; ô không biến mất, không có thêm thẻ thứ hai.
+- [ ] ★ Bấm lại ô đó → khối "Buổi này đang nghỉ" có lý do; "Khôi phục buổi" → ô trở lại bình thường, có câu nhắc "Học sinh chưa được báo lại, hãy nhắn lớp nếu cần".
+- [ ] Ô hôm qua, hoặc hôm nay đã qua giờ bắt đầu → không có khối Nghỉ / Khôi phục.
+- [ ] Xem theo tháng → ô nghỉ vẫn hiện "Nghỉ · lý do".
+- [ ] ★ Xoá một cơ sở còn lớp học → bị chặn, hiện "Cơ sở còn lớp học hoặc tài khoản. Hãy chuyển sang Tạm ngưng thay vì xoá."; cơ sở vẫn còn.
+- [ ] ★ Thanh toán, tab lịch sử: mặc định "Từ ngày" là 90 ngày trước, "Đến ngày" là hôm nay. Đổi "Từ ngày" sang một năm trước → hiện thêm giao dịch cũ (nếu có). Bấm "90 ngày gần nhất" → về khoảng mặc định.
+
+**C. Giáo viên**
+- [ ] ★ Thời khoá biểu, tuần có buổi vừa cho nghỉ → ô đó xám, gạch ngang, nhãn "Nghỉ · GV ốm".
+- [ ] ★ Bấm vào ô nghỉ → KHÔNG mở bảng điểm danh.
+- [ ] Sau khi admin khôi phục buổi, tải lại trang → ô trở lại bình thường, mở được điểm danh.
+
+**D. Học sinh**
+- [ ] ★ Lịch trên trang chủ: buổi bị cho nghỉ hiện "🚫 Nghỉ", KHÔNG hiện "Vắng".
+- [ ] ★ Buổi đã qua mà giáo viên chưa điểm danh → để trống, không hiện "Vắng".
+- [ ] Buổi đã điểm danh → hiện đúng Có mặt / Vắng / Muộn.
+
+**E. Phụ huynh (có từ 2 con)**
+- [ ] ★ Lịch trên trang chủ: đổi qua lại giữa các con → buổi nghỉ của con nào chỉ hiện ở con đó, không hiện "Vắng" sai.
+- [ ] ★ Trang thanh toán: chọn từng con thì thấy đúng các khoản của con đó; con chỉ liên kết qua email học sinh cũng có trong danh sách.
+- [ ] Mở chi tiết một khoản đã trả → không hiện email của người trả.
+
 ---
 
 ## 4. Thay đổi người dùng sẽ thấy (cần báo trước)
