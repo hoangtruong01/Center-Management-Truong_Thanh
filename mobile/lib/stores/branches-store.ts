@@ -75,17 +75,13 @@ export const useBranchesStore = create<BranchesState>()(
         const currentSelected = get().selectedBranch;
         set({ isLoading: true, error: null });
         try {
-          console.log("Fetching branches from API...");
           const response = await api.get("/branches");
-          console.log("Branches API response:", response.data);
 
           const rawBranches = Array.isArray(response.data)
             ? response.data
             : response.data.branches || [];
 
-          console.log("Raw branches count:", rawBranches.length);
           const normalizedBranches: Branch[] = rawBranches.map(normalizeBranch);
-          console.log("Normalized branches count:", normalizedBranches.length);
 
           let nextSelected: Branch | null = null;
           if (normalizedBranches.length > 0) {
