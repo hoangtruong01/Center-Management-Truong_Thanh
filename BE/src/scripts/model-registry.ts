@@ -21,6 +21,7 @@ import { GradingSheetSchema } from '../grades/schemas/grading-sheet.schema';
 import { IncidentSchema } from '../incidents/schemas/incident.schema';
 import { InviteTokenSchema } from '../invites/schemas/invite-token.schema';
 import { InvoiceSchema } from '../tuition/schemas/invoice.schema';
+import { LoginAttemptSchema } from '../auth/login-attempts/login-attempt.schema';
 import { MessageSchema } from '../chat/schemas/message.schema';
 import { NotificationSchema } from '../notifications/schemas/notification.schema';
 import { OrderSchema } from '../orders/schemas/order.schema';
@@ -58,6 +59,7 @@ export const MODEL_REGISTRY: RegisteredModel[] = [
   { name: 'Incident', schema: IncidentSchema },
   { name: 'InviteToken', schema: InviteTokenSchema },
   { name: 'Invoice', schema: InvoiceSchema },
+  { name: 'LoginAttempt', schema: LoginAttemptSchema },
   { name: 'Message', schema: MessageSchema },
   { name: 'Notification', schema: NotificationSchema },
   { name: 'Order', schema: OrderSchema },

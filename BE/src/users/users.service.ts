@@ -15,6 +15,7 @@ import { UserRole } from '../common/enums/role.enum';
 import { UserStatus } from '../common/enums/user-status.enum';
 import { SUBJECT_LIST } from '../common/enums/subject.enum';
 import { emailMatcher, normalizeEmail } from '../common/email-match';
+import { LoginAttemptsService } from '../auth/login-attempts/login-attempts.service';
 import {
   AccessPolicyService,
   NOT_FOUND_MESSAGE,
@@ -43,6 +44,7 @@ export class UsersService {
   constructor(
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     private readonly policy: AccessPolicyService,
+    private readonly loginAttempts: LoginAttemptsService,
   ) {}
 
   // Sinh mã số tự động cho học sinh, giáo viên, phụ huynh
@@ -269,9 +271,11 @@ export class UsersService {
     dto: UpdateUserDto,
     opts: { keepSessions?: boolean } = {},
   ): Promise<User> {
+    // Tính trước: dto.password bị xoá khỏi dto ngay bên dưới (đổi thành passwordHash).
+    const passwordChanged = Boolean(dto.password);
     const revoke =
       !opts.keepSessions &&
-      (Boolean(dto.password) ||
+      (passwordChanged ||
         dto.status === UserStatus.Locked ||
         dto.status === UserStatus.Pending);
     if (dto.childEmail !== undefined) {
@@ -291,6 +295,10 @@ export class UsersService {
       .select('-passwordHash')
       .exec();
     if (!updated) throw new NotFoundException('User not found');
+    // SEC-03 (3.3): đặt mật khẩu mới (admin reset / đổi mật khẩu) hoặc mở khoá → bỏ khoá đăng nhập.
+    if (passwordChanged || dto.status === UserStatus.Active) {
+      await this.loginAttempts.clear(updated.email);
+    }
     return updated;
   }
 

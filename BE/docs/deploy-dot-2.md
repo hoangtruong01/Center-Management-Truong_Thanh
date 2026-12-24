@@ -183,6 +183,7 @@ Các lệnh `npm run ...` chạy trong thư mục `BE`, sau `npm run build`, v�
 | Phụ huynh chỉ thấy con đã được liên kết bằng email của con hoặc do admin gán. Phụ huynh chỉ được ghép theo số điện thoại hoặc tên sẽ không còn thấy con, xem mục 1.5. | Phụ huynh, admin |
 | Giáo viên xem danh sách người dùng chỉ thấy tên và mã, không còn số điện thoại, ngày sinh, học bổng. | Giáo viên |
 | Nhập danh sách người dùng chỉ nhận file `.xlsx`. File `.xls` hoặc `.csv` cần mở bằng Excel rồi lưu lại dạng `.xlsx`. Trước đây các file này cũng chưa từng nhập được. | Admin |
+| Đăng nhập sai 5 lần trong 15 phút thì tài khoản bị tạm khoá 15 phút; admin đặt lại mật khẩu (hoặc mở khoá tài khoản) sẽ mở ngay. | Mọi người dùng, admin |
 
 ---
 

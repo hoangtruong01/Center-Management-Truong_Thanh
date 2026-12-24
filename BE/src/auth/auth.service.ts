@@ -27,6 +27,7 @@ import {
   sessionRevokedError,
 } from './jwt.strategy';
 import { sameId } from '../common/authz';
+import { LoginAttemptsService } from './login-attempts/login-attempts.service';
 
 /** SEC-03 (3.4): lỗi khi mật khẩu đúng nhưng chọn sai vai trò / cơ sở ở màn đăng nhập. */
 export const AUTH_ERROR = {
@@ -65,6 +66,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly invitesService: InvitesService,
     private readonly approvalsService: ApprovalsService,
+    private readonly loginAttempts: LoginAttemptsService,
   ) {}
 
   private extractUserId(user: UserIdentity): string {
@@ -174,8 +176,14 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
+    // SEC-03 (3.3): đang khoá thì 429 trước cả bước so mật khẩu (kể cả mật khẩu đúng).
+    await this.loginAttempts.assertNotLocked(dto.email);
     const user = await this.validateUser(dto.email, dto.password);
-    if (!user) throw new UnauthorizedException('Invalid credentials');
+    if (!user) {
+      // Email không có cũng đếm như sai mật khẩu. Lần sai thứ 5 ném 429.
+      await this.loginAttempts.recordFailure(dto.email);
+      throw new UnauthorizedException('Invalid credentials');
+    }
     if (user.status !== UserStatus.Active) {
       throw new UnauthorizedException('User is not active');
     }
@@ -200,6 +208,8 @@ export class AuthService {
         message: 'Tài khoản không đăng nhập được ở cơ sở này',
       });
     }
+    // Đăng nhập thành công: xoá bộ đếm. Sai vai trò/cơ sở ở trên không đếm, không xoá.
+    await this.loginAttempts.clear(dto.email);
     const tokens = this.signTokens(user);
     const sanitizedUser = this.sanitize(user);
     return {

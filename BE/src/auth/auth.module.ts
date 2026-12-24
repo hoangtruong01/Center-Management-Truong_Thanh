@@ -8,12 +8,14 @@ import { JwtStrategy } from './jwt.strategy';
 import { InvitesModule } from '../invites/invites.module';
 import { ApprovalsModule } from '../approvals/approvals.module';
 import { getJwtConfig } from '../config/jwt.config';
+import { LoginAttemptsModule } from './login-attempts/login-attempts.module';
 
 @Module({
   imports: [
     UsersModule,
     InvitesModule,
     ApprovalsModule,
+    LoginAttemptsModule,
     PassportModule,
     JwtModule.registerAsync({
       useFactory: () => getJwtConfig(),
