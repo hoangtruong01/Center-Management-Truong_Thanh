@@ -20,7 +20,7 @@ import { useAuthStore } from "@/lib/stores/auth-store";
 import { serverMessage } from "@/lib/offline/attendance-queue";
 import { saveTokensFromResponse } from "@/lib/auth/session-tokens";
 
-const MIN_LENGTH = 6; // same rule as the server (ChangePasswordDto)
+const MIN_LENGTH = 8; // same rule as the server (ChangePasswordDto, SEC-03 3.5)
 const MAX_LENGTH = 128;
 
 /**

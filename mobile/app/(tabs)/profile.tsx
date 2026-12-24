@@ -200,8 +200,8 @@ export default function ProfileScreen() {
       Alert.alert("Lỗi", "Vui lòng nhập mật khẩu hiện tại");
       return;
     }
-    if (!passwordForm.newPassword || passwordForm.newPassword.length < 6) {
-      Alert.alert("Lỗi", "Mật khẩu mới phải có ít nhất 6 ký tự");
+    if (!passwordForm.newPassword || passwordForm.newPassword.length < 8) {
+      Alert.alert("Lỗi", "Mật khẩu mới phải có ít nhất 8 ký tự");
       return;
     }
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
@@ -594,7 +594,7 @@ export default function ProfileScreen() {
               <Ionicons name="key-outline" size={20} color="#6B7280" />
               <TextInput
                 style={styles.formInput}
-                placeholder="Nhập mật khẩu mới (ít nhất 6 ký tự)"
+                placeholder="Nhập mật khẩu mới (ít nhất 8 ký tự)"
                 placeholderTextColor="#9CA3AF"
                 secureTextEntry
                 value={passwordForm.newPassword}

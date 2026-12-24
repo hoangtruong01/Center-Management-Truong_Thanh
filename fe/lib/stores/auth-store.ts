@@ -136,9 +136,9 @@ export function translateErrorMessage(
       if (
         msgLower.includes("weak") ||
         msgLower.includes("short") ||
-        msgLower.includes("6")
+        msgLower.includes("8")
       ) {
-        return "Mật khẩu phải có ít nhất 6 ký tự";
+        return "Mật khẩu phải có ít nhất 8 ký tự";
       }
       return "Mật khẩu không hợp lệ";
     }
