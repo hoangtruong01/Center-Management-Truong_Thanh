@@ -1,22 +1,6 @@
 import api from "../api"
 
-export interface SendNotificationParams {
-    userId?: string
-    title: string
-    body: string
-    type?: "info" | "success" | "warning" | "error"
-}
-
 export const notificationService = {
-    send: async (params: SendNotificationParams) => {
-        try {
-            const response = await api.post("/notifications", params)
-            return response.data
-        } catch (error) {
-            console.error("Lỗi thông báo:", error)
-            throw error
-        }
-    },
     delete: async (id: string) => {
         try {
             const response = await api.delete(`/notifications/${id}`);
@@ -33,15 +17,6 @@ export const notificationService = {
         } catch (error) {
             console.error("Lỗi xóa tất cả thông báo:", error);
             throw error;
-        }
-    },
-    notifyAdmin: async (params: SendNotificationParams) => {
-        try {
-            const response = await api.post("/notifications/notify-admin", params)
-            return response.data
-        } catch (error) {
-            console.error("Lỗi thông báo Admin:", error)
-            throw error
         }
     },
 };

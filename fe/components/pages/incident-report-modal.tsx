@@ -13,7 +13,6 @@ import {
   type IncidentType,
   type IncidentPlatform,
 } from "@/lib/stores/incidents-store";
-import { notificationService } from "@/lib/services/notificationService.service";
 
 interface IncidentReportModalProps {
   isOpen: boolean;
@@ -67,16 +66,7 @@ export default function IncidentReportModal({
         description: description.trim(),
       });
 
-      // Gửi thông báo cho Admin
-      try {
-        await notificationService.notifyAdmin({
-          title: `[Báo cáo sự cố] ${INCIDENT_TYPE_LABELS[type]}`,
-          body: `Người gửi: ${userName} (${userRole})\nNền tảng: ${INCIDENT_PLATFORM_LABELS[platform]}\nMô tả: ${description.trim()}`,
-          type: "warning"
-        });
-      } catch (notifyErr) {
-        console.error("Lỗi khi gửi thông báo cho admin:", notifyErr);
-      }
+      // BE tự báo admin khi có sự cố mới, web không gửi thêm (tránh admin nhận 2 thông báo).
 
       setSuccess("Đã gửi báo cáo sự cố thành công!");
       setDescription("");
