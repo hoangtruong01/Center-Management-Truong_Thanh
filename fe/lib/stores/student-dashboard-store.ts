@@ -49,14 +49,6 @@ export interface StudentDashboardData {
     assessedAt: string;
   }>;
   attendanceStats: AttendanceStats;
-  tuitionStatus: Array<{
-    _id: string;
-    className: string;
-    amount: number;
-    period: string;
-    dueDate: string;
-    status: "pending" | "paid" | "overdue";
-  }>;
 }
 
 interface StudentDashboardState {
@@ -87,14 +79,12 @@ export const useStudentDashboardStore = create<
         sessionsRes,
         assessmentsRes,
         attendanceRes,
-        tuitionRes,
       ] = await Promise.allSettled([
         api.get("/classes", { params: { studentId } }),
         // BE trả mọi buổi của các lớp HS đang học (404 nếu không có quyền); lọc ở dưới
         api.get("/sessions", { params: { studentId } }),
         api.get("/assessments", { params: { studentId, limit: 10 } }),
         api.get("/attendance/statistics", { params: { studentId } }),
-        api.get("/tuition", { params: { studentId, status: "pending" } }),
       ]);
 
       // Process classes
@@ -153,23 +143,6 @@ export const useStudentDashboardStore = create<
           ? normalizeAttendanceStats(attendanceRes.value.data)
           : EMPTY_ATTENDANCE_STATS;
 
-      // Process tuition
-      const tuitionRaw =
-        tuitionRes.status === "fulfilled"
-          ? Array.isArray(tuitionRes.value.data)
-            ? tuitionRes.value.data
-            : tuitionRes.value.data.tuition || []
-          : [];
-
-      const tuitionStatus = tuitionRaw.map((t: any) => ({
-        _id: t._id,
-        className: t.class?.name || "—",
-        amount: t.amount,
-        period: t.period,
-        dueDate: t.dueDate,
-        status: t.status,
-      }));
-
       set({
         data: {
           classes: classes.map((c: any) => ({
@@ -184,7 +157,6 @@ export const useStudentDashboardStore = create<
           upcomingSessions,
           recentGrades,
           attendanceStats,
-          tuitionStatus,
         },
         isLoading: false,
       });

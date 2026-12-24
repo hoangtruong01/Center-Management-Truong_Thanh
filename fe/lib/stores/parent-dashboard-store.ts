@@ -75,14 +75,6 @@ export interface ParentDashboardData {
     createdAt: string;
   }>;
   attendanceStats: AttendanceStats;
-  tuitionStatus: Array<{
-    _id: string;
-    className: string;
-    amount: number;
-    period: string;
-    dueDate: string;
-    status: "pending" | "paid" | "overdue";
-  }>;
 }
 
 interface ParentDashboardState {
@@ -145,7 +137,6 @@ export const useParentDashboardStore = create<
             recentGrades: [],
             attendanceRecords: [],
             attendanceStats: EMPTY_ATTENDANCE_STATS,
-            tuitionStatus: [],
           },
           isLoading: false,
         });
@@ -158,16 +149,12 @@ export const useParentDashboardStore = create<
         sessionsRes,
         assessmentsRes,
         attendanceRes,
-        tuitionRes,
       ] = await Promise.allSettled([
         api.get("/classes", { params: { studentId: childId } }),
         // BE trả mọi buổi của các lớp con đang học (404 nếu không phải con mình); lọc ở dưới
         api.get("/sessions", { params: { studentId: childId } }),
         api.get("/assessments", { params: { studentId: childId, limit: 10 } }),
         api.get("/attendance/statistics", { params: { studentId: childId } }),
-        api.get("/tuition", {
-          params: { studentId: childId, status: "pending" },
-        }),
       ]);
 
       // Process classes
@@ -329,23 +316,6 @@ export const useParentDashboardStore = create<
           ? normalizeAttendanceStats(attendanceRes.value.data)
           : EMPTY_ATTENDANCE_STATS;
 
-      // Process tuition
-      const tuitionRaw =
-        tuitionRes.status === "fulfilled"
-          ? Array.isArray(tuitionRes.value.data)
-            ? tuitionRes.value.data
-            : tuitionRes.value.data.tuition || []
-          : [];
-
-      const tuitionStatus = tuitionRaw.map((t: any) => ({
-        _id: t._id,
-        className: t.class?.name || "—",
-        amount: t.amount,
-        period: t.period,
-        dueDate: t.dueDate,
-        status: t.status,
-      }));
-
       set({
         data: {
           child: childInfo,
@@ -364,7 +334,6 @@ export const useParentDashboardStore = create<
           recentGrades,
           attendanceRecords,
           attendanceStats,
-          tuitionStatus,
         },
         isLoading: false,
       });
