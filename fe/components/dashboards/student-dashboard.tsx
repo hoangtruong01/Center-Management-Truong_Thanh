@@ -1,4 +1,5 @@
 "use client";
+import AccountSecuritySection from "@/components/account/account-security-section";
 import { useState, useEffect, useMemo, useRef } from "react";
 import {
   LineChart,
@@ -675,6 +676,7 @@ function SettingsModal({
               </>
             )}
           </div>
+          <AccountSecuritySection />
         </div>
       </Card>
     </div>

@@ -1,4 +1,5 @@
 "use client";
+import AccountSecuritySection from "@/components/account/account-security-section";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { Bounce, ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -1230,6 +1231,7 @@ function SettingsModal({
               </>
             )}
           </div>
+          <AccountSecuritySection />
         </div>
       </Card>
     </div>

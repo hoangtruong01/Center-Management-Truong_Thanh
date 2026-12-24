@@ -245,7 +245,16 @@ interface AuthActions {
   clearError: () => void;
   setUser: (user: User) => void;
   refreshTokens: () => Promise<void>;
-  changePassword: (newPassword: string) => Promise<void>;
+  /**
+   * currentPassword: bắt buộc khi người dùng tự đổi; bỏ trống ở lần đổi bắt buộc.
+   * tokensRotated = false: BE cũ không trả token mới (khi đó nên đăng xuất).
+   */
+  changePassword: (
+    newPassword: string,
+    currentPassword?: string,
+  ) => Promise<{ tokensRotated: boolean }>;
+  /** POST /auth/logout-all rồi đăng xuất máy này. Lỗi thì ném Error, KHÔNG đăng xuất. */
+  logoutAll: () => Promise<void>;
   clearMustChangePassword: () => void;
   /** API báo tài khoản phải đổi mật khẩu (403 MUST_CHANGE_PASSWORD). */
   requireChangePassword: () => void;
@@ -345,13 +354,16 @@ export const useAuthStore = create<AuthState & AuthActions>()(
 
       // Không bật isLoading chung: trang chủ sẽ thay cả màn bằng vòng xoay tải và
       // làm mất hộp đổi mật khẩu. Hộp tự có trạng thái "Đang xử lý".
-      changePassword: async (newPassword: string) => {
+      changePassword: async (newPassword: string, currentPassword?: string) => {
         set({ error: null });
         try {
           const res = await api.post<{
             accessToken?: string;
             refreshToken?: string;
-          }>("/auth/change-password", { newPassword });
+          }>(
+            "/auth/change-password",
+            currentPassword ? { currentPassword, newPassword } : { newPassword },
+          );
           // SEC-03 (3.2): server mới trả token mới (tự đổi mật khẩu thu hồi token cũ).
           // Server cũ không trả: giữ token hiện tại.
           const { accessToken, refreshToken } = res.data ?? {};
@@ -365,16 +377,34 @@ export const useAuthStore = create<AuthState & AuthActions>()(
               ? { ...get().user!, mustChangePassword: false }
               : null,
           });
+          return { tokensRotated: Boolean(accessToken && refreshToken) };
         } catch (error: unknown) {
           const typedError = error as ApiErrorShape;
           const message =
-            typedError.response?.data?.message || "Đổi mật khẩu thất bại";
+            typedError.response?.status === 429
+              ? "Bạn thử quá nhiều lần. Vui lòng đợi một chút rồi thử lại."
+              : typedError.response?.data?.message || "Đổi mật khẩu thất bại";
           const normalizedMessage = Array.isArray(message)
             ? message.join(", ")
             : message;
           set({ error: normalizedMessage });
           throw new Error(normalizedMessage);
         }
+      },
+
+      logoutAll: async () => {
+        try {
+          await api.post("/auth/logout-all");
+        } catch (error: unknown) {
+          const typedError = error as ApiErrorShape;
+          const raw =
+            typedError.response?.status === 429
+              ? "Bạn thử quá nhiều lần. Vui lòng đợi một chút rồi thử lại."
+              : typedError.response?.data?.message ||
+                "Không đăng xuất được các thiết bị. Vui lòng thử lại.";
+          throw new Error(Array.isArray(raw) ? raw.join(", ") : raw);
+        }
+        get().logout();
       },
 
       clearMustChangePassword: () => {
