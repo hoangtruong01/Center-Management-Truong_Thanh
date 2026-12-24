@@ -222,6 +222,13 @@ export default function StudentScheduleView({
                     icon: "play-circle",
                     label: "Đang học",
                   };
+                case "no_status":
+                  // Ended with no attendance record: no label, never "Vắng".
+                  return {
+                    colors: ["#D1D5DB", "#9CA3AF"],
+                    icon: "",
+                    label: "",
+                  };
                 case "cancelled":
                   // Lesson cancelled by the centre: "Nghỉ · <lý do>"
                   return {
@@ -257,6 +264,7 @@ export default function StudentScheduleView({
                     >
                       {item.className}
                     </Text>
+                    {!!attendanceConfig.label && (
                     <View
                       style={[
                         styles.statusBadge,
@@ -277,6 +285,7 @@ export default function StudentScheduleView({
                         {attendanceConfig.label}
                       </Text>
                     </View>
+                    )}
                   </View>
                   <Text
                     style={styles.subject}

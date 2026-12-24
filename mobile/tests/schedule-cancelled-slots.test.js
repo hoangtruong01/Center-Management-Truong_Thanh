@@ -73,7 +73,7 @@ test("schedule screen applies it for every role", () => {
   assert.ok(marks.length >= 4, "expected 4 builders to use the index, got " + marks.length);
   // students/parents: /sessions/student skips cancelled → fetched separately
   assert.ok(src.includes('params: { startDate, endDate, status: "cancelled" }'));
-  assert.ok(src.includes('attendanceStatus = "cancelled";'));
+  assert.ok(src.includes("cancelled: cancelledIndex,"));
 });
 
 test("views show the label; teacher cannot open attendance on a cancelled slot", () => {

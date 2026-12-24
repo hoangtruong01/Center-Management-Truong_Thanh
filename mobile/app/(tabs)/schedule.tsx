@@ -66,6 +66,11 @@ import {
   cancelledSlotIndex,
   loadCancelledSessions,
 } from "@/lib/schedule/cancelled-slots";
+import {
+  approvedSlotKeys,
+  attendanceSlotIndex,
+  studentSlotStatus,
+} from "@/lib/schedule/student-slot-status";
 
 const onlyCancelled = (data: unknown): any[] =>
   Array.isArray(data)
@@ -802,6 +807,8 @@ export default function ScheduleScreen() {
 
     const dayIndex = selectedDate.getDay();
     const timetable: (TimetableItem & { attendanceStatus?: string })[] = [];
+    const attendanceBySlot = attendanceSlotIndex(studentAttendanceRecords);
+    const approvedSlots = approvedSlotKeys(sessions as any[]);
 
     // For parent, use selectedChild._id; for student, use user._id
     const targetStudentId =
@@ -834,80 +841,27 @@ export default function ScheduleScreen() {
       if (cls.schedule && cls.schedule.length > 0) {
         cls.schedule.forEach((sch) => {
           if (sch.dayOfWeek === dayIndex) {
-            // Check if there's attendance for this class and date from attendance records
-            let attendanceStatus: string | undefined = undefined;
-
-            // First, try to find attendance from studentAttendanceRecords
-            const attendanceRecord = studentAttendanceRecords.find((r) => {
-              // Check if attendance record matches this class
-              const recordClassId =
-                typeof r.sessionId === "object" && r.sessionId?.classId
-                  ? typeof r.sessionId.classId === "object"
-                    ? r.sessionId.classId._id
-                    : r.sessionId.classId
-                  : null;
-
-              // Also check by date
-              if (r.sessionId?.startTime) {
-                const attDate = new Date(r.sessionId.startTime);
-                return (
-                  (recordClassId === cls._id || r.classId === cls._id) &&
-                  attDate.getDate() === selectedDate.getDate() &&
-                  attDate.getMonth() === selectedDate.getMonth() &&
-                  attDate.getFullYear() === selectedDate.getFullYear()
-                );
-              }
-              return false;
-            });
-
-            // Cancelled lesson: "Nghỉ", never the automatic "Vắng" below.
+            // BE record > "Nghỉ" > "Đang học" (approved session) > nothing.
+            // Never an app-made "Vắng" (BE returns its automatic absences).
             const cancelReasonText = cancelledReason(
               cancelledIndex,
               cls._id,
               selectedDate,
               sch.startTime,
             );
-            if (cancelReasonText !== undefined) {
-              attendanceStatus = "cancelled";
-            } else if (attendanceRecord) {
-              attendanceStatus = attendanceRecord.status;
-            } else {
-              // Determine status based on time
-              const now = new Date();
-              const today = new Date();
-              today.setHours(0, 0, 0, 0);
-              const selDate = new Date(selectedDate);
-              selDate.setHours(0, 0, 0, 0);
-
-              // Parse start/end times
-              const [startH, startM] = sch.startTime.split(":").map(Number);
-              const [endH, endM] = sch.endTime.split(":").map(Number);
-
-              const classStart = new Date(selectedDate);
-              classStart.setHours(startH, startM, 0, 0);
-              const classEnd = new Date(selectedDate);
-              classEnd.setHours(endH, endM, 0, 0);
-
-              if (selDate.getTime() < today.getTime()) {
-                // Past date, no attendance record → auto absent
-                attendanceStatus = "absent";
-              } else if (selDate.getTime() === today.getTime()) {
-                // Today
-                if (now >= classEnd) {
-                  // Class already ended, teacher didn't take attendance → auto absent
-                  attendanceStatus = "absent";
-                } else if (now >= classStart && now < classEnd) {
-                  // Currently in class
-                  attendanceStatus = "in_progress";
-                } else {
-                  // Class hasn't started yet today
-                  attendanceStatus = undefined; // "Sắp tới"
-                }
-              } else {
-                // Future date
-                attendanceStatus = undefined; // "Sắp tới"
-              }
-            }
+            const attendanceStatus = studentSlotStatus(
+              {
+                classId: cls._id,
+                date: selectedDate,
+                startTime: sch.startTime,
+                endTime: sch.endTime,
+              },
+              {
+                attendance: attendanceBySlot,
+                cancelled: cancelledIndex,
+                approved: approvedSlots,
+              },
+            );
 
             timetable.push({
               classId: cls._id,
@@ -919,7 +873,9 @@ export default function ScheduleScreen() {
               teacherName,
               colorIndex: classIndex % CLASS_COLORS.length,
               attendanceStatus,
-              ...cancelledSlotFields(cancelReasonText),
+              ...(attendanceStatus === "cancelled"
+                ? cancelledSlotFields(cancelReasonText)
+                : {}),
             });
           }
         });
