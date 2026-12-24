@@ -68,9 +68,99 @@ test("no password is trimmed anywhere in app/, lib/, components/", () => {
 test("login screen and store use these helpers", () => {
   const screen = fs.readFileSync(path.join(ROOT, "app/(auth)/login.tsx"), "utf8");
   assert.ok(screen.includes("loginInput(email, password)"));
-  assert.ok(screen.includes("login(loginEmail, loginPassword)"));
+  assert.ok(screen.includes("login(loginEmail, loginPassword, {"));
+  assert.ok(!screen.includes("validate-login"), "validate-login đã bỏ");
   const store = fs.readFileSync(path.join(ROOT, "lib/stores/auth-store.ts"), "utf8");
   assert.ok(store.includes("loginErrorMessage(error) ??"));
+  assert.ok(store.includes("postLogin("));
 });
 
-console.log(`${passed} passed`);
+// ---- 3.4: vai trò / cơ sở gửi kèm đăng nhập, thử lại kiểu cũ khi BE cũ từ chối ----
+
+test("buildLoginBody: chỉ gửi role/branchId khi có", () => {
+  assert.deepEqual(L.buildLoginBody("a@b.com", "secret1"), { email: "a@b.com", password: "secret1" });
+  assert.deepEqual(L.buildLoginBody("a@b.com", "secret1", { role: "admin", branchId: undefined }), {
+    email: "a@b.com", password: "secret1", role: "admin",
+  });
+  assert.deepEqual(L.buildLoginBody("a@b.com", "secret1", { role: "student", branchId: "b1" }), {
+    email: "a@b.com", password: "secret1", role: "student", branchId: "b1",
+  });
+});
+
+test("403 sai vai trò / sai cơ sở → câu của BE; 403 khác → null", () => {
+  assert.equal(L.loginErrorMessage(httpError(403, { code: "AUTH_ROLE_MISMATCH", message: "x" })), L.MSG_ROLE_MISMATCH);
+  assert.equal(L.loginErrorMessage(httpError(403, { code: "AUTH_BRANCH_MISMATCH" })), L.MSG_BRANCH_MISMATCH);
+  assert.equal(L.loginErrorMessage(httpError(403, { message: "Forbidden" })), null);
+});
+
+test("isLegacyScopeRejection: chỉ 400 'property role/branchId should not exist'", () => {
+  assert.equal(L.isLegacyScopeRejection(httpError(400, { message: ["property role should not exist"] })), true);
+  assert.equal(L.isLegacyScopeRejection(httpError(400, { message: ["property branchId should not exist", "property role should not exist"] })), true);
+  assert.equal(L.isLegacyScopeRejection(httpError(400, { message: ["password must be longer than or equal to 6 characters"] })), false);
+  assert.equal(L.isLegacyScopeRejection(httpError(400, { message: ["role must be one of the following values: admin"] })), false);
+  assert.equal(L.isLegacyScopeRejection(httpError(401, { message: "property role should not exist" })), false);
+});
+
+const fakePost = (answers) => {
+  const calls = [];
+  const post = async (body) => {
+    calls.push(body);
+    const a = answers.shift();
+    if (a instanceof Error || (a && a.isAxiosError)) throw a;
+    return a;
+  };
+  return { post, calls };
+};
+const legacy400 = () => httpError(400, { message: ["property role should not exist", "property branchId should not exist"] });
+
+const asyncTests = [];
+const atest = (name, fn) => asyncTests.push([name, fn]);
+
+atest("postLogin: BE mới → 1 lần gọi, có role/branchId", async () => {
+  const { post, calls } = fakePost([{ data: { ok: 1 } }]);
+  const res = await L.postLogin(post, "a@b.com", "secret1", { role: "teacher", branchId: "b1" });
+  assert.deepEqual(res, { data: { ok: 1 } });
+  assert.deepEqual(calls, [{ email: "a@b.com", password: "secret1", role: "teacher", branchId: "b1" }]);
+});
+
+atest("postLogin: BE cũ trả 400 vì role/branchId → gọi lại ĐÚNG 1 lần chỉ email + password", async () => {
+  const { post, calls } = fakePost([legacy400(), { data: { ok: 2 } }]);
+  const res = await L.postLogin(post, "a@b.com", "secret1", { role: "teacher", branchId: "b1" });
+  assert.deepEqual(res, { data: { ok: 2 } });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1], { email: "a@b.com", password: "secret1" });
+});
+
+atest("postLogin: lần gọi lại cũng lỗi → ném lỗi đó, không gọi lần 3", async () => {
+  const err401 = httpError(401, { message: "Invalid credentials" });
+  const { post, calls } = fakePost([legacy400(), err401, { data: "never" }]);
+  await assert.rejects(L.postLogin(post, "a@b.com", "bad", { role: "student" }), (e) => e === err401);
+  assert.equal(calls.length, 2);
+});
+
+atest("postLogin: 403 / 401 / 400 khác → không thử lại", async () => {
+  for (const err of [
+    httpError(403, { code: "AUTH_ROLE_MISMATCH" }),
+    httpError(401, { message: "Invalid credentials" }),
+    httpError(400, { message: ["password must be longer than or equal to 6 characters"] }),
+  ]) {
+    const { post, calls } = fakePost([err, { data: "never" }]);
+    await assert.rejects(L.postLogin(post, "a@b.com", "secret1", { role: "student", branchId: "b1" }), (e) => e === err);
+    assert.equal(calls.length, 1);
+  }
+});
+
+atest("postLogin: không có role/branchId thì 400 không kích hoạt thử lại", async () => {
+  const err = legacy400();
+  const { post, calls } = fakePost([err, { data: "never" }]);
+  await assert.rejects(L.postLogin(post, "a@b.com", "secret1"), (e) => e === err);
+  assert.equal(calls.length, 1);
+});
+
+(async () => {
+  for (const [name, fn] of asyncTests) {
+    try { await fn(); passed++; console.log("ok  ", name); }
+    catch (e) { console.log("FAIL", name, "\n   ", e.message); process.exitCode = 1; }
+  }
+  console.log(`${passed} passed`);
+})();

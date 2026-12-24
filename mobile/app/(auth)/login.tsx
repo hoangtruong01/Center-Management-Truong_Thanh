@@ -19,7 +19,6 @@ import { StatusBar } from "expo-status-bar";
 import { router } from "expo-router";
 import { useAuthStore, useBranchesStore } from "@/lib/stores";
 import { Ionicons } from "@expo/vector-icons";
-import api from "@/lib/api";
 import { loginInput } from "@/lib/auth/login-input";
 
 const { width } = Dimensions.get("window");
@@ -117,29 +116,12 @@ export default function LoginScreen() {
       setFormError(null);
       clearError();
 
-      // Optional server-side validation similar to web
-      if (selectedBranch) {
-        try {
-          const validation = await api.post("/auth/validate-login", {
-            email: loginEmail,
-            role: selectedRole,
-            branchId: selectedBranch._id,
-          });
-
-          if (validation.data && validation.data.valid === false) {
-            const validationMessage =
-              validation.data.errors?.join("\n") ||
-              "Thông tin đăng nhập chưa khớp với cơ sở đã chọn";
-            setFormError(validationMessage);
-            Alert.alert("Không thể đăng nhập", validationMessage);
-            return;
-          }
-        } catch {
-          // Bỏ qua lỗi validation để tiếp tục đăng nhập, sẽ được xử lý phía dưới
-        }
-      }
-
-      const userData = await login(loginEmail, loginPassword);
+      // BE kiểm vai trò / cơ sở sau khi mật khẩu đúng (403 kèm câu báo).
+      // Vẫn tự so vai trò bên dưới cho trường hợp BE cũ (đăng nhập kiểu cũ).
+      const userData = await login(loginEmail, loginPassword, {
+        role: selectedRole,
+        branchId: selectedRole === "admin" ? undefined : selectedBranch?._id,
+      });
 
       if (selectedRole && userData.role !== selectedRole) {
         const mismatchMessage = `Tài khoản này thuộc vai trò "${

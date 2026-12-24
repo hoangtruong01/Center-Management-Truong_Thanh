@@ -10,9 +10,39 @@ interface ApiErrorShape {
     status?: number;
     data?: {
       message?: string | string[];
+      code?: string;
     };
   };
   message?: string;
+}
+
+// ---- Vai trò / cơ sở gửi kèm đăng nhập (SEC-03 3.4) ----
+// BE mới kiểm vai trò và cơ sở SAU khi mật khẩu đúng, trả 403 kèm code.
+// BE cũ (forbidNonWhitelisted) trả 400 "property role should not exist"
+// → gọi lại MỘT lần chỉ với email + mật khẩu. Trang đăng nhập vẫn tự so
+// vai trò/cơ sở sau đó, nên đăng nhập kiểu cũ vẫn an toàn.
+export type LoginScope = { role?: string | null; branchId?: string | null };
+
+const LOGIN_SCOPE_MESSAGES: Record<string, string> = {
+  AUTH_ROLE_MISMATCH: "Tài khoản không đăng nhập được ở mục này",
+  AUTH_BRANCH_MISMATCH: "Tài khoản không đăng nhập được ở cơ sở này",
+};
+
+/** 400 của BE cũ vì không biết trường role / branchId. */
+export function isLegacyScopeRejection(error: unknown): boolean {
+  const res = (error as ApiErrorShape)?.response;
+  if (res?.status !== 400) return false;
+  const raw = res.data?.message;
+  const text = Array.isArray(raw) ? raw.join(" ") : String(raw ?? "");
+  return /property (role|branchId) should not exist/i.test(text);
+}
+
+/** 403 sai vai trò / sai cơ sở: câu của BE; còn lại null. */
+export function loginScopeErrorMessage(error: unknown): string | null {
+  const res = (error as ApiErrorShape)?.response;
+  if (res?.status !== 403) return null;
+  const code = res.data?.code;
+  return (code && LOGIN_SCOPE_MESSAGES[code]) || null;
 }
 
 // Helper function to translate error messages to Vietnamese
@@ -193,12 +223,8 @@ interface AuthState {
 }
 
 interface AuthActions {
-  login: (email: string, password: string) => Promise<User>;
-  /** Đăng ký công khai: tài khoản ở trạng thái chờ duyệt, KHÔNG đăng nhập ngay. */
-  register: (data: RegisterData) => Promise<RegisterResult>;
-  registerByInvite: (
-    data: RegisterByInviteData,
-  ) => Promise<{ message: string }>;
+  /** scope: vai trò/cơ sở đã chọn; BE từ chối (403) nếu không khớp tài khoản. */
+  login: (email: string, password: string, scope?: LoginScope) => Promise<User>;
   logout: () => void;
   clearError: () => void;
   setUser: (user: User) => void;
@@ -207,26 +233,6 @@ interface AuthActions {
   clearMustChangePassword: () => void;
   /** API báo tài khoản phải đổi mật khẩu (403 MUST_CHANGE_PASSWORD). */
   requireChangePassword: () => void;
-}
-
-interface RegisterResult {
-  message: string;
-  status: "pending";
-}
-
-interface RegisterData {
-  name: string;
-  email: string;
-  phone?: string;
-  password: string;
-}
-
-interface RegisterByInviteData {
-  token: string;
-  name: string;
-  email: string;
-  phone?: string;
-  password: string;
 }
 
 interface LoginResponse {
@@ -249,13 +255,24 @@ export const useAuthStore = create<AuthState & AuthActions>()(
       mustChangePassword: false,
 
       // Actions
-      login: async (email: string, password: string) => {
+      login: async (email: string, password: string, scope?: LoginScope) => {
         set({ isLoading: true, error: null });
         try {
-          const response = await api.post<LoginResponse>("/auth/login", {
-            email,
-            password,
-          });
+          const body: Record<string, string> = { email, password };
+          if (scope?.role) body.role = scope.role;
+          if (scope?.branchId) body.branchId = scope.branchId;
+          let response;
+          try {
+            response = await api.post<LoginResponse>("/auth/login", body);
+          } catch (error: unknown) {
+            const hadScope = "role" in body || "branchId" in body;
+            if (!hadScope || !isLegacyScopeRejection(error)) throw error;
+            // BE chưa cập nhật: gọi lại đúng 1 lần kiểu cũ.
+            response = await api.post<LoginResponse>("/auth/login", {
+              email,
+              password,
+            });
+          }
 
           const { user, accessToken, refreshToken, mustChangePassword } =
             response.data;
@@ -273,54 +290,15 @@ export const useAuthStore = create<AuthState & AuthActions>()(
 
           return userWithId;
         } catch (error: unknown) {
-          const message = translateErrorMessage(error, "Đăng nhập thất bại");
+          const message =
+            loginScopeErrorMessage(error) ??
+            translateErrorMessage(error, "Đăng nhập thất bại");
           set({
             isLoading: false,
             error: message,
             isAuthenticated: false,
           });
           throw new Error(message);
-        }
-      },
-
-      register: async (data: RegisterData) => {
-        set({ isLoading: true, error: null });
-        try {
-          // API chỉ trả { message, status: "pending" }: không có user/token,
-          // admin duyệt xong mới đăng nhập được.
-          const response = await api.post<RegisterResult>(
-            "/auth/register",
-            data,
-          );
-          set({ isLoading: false, error: null });
-          return response.data;
-        } catch (error: unknown) {
-          const message = translateErrorMessage(error, "Đăng ký thất bại");
-          set({
-            isLoading: false,
-            error: message,
-          });
-          throw new Error(message);
-        }
-      },
-
-      registerByInvite: async (data: RegisterByInviteData) => {
-        set({ isLoading: true, error: null });
-        try {
-          const response = await api.post("/auth/register/by-invite", data);
-          set({ isLoading: false });
-          return response.data;
-        } catch (error: unknown) {
-          const typedError = error as ApiErrorShape;
-          const message =
-            typedError.response?.data?.message || "Đăng ký thất bại";
-          set({
-            isLoading: false,
-            error: Array.isArray(message) ? message.join(", ") : message,
-          });
-          throw new Error(
-            Array.isArray(message) ? message.join(", ") : message,
-          );
         }
       },
 
@@ -462,19 +440,5 @@ export async function contactAdmin(data: {
       "Có lỗi xảy ra. Vui lòng thử lại.",
     );
     throw new Error(message);
-  }
-}
-
-export async function validateLogin(data: {
-  email: string;
-  role: string;
-  branchId: string;
-}): Promise<{ valid: boolean; errors?: string[] }> {
-  try {
-    const response = await api.post("/auth/validate-login", data);
-    return response.data;
-  } catch {
-    // If validation fails, just return valid=true to proceed with login
-    return { valid: true };
   }
 }

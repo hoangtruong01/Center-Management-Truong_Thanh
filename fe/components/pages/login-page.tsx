@@ -7,7 +7,6 @@ import {
   useAuthStore,
   forgotPassword,
   contactAdmin,
-  validateLogin,
 } from "@/lib/stores/auth-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { Bounce, toast } from "react-toastify";
@@ -354,29 +353,12 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
     }
 
     try {
-      // Validate role and branch before login if role is selected
-      if (loginRole && effectiveBranchId) {
-        const validation = await validateLogin({
-          email: loginEmail,
-          role: loginRole,
-          branchId: effectiveBranchId,
-        });
-
-        if (
-          !validation.valid &&
-          validation.errors &&
-          validation.errors.length > 0
-        ) {
-          if (!options?.silent) {
-            setError(validation.errors.join("\n"));
-            toast.error(validation.errors[0]);
-          }
-          setIsLoading(false);
-          return false;
-        }
-      }
-
-      const userData = await login(loginEmail, loginPassword);
+      // BE kiểm vai trò / cơ sở sau khi mật khẩu đúng (403 kèm câu báo).
+      // Vẫn tự so bên dưới cho trường hợp BE cũ (đăng nhập kiểu cũ).
+      const userData = await login(loginEmail, loginPassword, {
+        role: loginRole,
+        branchId: loginRole === "admin" ? undefined : effectiveBranchId,
+      });
 
       const userBranchId =
         typeof userData.branchId === "string"

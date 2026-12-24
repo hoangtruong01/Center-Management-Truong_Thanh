@@ -10,7 +10,11 @@ import socketService from "@/lib/socket";
 import { router } from "expo-router";
 import { serverText } from "@/lib/errors";
 import { unregisterPushToken } from "@/lib/push/push";
-import { loginErrorMessage } from "@/lib/auth/login-input";
+import {
+  loginErrorMessage,
+  postLogin,
+  type LoginScope,
+} from "@/lib/auth/login-input";
 
 export type UserRole = "student" | "teacher" | "parent" | "admin";
 
@@ -104,21 +108,19 @@ export interface User {
   _id: string;
   email: string;
   name?: string;
-  fullName?: string;
   phone?: string;
   role: UserRole;
   branchId?: string;
-  studentIds?: string[];
   avatarUrl?: string;
-  isActive: boolean;
+  status?: string;
+  childrenIds?: string[];
   childEmail?: string; // Email của con (dành cho phụ huynh)
-  childId?: string; // ID của con (dành cho phụ huynh)
 }
 
 // Helper to get display name from user
 export const getUserDisplayName = (user: User | null): string => {
   if (!user) return "Người dùng";
-  return user.fullName || user.name || "Người dùng";
+  return user.name || "Người dùng";
 };
 
 interface AuthState {
@@ -135,7 +137,8 @@ interface AuthState {
   mustChangePassword: boolean;
 
   // Actions
-  login: (email: string, password: string) => Promise<User>;
+  /** scope: vai trò/cơ sở đã chọn; BE từ chối (403) nếu không khớp tài khoản. */
+  login: (email: string, password: string, scope?: LoginScope) => Promise<User>;
   logout: () => Promise<void>;
   /** Mark the forced change as done (after POST /auth/change-password). */
   completePasswordChange: () => Promise<void>;
@@ -156,10 +159,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isAuthenticated: false,
   mustChangePassword: false,
 
-  login: async (email: string, password: string) => {
+  login: async (email: string, password: string, scope?: LoginScope) => {
     set({ isLoading: true, error: null });
     try {
-      const response = await api.post("/auth/login", { email, password });
+      const response = await postLogin(
+        (body) => api.post("/auth/login", body),
+        email,
+        password,
+        scope,
+      );
       const { accessToken, refreshToken, user } = response.data;
       const mustChangePassword = response.data?.mustChangePassword === true;
 
@@ -185,7 +193,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       return user;
     } catch (error: any) {
-      // 400 (input refused by LoginDto) / 401 → "Email hoặc mật khẩu không đúng"
+      // 400 (input refused by LoginDto) / 401 → "Email hoặc mật khẩu không đúng";
+      // 403 sai vai trò / sai cơ sở → câu của BE
       const errorMessage =
         loginErrorMessage(error) ??
         translateErrorMessage(error, "Đăng nhập thất bại. Vui lòng thử lại");
