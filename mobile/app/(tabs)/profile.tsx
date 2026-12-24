@@ -30,6 +30,23 @@ import { saveTokensFromResponse } from "@/lib/auth/session-tokens";
 import * as ImagePicker from "expo-image-picker";
 import PushSettingsRow from "@/components/push/PushSettingsRow";
 import { usePushStore } from "@/lib/push/use-push";
+import {
+  isRegisteredFor,
+  registerPushToken,
+  unregisterPushToken,
+} from "@/lib/push/push";
+import {
+  LOGOUT_ALL_BUSY,
+  LOGOUT_ALL_CONFIRM_BODY,
+  LOGOUT_ALL_CONFIRM_OK,
+  LOGOUT_ALL_CONFIRM_TITLE,
+  LOGOUT_ALL_ERROR_FALLBACK,
+  LOGOUT_ALL_ERROR_TITLE,
+  LOGOUT_ALL_LABEL,
+  LOGOUT_ALL_SUCCESS_TITLE,
+  logoutAllDevices,
+  reRegisterPushAfterPasswordChange,
+} from "@/lib/auth/logout-all";
 
 const CLOUDINARY_CLOUD_NAME = "dtwbakrv7";
 const CLOUDINARY_UPLOAD_PRESET = "sdn_upload";
@@ -195,6 +212,41 @@ export default function ProfileScreen() {
     }
   };
 
+  const [isLoggingOutAll, setIsLoggingOutAll] = useState(false);
+
+  const handleLogoutAll = () => {
+    if (isLoggingOutAll || !user?._id) return;
+    const userId = user._id;
+    Alert.alert(LOGOUT_ALL_CONFIRM_TITLE, LOGOUT_ALL_CONFIRM_BODY, [
+      { text: "Huỷ", style: "cancel" },
+      {
+        text: LOGOUT_ALL_CONFIRM_OK,
+        style: "destructive",
+        onPress: async () => {
+          setIsLoggingOutAll(true);
+          const result = await logoutAllDevices({
+            userId,
+            isRegisteredFor,
+            unregisterPush: unregisterPushToken,
+            registerPush: registerPushToken,
+            postLogoutAll: () => api.post("/auth/logout-all"),
+            logout,
+          });
+          setIsLoggingOutAll(false);
+          if (result.ok) {
+            router.replace("/(auth)/login");
+            Alert.alert(LOGOUT_ALL_SUCCESS_TITLE, result.message);
+          } else {
+            Alert.alert(
+              LOGOUT_ALL_ERROR_TITLE,
+              friendlyError(result.error, LOGOUT_ALL_ERROR_FALLBACK),
+            );
+          }
+        },
+      },
+    ]);
+  };
+
   const handleChangePassword = async () => {
     if (!passwordForm.currentPassword) {
       Alert.alert("Lỗi", "Vui lòng nhập mật khẩu hiện tại");
@@ -218,6 +270,12 @@ export default function ProfileScreen() {
       // SEC-03 (3.2): đổi mật khẩu thu hồi mọi token cũ, kể cả của máy này.
       // Lưu token mới server trả về để không bị đăng xuất.
       await saveTokensFromResponse(res.data, useAuthStore.getState().applyTokens);
+      // BE drops the account's push tokens on a password change: register
+      // this phone again (best effort, does not block).
+      void reRegisterPushAfterPasswordChange(user?._id, {
+        isRegisteredFor,
+        registerPush: registerPushToken,
+      });
 
       Alert.alert("Thành công", "Đã đổi mật khẩu thành công");
       setShowPasswordModal(false);
@@ -270,6 +328,13 @@ export default function ProfileScreen() {
           label: "Giao diện",
           color: "#6366F1",
           onPress: () => setShowThemeModal(true),
+        },
+        {
+          icon: "phone-portrait-outline" as const,
+          label: isLoggingOutAll ? LOGOUT_ALL_BUSY : LOGOUT_ALL_LABEL,
+          color: "#EF4444",
+          danger: true,
+          onPress: handleLogoutAll,
         },
       ],
     },
@@ -439,6 +504,7 @@ export default function ProfileScreen() {
                     index < section.items.length - 1 && styles.menuItemBorder,
                   ]}
                   onPress={item.onPress}
+                  disabled={"danger" in item && isLoggingOutAll}
                   activeOpacity={0.7}
                 >
                   <View
@@ -452,7 +518,13 @@ export default function ProfileScreen() {
                   <Text
                     style={[
                       styles.menuItemLabel,
-                      { color: isDark ? "#E5E7EB" : "#374151" },
+                      {
+                        color: "danger" in item
+                          ? "#EF4444"
+                          : isDark
+                            ? "#E5E7EB"
+                            : "#374151",
+                      },
                     ]}
                   >
                     {item.label}

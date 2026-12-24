@@ -143,15 +143,19 @@ export type RegisterResult = "registered" | "unavailable" | "not-supported" | "f
 
 /**
  * Sends this phone's token for `userId` (only when it changed or the account
- * changed). Needs the permission already granted.
+ * changed; `force` sends it anyway, e.g. after the BE dropped the account's
+ * tokens on a password change). Needs the permission already granted.
  */
-export async function registerPushToken(userId: string): Promise<RegisterResult> {
+export async function registerPushToken(
+  userId: string,
+  opts: { force?: boolean } = {},
+): Promise<RegisterResult> {
   if (!isPushAvailable()) return "unavailable";
   try {
     const token = await getExpoToken();
     if (!token) return "unavailable";
     const saved = await AsyncStorage.getItem(REGISTERED_KEY).catch(() => null);
-    if (saved) {
+    if (saved && !opts.force) {
       const prev = JSON.parse(saved);
       if (prev?.token === token && prev?.userId === userId) return "registered";
     }
