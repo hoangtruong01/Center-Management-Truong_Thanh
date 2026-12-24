@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   Logger,
   NotFoundException,
@@ -19,8 +21,14 @@ import { UserRole } from '../common/enums/role.enum';
 import { ClassEntity, ClassDocument, ClassSchema } from '../classes/schemas/class.schema';
 
 import { isDuplicateKeyError } from '../utils/mongo-errors';
+import {
+  AccessPolicyService,
+  NOT_FOUND_MESSAGE,
+} from '../common/authz/access-policy.service';
+import { toActor } from '../common/authz/actor';
+import { sameId, toIdString } from '../common/authz/id.util';
 import { ChatGateway } from '../chat/chat.gateway';
-import { PushService } from '../push/push.service';
+import { ADMIN_REPORT_KEY_PREFIX, PushService } from '../push/push.service';
 import {
   AUTHENTICATED_ROOM,
   NOTIFICATION_NEW_EVENT,
@@ -28,12 +36,43 @@ import {
   userRoom,
 } from './notification-events';
 
+/**
+ * POST /notifications/notify-admin (giữ cho app cũ): mỗi người tối đa 5 lần/phút,
+ * nội dung cắt ngắn, push chỉ hiện câu chung (xem pushTextFor).
+ */
+export const NOTIFY_ADMIN_LIMIT = 5;
+export const NOTIFY_ADMIN_WINDOW_MS = 60_000;
+export const NOTIFY_ADMIN_TITLE_MAX = 100;
+export const NOTIFY_ADMIN_BODY_MAX = 500;
+export const NOTIFY_ADMIN_RATE_LIMITED = 'NOTIFY_ADMIN_RATE_LIMITED';
+
+/**
+ * Tiêu đề do app/web CŨ tự gửi sau khi BE đã tự tạo thông báo tương ứng. Bỏ qua để
+ * người nhận không bị 2 bản, và bản của app cũ (không có khoá) không lộ nội dung lên
+ * màn hình khoá.
+ * - Admin PATCH sự cố => BE báo người báo (incident-update:…); app admin cũ còn gửi
+ *   POST /notifications "[Phản hồi sự cố] …".
+ * - POST /incidents => BE báo admin (incident:…); app cũ còn gọi notify-admin với
+ *   "Sự cố mới: …" (mobile) hoặc "[Báo cáo sự cố] …" (web).
+ */
+export const LEGACY_INCIDENT_REPLY_PREFIX = '[Phản hồi sự cố]';
+export const LEGACY_INCIDENT_REPORT_PREFIXES = ['Sự cố mới:', '[Báo cáo sự cố]'] as const;
+const startsWithAny = (s: unknown, prefixes: readonly string[]) =>
+  typeof s === 'string' && prefixes.some((p) => s.trim().startsWith(p));
+
+const clip = (s: string, max: number) => {
+  const t = (s ?? '').trim();
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+
 /** Dữ liệu tạo thông báo từ server: như DTO của client, thêm link do server đặt. */
 export type NotificationInput = CreateNotificationDto & { link?: string };
 
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
+  /** Mốc thời gian các lần gọi notify-admin gần đây, theo người gửi (bộ nhớ trong tiến trình). */
+  private readonly notifyAdminHits = new Map<string, number[]>();
 
   constructor(
     @InjectModel(Notification.name)
@@ -42,6 +81,7 @@ export class NotificationsService {
     private readonly userModel: Model<UserDocument>,
     @InjectModel(ClassEntity.name)
     private readonly classModel: Model<ClassDocument>,
+    private readonly policy: AccessPolicyService,
     @Optional() private readonly gateway?: ChatGateway,
     @Optional() private readonly push?: PushService,
   ) { }
@@ -152,6 +192,10 @@ export class NotificationsService {
 
     switch (sender.role) {
       case UserRole.Admin:
+        // App admin cũ gửi lại phản hồi sự cố mà BE đã tự báo: bỏ qua, trả 201.
+        if (dto.userId && startsWithAny(dto.title, [LEGACY_INCIDENT_REPLY_PREFIX])) {
+          return { skipped: true };
+        }
         return this.create(dto);
 
       case UserRole.Teacher: {
@@ -160,20 +204,9 @@ export class NotificationsService {
             'Giáo viên phải chọn người nhận thông báo',
           );
         }
-        const target = await this.userModel
-          .findById(dto.userId)
-          .select('role')
-          .lean()
-          .exec();
-        if (
-          !target ||
-          (target.role !== UserRole.Student && target.role !== UserRole.Parent)
-        ) {
-          throw new ForbiddenException(
-            'Giáo viên chỉ gửi thông báo cho học sinh hoặc phụ huynh',
-          );
-        }
-        return this.create(dto);
+        const studentId = await this.teacherRecipientStudentId(sender, dto);
+        const { studentId: _ignored, ...rest } = dto;
+        return this.create(studentId ? { ...rest, studentId } : rest);
       }
 
       case UserRole.Student:
@@ -188,6 +221,48 @@ export class NotificationsService {
       default:
         throw new ForbiddenException('Không có quyền tạo thông báo');
     }
+  }
+
+  /**
+   * GV chỉ gửi cho học sinh thuộc lớp mình đang dạy, hoặc phụ huynh của học sinh đó.
+   * Người nhận không có / không thuộc phạm vi đều trả cùng một 404 (SEC-04).
+   * Trả studentId được phép gắn vào thông báo: chỉ giữ dto.studentId khi đó là chính HS
+   * nhận, hoặc con của PH nhận mà GV đang dạy; ngược lại bỏ qua.
+   */
+  private async teacherRecipientStudentId(
+    sender: UserDocument,
+    dto: CreateNotificationDto,
+  ): Promise<string | undefined> {
+    const teacher = toActor(sender);
+    const target = await this.userModel
+      .findById(dto.userId)
+      .select('role childrenIds childEmail')
+      .lean()
+      .exec();
+    if (!target) throw new NotFoundException(NOT_FOUND_MESSAGE);
+
+    if (target.role === UserRole.Student) {
+      if (!(await this.policy.isTeacherOfStudent(teacher, target._id))) {
+        throw new NotFoundException(NOT_FOUND_MESSAGE);
+      }
+      return dto.studentId && sameId(dto.studentId, target._id)
+        ? toIdString(target._id) ?? undefined
+        : undefined;
+    }
+
+    if (target.role === UserRole.Parent) {
+      const childIds = await this.policy.getChildIds(toActor(target));
+      const taught: string[] = [];
+      for (const id of childIds) {
+        if (await this.policy.isTeacherOfStudent(teacher, id)) taught.push(id);
+      }
+      if (taught.length === 0) throw new NotFoundException(NOT_FOUND_MESSAGE);
+      return dto.studentId && taught.some((id) => sameId(id, dto.studentId))
+        ? toIdString(dto.studentId) ?? undefined
+        : undefined;
+    }
+
+    throw new NotFoundException(NOT_FOUND_MESSAGE);
   }
 
   /**
@@ -281,6 +356,54 @@ export class NotificationsService {
     // Chỉ xoá thông báo riêng của người gọi, không đụng thông báo chung.
     await this.model.deleteMany({ userId: user._id }).exec();
     return { message: 'Xóa tất cả thông báo thành công' };
+  }
+
+  /**
+   * Route notify-admin của app cũ: học sinh / phụ huynh / GV gửi tin cho mọi admin.
+   * Giới hạn theo người gửi, cắt ngắn nội dung, bỏ userId/studentId do client gửi, và
+   * gắn khoá admin-report:… để push chỉ hiện câu chung trên màn hình khoá.
+   */
+  async notifyAdminsFromUser(dto: CreateNotificationDto, sender: UserDocument) {
+    this.takeNotifyAdminSlot(sender._id.toString());
+    // App cũ báo lại sự cố mà POST /incidents đã tự báo admin: không tạo bản trùng.
+    if (startsWithAny(dto.title, LEGACY_INCIDENT_REPORT_PREFIXES)) {
+      return { message: 'Gửi thông báo cho Admin thành công', count: 0 };
+    }
+    return this.notifyAdmins(
+      {
+        title: clip(dto.title, NOTIFY_ADMIN_TITLE_MAX) || 'Báo cáo mới',
+        body: clip(dto.body, NOTIFY_ADMIN_BODY_MAX),
+        type: dto.type ? clip(dto.type, 30) : undefined,
+      },
+      {
+        dedupeKey: `${ADMIN_REPORT_KEY_PREFIX}${sender._id.toString()}:${new Types.ObjectId().toString()}`,
+      },
+    );
+  }
+
+  private takeNotifyAdminSlot(senderId: string) {
+    const now = Date.now();
+    const since = now - NOTIFY_ADMIN_WINDOW_MS;
+    // Dọn người gửi đã hết cửa sổ để Map không phình.
+    for (const [id, hits] of this.notifyAdminHits) {
+      if (hits[hits.length - 1] <= since) this.notifyAdminHits.delete(id);
+    }
+    const hits = (this.notifyAdminHits.get(senderId) ?? []).filter((t) => t > since);
+    if (hits.length >= NOTIFY_ADMIN_LIMIT) {
+      const retryAfter = Math.max(1, Math.ceil((hits[0] + NOTIFY_ADMIN_WINDOW_MS - now) / 1000));
+      this.notifyAdminHits.set(senderId, hits);
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          code: NOTIFY_ADMIN_RATE_LIMITED,
+          message: `Bạn gửi quá nhiều lần. Thử lại sau ${retryAfter} giây.`,
+          retryAfter,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    hits.push(now);
+    this.notifyAdminHits.set(senderId, hits);
   }
 
   async notifyAdmins(

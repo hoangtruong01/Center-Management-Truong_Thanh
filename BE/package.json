@@ -32,19 +32,19 @@
     "test:e2e": "jest --config ./test/jest-e2e.json"
   },
   "dependencies": {
-    "@nestjs/common": "^11.0.1",
+    "@nestjs/common": "~11.1.29",
     "@nestjs/config": "^4.0.3",
-    "@nestjs/core": "^11.0.1",
+    "@nestjs/core": "~11.1.29",
     "@nestjs/jwt": "^11.0.1",
     "@nestjs/mapped-types": "^2.1.0",
     "@nestjs/mongoose": "^11.0.1",
     "@nestjs/passport": "^11.0.1",
-    "@nestjs/platform-express": "^11.0.1",
-    "@nestjs/platform-socket.io": "^11.1.12",
+    "@nestjs/platform-express": "~11.1.29",
+    "@nestjs/platform-socket.io": "~11.1.29",
     "@nestjs/schedule": "^6.1.1",
     "@nestjs/swagger": "^11.0.1",
     "@nestjs/throttler": "^6.5.0",
-    "@nestjs/websockets": "^11.1.12",
+    "@nestjs/websockets": "~11.1.29",
     "@payos/node": "^2.0.4",
     "@types/multer": "^2.0.0",
     "bcrypt": "^6.0.0",
@@ -52,8 +52,8 @@
     "class-validator": "^0.14.0",
     "exceljs": "^4.4.0",
     "helmet": "^8.1.0",
-    "mongoose": "^8.8.3",
-    "multer": "^2.0.2",
+    "mongoose": "^8.24.15",
+    "multer": "^2.5.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "passport-local": "^1.0.0",
@@ -67,7 +67,7 @@
     "@eslint/js": "^9.39.2",
     "@nestjs/cli": "^11.0.16",
     "@nestjs/schematics": "^11.0.9",
-    "@nestjs/testing": "^11.0.1",
+    "@nestjs/testing": "~11.1.29",
     "@types/exceljs": "^0.5.3",
     "@types/express": "^5.0.0",
     "@types/jest": "^30.0.0",
@@ -105,5 +105,15 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "tmp": "^0.2.6",
+      "uuid": "^11.1.1"
+    },
+    "@nestjs/platform-express": {
+      "multer": "$multer"
+    }
   }
 }

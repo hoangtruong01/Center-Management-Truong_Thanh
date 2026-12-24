@@ -33,6 +33,8 @@ export function notificationTypeConfig(type: string | undefined | null): Notific
       return { icon: "document-text", colors: ["#8B5CF6", "#7C3AED"], bgColor: "#EDE9FE", label: "Bài tập mới" };
     case "grade":
       return { icon: "ribbon", colors: ["#0EA5E9", "#0284C7"], bgColor: "#E0F2FE", label: "Đã chấm điểm" };
+    case "incident":
+      return { icon: "alert-circle", colors: ["#F59E0B", "#D97706"], bgColor: "#FEF3C7", label: "Sự cố" };
     case "class_transfer":
       return { icon: "swap-horizontal", colors: ["#14B8A6", "#0D9488"], bgColor: "#CCFBF1", label: "Chuyển lớp" };
     default:

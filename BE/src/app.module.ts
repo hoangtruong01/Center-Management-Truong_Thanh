@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { MulterErrorsFilter } from './common/files/multer-errors.filter';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -98,6 +99,10 @@ const isTestEnv = process.env.NODE_ENV === 'test';
   controllers: [AppController],
   providers: [
     AppService,
+    {
+      provide: APP_FILTER,
+      useClass: MulterErrorsFilter,
+    },
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,

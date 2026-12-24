@@ -1,4 +1,10 @@
-import { IsEmail, IsString, IsOptional } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+
+/** Giới hạn độ dài form liên hệ admin (route công khai, lưu thẳng vào approvals). */
+export const CONTACT_NAME_MAX = 100;
+export const CONTACT_PHONE_MAX = 20;
+export const CONTACT_MESSAGE_MAX = 1000;
+export const CONTACT_TYPES = ['register', 'support', 'other'] as const;
 import { ApiProperty } from '@nestjs/swagger';
 
 export class ForgotPasswordDto {
@@ -13,6 +19,7 @@ export class ForgotPasswordDto {
 export class ContactAdminDto {
   @ApiProperty({ description: 'Tên người liên hệ', example: 'Nguyễn Văn A' })
   @IsString()
+  @MaxLength(CONTACT_NAME_MAX)
   name: string;
 
   @ApiProperty({ description: 'Email liên hệ', example: 'user@example.com' })
@@ -26,6 +33,7 @@ export class ContactAdminDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(CONTACT_PHONE_MAX)
   phone?: string;
 
   @ApiProperty({
@@ -33,6 +41,7 @@ export class ContactAdminDto {
     example: 'Tôi muốn đăng ký tài khoản...',
   })
   @IsString()
+  @MaxLength(CONTACT_MESSAGE_MAX)
   message: string;
 
   @ApiProperty({
@@ -41,6 +50,7 @@ export class ContactAdminDto {
     enum: ['register', 'support', 'other'],
   })
   @IsString()
+  @IsIn(CONTACT_TYPES)
   type: 'register' | 'support' | 'other';
 }
 

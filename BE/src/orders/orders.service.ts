@@ -12,6 +12,15 @@ import {
   ClassEntity,
   ClassDocument,
 } from '../classes/schemas/class.schema';
+import { UserRole } from '../common/enums/role.enum';
+import { isObjectIdString, sameId } from '../common/authz/id.util';
+import { NOT_FOUND_MESSAGE } from '../common/authz/access-policy.service';
+
+/** Người gọi route đơn hàng: admin xem mọi đơn, người khác chỉ đơn của mình. */
+export interface OrderViewer {
+  _id: unknown;
+  role: string;
+}
 
 @Injectable()
 export class OrdersService {
@@ -94,10 +103,25 @@ export class OrdersService {
     return order.save();
   }
 
-  async findById(id: string): Promise<Order> {
-    const order = await this.orderModel.findById(id).populate('studentId');
-    if (!order) {
-      throw new NotFoundException('Không tìm thấy đơn hàng');
+  /**
+   * Chi tiết 1 đơn. Admin xem mọi đơn; HS/PH chỉ xem đơn của chính mình. Không có hoặc
+   * không được xem đều trả cùng một 404 (SEC-04). Chỉ populate tên người đặt.
+   */
+  async findById(id: string, viewer: OrderViewer): Promise<Order> {
+    const order = await this.findVisible(id, viewer);
+    await order.populate('studentId', 'name');
+    return order;
+  }
+
+  /** Đơn tồn tại và người gọi được xem; ngược lại 404 chung. */
+  private async findVisible(id: string, viewer: OrderViewer): Promise<OrderDocument> {
+    if (!isObjectIdString(id)) throw new NotFoundException(NOT_FOUND_MESSAGE);
+    const order = await this.orderModel.findById(id).exec();
+    if (
+      !order ||
+      (viewer.role !== UserRole.Admin && !sameId(order.studentId, viewer._id))
+    ) {
+      throw new NotFoundException(NOT_FOUND_MESSAGE);
     }
     return order;
   }
@@ -157,11 +181,8 @@ export class OrdersService {
     return order;
   }
 
-  async cancel(orderId: string, reason?: string): Promise<Order> {
-    const order = await this.orderModel.findById(orderId);
-    if (!order) {
-      throw new NotFoundException('Không tìm thấy đơn hàng');
-    }
+  async cancel(orderId: string, viewer: OrderViewer, reason?: string): Promise<Order> {
+    const order = await this.findVisible(orderId, viewer);
 
     if (order.status !== OrderStatus.PENDING_PAYMENT) {
       throw new BadRequestException('Không thể hủy đơn hàng này');

@@ -52,14 +52,20 @@ export class OrdersController {
     });
   }
 
+  /** Admin xem mọi đơn; HS/PH chỉ đơn của mình, đơn người khác trả 404 (SEC-04). */
   @Get(':id')
-  async findOne(@Param('id') id: string) {
-    return this.ordersService.findById(id);
+  @Roles(UserRole.Student, UserRole.Parent, UserRole.Admin)
+  async findOne(@Request() req, @Param('id') id: string) {
+    return this.ordersService.findById(id, req.user);
   }
 
   @Delete(':id')
   @Roles(UserRole.Student, UserRole.Admin)
-  async cancel(@Param('id') id: string, @Body('reason') reason?: string) {
-    return this.ordersService.cancel(id, reason);
+  async cancel(
+    @Request() req,
+    @Param('id') id: string,
+    @Body('reason') reason?: string,
+  ) {
+    return this.ordersService.cancel(id, req.user, reason);
   }
 }

@@ -83,9 +83,62 @@ export function pushTextFor(n: PushableNotification): { title: string; body: str
       body: 'Có học sinh nghỉ học nhiều buổi. Mở ứng dụng để xem chi tiết.',
     };
   }
-  const body = n.body.length > PUSH_BODY_MAX ? `${n.body.slice(0, PUSH_BODY_MAX - 1)}…` : n.body;
-  return { title: n.title, body };
+  // Vắng / muộn / sửa điểm danh: khoá attendance:<trạng thái>:… và attendance:correction:…
+  if (key.startsWith('attendance:')) {
+    return {
+      title: 'Thông báo điểm danh',
+      body: 'Có cập nhật điểm danh. Mở ứng dụng để xem chi tiết.',
+    };
+  }
+  if (n.type === 'class_transfer') {
+    return {
+      title: 'Thông báo chuyển lớp',
+      body: 'Có thay đổi về lớp học. Mở ứng dụng để xem chi tiết.',
+    };
+  }
+  if (key.startsWith(INCIDENT_KEY_PREFIX)) {
+    return {
+      title: 'Sự cố mới',
+      body: 'Có báo cáo sự cố mới. Mở ứng dụng để xem chi tiết.',
+    };
+  }
+  // Admin phản hồi sự cố: ghi chú của admin có thể chứa thông tin riêng, chỉ xem trong app.
+  if (key.startsWith(INCIDENT_UPDATE_KEY_PREFIX)) {
+    return {
+      title: 'Cập nhật sự cố',
+      body: 'Sự cố bạn báo đã được cập nhật. Mở ứng dụng để xem chi tiết.',
+    };
+  }
+  if (key.startsWith(ADMIN_REPORT_KEY_PREFIX)) {
+    return {
+      title: 'Báo cáo mới',
+      body: 'Có báo cáo mới gửi admin. Mở ứng dụng để xem chi tiết.',
+    };
+  }
+  // Lớp nghỉ: giữ tên lớp + giờ, bỏ lý do (lý do do người nhập, có thể có thông tin riêng).
+  if (key.startsWith('session:cancelled:')) {
+    return { title: n.title, body: truncatePushBody(stripReason(n.body)) };
+  }
+  // Buổi không được duyệt (khoá session:<id>:cancelled, gửi GV): bỏ lý do, mời mở app.
+  if (/^session:[^:]+:cancelled$/.test(key)) {
+    return {
+      title: n.title,
+      body: truncatePushBody(`${stripReason(n.body)} Mở ứng dụng để xem lý do.`),
+    };
+  }
+  return { title: n.title, body: truncatePushBody(n.body) };
 }
+
+/** Tiền tố dedupeKey của thông báo admin khi có sự cố mới: incident:<incidentId>. */
+export const INCIDENT_KEY_PREFIX = 'incident:';
+/** Tiền tố dedupeKey của thông báo cho người báo khi admin đổi trạng thái: incident-update:<incidentId>:<status>. */
+export const INCIDENT_UPDATE_KEY_PREFIX = 'incident-update:';
+/** Tiền tố dedupeKey của POST /notifications/notify-admin (app cũ). */
+export const ADMIN_REPORT_KEY_PREFIX = 'admin-report:';
+
+const stripReason = (body: string) => body.replace(/\s*Lý do:[\s\S]*$/, '').trim();
+const truncatePushBody = (body: string) =>
+  body.length > PUSH_BODY_MAX ? `${body.slice(0, PUSH_BODY_MAX - 1)}…` : body;
 
 const idString = (v: Types.ObjectId | string | null | undefined) =>
   v ? v.toString() : undefined;

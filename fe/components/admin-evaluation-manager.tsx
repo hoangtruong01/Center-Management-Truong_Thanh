@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -109,8 +109,14 @@ export default function AdminEvaluationManager() {
     loadInitialData();
   }, []);
 
+  // Đổi nhanh bộ lọc thì nhiều request chạy song song: chỉ nhận kết quả của request mới nhất,
+  // để request cũ về sau không ghi đè số của bộ lọc đang chọn.
+  const statsReq = useRef(0);
+  const periodsReq = useRef(0);
+
   // Load statistics when tab changes or filters change
   const loadStatistics = useCallback(async () => {
+    const reqId = ++statsReq.current;
     try {
       const [teacherStats, classStats] = await Promise.all([
         feedbackService.getStatistics({
@@ -122,6 +128,7 @@ export default function AdminEvaluationManager() {
           branchId: selectedBranch || undefined,
         }),
       ]);
+      if (reqId !== statsReq.current) return;
       setStatistics(teacherStats);
       setClassStatistics(classStats);
     } catch (error) {
@@ -137,10 +144,12 @@ export default function AdminEvaluationManager() {
 
   // Load periods when branch filter changes
   const loadPeriods = useCallback(async () => {
+    const reqId = ++periodsReq.current;
     try {
       const data = await feedbackService.getEvaluationPeriods(
         selectedBranch || undefined,
       );
+      if (reqId !== periodsReq.current) return;
       setPeriods(data);
     } catch (error) {
       console.error("Error loading periods:", error);
@@ -153,6 +162,7 @@ export default function AdminEvaluationManager() {
 
   const loadInitialData = async () => {
     setLoading(true);
+    const periodsReqId = ++periodsReq.current;
     try {
       const [branchesRes, classesRes, periodsData] = await Promise.all([
         api.get("/branches"),
@@ -161,7 +171,7 @@ export default function AdminEvaluationManager() {
       ]);
       setBranches(branchesRes.data);
       setClasses(classesRes.data);
-      setPeriods(periodsData);
+      if (periodsReqId === periodsReq.current) setPeriods(periodsData);
 
       // Auto-select first branch if available
       if (branchesRes.data.length > 0) {

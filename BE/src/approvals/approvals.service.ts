@@ -42,13 +42,20 @@ export class ApprovalsService {
     });
   }
 
+  /**
+   * Yêu cầu đặt lại mật khẩu: mỗi người chỉ có 1 yêu cầu đang chờ. Gửi lại khi đã có
+   * yêu cầu chờ duyệt thì giữ nguyên yêu cầu cũ (không tạo thêm, không làm đầy hàng chờ).
+   */
   async createPasswordResetRequest(userId: string, email: string) {
-    return this.approvalModel.create({
-      userId,
-      type: ApprovalType.PasswordReset,
-      status: ApprovalStatus.Pending,
-      metadata: { email, requestedAt: new Date() },
-    });
+    return this.approvalModel.findOneAndUpdate(
+      {
+        userId,
+        type: ApprovalType.PasswordReset,
+        status: ApprovalStatus.Pending,
+      },
+      { $setOnInsert: { metadata: { email, requestedAt: new Date() } } },
+      { upsert: true, new: true },
+    );
   }
 
   async createContactRequest(dto: {

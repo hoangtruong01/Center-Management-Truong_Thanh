@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -10,6 +10,7 @@ import { CreateIncidentDto } from './dto/create-incident.dto';
 import { UpdateIncidentDto } from './dto/update-incident.dto';
 import { UserDocument } from '../users/schemas/user.schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { INCIDENT_KEY_PREFIX, INCIDENT_UPDATE_KEY_PREFIX } from '../push/push.service';
 import { UserRole } from '../common/enums/role.enum';
 import { NOT_FOUND_MESSAGE, isObjectIdString, sameId } from '../common/authz';
 
@@ -21,6 +22,27 @@ function notFound(): never {
   });
 }
 
+/** Trạng thái admin đổi sang thì người báo được báo lại (pending thì không). */
+const REPORTER_NOTICE: Partial<
+  Record<IncidentStatus, { title: string; type: string; fallback: string }>
+> = {
+  [IncidentStatus.InProgress]: {
+    title: '[Phản hồi sự cố] Đang xử lý',
+    type: 'info',
+    fallback: 'Sự cố của bạn đang được xử lý.',
+  },
+  [IncidentStatus.Resolved]: {
+    title: '[Phản hồi sự cố] Đã giải quyết',
+    type: 'success',
+    fallback: 'Sự cố của bạn đã được giải quyết.',
+  },
+  [IncidentStatus.Rejected]: {
+    title: '[Phản hồi sự cố] Từ chối',
+    type: 'error',
+    fallback: 'Sự cố của bạn đã bị từ chối.',
+  },
+};
+
 interface FindAllFilters {
   status?: IncidentStatus;
   type?: string;
@@ -29,6 +51,8 @@ interface FindAllFilters {
 
 @Injectable()
 export class IncidentsService {
+  private readonly logger = new Logger(IncidentsService.name);
+
   constructor(
     @InjectModel(Incident.name)
     private readonly incidentModel: Model<IncidentDocument>,
@@ -44,7 +68,28 @@ export class IncidentsService {
       reporterPhone: (user as any).phone || '',
       reporterRole: user.role,
     });
-    return incident.save();
+    const saved = await incident.save();
+    await this.notifyAdminsOfIncident(String(saved._id));
+    return saved;
+  }
+
+  /**
+   * Báo mọi admin có sự cố mới, mỗi sự cố 1 lần (khoá incident:<id>). Nội dung là câu
+   * chung, không chép mô tả của người báo. Lỗi chỉ ghi log, không làm hỏng việc tạo sự cố.
+   */
+  private async notifyAdminsOfIncident(incidentId: string): Promise<void> {
+    try {
+      await this.notificationsService.notifyAdmins(
+        {
+          title: 'Sự cố mới',
+          body: 'Có báo cáo sự cố mới. Mở ứng dụng để xem chi tiết.',
+          type: 'incident',
+        },
+        { dedupeKey: `${INCIDENT_KEY_PREFIX}${incidentId}` },
+      );
+    } catch (error) {
+      this.logger.warn(`Không gửi được thông báo sự cố mới: ${(error as Error).message}`);
+    }
   }
 
   async findAll(filters?: FindAllFilters): Promise<Incident[]> {
@@ -107,6 +152,15 @@ export class IncidentsService {
     adminId?: string,
   ): Promise<Incident> {
     if (!isObjectIdString(id)) notFound();
+    // Đọc bản cũ để chỉ báo người báo khi có thay đổi thật (trạng thái hoặc ghi chú).
+    const before = await this.incidentModel
+      .findById(id)
+      .select('status adminNote')
+      .lean<{ status?: IncidentStatus; adminNote?: string }>()
+      .exec();
+    if (!before) {
+      throw new NotFoundException('Không tìm thấy sự cố');
+    }
     const updateData: any = { ...dto };
 
     // Nếu status thay đổi thành resolved, cập nhật resolvedBy và resolvedAt
@@ -125,7 +179,46 @@ export class IncidentsService {
       throw new NotFoundException('Không tìm thấy sự cố');
     }
 
+    const statusChanged = dto.status !== undefined && dto.status !== before.status;
+    const noteChanged =
+      dto.adminNote !== undefined &&
+      (dto.adminNote ?? '').trim() !== (before.adminNote ?? '').trim();
+    if (statusChanged || (noteChanged && updated.status !== IncidentStatus.Pending)) {
+      await this.notifyReporterOfUpdate(updated);
+    }
+
     return updated;
+  }
+
+  /**
+   * Báo người đã báo sự cố khi admin đổi trạng thái (đang xử lý / đã giải quyết / từ chối)
+   * hoặc sửa ghi chú khi sự cố không còn chờ xử lý. Mỗi lần thay đổi là 1 thông báo
+   * (khoá incident-update:<id>:<status>:<oid>), nên mở lại rồi giải quyết lần nữa vẫn báo.
+   * PATCH không đổi gì thì update() không gọi tới đây. Bản ghi trong app kèm ghi chú của
+   * admin; push chỉ hiện câu chung (xem pushTextFor). Lỗi chỉ ghi log.
+   */
+  private async notifyReporterOfUpdate(incident: IncidentDocument): Promise<void> {
+    const notice = REPORTER_NOTICE[incident.status];
+    if (!notice) return;
+    try {
+      const reporter = incident.reporterId as unknown as { _id?: Types.ObjectId } | Types.ObjectId | null;
+      const reporterId = reporter && typeof reporter === 'object' && '_id' in reporter && reporter._id
+        ? reporter._id
+        : (reporter as Types.ObjectId | null);
+      if (!reporterId) return;
+      const note = (incident.adminNote ?? '').trim();
+      await this.notificationsService.createOnce(
+        {
+          userId: String(reporterId),
+          title: notice.title,
+          body: note ? `Phản hồi: ${note}` : notice.fallback,
+          type: notice.type,
+        },
+        `${INCIDENT_UPDATE_KEY_PREFIX}${String(incident._id)}:${incident.status}:${new Types.ObjectId().toString()}`,
+      );
+    } catch (error) {
+      this.logger.warn(`Không gửi được thông báo cập nhật sự cố: ${(error as Error).message}`);
+    }
   }
 
   async remove(id: string): Promise<void> {

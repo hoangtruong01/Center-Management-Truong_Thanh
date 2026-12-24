@@ -34,6 +34,10 @@ import {
 } from '../common/security/password-policy';
 
 /** SEC-03 (3.4): lỗi khi mật khẩu đúng nhưng chọn sai vai trò / cơ sở ở màn đăng nhập. */
+/** Câu trả lời duy nhất của POST /auth/forgot-password (email có hay không đều như nhau). */
+export const FORGOT_PASSWORD_MESSAGE =
+  'Nếu email có trong hệ thống, yêu cầu đặt lại mật khẩu đã được gửi tới admin. Admin sẽ liên hệ với bạn qua email hoặc số điện thoại đăng ký.';
+
 export const AUTH_ERROR = {
   ROLE_MISMATCH: 'AUTH_ROLE_MISMATCH',
   BRANCH_MISMATCH: 'AUTH_BRANCH_MISMATCH',
@@ -332,29 +336,19 @@ export class AuthService {
     }
   }
 
+  /**
+   * Quên mật khẩu: tạo yêu cầu chờ admin xử lý (mỗi người tối đa 1 yêu cầu đang chờ).
+   * Email có hay không đều trả CÙNG một câu, để không dò được email nào có tài khoản.
+   */
   async forgotPassword(email: string) {
     const user = await this.usersService.findByEmail(email);
-    if (!user) {
-      // Không tiết lộ email có tồn tại hay không vì lý do bảo mật
-      return {
-        success: true,
-        message:
-          'Nếu email tồn tại trong hệ thống, chúng tôi sẽ gửi hướng dẫn đặt lại mật khẩu.',
-      };
+    if (user) {
+      await this.approvalsService.createPasswordResetRequest(
+        user._id.toString(),
+        email,
+      );
     }
-
-    // TODO: Gửi email reset password trong môi trường production
-    // Hiện tại, tạo yêu cầu để admin xử lý
-    await this.approvalsService.createPasswordResetRequest(
-      user._id?.toString(),
-      email,
-    );
-
-    return {
-      success: true,
-      message:
-        'Yêu cầu đặt lại mật khẩu đã được gửi. Admin sẽ liên hệ với bạn qua email hoặc số điện thoại đăng ký.',
-    };
+    return { success: true, message: FORGOT_PASSWORD_MESSAGE };
   }
 
   async contactAdmin(dto: {
