@@ -392,18 +392,30 @@ describe('Attendance idempotency (BE-08a) + VN time (BE-05) (e2e)', () => {
       });
       expect(parentAlerts).toHaveLength(1);
       expect(parentAlerts[0].studentId?.toString()).toBe(student1Id);
+      // Chỉ đếm thông báo của buổi này: các test trên dùng ngày cố định (22-24/12/2026),
+      // chạy sau giờ kết thúc của các buổi đó thì cron cũng quét và gửi thông báo cho chúng.
+      const thisSession = { $regex: `^attendance:absent:${sessionId}:` };
       expect(
         await notificationModel.countDocuments({
           userId: student1Id,
-          dedupeKey: { $exists: true },
+          dedupeKey: thisSession,
         }),
       ).toBe(1);
 
-      // Quét thêm lần nữa: không gửi lại.
+      // Quét thêm lần nữa: không gửi lại (tổng thông báo của phụ huynh không đổi).
+      const parentTotal = await notificationModel.countDocuments({
+        userId: parentId,
+      });
       await attendanceService.runAttendanceScan();
       expect(await notificationModel.countDocuments({ userId: parentId })).toBe(
-        1,
+        parentTotal,
       );
+      expect(
+        await notificationModel.countDocuments({
+          userId: parentId,
+          dedupeKey: thisSession,
+        }),
+      ).toBe(1);
     });
 
     it('sửa vắng → có mặt (gửi song song 2 lần) → phụ huynh nhận đúng 1 tin đính chính; điểm danh giáo viên ghi đè bản tự động', async () => {
