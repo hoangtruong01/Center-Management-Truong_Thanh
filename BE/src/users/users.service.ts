@@ -8,6 +8,10 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import * as bcrypt from 'bcrypt';
 import { User, UserDocument } from './schemas/user.schema';
+import {
+  PushToken,
+  PushTokenDocument,
+} from '../push/schemas/push-token.schema';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
@@ -43,6 +47,8 @@ interface FindAllFilters {
 export class UsersService {
   constructor(
     @InjectModel(User.name) private userModel: Model<UserDocument>,
+    @InjectModel(PushToken.name)
+    private pushTokenModel: Model<PushTokenDocument>,
     private readonly policy: AccessPolicyService,
     private readonly loginAttempts: LoginAttemptsService,
   ) {}
@@ -295,6 +301,8 @@ export class UsersService {
       .select('-passwordHash')
       .exec();
     if (!updated) throw new NotFoundException('User not found');
+    // Phiên bị thu hồi: máy đã bị đăng xuất không được nhận thông báo đẩy nữa.
+    if (revoke) await this.removePushTokens(id);
     // SEC-03 (3.3): đặt mật khẩu mới (admin reset / đổi mật khẩu) hoặc mở khoá → bỏ khoá đăng nhập.
     if (passwordChanged || dto.status === UserStatus.Active) {
       await this.loginAttempts.clear(updated.email);
@@ -308,6 +316,15 @@ export class UsersService {
       .updateOne({ _id: id }, { $inc: { tokenVersion: 1 } })
       .exec();
     if (res.matchedCount === 0) throw new NotFoundException('User not found');
+    await this.removePushTokens(id);
+  }
+
+  /**
+   * SEC-03: thu hồi phiên → xoá mọi push token của user. Máy còn dùng (vd. vừa tự đổi
+   * mật khẩu) tự đăng ký lại push sau khi lưu token mới.
+   */
+  private async removePushTokens(userId: string): Promise<void> {
+    await this.pushTokenModel.deleteMany({ userId }).exec();
   }
 
   /**

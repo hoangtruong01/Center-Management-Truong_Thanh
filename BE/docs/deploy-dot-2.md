@@ -288,6 +288,7 @@ Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 
 - Thứ tự deploy: **backend trước**, rồi mới phát hành app mới. Nếu web lên trước backend vài phút: điểm danh trên web vẫn lưu được nhưng chưa gửi thông báo, chưa có cảnh báo học sinh trùng lịch, và đăng nhập web tự thử lại theo cách cũ (xem dòng dưới).
 - **Đăng nhập (SEC-03 3.4):** web và app mới gửi thêm vai trò và cơ sở khi đăng nhập. Backend cũ sẽ từ chối các trường này (lỗi 400), nên **backend phải lên trước** web và app mới. Phòng khi lệch giờ deploy, web và app mới gặp lỗi 400 này thì tự đăng nhập lại một lần không kèm vai trò và cơ sở. App cũ với backend mới vẫn đăng nhập bình thường.
 - **Thu hồi phiên (SEC-03 3.2):** deploy **không** đăng xuất ai, token đang lưu trên máy vẫn dùng được. Từ sau deploy, đổi mật khẩu, admin đặt lại mật khẩu, khoá tài khoản sẽ đăng xuất mọi thiết bị của tài khoản đó. Riêng người dùng app/web **cũ** tự đổi mật khẩu sẽ bị đăng xuất ngay trên chính máy đó và phải đăng nhập lại bằng mật khẩu mới (app mới thì không). Lần đổi mật khẩu bắt buộc sau đăng nhập lần đầu không đăng xuất.
+- **Thông báo đẩy khi bị đăng xuất từ xa:** máy bị đăng xuất từ xa (đổi mật khẩu, admin đặt lại mật khẩu hoặc khoá tài khoản, đăng xuất mọi thiết bị) không nhận thông báo đẩy nữa. Lần đổi mật khẩu bắt buộc thì không ảnh hưởng.
 - Nên yêu cầu giáo viên cập nhật app ngay sau khi phát hành.
 
 ---
