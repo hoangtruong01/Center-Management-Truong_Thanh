@@ -28,6 +28,10 @@ import {
 } from './jwt.strategy';
 import { sameId } from '../common/authz';
 import { LoginAttemptsService } from './login-attempts/login-attempts.service';
+import {
+  isPersonalPassword,
+  MSG_PASSWORD_PERSONAL,
+} from '../common/security/password-policy';
 
 /** SEC-03 (3.4): lỗi khi mật khẩu đúng nhưng chọn sai vai trò / cơ sở ở màn đăng nhập. */
 export const AUTH_ERROR = {
@@ -247,6 +251,10 @@ export class AuthService {
       if (!currentOk) {
         throw new BadRequestException('Mật khẩu hiện tại không đúng');
       }
+    }
+    // SEC-03 (3.5): không giống / chứa phần trước @ của email, không trùng SĐT.
+    if (isPersonalPassword(dto.newPassword, user)) {
+      throw new BadRequestException(MSG_PASSWORD_PERSONAL);
     }
     if (await bcrypt.compare(dto.newPassword, user.passwordHash)) {
       throw new BadRequestException('Mật khẩu mới phải khác mật khẩu hiện tại');

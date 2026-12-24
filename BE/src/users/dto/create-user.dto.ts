@@ -3,13 +3,13 @@ import {
   IsEnum,
   IsOptional,
   IsString,
-  MinLength,
   IsArray,
   IsBoolean,
   IsNumber,
   Min,
   Max,
 } from 'class-validator';
+import { IsNewPassword } from '../../common/security/password-policy';
 import { Transform } from 'class-transformer';
 import { UserRole } from '../../common/enums/role.enum';
 import { IsAllowedAvatarUrl } from '../../common/security/avatar-url';
@@ -39,8 +39,7 @@ export class CreateUserDto {
    */
   @Transform(({ value }) => (value === '' ? undefined : value))
   @IsOptional()
-  @IsString()
-  @MinLength(6)
+  @IsNewPassword()
   password?: string;
 
   @IsOptional()

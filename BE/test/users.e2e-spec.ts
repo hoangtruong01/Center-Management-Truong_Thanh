@@ -117,7 +117,7 @@ describe('Users API (e2e)', () => {
         .send({
           name: 'No Bypass',
           email: 'nobypass@test.com',
-          password: '123456',
+          password: 'NoBypass2025',
           role: UserRole.Student,
           mustChangePassword: false,
         })
@@ -135,7 +135,7 @@ describe('Users API (e2e)', () => {
       // Đăng nhập được, nhưng bị chặn ở route thường cho tới khi đổi mật khẩu
       const login = await request(app.getHttpServer())
         .post('/auth/login')
-        .send({ email: 'nobypass@test.com', password: '123456' })
+        .send({ email: 'nobypass@test.com', password: 'NoBypass2025' })
         .expect(201);
       expect(login.body.mustChangePassword).toBe(true);
 
