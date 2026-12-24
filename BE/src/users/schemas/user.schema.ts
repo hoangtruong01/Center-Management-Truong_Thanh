@@ -64,6 +64,14 @@ export class User {
   @Prop({ default: false })
   mustChangePassword: boolean;
 
+  /**
+   * SEC-03 (3.2): tăng khi đổi mật khẩu / admin reset / khoá / đăng xuất mọi thiết bị.
+   * Token mang tv khác giá trị này bị từ chối (401 AUTH_SESSION_REVOKED).
+   * Bản ghi cũ không có trường = 0, token cũ không có tv = 0 → vẫn dùng được.
+   */
+  @Prop({ default: 0 })
+  tokenVersion: number;
+
   // ===== Mã số theo role =====
   // Mã số học sinh: HS0001, HS0002, ...
   @Prop({ unique: true, sparse: true })

@@ -66,7 +66,7 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({
     summary:
-      'Đổi mật khẩu. Cần currentPassword, trừ lần đổi bắt buộc khi đăng nhập bằng mật khẩu mặc định',
+      'Đổi mật khẩu. Cần currentPassword, trừ lần đổi bắt buộc khi đăng nhập bằng mật khẩu mặc định. Trả accessToken/refreshToken mới (tự đổi thu hồi mọi phiên cũ)',
   })
   @ApiBody({ type: ChangePasswordDto })
   changePassword(
@@ -74,6 +74,19 @@ export class AuthController {
     @Body() dto: ChangePasswordDto,
   ) {
     return this.authService.changePassword(req.user, dto);
+  }
+
+  @Post('logout-all')
+  @UseGuards(JwtAuthGuard)
+  @AnyRole()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Đăng xuất mọi thiết bị: mọi accessToken/refreshToken hiện có hết hiệu lực (401 AUTH_SESSION_REVOKED)',
+  })
+  logoutAll(@Request() req: RequestWithUser) {
+    return this.authService.logoutAll(req.user);
   }
 
   @Post('forgot-password')

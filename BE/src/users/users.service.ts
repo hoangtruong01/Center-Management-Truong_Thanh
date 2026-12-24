@@ -12,6 +12,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { UserRole } from '../common/enums/role.enum';
+import { UserStatus } from '../common/enums/user-status.enum';
 import { SUBJECT_LIST } from '../common/enums/subject.enum';
 import { emailMatcher, normalizeEmail } from '../common/email-match';
 import {
@@ -259,7 +260,20 @@ export class UsersService {
       .exec();
   }
 
-  async update(id: string, dto: UpdateUserDto): Promise<User> {
+  /**
+   * SEC-03 (3.2): đổi mật khẩu hoặc chuyển sang locked/pending thì tăng tokenVersion
+   * (thu hồi mọi phiên). keepSessions: lần đổi mật khẩu bắt buộc, không thu hồi.
+   */
+  async update(
+    id: string,
+    dto: UpdateUserDto,
+    opts: { keepSessions?: boolean } = {},
+  ): Promise<User> {
+    const revoke =
+      !opts.keepSessions &&
+      (Boolean(dto.password) ||
+        dto.status === UserStatus.Locked ||
+        dto.status === UserStatus.Pending);
     if (dto.childEmail !== undefined) {
       dto.childEmail = normalizeEmail(dto.childEmail) as string;
     }
@@ -269,11 +283,23 @@ export class UsersService {
       delete (dto as any).password;
     }
     const updated = await this.userModel
-      .findByIdAndUpdate(id, dto, { new: true })
+      .findByIdAndUpdate(
+        id,
+        revoke ? { ...dto, $inc: { tokenVersion: 1 } } : dto,
+        { new: true },
+      )
       .select('-passwordHash')
       .exec();
     if (!updated) throw new NotFoundException('User not found');
     return updated;
+  }
+
+  /** SEC-03 (3.2): thu hồi mọi phiên của user (đăng xuất mọi thiết bị). */
+  async bumpTokenVersion(id: string): Promise<void> {
+    const res = await this.userModel
+      .updateOne({ _id: id }, { $inc: { tokenVersion: 1 } })
+      .exec();
+    if (res.matchedCount === 0) throw new NotFoundException('User not found');
   }
 
   /**

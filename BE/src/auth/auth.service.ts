@@ -21,7 +21,11 @@ import { InvitesService } from '../invites/invites.service';
 import { RegisterByInviteDto } from './dto/register-by-invite.dto';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { ChangePasswordDto } from './dto/change-password.dto';
-import { isBlockedStatus } from './jwt.strategy';
+import {
+  isBlockedStatus,
+  isTokenRevoked,
+  sessionRevokedError,
+} from './jwt.strategy';
 import { sameId } from '../common/authz';
 
 /** SEC-03 (3.4): lỗi khi mật khẩu đúng nhưng chọn sai vai trò / cơ sở ở màn đăng nhập. */
@@ -35,6 +39,8 @@ interface JwtPayload {
   email: string;
   role: UserRole;
   branchId?: string;
+  /** SEC-03 (3.2): tokenVersion lúc ký. */
+  tv?: number;
 }
 
 type UserIdentity = Pick<
@@ -46,6 +52,7 @@ type UserIdentity = Pick<
   | 'mustChangePassword'
   | 'passwordHash'
 > & {
+  tokenVersion?: number;
   id?: string;
   _id?: unknown;
   toObject?: () => Record<string, unknown>;
@@ -102,6 +109,7 @@ export class AuthService {
       email: user.email,
       role: user.role,
       branchId: user.branchId,
+      tv: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0,
     };
     const accessToken = this.jwtService.sign(payload, {
       secret: jwtSecret,
@@ -231,17 +239,27 @@ export class AuthService {
       }
     }
     if (await bcrypt.compare(dto.newPassword, user.passwordHash)) {
-      throw new BadRequestException(
-        'Mật khẩu mới phải khác mật khẩu hiện tại',
-      );
+      throw new BadRequestException('Mật khẩu mới phải khác mật khẩu hiện tại');
     }
 
     const payload: UpdateUserDto = {
       password: dto.newPassword,
       mustChangePassword: false,
     };
-    await this.usersService.update(actorId, payload);
-    return { message: 'Đổi mật khẩu thành công' };
+    // SEC-03 (3.2): tự đổi → thu hồi mọi phiên (kể cả phiên này) rồi cấp token mới.
+    // Lần đổi bắt buộc không thu hồi (phiên khác đã bị thu hồi lúc admin reset).
+    const updated = await this.usersService.update(actorId, payload, {
+      keepSessions: user.mustChangePassword === true,
+    });
+    const tokens = this.signTokens(updated as UserIdentity);
+    return { message: 'Đổi mật khẩu thành công', ...tokens };
+  }
+
+  /** SEC-03 (3.2): đăng xuất mọi thiết bị: mọi token hiện có hết hiệu lực. */
+  async logoutAll(actor: { _id?: unknown; id?: string }) {
+    const actorId = this.extractUserId(actor as UserIdentity);
+    await this.usersService.bumpTokenVersion(actorId);
+    return { message: 'Đã đăng xuất khỏi mọi thiết bị' };
   }
 
   async registerByInvite(dto: RegisterByInviteDto) {
@@ -271,6 +289,7 @@ export class AuthService {
       throw new UnauthorizedException('Server auth configuration missing');
     }
 
+    let revoked = false;
     try {
       const payload = this.jwtService.verify(dto.refreshToken, {
         secret: refreshJwtSecret,
@@ -281,10 +300,16 @@ export class AuthService {
       if (isBlockedStatus(user.status)) {
         throw new UnauthorizedException('User is not active');
       }
+      // SEC-03 (3.2): refresh token của phiên đã thu hồi.
+      if (isTokenRevoked(payload, user)) {
+        revoked = true;
+        throw sessionRevokedError();
+      }
       const userIdentity = user as UserIdentity;
       const tokens = this.signTokens(userIdentity);
       return { user: this.sanitize(userIdentity), ...tokens };
     } catch {
+      if (revoked) throw sessionRevokedError();
       throw new UnauthorizedException('Invalid refresh token');
     }
   }

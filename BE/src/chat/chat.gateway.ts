@@ -21,7 +21,7 @@ import {
 import { MessageDocument } from './schemas/message.schema';
 import { UsersService } from '../users/users.service';
 import { User } from '../users/schemas/user.schema';
-import { isBlockedStatus } from '../auth/jwt.strategy';
+import { isBlockedStatus, isTokenRevoked } from '../auth/jwt.strategy';
 import { Actor, toActor } from '../common/authz';
 import {
   AUTHENTICATED_ROOM,
@@ -31,6 +31,7 @@ import {
 interface JwtPayload {
   sub: string;
   exp?: number;
+  tv?: number;
 }
 
 interface SocketSession {
@@ -105,7 +106,12 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const user = await this.usersService
         .findById(payload.sub)
         .catch(() => null);
-      if (!user || isBlockedStatus(user.status)) {
+      // SEC-03 (3.2): token của phiên đã thu hồi không được kết nối.
+      if (
+        !user ||
+        isBlockedStatus(user.status) ||
+        isTokenRevoked(payload, user)
+      ) {
         client.disconnect();
         return;
       }
