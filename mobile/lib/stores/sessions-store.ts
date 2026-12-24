@@ -11,14 +11,15 @@ export interface Session {
   };
   teacherId?: {
     _id: string;
-    fullName: string;
+    fullName?: string;
     name?: string;
   };
   /** ISO date-times; the server has no separate `date` field. */
   startTime: string;
   endTime: string;
   topic?: string;
-  status?: "scheduled" | "completed" | "cancelled";
+  /** BE SessionStatus (default pending). */
+  status?: "pending" | "approved" | "cancelled";
   notes?: string;
   createdAt?: string;
   updatedAt?: string;
