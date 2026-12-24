@@ -248,6 +248,62 @@ describe('Payments security (e2e)', () => {
       .expect(200);
   });
 
+  it('GET /payments/:id: chỉ admin thấy email người trả; HS và PH khác của cùng con chỉ thấy tên', async () => {
+    const userModel = app.get<Model<UserDocument>>(getModelToken(User.name));
+    const passwordHash = await bcrypt.hash(password, 10);
+    const studentB = (await userModel.findOne({ email: 'b@pay-sec.test' }))!;
+    const [payer] = await userModel.create([
+      {
+        name: 'Parent payer',
+        email: 'payer@pay-sec.test',
+        passwordHash,
+        role: UserRole.Parent,
+        status: UserStatus.Active,
+        childrenIds: [studentB._id.toString()],
+      },
+      {
+        name: 'Parent other',
+        email: 'other-parent@pay-sec.test',
+        passwordHash,
+        role: UserRole.Parent,
+        status: UserStatus.Active,
+        childrenIds: [studentB._id.toString()],
+      },
+    ]);
+    const otherParentToken = (
+      await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: 'other-parent@pay-sec.test', password })
+    ).body.accessToken as string;
+
+    const p = await paymentModel.create({
+      requestIds: [new Types.ObjectId()],
+      paidBy: payer._id,
+      studentId: studentB._id,
+      amount: 300_000,
+      method: PaymentMethod.CASH,
+      status: PaymentStatus.SUCCESS,
+    });
+    const view = (token: string) =>
+      request(app.getHttpServer())
+        .get(`/payments/${p._id.toString()}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+    for (const token of [studentBToken, otherParentToken]) {
+      const res = await view(token);
+      expect(res.body.paidBy).toMatchObject({ name: 'Parent payer' });
+      expect(res.body.paidBy.email).toBeUndefined();
+      expect(JSON.stringify(res.body)).not.toContain('payer@pay-sec.test');
+    }
+
+    const asAdmin = await view(adminToken);
+    expect(asAdmin.body.paidBy).toMatchObject({
+      name: 'Parent payer',
+      email: 'payer@pay-sec.test',
+    });
+  });
+
   // ---------------- Return URL ----------------
 
   it('GET /payments/payos/return does not trust status=PAID in the query', async () => {

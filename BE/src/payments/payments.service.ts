@@ -1308,9 +1308,13 @@ export class PaymentsService {
     if (!Types.ObjectId.isValid(id)) {
       throw new NotFoundException('Payment not found');
     }
+    // Email người trả chỉ admin thấy: HS mở giao dịch PH trả hộ, hay PH khác của cùng con,
+    // không được thấy email người khác.
+    const payerFields =
+      actor.role === UserRole.Admin ? 'name email fullName' : 'name fullName';
     const payment = await this.paymentModel
       .findById(id)
-      .populate('paidBy', 'name email fullName')
+      .populate('paidBy', payerFields)
       .populate('studentId', 'name fullName')
       .exec();
 
