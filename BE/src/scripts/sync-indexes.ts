@@ -200,8 +200,10 @@ async function main() {
   }
   const checkOnly = process.argv.includes('--check');
   const all = process.argv.includes('--all');
+  // autoCreate:false: --check chỉ đọc, không tạo collection còn thiếu. Khi tạo index thật,
+  // createIndexes tự tạo collection nếu cần.
   const connection = await mongoose
-    .createConnection(uri, { autoIndex: false })
+    .createConnection(uri, { autoIndex: false, autoCreate: false })
     .asPromise();
   try {
     console.log(

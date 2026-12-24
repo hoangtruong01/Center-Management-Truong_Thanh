@@ -1,7 +1,6 @@
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
 import { Connection } from 'mongoose';
 import { getConnectionToken } from '@nestjs/mongoose';
+import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import {
   assertNotProduction,
@@ -9,6 +8,18 @@ import {
   describeSeedPassword,
   resolveSeedPassword,
 } from './scripts/seed-safety';
+import {
+  assertLocalMongoHost,
+  assertWipeFlag,
+  describeScriptError,
+} from './scripts/script-guards';
+import {
+  createScriptAppContext,
+  mongoUriBeforeBoot,
+} from './scripts/script-app-context';
+
+const SEED_FRESH_COMMAND = 'npm run seed:fresh';
+const WIPE_ACTION = 'xoá dữ liệu';
 
 /**
  * =====================================================
@@ -179,21 +190,43 @@ export const ROLE_PERMISSIONS = {
   },
 };
 
-async function seedFresh() {
-  // Script này XOÁ toàn bộ users/branches/classes/sessions: không chạy trên production
-  // và phải gõ đúng tên database: npm run seed:fresh -- --confirm <tên database>
-  assertNotProduction('npm run seed:fresh');
+export async function seedFresh(argv: string[] = process.argv.slice(2)) {
+  // Script này XOÁ toàn bộ users/branches/classes/sessions: không chạy trên production,
+  // phải có cờ --confirm-wipe, gõ đúng tên database, và chỉ chạy trên MongoDB ở máy này:
+  //   npm run seed:fresh -- --confirm-wipe --confirm <tên database>
+  // Database ở máy khác (Atlas, server): thêm --force-remote nếu chắc chắn.
+  assertNotProduction(SEED_FRESH_COMMAND);
+  assertWipeFlag(SEED_FRESH_COMMAND, argv);
+  // Chặn trước khi kết nối: URI thiếu, còn ${...}, hoặc trỏ máy khác (trừ --force-remote).
+  assertLocalMongoHost(
+    SEED_FRESH_COMMAND,
+    argv,
+    mongoUriBeforeBoot(),
+    WIPE_ACTION,
+  );
   const seedPassword = resolveSeedPassword('SEED_PASSWORD');
-  const app = await NestFactory.createApplicationContext(AppModule);
+  // Khởi động không tạo index/collection và không chạy cron (scripts/script-app-context.ts).
+  const app = await createScriptAppContext();
 
   // Get MongoDB connection
   const connection = app.get<Connection>(getConnectionToken());
   const dbName = connection.db?.databaseName;
-  if (confirmArg() !== dbName) {
-    await app.close();
-    throw new Error(
-      `seed:fresh xoá dữ liệu, cần xác nhận tên database: npm run seed:fresh -- --confirm ${dbName}`,
+  try {
+    // Kiểm lại bằng đúng URI app vừa dùng để kết nối.
+    assertLocalMongoHost(
+      SEED_FRESH_COMMAND,
+      argv,
+      app.get(ConfigService).get<string>('MONGODB_URI'),
+      WIPE_ACTION,
     );
+    if (confirmArg(argv) !== dbName) {
+      throw new Error(
+        `seed:fresh xoá dữ liệu, cần xác nhận tên database: ${SEED_FRESH_COMMAND} -- --confirm-wipe --confirm ${dbName}`,
+      );
+    }
+  } catch (error) {
+    await app.close();
+    throw error;
   }
 
   // Get collections
@@ -597,7 +630,12 @@ async function seedFresh() {
   await app.close();
 }
 
-seedFresh().catch((err) => {
-  console.error('❌ Seed failed:', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  seedFresh().catch((err) => {
+    console.error(
+      '❌ Seed failed:',
+      describeScriptError(err, process.env.MONGODB_URI),
+    );
+    process.exit(1);
+  });
+}

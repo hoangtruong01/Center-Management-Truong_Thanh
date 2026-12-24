@@ -1235,6 +1235,7 @@ export class AttendanceService {
   // CronExpression.EVERY_15_MINUTES (undefined làm app không khởi động được).
   @Cron('0 */15 * * * *', { name: 'attendance-scan' })
   async handleScheduledAttendanceScan() {
+    if (process.env.DISABLE_CRON === 'true') return;
     // Nhiều instance BE: chỉ 1 instance chạy mỗi lượt. Thông báo vẫn có dedupeKey
     // nên kể cả khoá hết hạn giữa chừng cũng không gửi trùng.
     await runWithJobLock(

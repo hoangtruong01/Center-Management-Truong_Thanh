@@ -201,7 +201,7 @@ async function main() {
   }
 
   const conn = await mongoose
-    .createConnection(uri, { autoIndex: false })
+    .createConnection(uri, { autoIndex: false, autoCreate: false })
     .asPromise();
   const db = conn.db as unknown as Db;
   try {

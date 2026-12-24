@@ -1,39 +1,65 @@
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from '../app.module';
 import { Connection, Types } from 'mongoose';
 import { getConnectionToken } from '@nestjs/mongoose';
+import type { Db } from 'mongodb';
+import { assertNotProduction } from './seed-safety';
+import {
+  WriteMode,
+  parseWriteFlags,
+  describeScriptError,
+  resolveWriteMode,
+} from './script-guards';
+import { createScriptAppContext } from './script-app-context';
 
 /**
  * Script để tạo lớp demo cho giáo viên "mạnh"
+ *
+ * Dữ liệu demo: không chạy khi NODE_ENV=production.
+ * Mặc định CHẠY THỬ: chỉ đếm số lớp sẽ tạo, không ghi gì, không in thông tin giáo viên.
+ *   node dist/scripts/create-classes-for-manh.js
+ *   node dist/scripts/create-classes-for-manh.js --apply --confirm <tên database>   # ghi thật
  */
-async function createClassesForManh() {
-  const app = await NestFactory.createApplicationContext(AppModule);
-  const connection = app.get<Connection>(getConnectionToken());
-  const UserModel = connection.collection('users');
-  const ClassModel = connection.collection('classes');
-  const BranchModel = connection.collection('branches');
+const COMMAND = 'node dist/scripts/create-classes-for-manh.js';
 
-  console.log('🔧 Creating demo classes for teacher "mạnh"...\n');
+export interface CreateClassesForManhResult {
+  mode: WriteMode;
+  teacherFound: boolean;
+  branchFound: boolean;
+  /** Số lớp chưa có, sẽ tạo (chạy thử) hoặc đã tạo (ghi thật). */
+  toCreate: number;
+  created: number;
+  alreadyExists: number;
+  /** Số lớp của giáo viên sau khi chạy. */
+  teacherClasses: number;
+}
+
+export async function runCreateClassesForManh(
+  db: Db,
+  options: { apply: boolean; now?: Date },
+): Promise<CreateClassesForManhResult> {
+  const UserModel = db.collection('users');
+  const ClassModel = db.collection('classes');
+  const BranchModel = db.collection('branches');
+  const result: CreateClassesForManhResult = {
+    mode: options.apply ? 'apply' : 'dry-run',
+    teacherFound: false,
+    branchFound: false,
+    toCreate: 0,
+    created: 0,
+    alreadyExists: 0,
+    teacherClasses: 0,
+  };
 
   // Tìm giáo viên mạnh
   const manh = await UserModel.findOne({ email: 'manh@gmail.com' });
-  if (!manh) {
-    console.log('❌ Teacher "mạnh" not found!');
-    await app.close();
-    return;
-  }
-  console.log(`✅ Found teacher: ${manh.name} (${manh._id})`);
+  if (!manh) return result;
+  result.teacherFound = true;
 
   // Tìm branch đầu tiên
   const branch = await BranchModel.findOne({});
-  if (!branch) {
-    console.log('❌ No branch found!');
-    await app.close();
-    return;
-  }
-  console.log(`✅ Using branch: ${branch.name}`);
+  if (!branch) return result;
+  result.branchFound = true;
 
-  const now = new Date();
+  const now = options.now ?? new Date();
 
   // Tạo 2 lớp cho mạnh
   const classesToCreate = [
@@ -83,30 +109,71 @@ async function createClassesForManh() {
     });
 
     if (existing) {
-      console.log(
-        `⏭️ Class "${classData.name}" already exists for teacher "mạnh"`,
-      );
+      result.alreadyExists++;
     } else {
-      await ClassModel.insertOne(classData);
-      console.log(`✅ Created class: ${classData.name}`);
+      result.toCreate++;
+      if (options.apply) {
+        await ClassModel.insertOne(classData);
+        result.created++;
+      }
     }
   }
 
   // Verify
-  const manhClasses = await ClassModel.find({
+  result.teacherClasses = await ClassModel.countDocuments({
     teacherId: new Types.ObjectId(manh._id),
-  }).toArray();
-  console.log(`\n📚 Teacher "mạnh" now has ${manhClasses.length} classes:`);
-  for (const c of manhClasses) {
-    console.log(`  - ${c.name}`);
-  }
-
-  await app.close();
+  });
+  return result;
 }
 
-createClassesForManh()
-  .then(() => process.exit(0))
-  .catch((err) => {
-    console.error('Failed:', err);
-    process.exit(1);
-  });
+export async function createClassesForManh(
+  argv: string[] = process.argv.slice(2),
+) {
+  assertNotProduction(COMMAND);
+  const flags = parseWriteFlags(argv);
+  // Khởi động không tạo index/collection và không chạy cron, để chạy thử không ghi gì.
+  const app = await createScriptAppContext();
+  try {
+    const connection = app.get<Connection>(getConnectionToken());
+    const dbName = connection.db?.databaseName;
+    const mode = resolveWriteMode(flags, dbName, COMMAND);
+
+    console.log(
+      `🔧 Demo classes for teacher "mạnh" | Database: ${dbName} | Chế độ: ${mode === 'apply' ? 'GHI THẬT' : 'CHẠY THỬ (chỉ đọc)'}\n`,
+    );
+    const result = await runCreateClassesForManh(
+      connection.db as unknown as Db,
+      { apply: mode === 'apply' },
+    );
+    if (!result.teacherFound) {
+      console.log('❌ Teacher "mạnh" not found!');
+      return;
+    }
+    if (!result.branchFound) {
+      console.log('❌ No branch found!');
+      return;
+    }
+    console.log(
+      `Lớp đã có: ${result.alreadyExists} | ${mode === 'apply' ? `đã tạo: ${result.created}` : `sẽ tạo: ${result.toCreate}`} | giáo viên hiện có ${result.teacherClasses} lớp`,
+    );
+    if (mode !== 'apply') {
+      console.log(
+        `\nCHẠY THỬ, chưa ghi gì. Ghi thật: ${COMMAND} --apply --confirm ${dbName}`,
+      );
+    }
+  } finally {
+    await app.close();
+  }
+}
+
+if (require.main === module) {
+  createClassesForManh()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error(
+        'Failed:',
+        describeScriptError(err, process.env.MONGODB_URI),
+      );
+      process.exit(1);
+    });
+}

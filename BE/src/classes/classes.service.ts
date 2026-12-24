@@ -203,6 +203,7 @@ export class ClassesService {
    */
   @Cron(CronExpression.EVERY_DAY_AT_2AM)
   async handleExpiredClasses(): Promise<void> {
+    if (process.env.DISABLE_CRON === 'true') return;
     const twoDaysAgo = new Date();
     twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
     twoDaysAgo.setHours(23, 59, 59, 999);
