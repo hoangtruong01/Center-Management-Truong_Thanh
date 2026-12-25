@@ -191,6 +191,17 @@ export async function syncIndexes(
   return results;
 }
 
+/**
+ * Kết nối của db:indexes. autoCreate:false: --check chỉ đọc, không tạo collection còn thiếu.
+ * Khi tạo index thật, createIndexes tự tạo collection nếu cần; model không có index nào thì
+ * collection do backend tạo lúc khởi động hoặc lần ghi đầu tiên.
+ */
+export function openIndexConnection(uri: string): Promise<Connection> {
+  return mongoose
+    .createConnection(uri, { autoIndex: false, autoCreate: false })
+    .asPromise();
+}
+
 async function main() {
   dotenv.config();
   const uri = process.env.MONGODB_URI;
@@ -200,11 +211,7 @@ async function main() {
   }
   const checkOnly = process.argv.includes('--check');
   const all = process.argv.includes('--all');
-  // autoCreate:false: --check chỉ đọc, không tạo collection còn thiếu. Khi tạo index thật,
-  // createIndexes tự tạo collection nếu cần.
-  const connection = await mongoose
-    .createConnection(uri, { autoIndex: false, autoCreate: false })
-    .asPromise();
+  const connection = await openIndexConnection(uri);
   try {
     console.log(
       `Database: ${connection.db?.databaseName} | ${checkOnly ? 'CHỈ KIỂM TRA' : 'TẠO INDEX'} | ${all ? 'mọi model' : 'model Đợt 1'}`,

@@ -363,5 +363,5 @@ Chuẩn bị: 1 máy tính, 2 trình duyệt (hoặc 1 cửa sổ ẩn danh); 4 
 - e2e: toàn bộ xanh (933/933 tại e83eb23).
 - Test chập chờn đã biết: `test/sessions-access.e2e-spec.ts` › "POST /sessions/bulk: admin => mọi buổi approved; GV => mọi buổi pending" từng đỏ 1 lần khi chạy cả bộ test lúc máy nặng. Chạy riêng file 12 lần và chạy lại cả bộ 2 lần đều xanh. Nếu gặp lại: chạy lại riêng file; đỏ lặp lại thì lưu toàn bộ output gửi BE.
 - Script boot backend (`src/scripts/script-app-context.ts`) đặt `MONGO_AUTO_INDEX=false`, `MONGO_AUTO_CREATE=false`, `DISABLE_CRON=true` trước khi khởi động. **Không đặt các biến này trên Render**: `DISABLE_CRON=true` tắt quét điểm danh 15 phút/lần và việc đóng lớp hết hạn lúc 2 giờ sáng; `MONGO_AUTO_CREATE=false` làm backend không thử kết nối lại khi database chập chờn lúc khởi động.
-- `npm run db:indexes -- --check` chỉ đọc: không tạo collection còn thiếu (trước đây có tạo collection trống).
+- `npm run db:indexes -- --check` chỉ đọc: không tạo collection còn thiếu (trước đây có tạo collection trống). Khi tạo index thật, collection của model có index được tạo cùng index; model không có index nào (ví dụ Invoice, Goal) thì không tạo collection trống, backend tự tạo lúc khởi động hoặc lần ghi đầu tiên.
 - `POST /notifications/notify-makeup` (body không có DTO) chỉ còn app mobile cũ gọi. Xoá khi không còn ai dùng app cũ.

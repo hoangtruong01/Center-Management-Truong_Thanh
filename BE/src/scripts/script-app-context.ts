@@ -17,7 +17,9 @@
 import { INestApplicationContext, LoggerService } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import * as dotenv from 'dotenv';
+import { EventEmitter } from 'events';
 import * as fs from 'fs';
+import mongoose, { Connection } from 'mongoose';
 import * as path from 'path';
 import { AppModule } from '../app.module';
 import { assertMongoUriReadable, describeScriptError } from './script-guards';
@@ -48,13 +50,61 @@ export const scriptNestLogger: LoggerService = {
   },
 };
 
+/** Thời gian chờ tối đa để provider Mongoose kịp tạo kết nối sau khi một provider khác đã lỗi. */
+const LATE_CONNECTION_WAIT_MS = 1000;
+
+/**
+ * Mongoose phát 'createConnection' trên `mongoose.events` mỗi khi tạo kết nối (lib/mongoose.js),
+ * nhưng bộ type chưa khai báo thuộc tính này.
+ */
+function mongooseEvents(): EventEmitter {
+  return (mongoose as unknown as { events: EventEmitter }).events;
+}
+
+/**
+ * Chạy `boot` (khởi động Nest). Nếu lỗi: đóng các kết nối Mongoose mà lần khởi động này mở rồi mới ném lại.
+ *
+ * Với abortOnError=false, Nest không dọn provider đã chạy. Provider Mongoose chạy song song với provider khác
+ * (ví dụ JwtStrategy lỗi vì thiếu JWT_SECRET), nên có thể tạo và nối xong kết nối SAU khi lỗi đã ném ra.
+ * Kết nối đó giữ tiến trình sống mãi (jest treo). Ở đây chờ kết nối của lần khởi động này ổn định rồi đóng.
+ */
+export async function bootClosingConnectionsOnError<T>(
+  boot: () => Promise<T>,
+): Promise<T> {
+  const created: Connection[] = [];
+  const track = (conn: Connection) => created.push(conn);
+  mongooseEvents().on('createConnection', track);
+  try {
+    return await boot();
+  } catch (err) {
+    for (
+      let waited = 0;
+      created.length === 0 && waited < LATE_CONNECTION_WAIT_MS;
+      waited += 50
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    await Promise.all(
+      created.map(async (conn) => {
+        await conn.asPromise().catch(() => undefined);
+        await conn.close().catch(() => undefined);
+      }),
+    );
+    throw err;
+  } finally {
+    mongooseEvents().off('createConnection', track);
+  }
+}
+
 export async function createScriptAppContext(): Promise<INestApplicationContext> {
   prepareScriptEnv();
   assertMongoUriReadable(mongoUriBeforeBoot());
-  return NestFactory.createApplicationContext(AppModule, {
-    logger: scriptNestLogger,
-    abortOnError: false,
-  });
+  return bootClosingConnectionsOnError(() =>
+    NestFactory.createApplicationContext(AppModule, {
+      logger: scriptNestLogger,
+      abortOnError: false,
+    }),
+  );
 }
 
 /**
