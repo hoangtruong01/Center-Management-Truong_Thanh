@@ -7,7 +7,7 @@ import { execFile } from 'child_process';
 import * as path from 'path';
 import { NestFactory } from '@nestjs/core';
 import { getConnectionToken } from '@nestjs/mongoose';
-import { Connection } from 'mongoose';
+import mongoose, { Connection } from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Db, MongoClient, ObjectId } from 'mongodb';
 import { AppModule } from '../src/app.module';
@@ -22,7 +22,11 @@ import {
   runCreateClassesForManh,
 } from '../src/scripts/create-classes-for-manh';
 import { runDropTestDb } from '../src/scripts/drop-test-db';
-import { createScriptAppContext } from '../src/scripts/script-app-context';
+import {
+  bootClosingConnectionsOnError,
+  createScriptAppContext,
+} from '../src/scripts/script-app-context';
+import { openIndexConnection, syncIndexes } from '../src/scripts/sync-indexes';
 import { describeScriptError } from '../src/scripts/script-guards';
 import { runSeed, seed } from '../src/seed';
 import { seedFresh } from '../src/seed-fresh';
@@ -68,12 +72,15 @@ function runNodeScript(
 /**
  * Biến app cần để khởi động AppModule. Đặt sẵn ở đây như các file e2e khác, không trông vào BE/.env
  * (CI và worktree sạch không có .env; thiếu JWT_SECRET thì AppModule không khởi động được).
+ * NODE_ENV ghim 'test': môi trường cha có NODE_ENV=production thì seed/script từ chối chạy và
+ * app tắt autoIndex, các ca dưới đây sai theo.
  */
 const BOOT_ENV = {
+  NODE_ENV: 'test',
   JWT_SECRET: 'test-secret',
   REFRESH_JWT_SECRET: 'test-refresh',
   JWT_EXPIRES_IN: '15m',
-  REFRESH_EXPIRES_IN: '7d',
+  REFRESH_JWT_EXPIRES_IN: '7d',
 } as const;
 
 describe('script ghi dữ liệu: mặc định chạy thử, --apply --confirm mới ghi', () => {
@@ -447,6 +454,34 @@ describe('script ghi dữ liệu: mặc định chạy thử, --apply --confirm 
     expect(res.stderr).toContain('Thiếu MONGODB_URI');
   });
 
+  it('db:indexes: kết nối của script, --check trên DB trống không tạo collection; tạo thật thì có index', async () => {
+    const names = async () =>
+      (
+        await client
+          .db('idxcheck')
+          .listCollections({}, { nameOnly: true })
+          .toArray()
+      ).map((c) => c.name);
+    const conn = await openIndexConnection(mongo.getUri('idxcheck'));
+    try {
+      const checked = await syncIndexes(conn, { checkOnly: true, all: true });
+      expect(checked.length).toBeGreaterThan(0);
+      expect(checked.some((r) => r.missingBefore.length > 0)).toBe(true);
+      expect(await names()).toEqual([]);
+
+      await syncIndexes(conn, { checkOnly: false, all: true });
+      const userIndexes = await client
+        .db('idxcheck')
+        .collection('users')
+        .indexes();
+      expect(userIndexes.length).toBeGreaterThan(1);
+      const again = await syncIndexes(conn, { checkOnly: true, all: true });
+      expect(again.every((r) => r.missingBefore.length === 0)).toBe(true);
+    } finally {
+      await conn.close();
+    }
+  });
+
   describe('script boot AppModule: khởi động không ghi gì, chạy thử không ghi gì', () => {
     const SCRIPT_ENV_KEYS = [
       'MONGODB_URI',
@@ -490,11 +525,18 @@ describe('script ghi dữ liệu: mặc định chạy thử, --apply --confirm 
 
     it('đối chứng: boot AppModule bình thường tự tạo collection và index trên database đích', async () => {
       const db = useDb('bootcontrol');
-      // abortOnError:false: khởi động lỗi thì ca này đỏ, không process.exit làm sập cả lượt jest.
-      const app = await NestFactory.createApplicationContext(AppModule, {
-        logger: false,
-        abortOnError: false,
-      });
+      // Mặc định của app, dù ca này chạy sau createScriptAppContext (đã đặt các biến của script).
+      delete process.env.MONGO_AUTO_INDEX;
+      delete process.env.MONGO_AUTO_CREATE;
+      delete process.env.DISABLE_CRON;
+      // abortOnError:false: khởi động lỗi thì ca này đỏ, không process.exit làm sập cả lượt jest;
+      // bootClosingConnectionsOnError đóng kết nối đã mở để jest không treo.
+      const app = await bootClosingConnectionsOnError(() =>
+        NestFactory.createApplicationContext(AppModule, {
+          logger: false,
+          abortOnError: false,
+        }),
+      );
       try {
         const conn = app.get<Connection>(getConnectionToken());
         await Promise.all(conn.modelNames().map((n) => conn.model(n).init()));
@@ -543,6 +585,23 @@ describe('script ghi dữ liệu: mặc định chạy thử, --apply --confirm 
       } finally {
         process.env.DISABLE_CRON = 'true';
         await app.close();
+      }
+    });
+
+    it('khởi động lỗi sau khi đã nối DB (thiếu JWT_SECRET): ném lỗi, đóng kết nối, không treo', async () => {
+      useDb('bootfailjwt');
+      const savedSecret = process.env.JWT_SECRET;
+      delete process.env.JWT_SECRET;
+      try {
+        await expect(createScriptAppContext()).rejects.toThrow('JWT_SECRET');
+        const opened = mongoose.connections.filter(
+          (c) => c.name === 'bootfailjwt',
+        );
+        // Đã nối DB trước khi lỗi (ca này mới có nghĩa), và kết nối đó đã đóng.
+        expect(opened.length).toBeGreaterThan(0);
+        expect(opened.every((c) => c.readyState === 0)).toBe(true);
+      } finally {
+        process.env.JWT_SECRET = savedSecret;
       }
     });
 

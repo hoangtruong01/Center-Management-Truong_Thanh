@@ -173,10 +173,12 @@ describe('Sessions access (e2e)', () => {
     });
 
     it('giờ kết thúc không sau giờ bắt đầu => 400 SESSION_INVALID_RANGE', async () => {
+      // Một mốc duy nhất: gọi at() hai lần có thể lệch 1 ms khi máy nặng, endTime thành sau startTime.
+      const t = at(7 * DAY);
       const res = await http()
         .post('/sessions')
         .set(as('admin'))
-        .send({ classId: ids.class1, startTime: at(7 * DAY), endTime: at(7 * DAY) })
+        .send({ classId: ids.class1, startTime: t, endTime: t })
         .expect(400);
       expect(res.body.code).toBe('SESSION_INVALID_RANGE');
     });
