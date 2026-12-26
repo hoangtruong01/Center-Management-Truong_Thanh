@@ -167,27 +167,5 @@ describe('childEmail chuẩn hoá khi ghi, so không phân biệt hoa thường 
     expect(listed).not.toContain(ids.phoneparent);
   });
 
-  it('Học phí của con (GET /tuition/my-children): theo childEmail cũ và childrenIds; không theo SĐT', async () => {
-    await http()
-      .post('/tuition')
-      .set(as('admin'))
-      .send({ studentId: ids.student, amount: 500000 })
-      .expect(201);
-    for (const who of ['legacyparent', 'idsparent']) {
-      const res = await http()
-        .get('/tuition/my-children')
-        .set(as(who))
-        .expect(200);
-      expect({ who, n: res.body.length }).toEqual({ who, n: 1 });
-    }
-    // HS xem học phí của mình (trước đây 500 vì populate classId không có trong schema).
-    const mine = await http().get('/tuition/my').set(as('student')).expect(200);
-    expect(mine.body).toHaveLength(1);
-
-    const none = await http()
-      .get('/tuition/my-children')
-      .set(as('phoneparent'))
-      .expect(200);
-    expect(none.body).toEqual([]);
-  });
+  // Case "Học phí của con (GET /tuition/my-children)" đã bỏ: TuitionModule tạm gỡ (DAT-02).
 });
