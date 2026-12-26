@@ -395,6 +395,18 @@ export default function PaymentModal({
             },
           },
         ]);
+      } else if (err?.code === "PAYMENT_REQUEST_NOT_PAYABLE") {
+        // Cancelled by the center, or replaced by another payment, while the
+        // link was being created: show the server's text and refresh the list.
+        Alert.alert("Chưa thanh toán được", message, [
+          {
+            text: "Đóng",
+            onPress: () => {
+              handleClose();
+              onSuccess();
+            },
+          },
+        ]);
       } else {
         Alert.alert("Lỗi", message);
         setStep("select");

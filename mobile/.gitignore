@@ -48,3 +48,7 @@ expo-env.d.ts
 # local env (API URL for dev)
 .env
 .env.local
+
+# Firebase (uploaded to EAS, see README)
+google-services.json
+GoogleService-Info.plist

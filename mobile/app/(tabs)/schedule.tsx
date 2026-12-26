@@ -1180,8 +1180,8 @@ export default function ScheduleScreen() {
           }),
         );
       }
-    } catch (error) {
-      console.log("No existing attendance records");
+    } catch {
+      // No saved attendance for this class/date yet: start from the blank list.
     }
 
     // Attendance saved on the phone but not yet synced is newer than what the

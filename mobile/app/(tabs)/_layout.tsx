@@ -96,7 +96,8 @@ export default function TabsLayout() {
 
   // Check if tab should be visible based on role
   const shouldShowPayments = role === "parent"; // Hidden for student
-  const shouldShowChat = role === "teacher" || role === "student"; // Chat tab only for teacher and student, parent uses quick access
+  const shouldShowChat =
+    role === "teacher" || role === "student" || role === "parent";
   const shouldShowContact = false; // Replaced by chat in incidents tab
   const shouldShowSchedule =
     role === "student" ||
