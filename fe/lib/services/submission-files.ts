@@ -108,3 +108,38 @@ export async function openSubmissionFile(url: string, baseName = "bai-nop"): Pro
     throw new Error(await errorMessage(err));
   }
 }
+
+/** Ảnh xem được ngay trên trang (HEIC trình duyệt không hiển thị được nên không tính). */
+const INLINE_IMAGE = /\.(jpe?g|png|webp)$/i;
+
+/** Loại file để chọn cách xem: ảnh xem tại chỗ, PDF mở tab mới, loại khác tải về. */
+export function submissionFileKind(
+  url: string,
+  mimeType?: string | null,
+  fileName?: string,
+): "image" | "pdf" | "other" {
+  const type = (mimeType || "").toLowerCase();
+  const name = (fileName || url.split("?")[0]).toLowerCase();
+  if (["image/jpeg", "image/png", "image/webp"].includes(type) || INLINE_IMAGE.test(name)) {
+    return "image";
+  }
+  if (type === "application/pdf" || name.endsWith(".pdf")) return "pdf";
+  return "other";
+}
+
+/**
+ * Link dùng được trong <img>: file riêng tư thì tải kèm token thành object URL
+ * (người gọi tự revoke khi bỏ hiển thị); link ngoài trả nguyên.
+ */
+export async function loadSubmissionFileUrl(
+  url: string,
+): Promise<{ src: string; revoke: () => void }> {
+  if (!isPrivateSubmissionFile(url)) return { src: url, revoke: () => undefined };
+  try {
+    const res = await api.get<Blob>(url, { responseType: "blob" });
+    const src = URL.createObjectURL(res.data);
+    return { src, revoke: () => URL.revokeObjectURL(src) };
+  } catch (err) {
+    throw new Error(await errorMessage(err));
+  }
+}
