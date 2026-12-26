@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import api, { registerAuthBridge } from "@/lib/api";
 import socketService from "@/lib/socket";
+import { logError } from "@/lib/log";
 
 export type UserRole = "student" | "teacher" | "parent" | "admin";
 
@@ -333,7 +334,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
         socketService.disconnect();
         void import("./reset-all")
           .then((m) => m.resetAllStores())
-          .catch((error) => console.error("Không đặt lại được dữ liệu:", error));
+          .catch((error) => logError("Không đặt lại được dữ liệu:", error));
         set({
           user: null,
           accessToken: null,

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import api from "@/lib/api";
 import { EMPTY_ATTENDANCE_STATS, normalizeAttendanceStats, type AttendanceStats } from "@/lib/attendance-rate";
+import { logError, logWarn } from "@/lib/log";
 
 export interface ChildInfo {
   _id: string;
@@ -124,7 +125,7 @@ export const useParentDashboardStore = create<
             };
           }
         } catch (e) {
-          console.error("Error fetching child info:", e);
+          logError("Error fetching child info:", e);
         }
       }
 
@@ -169,7 +170,7 @@ export const useParentDashboardStore = create<
       // Process sessions with attendance.
       // Bỏ buổi "pending" (GV tạo, chờ admin duyệt): chưa chắc diễn ra.
       if (sessionsRes.status === "rejected") {
-        console.warn("Không tải được buổi học của con:", sessionsRes.reason);
+        logWarn("Không tải được buổi học của con:", sessionsRes.reason);
       }
       const sessionsRaw = (
         sessionsRes.status === "fulfilled"
@@ -189,7 +190,7 @@ export const useParentDashboardStore = create<
           ? attendanceRecordsRes.data
           : attendanceRecordsRes.data.attendance || [];
       } catch (e) {
-        console.error("Error fetching attendance records:", e);
+        logError("Error fetching attendance records:", e);
       }
 
       const upcomingSessions = sessionsRaw.map((s: any) => {

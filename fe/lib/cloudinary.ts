@@ -1,3 +1,4 @@
+import { logError } from "@/lib/log";
 export const uploadToCloudinary = async (file: File) => {
     const CLOUD_NAME = "dtwbakrv7"; // Tên Cloud Name
     const UPLOAD_PRESET = "sdn_upload"; // Tên Upload Preset
@@ -22,7 +23,7 @@ export const uploadToCloudinary = async (file: File) => {
         const data = await response.json();
         return data.secure_url;
     } catch (error) {
-        console.error("Error uploading to Cloudinary:", error);
+        logError("Error uploading to Cloudinary:", error);
         throw error;
     }
 };

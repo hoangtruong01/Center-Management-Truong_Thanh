@@ -17,6 +17,7 @@ import {
 } from "@/lib/auth/last-branch";
 import { Bounce, toast } from "react-toastify";
 import DarkVeil from "@/components/ui/darkveil-background";
+import { logError } from "@/lib/log";
 
 interface LoginPageProps {
   onLogin?: (user: {
@@ -288,7 +289,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
 
   // Fetch branches on mount
   useEffect(() => {
-    fetchBranches().catch(console.error);
+    fetchBranches().catch(logError);
   }, [fetchBranches]);
 
   // Set default branchId when branches are loaded: cơ sở của lần đăng nhập trước nếu còn,
@@ -791,7 +792,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                   <span>Chưa tải được danh sách cơ sở.</span>
                   <button
                     type="button"
-                    onClick={() => fetchBranches().catch(console.error)}
+                    onClick={() => fetchBranches().catch(logError)}
                     className="shrink-0 rounded-md border border-white/30 px-2 py-1 font-semibold text-white hover:bg-white/15"
                   >
                     Thử lại

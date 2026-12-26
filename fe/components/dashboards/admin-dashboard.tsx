@@ -48,6 +48,7 @@ import UsersTab from "@/components/admin/tabs/UsersTab";
 import ClassesTab from "@/components/admin/tabs/ClassesTab";
 import FinanceTab from "@/components/admin/tabs/FinanceTab";
 import PayrollTab from "@/components/admin/tabs/PayrollTab";
+import { logError, logWarn } from "@/lib/log";
 
 /**
  * Tạm ẩn tab Lương: web gọi GET /admin/finance/payroll nhưng backend chưa có API tính lương
@@ -195,7 +196,7 @@ function UserDetailModal({
           const data = await fetchParentChildren(user._id);
           if (!cancelled) setChildren(data);
         } catch (err) {
-          console.error("Error fetching children:", err);
+          logError("Error fetching children:", err);
         }
       };
       loadChildren();
@@ -1251,16 +1252,6 @@ function AddModal({
   };
 
   const handleSubmit = () => {
-    console.log("=== AddModal SUBMIT ===", {
-      selectedBranch,
-      formData,
-      selectedSubjects,
-      selectedGender,
-      dateOfBirth,
-      hasScholarship,
-      scholarshipType,
-      scholarshipPercent,
-    });
     const submitData: Record<string, string> = {
       ...formData,
       branchId: selectedBranch,
@@ -2067,7 +2058,7 @@ export default function AdminDashboard({
           },
         )
         .catch((err: unknown) => {
-          console.error("Failed to fetch full user details:", err);
+          logError("Failed to fetch full user details:", err);
         });
     }
   }, [user.id]);
@@ -2286,28 +2277,24 @@ export default function AdminDashboard({
   // Fetch branches and users on mount
   useEffect(() => {
     fetchBranches().catch(() => {
-      console.log("Could not fetch branches - make sure backend is running");
+      logWarn("Không tải được branches");
     });
     fetchUsers().catch(() => {
-      console.log("Could not fetch users - make sure backend is running");
+      logWarn("Không tải được users");
     });
     fetchClasses().catch(() => {
-      console.log("Could not fetch classes - make sure backend is running");
+      logWarn("Không tải được classes");
     });
     // Fetch leaderboard (initial - all branches)
     fetchLeaderboard({ limit: 10 }).catch(() => {
-      console.log("Could not fetch leaderboard - make sure backend is running");
+      logWarn("Không tải được leaderboard");
     });
     // Fetch admin stats overview
     fetchDashboardOverview().catch(() => {
-      console.log(
-        "Could not fetch dashboard stats - make sure backend is running",
-      );
+      logWarn("Không tải được thống kê tổng quan");
     });
     refreshTransferPendingCount().catch(() => {
-      console.log(
-        "Could not fetch transfer pending count - make sure backend is running",
-      );
+      logWarn("Không tải được số yêu cầu chuyển lớp");
     });
   }, [
     fetchBranches,
@@ -2330,9 +2317,6 @@ export default function AdminDashboard({
   // Fetch finance dashboard when switching to finance tab or branch/year changes
   useEffect(() => {
     if (activeTab === "finance") {
-      console.log(
-        `🔄 Fetching finance dashboard: branch=${selectedBranch}, year=${selectedYear}`,
-      );
       fetchDashboard(selectedBranch, selectedYear);
       fetchClassHealth(selectedBranch, classHealthRiskFilter);
       fetchWeeklyClassReport(selectedBranch);
@@ -2377,7 +2361,7 @@ export default function AdminDashboard({
 
       // Modal auto closes via onSubmit prop
     } catch (error) {
-      console.error("Failed to create expense:", error);
+      logError("Failed to create expense:", error);
       throw error;
     }
   };
@@ -2394,7 +2378,7 @@ export default function AdminDashboard({
       await fetchWeeklyClassReport(selectedBranch);
       await fetchExpenses(selectedBranch);
     } catch (error) {
-      console.error("Failed to delete expense:", error);
+      logError("Failed to delete expense:", error);
     }
   };
 
@@ -2427,7 +2411,7 @@ export default function AdminDashboard({
       try {
         await deleteBranch(branchId);
       } catch (error) {
-        console.error("Error deleting branch:", error);
+        logError("Error deleting branch:", error);
         // Store ném Error kèm câu BE trả về, vd 409 BRANCH_IN_USE: "Cơ sở còn lớp học hoặc tài khoản..."
         toast.error(
           error instanceof Error && error.message
@@ -2452,7 +2436,7 @@ export default function AdminDashboard({
       setShowBranchModal(false);
       setEditingBranch(null);
     } catch (error) {
-      console.error("Error saving branch:", error);
+      logError("Error saving branch:", error);
     }
   };
 
@@ -2571,7 +2555,7 @@ export default function AdminDashboard({
         });
       }
     } catch (err: unknown) {
-      console.error("Error creating user:", err);
+      logError("Error creating user:", err);
 
       // Lấy message từ error đã được dịch trong users-store
       const message = (err as Error)?.message || "Lỗi khi tạo người dùng";
@@ -2724,13 +2708,13 @@ export default function AdminDashboard({
             setActiveTab(value);
             // Refetch data when switching tabs to ensure fresh data
             if (value === "courses") {
-              fetchClasses().catch(console.error);
+              fetchClasses().catch(logError);
             } else if (value === "class-transfer") {
-              refreshTransferPendingCount().catch(console.error);
+              refreshTransferPendingCount().catch(logError);
             } else if (value === "accounts") {
-              fetchUsers().catch(console.error);
+              fetchUsers().catch(logError);
             } else if (value === "branches") {
-              fetchBranches().catch(console.error);
+              fetchBranches().catch(logError);
             }
           }}
           className="w-full"
@@ -3072,7 +3056,7 @@ export default function AdminDashboard({
                 setSelectedUserDetail(null);
                 await fetchUsers();
               } catch (error) {
-                console.error("Error deleting user:", error);
+                logError("Error deleting user:", error);
                 alert("Lỗi khi xóa tài khoản");
               }
             }
@@ -3157,11 +3141,11 @@ export default function AdminDashboard({
             fetchUsers();
           }}
           onTransferRequestCreated={() => {
-            refreshTransferPendingCount().catch(console.error);
+            refreshTransferPendingCount().catch(logError);
           }}
           onNavigateToTransferTab={() => {
             setActiveTab("class-transfer");
-            refreshTransferPendingCount().catch(console.error);
+            refreshTransferPendingCount().catch(logError);
           }}
         />
       )}

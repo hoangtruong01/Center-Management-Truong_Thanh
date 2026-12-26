@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import api from "@/lib/api";
 import { EMPTY_ATTENDANCE_STATS, normalizeAttendanceStats, type AttendanceStats } from "@/lib/attendance-rate";
+import { logWarn } from "@/lib/log";
 
 export interface Session {
   _id: string;
@@ -100,7 +101,7 @@ export const useStudentDashboardStore = create<
       // Process sessions: chỉ buổi đã duyệt, chưa kết thúc, gần nhất trước.
       // Buổi "pending" (GV tạo, chờ admin duyệt) chưa chắc diễn ra nên không hiện cho HS.
       if (sessionsRes.status === "rejected") {
-        console.warn("Không tải được buổi học của học sinh:", sessionsRes.reason);
+        logWarn("Không tải được buổi học của học sinh:", sessionsRes.reason);
       }
       const sessionsRaw: Session[] =
         sessionsRes.status === "fulfilled"

@@ -19,6 +19,7 @@ import { usePaymentsStore } from "./payments-store";
 import { useScheduleStore } from "./schedule-store";
 import { useStudentDashboardStore } from "./student-dashboard-store";
 import { useUsersStore } from "./users-store";
+import { logError } from "@/lib/log";
 
 interface ResettableStore {
   getInitialState: () => unknown;
@@ -49,7 +50,7 @@ export function resetAllStores() {
     try {
       store.setState(store.getInitialState() as never, true);
     } catch (error) {
-      console.error("Không đặt lại được store:", error);
+      logError("Không đặt lại được store:", error);
     }
   }
 }

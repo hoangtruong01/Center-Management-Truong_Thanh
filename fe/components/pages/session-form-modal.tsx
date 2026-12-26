@@ -18,6 +18,7 @@ import { Branch, useBranchesStore } from "@/lib/stores/branches-store";
 import { SUBJECT_LIST } from "@/lib/constants/subjects";
 import { toast } from "react-toastify";
 import { toLocalDateString } from "@/lib/date";
+import { logError } from "@/lib/log";
 
 interface SessionFormModalProps {
   session: Session | null;
@@ -56,7 +57,7 @@ export default function SessionFormModal({
         // Fetch branches và danh sách lớp mới nhất
         await Promise.all([fetchBranches(), fetchClasses()]);
       } catch (error) {
-        console.error("Error loading fresh data:", error);
+        logError("Error loading fresh data:", error);
       } finally {
         setIsLoadingData(false);
       }
@@ -303,7 +304,7 @@ export default function SessionFormModal({
         setStudentConflicts(result.studentConflicts ?? null);
       } catch (error) {
         // Không hiện lỗi: cảnh báo chỉ là gợi ý.
-        console.error("Error checking conflict:", error);
+        logError("Error checking conflict:", error);
         if (!stale) setStudentConflicts(null);
       }
     };
@@ -440,7 +441,7 @@ export default function SessionFormModal({
       toast.success(session ? "Cập nhật thành công" : "Tạo buổi học thành công");
       onClose();
     } catch (error) {
-      console.error("Error saving session:", error);
+      logError("Error saving session:", error);
       toast.error(
         sessionErrorMessage(
           error,
@@ -876,7 +877,7 @@ export default function SessionFormModal({
                       await deleteSession(session._id);
                       onClose();
                     } catch (error) {
-                      console.error("Error deleting session:", error);
+                      logError("Error deleting session:", error);
                       toast.error(sessionErrorMessage(error, "Không xoá được buổi học"));
                     }
                   }

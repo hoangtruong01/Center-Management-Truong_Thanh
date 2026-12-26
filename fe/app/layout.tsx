@@ -13,10 +13,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Thường Thành Education- Quản lý trung tâm dạy thêm",
+  title: "Trường Thành Education - Quản lý trung tâm dạy thêm",
   description:
     "Hệ thống quản lý trung tâm dạy thêm hiệu quả với dashboard cho học sinh, giáo viên, phụ huynh và quản trị viên",
-  generator: "v0.app",
   icons: {
     icon: [
       {
