@@ -50,6 +50,7 @@ function buildService() {
     find: jest.fn(() => query([])),
     findById: jest.fn(),
     findOne: jest.fn(),
+    exists: jest.fn(async () => ({ _id: 'x' })),
     findOneAndUpdate: jest.fn(),
     updateOne: jest.fn(async () => ({ modifiedCount: 1 })),
     updateMany: jest.fn(async () => ({ modifiedCount: 1 })),
@@ -66,6 +67,7 @@ function buildService() {
   const paymentRequestsService: any = {
     markAsPaid: jest.fn(async () => undefined),
     validateRequestsForPayment: jest.fn(),
+    hasCancelledRequest: jest.fn(async () => false),
   };
   const gatewayFactory: any = { getByMethod: jest.fn() };
   const emitMock = jest.fn();
@@ -97,6 +99,7 @@ function buildService() {
     payosGateway,
     authz,
     notifications,
+    {} as any, // RevenueService: không dùng trong các test này
   );
 
   return {
@@ -559,12 +562,13 @@ describe('PaymentsService reconciliation (trả trùng / link cũ)', () => {
   });
 
   it('admin resolve clears the flag only for flagged payments', async () => {
+    ctx.paymentModel.findOne.mockImplementation(async () => makePayment());
     ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => null);
     await expect(
       ctx.service.resolveReconciliation(
         new Types.ObjectId().toString(),
         new Types.ObjectId().toString(),
-        'Đã hoàn tiền',
+        { note: 'Đã hoàn tiền', outcome: 'refunded' },
       ),
     ).rejects.toBeInstanceOf(NotFoundException);
     const [filter] = ctx.paymentModel.findOneAndUpdate.mock.calls[0];

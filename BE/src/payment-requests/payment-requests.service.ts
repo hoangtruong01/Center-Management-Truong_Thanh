@@ -2,6 +2,8 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
+  Logger,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -16,7 +18,12 @@ import {
   StudentPaymentRequestDocument,
   StudentPaymentRequestStatus,
 } from './schemas/student-payment-request.schema';
-import { CreateClassPaymentRequestDto } from './dto/create-class-payment-request.dto';
+import {
+  CreateClassPaymentRequestDto,
+  MAX_PAYMENT_AMOUNT,
+  MIN_PAYMENT_AMOUNT,
+} from './dto/create-class-payment-request.dto';
+import { vnMonthKey } from '../utils/vn-time';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
 import {
@@ -29,6 +36,52 @@ import {
   toIdString,
 } from '../common/authz';
 import { UserRole } from '../common/enums/role.enum';
+
+/** Khoản HS còn nợ: huỷ được, và là trạng thái duy nhất được chuyển sang PAID. */
+const CANCELLABLE_STUDENT_STATUSES = [
+  StudentPaymentRequestStatus.PENDING,
+  StudentPaymentRequestStatus.OVERDUE,
+];
+
+/** FIN-03: cùng Idempotency-Key trong khoảng này thì trả lại khoản đã tạo. */
+const IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000;
+
+function isValidPaymentAmount(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= MIN_PAYMENT_AMOUNT &&
+    value <= MAX_PAYMENT_AMOUNT
+  );
+}
+
+function duplicatePeriod(periodKey: string): ConflictException {
+  return new ConflictException({
+    statusCode: 409,
+    code: 'PAYMENT_REQUEST_DUPLICATE_PERIOD',
+    message: `Lớp đã có khoản thu kỳ "${periodKey}". Huỷ khoản cũ hoặc chọn kỳ khác.`,
+  });
+}
+
+/** Lỗi E11000 trên index có chứa `field`. */
+function isDuplicateKey(error: unknown, field: string): boolean {
+  const e = error as {
+    code?: number;
+    keyPattern?: Record<string, unknown>;
+    message?: string;
+  };
+  if (!e || e.code !== 11000) return false;
+  if (e.keyPattern) return field in e.keyPattern;
+  return typeof e.message === 'string' && e.message.includes(field);
+}
+
+export function alreadyCancelled(): ConflictException {
+  return new ConflictException({
+    statusCode: 409,
+    code: 'PAYMENT_REQUEST_ALREADY_CANCELLED',
+    message: 'Khoản thu này đã được huỷ',
+  });
+}
 
 function notFound(): never {
   throw new NotFoundException({
@@ -77,6 +130,8 @@ interface FinancialSnapshot {
 
 @Injectable()
 export class PaymentRequestsService {
+  private readonly logger = new Logger(PaymentRequestsService.name);
+
   constructor(
     @InjectModel(ClassPaymentRequest.name)
     private classRequestModel: Model<ClassPaymentRequestDocument>,
@@ -89,10 +144,33 @@ export class PaymentRequestsService {
 
   // ==================== ADMIN METHODS ====================
 
+  /**
+   * FIN-03: tạo khoản thu của lớp.
+   * - Một lớp chỉ có một khoản thu hiệu lực mỗi kỳ (unique classId + activePeriodKey) → 409.
+   * - Số tiền nguyên 1.000đ–1 tỷ; lấy class.fee thì fee cũng phải hợp lệ.
+   * - Ghi theo một đường: khoản HS trước, bản ghi lớp sau (dính unique); lỗi thì xoá khoản HS
+   *   theo classPaymentRequestId, không để lại dữ liệu mồ côi. Không dùng transaction vì
+   *   môi trường test/standalone không có replica set.
+   * - `idempotencyKey` (header Idempotency-Key): cùng key, cùng admin trong 10 phút thì trả
+   *   lại khoản đã tạo.
+   */
   async createClassPaymentRequest(
     dto: CreateClassPaymentRequestDto,
     adminId: string,
+    idempotencyKey?: string,
   ): Promise<{ classRequest: ClassPaymentRequest; studentCount: number }> {
+    const adminObjectId = new Types.ObjectId(String(adminId));
+    if (idempotencyKey) {
+      const previous = await this.classRequestModel.findOne({
+        idempotencyKey,
+        createdBy: adminObjectId,
+        createdAt: { $gte: new Date(Date.now() - IDEMPOTENCY_WINDOW_MS) },
+      });
+      if (previous) {
+        return { classRequest: previous, studentCount: previous.totalStudents };
+      }
+    }
+
     // 1. Validate class
     const classEntity = await this.classModel.findById(dto.classId);
     if (!classEntity) {
@@ -100,37 +178,62 @@ export class PaymentRequestsService {
     }
 
     const studentIds = classEntity.studentIds || [];
-    if (studentIds.length === 0) {
-      throw new BadRequestException('Lớp học chưa có học sinh nào');
+    // 2. Lấy thông tin học sinh (bỏ id trỏ tới tài khoản không còn)
+    const students = studentIds.length
+      ? await this.userModel.find({ _id: { $in: studentIds } })
+      : [];
+    if (students.length === 0) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'CLASS_HAS_NO_STUDENTS',
+        message: 'Lớp học chưa có học sinh nào',
+      });
     }
 
-    // 2. Lấy amount từ class.fee nếu không truyền
-    const amount = dto.amount || (classEntity as any).fee || 0;
-    if (amount <= 0) {
-      throw new BadRequestException('Số tiền phải lớn hơn 0');
+    // 3. Số tiền: lấy class.fee nếu không truyền; fee cũng phải là số nguyên hợp lệ
+    const amount: unknown =
+      dto.amount ?? (classEntity as unknown as { fee?: unknown }).fee;
+    if (!isValidPaymentAmount(amount)) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'CLASS_FEE_INVALID',
+        message:
+          'Lớp chưa có học phí hợp lệ (số nguyên từ 1.000đ đến 1.000.000.000đ). Vui lòng nhập số tiền.',
+      });
+    }
+
+    // 4. Kỳ thu: mặc định YYYY-MM theo hạn nộp (giờ VN), không có hạn nộp thì theo ngày tạo
+    const periodKey =
+      dto.periodKey || vnMonthKey(dto.dueDate ? new Date(dto.dueDate) : new Date());
+    const classObjectId = new Types.ObjectId(dto.classId);
+    if (
+      await this.classRequestModel.exists({
+        classId: classObjectId,
+        activePeriodKey: periodKey,
+      })
+    ) {
+      throw duplicatePeriod(periodKey);
     }
 
     const financialInputs = this.getFinancialInputs(dto);
 
-    // 3. Tạo ClassPaymentRequest
+    // 5. Bản ghi lớp (chưa lưu; _id sinh sẵn để gắn vào khoản HS)
     const classRequest = new this.classRequestModel({
-      classId: new Types.ObjectId(dto.classId),
+      classId: classObjectId,
       title: dto.title,
       description: dto.description,
       amount,
       dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
-      createdBy: new Types.ObjectId(adminId),
+      createdBy: adminObjectId,
       className: classEntity.name,
       classSubject: classEntity.subject,
-      totalStudents: studentIds.length,
+      totalStudents: students.length,
       paidCount: 0,
       totalCollected: 0,
       status: ClassPaymentRequestStatus.ACTIVE,
-    });
-
-    // 4. Lấy thông tin tất cả học sinh
-    const students = await this.userModel.find({
-      _id: { $in: studentIds },
+      periodKey,
+      activePeriodKey: periodKey,
+      idempotencyKey,
     });
 
     // 5. Tạo StudentPaymentRequest cho từng học sinh
@@ -191,10 +294,29 @@ export class PaymentRequestsService {
       classRequest.status = ClassPaymentRequestStatus.PENDING_EXCEPTION;
     }
 
-    await classRequest.save();
-    await this.studentRequestModel.insertMany(studentRequests);
+    // 6. Ghi: khoản HS trước, bản ghi lớp sau. Lỗi ở bước nào cũng dọn khoản HS.
+    try {
+      await this.studentRequestModel.insertMany(studentRequests);
+      await classRequest.save();
+    } catch (error) {
+      // Dọn lỗi thì vẫn trả lỗi gốc; khoản HS mồ côi không thanh toán được
+      // (validateRequestsForPayment đòi có bản ghi lớp).
+      try {
+        await this.studentRequestModel.deleteMany({
+          classPaymentRequestId: classRequest._id,
+        });
+      } catch (cleanupError) {
+        this.logger.error(
+          `Không dọn được khoản HS của ${String(classRequest._id)}: ${(cleanupError as Error).message}`,
+        );
+      }
+      if (isDuplicateKey(error, 'activePeriodKey')) {
+        throw duplicatePeriod(periodKey);
+      }
+      throw error;
+    }
 
-    // 6. Cập nhật paidCount nếu có miễn phí
+    // 7. Cập nhật paidCount nếu có miễn phí
     const freeCount = studentRequests.filter(
       (r) => r.status === StudentPaymentRequestStatus.PAID,
     ).length;
@@ -210,15 +332,14 @@ export class PaymentRequestsService {
 
   async getClassPaymentRequests(
     classId?: string,
+    includeCancelled = false,
   ): Promise<ClassPaymentRequest[]> {
-    const query: any = {
-      status: {
-        $in: [
-          ClassPaymentRequestStatus.ACTIVE,
-          ClassPaymentRequestStatus.PENDING_EXCEPTION,
-        ],
-      },
-    };
+    const statuses = [
+      ClassPaymentRequestStatus.ACTIVE,
+      ClassPaymentRequestStatus.PENDING_EXCEPTION,
+      ...(includeCancelled ? [ClassPaymentRequestStatus.CANCELLED] : []),
+    ];
+    const query: any = { status: { $in: statuses } };
     if (classId) {
       query.classId = new Types.ObjectId(classId);
     }
@@ -226,7 +347,8 @@ export class PaymentRequestsService {
       .find(query)
       .sort({ createdAt: -1 })
       .populate('classId', 'name subject')
-      .populate('createdBy', 'name email');
+      .populate('createdBy', 'name email')
+      .populate('cancelledBy', 'name');
   }
 
   async getClassPaymentRequestById(id: string): Promise<ClassPaymentRequest> {
@@ -268,24 +390,101 @@ export class PaymentRequestsService {
     };
   }
 
-  async cancelClassPaymentRequest(id: string): Promise<void> {
+  /**
+   * FIN-01: huỷ khoản thu của lớp (phần dữ liệu khoản thu). Trả về id các khoản HS đã
+   * huỷ để PaymentsService đóng giao dịch đang mở và huỷ link PayOS của chúng.
+   * - Khoản đã huỷ từ trước (wasCancelled): huỷ nốt khoản HS còn sót theo lý do cũ;
+   *   PaymentsService trả 409 PAYMENT_REQUEST_ALREADY_CANCELLED nếu không còn gì phải dọn.
+   * - Không còn khoản chưa thanh toán: 409 PAYMENT_REQUEST_NOTHING_TO_CANCEL.
+   * - Khoản đã PAID giữ nguyên. Chuyển trạng thái có điều kiện, nên webhook đến cùng lúc
+   *   chỉ một bên thắng cho mỗi khoản HS.
+   */
+  async cancelClassPaymentRequest(
+    id: string,
+    cancelledBy: string | Types.ObjectId,
+    reason: string,
+  ): Promise<{
+    /** Mọi khoản HS ở trạng thái đã huỷ của khoản thu này. */
+    cancelledRequestIds: string[];
+    /** Số khoản HS chuyển sang đã huỷ trong lần gọi này. */
+    newlyCancelled: number;
+    /** Khoản thu của lớp đã huỷ từ trước lần gọi này. */
+    wasCancelled: boolean;
+  }> {
     assertRequestId(id);
+    const classObjectId = new Types.ObjectId(id);
     const request = await this.classRequestModel.findById(id);
     if (!request) {
       throw new NotFoundException('Không tìm thấy yêu cầu');
     }
+    if (request.status === ClassPaymentRequestStatus.CANCELLED) {
+      const done = await this.cancelStudentRequests(classObjectId, {
+        cancelledBy:
+          request.cancelledBy ?? new Types.ObjectId(String(cancelledBy)),
+        cancelledAt: request.cancelledAt ?? new Date(),
+        cancelReason: request.cancelReason ?? reason,
+      });
+      return { ...done, wasCancelled: true };
+    }
+    const openFilter = {
+      classPaymentRequestId: classObjectId,
+      status: { $in: CANCELLABLE_STUDENT_STATUSES },
+    };
+    const open = await this.studentRequestModel
+      .find(openFilter, { _id: 1 })
+      .lean();
+    if (open.length === 0) {
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'PAYMENT_REQUEST_NOTHING_TO_CANCEL',
+        message: 'Khoản thu không còn khoản nào chưa thanh toán để huỷ',
+      });
+    }
 
-    // Hủy tất cả student requests chưa thanh toán
-    await this.studentRequestModel.updateMany(
+    const cancelledAt = new Date();
+    const audit = {
+      cancelledBy: new Types.ObjectId(String(cancelledBy)),
+      cancelledAt,
+      cancelReason: reason,
+    };
+    // Đổi trạng thái lớp có điều kiện: 2 admin huỷ cùng lúc thì chỉ một người thắng.
+    const flipped = await this.classRequestModel.findOneAndUpdate(
+      { _id: classObjectId, status: { $ne: ClassPaymentRequestStatus.CANCELLED } },
       {
-        classPaymentRequestId: new Types.ObjectId(id),
-        status: StudentPaymentRequestStatus.PENDING,
+        $set: { status: ClassPaymentRequestStatus.CANCELLED, ...audit },
+        $unset: { activePeriodKey: 1 }, // FIN-03: được tạo lại cùng kỳ
       },
-      { status: StudentPaymentRequestStatus.CANCELLED },
+      { new: true },
     );
+    if (!flipped) throw alreadyCancelled();
 
-    request.status = ClassPaymentRequestStatus.CANCELLED;
-    await request.save();
+    const done = await this.cancelStudentRequests(classObjectId, audit);
+    return { ...done, wasCancelled: false };
+  }
+
+  /** Huỷ các khoản HS chưa trả (có điều kiện: webhook có thể đã kịp chuyển PAID). */
+  private async cancelStudentRequests(
+    classPaymentRequestId: Types.ObjectId,
+    audit: {
+      cancelledBy: Types.ObjectId;
+      cancelledAt: Date;
+      cancelReason: string;
+    },
+  ): Promise<{ cancelledRequestIds: string[]; newlyCancelled: number }> {
+    const updated = await this.studentRequestModel.updateMany(
+      { classPaymentRequestId, status: { $in: CANCELLABLE_STUDENT_STATUSES } },
+      { $set: { status: StudentPaymentRequestStatus.CANCELLED, ...audit } },
+    );
+    const cancelled = await this.studentRequestModel
+      .find(
+        { classPaymentRequestId, status: StudentPaymentRequestStatus.CANCELLED },
+        { _id: 1 },
+      )
+      .lean();
+    return {
+      cancelledRequestIds: cancelled.map((r) => String(r._id)),
+      newlyCancelled: updated.modifiedCount,
+    };
   }
 
   async approveException(
@@ -333,6 +532,7 @@ export class PaymentRequestsService {
     }
 
     request.status = ClassPaymentRequestStatus.CANCELLED;
+    request.activePeriodKey = undefined; // FIN-03: được tạo lại cùng kỳ
     if (request.financialSnapshot) {
       request.financialSnapshot.exceptionRejectedAt = new Date();
       request.financialSnapshot.exceptionRejectedBy = new Types.ObjectId(
@@ -467,21 +667,39 @@ export class PaymentRequestsService {
 
   // ==================== PAYMENT HELPERS ====================
 
+  /**
+   * FIN-01: chỉ chuyển sang PAID các khoản còn nợ (PENDING/OVERDUE); không bao giờ đổi
+   * khoản đã huỷ hoặc đã trả bằng giao dịch khác. Trả `unsettled` = số khoản KHÔNG thuộc
+   * về giao dịch này sau khi cập nhật, để PaymentsService gắn cờ đối soát (hoàn tiền).
+   * Gọi lại cho cùng giao dịch (webhook gửi lại) thì `unsettled = 0`.
+   */
   async markAsPaid(
     requestIds: string[],
     paymentId: Types.ObjectId,
-  ): Promise<void> {
+  ): Promise<{ settled: number; unsettled: number }> {
     const objectIds = requestIds.map((id) => new Types.ObjectId(id));
 
-    // Update student requests
     await this.studentRequestModel.updateMany(
-      { _id: { $in: objectIds } },
+      { _id: { $in: objectIds }, status: { $in: CANCELLABLE_STUDENT_STATUSES } },
       {
-        status: StudentPaymentRequestStatus.PAID,
-        paidAt: new Date(),
-        paymentId,
+        $set: {
+          status: StudentPaymentRequestStatus.PAID,
+          paidAt: new Date(),
+          paymentId,
+        },
       },
     );
+    const after = await this.studentRequestModel.find(
+      { _id: { $in: objectIds } },
+      { status: 1, paymentId: 1 },
+    );
+    const settled = after.filter(
+      (r) =>
+        r.status === StudentPaymentRequestStatus.PAID &&
+        String(r.paymentId) === String(paymentId),
+    ).length;
+    // Chỉ tính khoản có thật: khoản đã huỷ hoặc đã trả bằng giao dịch khác.
+    const result = { settled, unsettled: after.length - settled };
 
     // Update class request stats
     const requests = await this.studentRequestModel.find({
@@ -510,6 +728,15 @@ export class PaymentRequestsService {
 
       await this.recomputeClassFinancialSnapshot(classRequestId);
     }
+    return result;
+  }
+
+  /** Có khoản nào trong danh sách đã bị huỷ không (kiểm lại sau khi tạo link thanh toán). */
+  async hasCancelledRequest(requestIds: Types.ObjectId[]): Promise<boolean> {
+    return !!(await this.studentRequestModel.exists({
+      _id: { $in: requestIds },
+      status: StudentPaymentRequestStatus.CANCELLED,
+    }));
   }
 
   async validateRequestsForPayment(
@@ -540,9 +767,10 @@ export class PaymentRequestsService {
       _id: { $in: classRequestIds.map((id) => new Types.ObjectId(id)) },
     });
 
-    const hasBlockedClassRequest = classRequests.some(
-      (r) => r.status !== ClassPaymentRequestStatus.ACTIVE,
-    );
+    // Khoản HS không còn bản ghi lớp (ghi dở dang) cũng bị chặn.
+    const hasBlockedClassRequest =
+      classRequests.length !== classRequestIds.length ||
+      classRequests.some((r) => r.status !== ClassPaymentRequestStatus.ACTIVE);
     if (hasBlockedClassRequest) {
       throw new BadRequestException(
         'Yêu cầu học phí đang chờ duyệt ngoại lệ hoặc đã bị hủy, chưa thể thanh toán',

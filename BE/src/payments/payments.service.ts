@@ -21,8 +21,15 @@ import {
   PaymentTransactionDocument,
   TransactionType,
 } from './schemas/payment-transaction.schema';
-import { PaymentRequestsService } from '../payment-requests/payment-requests.service';
-import { CreatePaymentDto, ConfirmCashPaymentDto } from './dto/payment.dto';
+import {
+  PaymentRequestsService,
+  alreadyCancelled,
+} from '../payment-requests/payment-requests.service';
+import {
+  CreatePaymentDto,
+  ConfirmCashPaymentDto,
+  ResolveReconciliationDto,
+} from './dto/payment.dto';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import { PaymentGatewayFactory } from './gateways/gateway.factory';
@@ -35,6 +42,7 @@ import { ActorSource, toActor } from '../common/authz/actor';
 import { sameId, toIdString } from '../common/authz/id.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import { vnDayRange } from '../utils/vn-time';
+import { RevenueService, RevenueByMethod } from '../finance/revenue.service';
 
 interface PayosReturnQuery {
   orderCode?: string;
@@ -102,6 +110,7 @@ export class PaymentsService {
     private payosGateway: PayosGateway,
     private readonly authz: AccessPolicyService,
     private readonly notifications: NotificationsService,
+    private readonly revenueService: RevenueService,
   ) {}
 
   // ==================== OWNERSHIP HELPERS ====================
@@ -284,6 +293,7 @@ export class PaymentsService {
         { ...result, amount: totalAmount, requestIds: dto.requestIds },
         `Created ${dto.method} payment`,
       );
+      await this.assertStillPayable(payment, orderCode);
 
       return {
         paymentId: (payment._id as Types.ObjectId).toString(),
@@ -310,6 +320,7 @@ export class PaymentsService {
         { ...result, amount: totalAmount, requestIds: dto.requestIds },
         `Created ${dto.method} payment`,
       );
+      await this.assertStillPayable(payment);
 
       return {
         paymentId: (payment._id as Types.ObjectId).toString(),
@@ -325,12 +336,52 @@ export class PaymentsService {
         { amount: totalAmount, requestIds: dto.requestIds },
         'Created cash payment request',
       );
+      await this.assertStillPayable(payment);
 
       return {
         paymentId: (payment._id as Types.ObjectId).toString(),
         message: 'Vui lòng đến quầy thu ngân để thanh toán',
       };
     }
+  }
+
+  /**
+   * FIN-01: gọi sau khi giao dịch đã lưu và link đã tạo. Khoản thu có thể bị huỷ (hoặc
+   * giao dịch bị thay thế) trong lúc chờ PayOS; khi đó huỷ link, đóng giao dịch và trả 409
+   * để không link nào của khoản đã huỷ tới tay người dùng.
+   * Huỷ xảy ra SAU bước này thì bước quét của cancelClassPaymentRequest thấy giao dịch.
+   */
+  private async assertStillPayable(
+    payment: PaymentDocument,
+    orderCode?: number,
+  ): Promise<void> {
+    const stillOpen = await this.paymentModel.exists({
+      _id: payment._id,
+      status: { $nin: [PaymentStatus.CANCELLED, PaymentStatus.FAILED] },
+    });
+    if (
+      stillOpen &&
+      !(await this.paymentRequestsService.hasCancelledRequest(payment.requestIds))
+    ) {
+      return;
+    }
+    if (orderCode !== undefined) {
+      await this.payosGateway.cancelPaymentLink(
+        orderCode,
+        'Khoan thu da huy',
+      );
+    }
+    await this.markPaymentCancelled(
+      payment,
+      'Khoản thu bị huỷ hoặc giao dịch đã được thay thế khi đang tạo',
+      TransactionType.SYSTEM,
+    );
+    throw new ConflictException({
+      statusCode: 409,
+      code: 'PAYMENT_REQUEST_NOT_PAYABLE',
+      message:
+        'Khoản thu vừa bị huỷ hoặc vừa có giao dịch khác. Vui lòng tải lại danh sách.',
+    });
   }
 
   // ==================== SUCCESS TRANSITION (ATOMIC) ====================
@@ -534,13 +585,120 @@ export class PaymentsService {
     }
 
     if (primaryId === selfId) {
-      await this.paymentRequestsService.markAsPaid(
-        updated.requestIds.map((id) => id.toString()),
-        updated._id as Types.ObjectId,
-      );
+      if (await this.applyToRequests(updated)) {
+        updated.needsReconciliation = true;
+      }
     } else {
       updated.needsReconciliation = true;
     }
+  }
+
+  /**
+   * FIN-01: gắn giao dịch thành công vào khoản phí. Nếu có khoản đã huỷ hoặc đã trả bằng
+   * giao dịch khác (markAsPaid không đổi được) thì gắn cờ đối soát để admin hoàn tiền.
+   * Trả true nếu giao dịch bị gắn cờ.
+   */
+  private async applyToRequests(payment: PaymentDocument): Promise<boolean> {
+    const paymentId = payment._id as Types.ObjectId;
+    const result = await this.paymentRequestsService.markAsPaid(
+      payment.requestIds.map((id) => id.toString()),
+      paymentId,
+    );
+    if (!result || result.unsettled <= 0) return false;
+    const note =
+      'Tiền về cho khoản đã huỷ/đã trả, cần hoàn tiền hoặc đối soát.';
+    const flagged = await this.paymentModel.updateOne(
+      { _id: paymentId, needsReconciliation: { $ne: true } },
+      { $set: { needsReconciliation: true, reconciliationNote: note } },
+    );
+    if (flagged.modifiedCount > 0) {
+      this.logger.error(`Giao dịch ${paymentId.toString()}: ${note}`);
+      await this.logTransaction(
+        paymentId,
+        TransactionType.SYSTEM,
+        { settled: result.settled, unsettled: result.unsettled },
+        note,
+      );
+    }
+    return true;
+  }
+
+  /**
+   * FIN-01: admin huỷ khoản thu của lớp. Huỷ khoản HS còn nợ, rồi đóng mọi giao dịch còn
+   * mở trên các khoản đó (PayOS: huỷ link, lỗi PayOS chỉ ghi log; tiền mặt chờ xác nhận
+   * cũng huỷ). Tiền vẫn về sau đó thì webhook ghi nhận + gắn cờ đối soát.
+   * Chạy lại được: lần trước chết giữa chừng thì lần này dọn nốt; chỉ trả 409 khi
+   * khoản đã huỷ và không còn gì phải dọn.
+   */
+  async cancelClassPaymentRequest(
+    classRequestId: string,
+    adminId: string | Types.ObjectId,
+    reason: string,
+  ): Promise<{
+    success: boolean;
+    cancelledRequests: number;
+    cancelledPayments: number;
+  }> {
+    const { cancelledRequestIds, newlyCancelled, wasCancelled } =
+      await this.paymentRequestsService.cancelClassPaymentRequest(
+        classRequestId,
+        adminId,
+        reason,
+      );
+    const adminObjectId = new Types.ObjectId(String(adminId));
+    const openPayments = cancelledRequestIds.length
+      ? await this.paymentModel.find({
+          requestIds: {
+            $in: cancelledRequestIds.map((id) => new Types.ObjectId(id)),
+          },
+          status: { $in: OPEN_STATUSES },
+        })
+      : [];
+
+    if (wasCancelled && newlyCancelled === 0 && openPayments.length === 0) {
+      throw alreadyCancelled();
+    }
+
+    let cancelledPayments = 0;
+    for (const open of openPayments) {
+      const orderCode =
+        open.method === PaymentMethod.PAYOS
+          ? parsePayosOrderCode(open.vnpTxnRef)
+          : null;
+      if (orderCode !== null) {
+        await this.payosGateway.cancelPaymentLink(
+          orderCode,
+          'Trung tam huy khoan thu',
+        );
+      }
+      const result = await this.paymentModel.updateOne(
+        { _id: open._id, status: { $in: OPEN_STATUSES } },
+        {
+          $set: {
+            status: PaymentStatus.CANCELLED,
+            failReason: `Khoản thu bị huỷ: ${reason}`,
+          },
+        },
+      );
+      if (result.modifiedCount > 0) {
+        cancelledPayments++;
+        await this.logTransaction(
+          open._id as Types.ObjectId,
+          TransactionType.SYSTEM,
+          { previousStatus: open.status, classRequestId, reason },
+          'Cancelled: khoản thu của lớp bị huỷ',
+          adminObjectId,
+        );
+        await this.emitPaymentStatusUpdated(
+          (await this.paymentModel.findById(open._id)) ?? open,
+        );
+      }
+    }
+    return {
+      success: true,
+      cancelledRequests: newlyCancelled,
+      cancelledPayments,
+    };
   }
 
   // ==================== RECONCILIATION (ADMIN) ====================
@@ -556,10 +714,28 @@ export class PaymentsService {
   async resolveReconciliation(
     paymentId: string,
     adminId: string,
-    note: string,
+    dto: ResolveReconciliationDto,
   ): Promise<{ success: boolean; message: string }> {
+    const { note, outcome } = dto;
     if (!Types.ObjectId.isValid(paymentId)) {
       throw new NotFoundException('Không có giao dịch cần đối soát với mã này');
+    }
+    if (outcome === 'kept' && dto.refundedAmount !== undefined) {
+      throw new BadRequestException('Giữ tiền thì không nhập số tiền hoàn');
+    }
+    const flagged = await this.paymentModel.findOne({
+      _id: new Types.ObjectId(paymentId),
+      needsReconciliation: true,
+    });
+    if (!flagged) {
+      throw new NotFoundException('Không có giao dịch cần đối soát với mã này');
+    }
+    const refundedAmount =
+      outcome === 'refunded' ? (dto.refundedAmount ?? flagged.amount) : 0;
+    if (refundedAmount > flagged.amount) {
+      throw new BadRequestException(
+        'Số tiền hoàn không được lớn hơn số tiền giao dịch',
+      );
     }
     const adminObjectId = new Types.ObjectId(adminId);
     const updated = await this.paymentModel.findOneAndUpdate(
@@ -567,6 +743,8 @@ export class PaymentsService {
       {
         $set: {
           needsReconciliation: false,
+          reconciliationOutcome: outcome,
+          refundedAmount,
           reconciliationResolvedBy: adminObjectId,
           reconciliationResolvedAt: new Date(),
         },
@@ -579,7 +757,7 @@ export class PaymentsService {
     await this.logTransaction(
       updated._id as Types.ObjectId,
       TransactionType.SYSTEM,
-      { note },
+      { note, outcome, refundedAmount },
       'Admin đã xử lý đối soát',
       adminObjectId,
     );
@@ -757,12 +935,10 @@ export class PaymentsService {
 
     if (payment.status === PaymentStatus.SUCCESS) {
       // Tự đồng bộ lại khoản phí nếu lần trước bị lỗi giữa chừng (idempotent).
-      // Giao dịch đang bị gắn cờ trả trùng thì không được gắn vào khoản phí.
-      if (!payment.needsReconciliation) {
-        await this.paymentRequestsService.markAsPaid(
-          payment.requestIds.map((id) => id.toString()),
-          payment._id as Types.ObjectId,
-        );
+      // Giao dịch đang bị gắn cờ trả trùng thì không được gắn vào khoản phí; giao dịch
+      // admin đã đối soát xong thì giữ nguyên kết quả, không gắn cờ lại.
+      if (!payment.needsReconciliation && !payment.reconciliationResolvedAt) {
+        await this.applyToRequests(payment);
       }
       return { success: true, message: 'Already processed' };
     }
@@ -1125,6 +1301,12 @@ export class PaymentsService {
     return find;
   }
 
+  /**
+   * FIN-02: tổng quan doanh thu, tính qua RevenueService (cùng nguồn với finance dashboard
+   * và admin stats). Mặc định 6 tháng gần nhất. `to` được tính trọn (khoảng [from, to]).
+   * byMethod trả khoá enum thật (PAYOS/CASH/SCHOLARSHIP) và, trong 1 đợt, cả khoá cũ
+   * (vnpay_test = PAYOS, cash = CASH, scholarship = SCHOLARSHIP) để client cũ không vỡ.
+   */
   async getFinanceOverview(
     fromDate?: Date,
     toDate?: Date,
@@ -1133,8 +1315,10 @@ export class PaymentsService {
       totalRevenue: number;
       totalPaymentsCount: number;
       vnpayRevenue: number;
+      payosRevenue: number;
       cashRevenue: number;
       scholarshipRevenue: number;
+      scholarshipAmount: number;
       previousPeriodRevenue?: number;
       growthRate?: number;
     };
@@ -1143,140 +1327,61 @@ export class PaymentsService {
       revenue: number;
       count: number;
     }>;
-    byMethod: {
+    byMethod: RevenueByMethod & {
+      /** @deprecated FIN-02: dùng PAYOS. Gỡ sau 1 đợt deploy. */
       vnpay_test: number;
+      /** @deprecated FIN-02: dùng CASH. */
       cash: number;
+      /** @deprecated FIN-02: dùng SCHOLARSHIP. */
       scholarship: number;
     };
   }> {
-    // Default: last 6 months if no date range specified
     const now = new Date();
     const sixMonthsAgo = new Date(now);
     sixMonthsAgo.setMonth(now.getMonth() - 6);
 
     const from = fromDate || sixMonthsAgo;
-    const to = toDate || now;
+    // Khoảng nửa mở [from, to + 1ms) = [from, to] như trước.
+    const to = new Date((toDate || now).getTime() + 1);
+    const range = { from, to };
 
-    // Match only successful payments
-    // Note: Some payments might not have paidAt, so we'll use $or with createdAt
-    const matchStage = {
-      status: PaymentStatus.SUCCESS,
-      $or: [
-        { paidAt: { $gte: from, $lte: to } },
-        { paidAt: { $exists: false }, createdAt: { $gte: from, $lte: to } },
-      ],
-    };
-
-    // Aggregate by month - use paidAt if exists, otherwise createdAt
-    const monthlyStats = await this.paymentModel.aggregate([
-      { $match: matchStage },
-      {
-        $addFields: {
-          effectiveDate: {
-            $ifNull: ['$paidAt', '$createdAt'],
-          },
-        },
-      },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m', date: '$effectiveDate' } },
-
-          revenue: { $sum: '$amount' },
-          count: { $sum: 1 },
-        },
-      },
-      { $sort: { _id: 1 } },
-    ]);
-
-    // Aggregate by method
-
-    const methodStats = await this.paymentModel.aggregate([
-      { $match: matchStage },
-      {
-        $group: {
-          _id: '$method',
-          revenue: { $sum: '$amount' },
-        },
-      },
-    ]);
-
-    // Total stats
-    const totalStats = await this.paymentModel.aggregate([
-      { $match: matchStage },
-      {
-        $group: {
-          _id: null,
-          totalRevenue: { $sum: '$amount' },
-          totalCount: { $sum: 1 },
-        },
-      },
-    ]);
-
-    // Calculate previous period for growth rate
     const periodDiff = to.getTime() - from.getTime();
-    const previousFrom = new Date(from.getTime() - periodDiff);
-    const previousTo = from;
+    const previousRange = { from: new Date(from.getTime() - periodDiff), to: from };
 
-    const previousStats = await this.paymentModel.aggregate([
-      {
-        $match: {
-          status: PaymentStatus.SUCCESS,
-          $or: [
-            { paidAt: { $gte: previousFrom, $lt: previousTo } },
-            {
-              paidAt: { $exists: false },
-              createdAt: { $gte: previousFrom, $lt: previousTo },
-            },
-          ],
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          totalRevenue: { $sum: '$amount' },
-        },
-      },
+    const [total, methods, monthly, previous] = await Promise.all([
+      this.revenueService.sumRevenue(range),
+      this.revenueService.revenueByMethod(range),
+      this.revenueService.revenueByMonth(range),
+      this.revenueService.sumRevenue(previousRange),
     ]);
 
-    const total = totalStats[0] || { totalRevenue: 0, totalCount: 0 };
-    const previousRevenue = previousStats[0]?.totalRevenue || 0;
     const growthRate =
-      previousRevenue > 0
-        ? ((total.totalRevenue - previousRevenue) / previousRevenue) * 100
+      previous.total > 0
+        ? ((total.total - previous.total) / previous.total) * 100
         : 0;
 
-    // Build byMethod object
-    const byMethod = {
-      vnpay_test: 0,
-      cash: 0,
-      scholarship: 0,
-    };
-
-    methodStats.forEach((stat) => {
-      if (stat._id in byMethod) {
-        byMethod[stat._id as keyof typeof byMethod] = stat.revenue;
-      }
-    });
-
-    const result = {
+    return {
       summary: {
-        totalRevenue: total.totalRevenue,
-        totalPaymentsCount: total.totalCount,
-        vnpayRevenue: byMethod.vnpay_test,
-        cashRevenue: byMethod.cash,
-        scholarshipRevenue: byMethod.scholarship,
-        previousPeriodRevenue: previousRevenue,
+        totalRevenue: total.total,
+        totalPaymentsCount: total.count,
+        // TODO(FIN-02): gỡ vnpayRevenue (tên cũ của payosRevenue) sau 1 đợt deploy.
+        vnpayRevenue: methods.PAYOS,
+        payosRevenue: methods.PAYOS,
+        cashRevenue: methods.CASH,
+        scholarshipRevenue: methods.SCHOLARSHIP,
+        scholarshipAmount: methods.SCHOLARSHIP,
+        previousPeriodRevenue: previous.total,
         growthRate: Math.round(growthRate * 100) / 100,
       },
-      monthlyData: monthlyStats.map((stat) => ({
-        month: stat._id,
-        revenue: stat.revenue,
-        count: stat.count,
-      })),
-      byMethod,
+      monthlyData: monthly,
+      byMethod: {
+        ...methods,
+        // TODO(FIN-02): gỡ khoá cũ sau 1 đợt deploy.
+        vnpay_test: methods.PAYOS,
+        cash: methods.CASH,
+        scholarship: methods.SCHOLARSHIP,
+      },
     };
-
-    return result;
   }
 
   private async logTransaction(

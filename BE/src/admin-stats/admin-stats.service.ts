@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { branchIdVariants } from '../utils/branch-id';
+import { RevenueService } from '../finance/revenue.service';
+import { startOfMonthVN, vnYearMonth } from '../utils/vn-time';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
-import { Payment, PaymentDocument, PaymentStatus } from '../payments/schemas/payment.schema';
 import { Attendance, AttendanceDocument } from '../attendance/schemas/attendance.schema';
 import { Grade, GradeDocument } from '../grades/schemas/grade.schema';
 import { UserRole } from '../common/enums/role.enum';
@@ -65,9 +65,9 @@ export class AdminStatsService {
   constructor(
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     @InjectModel(ClassEntity.name) private classModel: Model<ClassDocument>,
-    @InjectModel(Payment.name) private paymentModel: Model<PaymentDocument>,
     @InjectModel(Attendance.name) private attendanceModel: Model<AttendanceDocument>,
     @InjectModel(Grade.name) private gradeModel: Model<GradeDocument>,
+    private readonly revenueService: RevenueService,
   ) {}
 
   async getDashboardOverview(branchId?: string): Promise<DashboardOverviewResponse> {
@@ -120,9 +120,9 @@ export class AdminStatsService {
     });
 
     // Students created this month
-    const startOfMonth = new Date();
-    startOfMonth.setDate(1);
-    startOfMonth.setHours(0, 0, 0, 0);
+    // FIN-02: đầu tháng theo giờ VN
+    const { year, month } = vnYearMonth(new Date());
+    const startOfMonth = startOfMonthVN(year, month);
 
     const newThisMonth = await this.userModel.countDocuments({
       role: UserRole.Student,
@@ -131,10 +131,7 @@ export class AdminStatsService {
     });
 
     // Students created last month for trend calculation
-    const startOfLastMonth = new Date(startOfMonth);
-    startOfLastMonth.setMonth(startOfLastMonth.getMonth() - 1);
-    const endOfLastMonth = new Date(startOfMonth);
-    endOfLastMonth.setMilliseconds(-1);
+    const startOfLastMonth = startOfMonthVN(year, month - 1);
 
     const lastMonthTotal = await this.userModel.countDocuments({
       role: UserRole.Student,
@@ -188,114 +185,22 @@ export class AdminStatsService {
     return { total, active };
   }
 
+  /** FIN-02: doanh thu tháng này / tháng trước theo giờ VN, qua RevenueService. */
   private async getRevenueStats(branchId?: string) {
-    const now = new Date();
-    
-    // This month
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
-
-    // Last month
-    const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const endOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
-
-    const matchBase: any = {
-      status: PaymentStatus.SUCCESS,
-    };
-
-    // This month revenue
-    const thisMonthMatch = {
-      ...matchBase,
-      $or: [
-        { paidAt: { $gte: startOfMonth, $lte: endOfMonth } },
-        { paidAt: null, createdAt: { $gte: startOfMonth, $lte: endOfMonth } },
-      ],
-    };
-
-    const pipeline: any[] = [{ $match: thisMonthMatch }];
-    
-    if (branchId) {
-      pipeline.push(
-        {
-          $lookup: {
-            from: 'users',
-            localField: 'studentId',
-            foreignField: '_id',
-            as: 'student',
-          },
-        },
-        { $unwind: { path: '$student', preserveNullAndEmptyArrays: true } },
-        {
-          // Ưu tiên chi nhánh ghi trên khoản thu (snapshot lúc thu); chỉ khi không có
-          // mới lấy theo học sinh. Khớp cả dạng chuỗi (User.branchId) lẫn ObjectId.
-          $match: {
-            $expr: {
-              $in: [
-                { $ifNull: ['$branchId', '$student.branchId'] },
-                branchIdVariants(branchId),
-              ],
-            },
-          },
-        },
-      );
-    }
-
-    pipeline.push({
-      $group: {
-        _id: null,
-        total: { $sum: '$amount' },
-      },
-    });
-
-    const thisMonthResult = await this.paymentModel.aggregate(pipeline);
-    const thisMonth = thisMonthResult[0]?.total || 0;
-
-    // Last month revenue
-    const lastMonthMatch = {
-      ...matchBase,
-      $or: [
-        { paidAt: { $gte: startOfLastMonth, $lte: endOfLastMonth } },
-        { paidAt: null, createdAt: { $gte: startOfLastMonth, $lte: endOfLastMonth } },
-      ],
-    };
-
-    const lastMonthPipeline: any[] = [{ $match: lastMonthMatch }];
-    
-    if (branchId) {
-      lastMonthPipeline.push(
-        {
-          $lookup: {
-            from: 'users',
-            localField: 'studentId',
-            foreignField: '_id',
-            as: 'student',
-          },
-        },
-        { $unwind: { path: '$student', preserveNullAndEmptyArrays: true } },
-        {
-          // Ưu tiên chi nhánh ghi trên khoản thu (snapshot lúc thu); chỉ khi không có
-          // mới lấy theo học sinh. Khớp cả dạng chuỗi (User.branchId) lẫn ObjectId.
-          $match: {
-            $expr: {
-              $in: [
-                { $ifNull: ['$branchId', '$student.branchId'] },
-                branchIdVariants(branchId),
-              ],
-            },
-          },
-        },
-      );
-    }
-
-    lastMonthPipeline.push({
-      $group: {
-        _id: null,
-        total: { $sum: '$amount' },
-      },
-    });
-
-    const lastMonthResult = await this.paymentModel.aggregate(lastMonthPipeline);
-    const lastMonth = lastMonthResult[0]?.total || 0;
+    const { year, month } = vnYearMonth(new Date());
+    const startOfMonth = startOfMonthVN(year, month);
+    const [thisMonthSum, lastMonthSum] = await Promise.all([
+      this.revenueService.sumRevenue(
+        { from: startOfMonth, to: startOfMonthVN(year, month + 1) },
+        branchId,
+      ),
+      this.revenueService.sumRevenue(
+        { from: startOfMonthVN(year, month - 1), to: startOfMonth },
+        branchId,
+      ),
+    ]);
+    const thisMonth = thisMonthSum.total;
+    const lastMonth = lastMonthSum.total;
 
     // Calculate trend
     let trend = '+0%';
@@ -365,88 +270,23 @@ export class AdminStatsService {
     return Math.round(result[0].avgScore * 10) / 10; // 1 decimal place
   }
 
+  /** FIN-02: 6 tháng gần nhất (tính cả tháng này) theo giờ VN, đơn vị triệu đồng. */
   private async getRevenueByMonth(branchId?: string): Promise<RevenueByMonth[]> {
-    const now = new Date();
-    const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-
-    const matchBase: any = {
-      status: PaymentStatus.SUCCESS,
-      $or: [
-        { paidAt: { $gte: sixMonthsAgo } },
-        { paidAt: null, createdAt: { $gte: sixMonthsAgo } },
-      ],
-    };
-
-    const pipeline: any[] = [{ $match: matchBase }];
-
-    if (branchId) {
-      pipeline.push(
-        {
-          $lookup: {
-            from: 'users',
-            localField: 'studentId',
-            foreignField: '_id',
-            as: 'student',
-          },
-        },
-        { $unwind: { path: '$student', preserveNullAndEmptyArrays: true } },
-        {
-          // Ưu tiên chi nhánh ghi trên khoản thu (snapshot lúc thu); chỉ khi không có
-          // mới lấy theo học sinh. Khớp cả dạng chuỗi (User.branchId) lẫn ObjectId.
-          $match: {
-            $expr: {
-              $in: [
-                { $ifNull: ['$branchId', '$student.branchId'] },
-                branchIdVariants(branchId),
-              ],
-            },
-          },
-        },
-      );
-    }
-
-    pipeline.push(
-      {
-        $addFields: {
-          effectiveDate: { $ifNull: ['$paidAt', '$createdAt'] },
-        },
-      },
-      {
-        $group: {
-          _id: {
-            year: { $year: '$effectiveDate' },
-            month: { $month: '$effectiveDate' },
-          },
-          revenue: { $sum: '$amount' },
-        },
-      },
-      { $sort: { '_id.year': 1, '_id.month': 1 } },
-    );
-
-    const result = await this.paymentModel.aggregate(pipeline);
-
-    // Generate last 6 months labels
-    const monthNames = [
-      'Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6',
-      'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12',
-    ];
+    const { year, month } = vnYearMonth(new Date());
+    const from = startOfMonthVN(year, month - 5);
+    const to = startOfMonthVN(year, month + 1);
+    const rows = await this.revenueService.revenueByMonth({ from, to }, branchId);
+    const byKey = new Map(rows.map((r) => [r.month, r.revenue]));
 
     const months: RevenueByMonth[] = [];
     for (let i = 5; i >= 0; i--) {
-      const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const year = date.getFullYear();
-      const month = date.getMonth() + 1;
-
-      const found = result.find(
-        (r) => r._id.year === year && r._id.month === month,
-      );
-
+      const { year: y, month: m } = vnYearMonth(startOfMonthVN(year, month - i));
+      const revenue = byKey.get(`${y}-${String(m).padStart(2, '0')}`) ?? 0;
       months.push({
-        month: monthNames[month - 1],
-        revenue: found ? Math.round(found.revenue / 1000000) : 0, // Convert to millions
+        month: `Tháng ${m}`,
+        revenue: Math.round(revenue / 1000000), // triệu đồng
       });
     }
-
     return months;
   }
 

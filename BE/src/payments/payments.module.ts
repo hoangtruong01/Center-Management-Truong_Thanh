@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
+import { ClassPaymentCancelController } from './class-payment-cancel.controller';
 
 import { Payment, PaymentSchema } from './schemas/payment.schema';
 import {
@@ -15,6 +16,7 @@ import { ChatModule } from '../chat/chat.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
 import { PayosGateway } from './gateways/payos.gateway';
+import { RevenueModule } from '../finance/revenue.module';
 import { PaymentGatewayFactory } from './gateways/gateway.factory';
 
 @Module({
@@ -29,8 +31,10 @@ import { PaymentGatewayFactory } from './gateways/gateway.factory';
     ChatModule,
     // BE-17: tự gửi thông báo khi thanh toán thành công hoặc khi admin huỷ yêu cầu tiền mặt
     NotificationsModule,
+    // FIN-02: cùng cách tính doanh thu với finance dashboard và admin stats
+    RevenueModule,
   ],
-  controllers: [PaymentsController],
+  controllers: [PaymentsController, ClassPaymentCancelController],
   providers: [PaymentsService, PayosGateway, PaymentGatewayFactory],
   exports: [PaymentsService],
 })
