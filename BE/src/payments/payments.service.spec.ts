@@ -68,6 +68,9 @@ function buildService() {
     markAsPaid: jest.fn(async () => undefined),
     validateRequestsForPayment: jest.fn(),
     hasCancelledRequest: jest.fn(async () => false),
+    findRequestsPaidBy: jest.fn(async () => []),
+    findDueRequests: jest.fn(async () => []),
+    finishRelease: jest.fn(async () => undefined),
   };
   const gatewayFactory: any = { getByMethod: jest.fn() };
   const emitMock = jest.fn();
@@ -562,7 +565,12 @@ describe('PaymentsService reconciliation (trả trùng / link cũ)', () => {
   });
 
   it('admin resolve clears the flag only for flagged payments', async () => {
-    ctx.paymentModel.findOne.mockImplementation(async () => makePayment());
+    ctx.paymentModel.findOne.mockImplementation(async () =>
+      makePayment({
+        reconciliationOutcome: 'refunded',
+        refundedAmount: makePayment().amount,
+      }),
+    );
     ctx.paymentModel.findOneAndUpdate.mockImplementation(async () => null);
     await expect(
       ctx.service.resolveReconciliation(

@@ -7,7 +7,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
-  Min,
+  IsPositive,
 } from 'class-validator';
 import { AssignmentType } from '../schemas/assignment.schema';
 
@@ -39,7 +39,7 @@ export class CreateAssignmentDto {
   dueDate: string;
 
   @IsNumber({}, { message: 'Điểm tối đa phải là số' })
-  @Min(0, { message: 'Điểm tối đa không được nhỏ hơn 0' })
+  @IsPositive({ message: 'Điểm tối đa phải lớn hơn 0' })
   @IsNotEmpty({ message: 'Vui lòng nhập điểm tối đa' })
   maxScore: number;
 

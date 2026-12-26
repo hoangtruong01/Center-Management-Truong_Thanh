@@ -676,6 +676,7 @@ export class PaymentRequestsService {
   async markAsPaid(
     requestIds: string[],
     paymentId: Types.ObjectId,
+    paidAt: Date = new Date(),
   ): Promise<{ settled: number; unsettled: number }> {
     const objectIds = requestIds.map((id) => new Types.ObjectId(id));
 
@@ -684,7 +685,7 @@ export class PaymentRequestsService {
       {
         $set: {
           status: StudentPaymentRequestStatus.PAID,
-          paidAt: new Date(),
+          paidAt,
           paymentId,
         },
       },
@@ -701,9 +702,16 @@ export class PaymentRequestsService {
     // Chỉ tính khoản có thật: khoản đã huỷ hoặc đã trả bằng giao dịch khác.
     const result = { settled, unsettled: after.length - settled };
 
-    // Update class request stats
+    await this.recomputeClassTotals(objectIds);
+    return result;
+  }
+
+  /** Tính lại số đã thu và ảnh chụp tài chính của các khoản thu lớp chứa những khoản HS này. */
+  private async recomputeClassTotals(
+    studentRequestIds: Types.ObjectId[],
+  ): Promise<void> {
     const requests = await this.studentRequestModel.find({
-      _id: { $in: objectIds },
+      _id: { $in: studentRequestIds },
     });
 
     const classRequestIds = [
@@ -728,7 +736,94 @@ export class PaymentRequestsService {
 
       await this.recomputeClassFinancialSnapshot(classRequestId);
     }
-    return result;
+  }
+
+  // ==================== ĐỐI SOÁT (FIN-02) ====================
+
+  /** Các khoản HS đang được trả bằng giao dịch này (PAID và paymentId trỏ tới nó). */
+  async findRequestsPaidBy(
+    paymentId: Types.ObjectId,
+  ): Promise<Array<{ _id: Types.ObjectId; finalAmount: number }>> {
+    return this.studentRequestModel
+      .find(
+        { paymentId, status: StudentPaymentRequestStatus.PAID },
+        { _id: 1, finalAmount: 1 },
+      )
+      .lean();
+  }
+
+  /** Các khoản còn nợ (PENDING/OVERDUE) trong danh sách. */
+  async findDueRequests(
+    requestIds: Types.ObjectId[],
+  ): Promise<
+    Array<{ _id: Types.ObjectId; finalAmount: number; title: string }>
+  > {
+    return this.studentRequestModel
+      .find(
+        {
+          _id: { $in: requestIds },
+          status: { $in: CANCELLABLE_STUDENT_STATUSES },
+        },
+        { _id: 1, finalAmount: 1, title: 1 },
+      )
+      .lean();
+  }
+
+  /**
+   * Gỡ một khoản khỏi giao dịch đã hoàn hết: chuyển sang giao dịch `to` nếu có, không thì
+   * mở lại thành còn nợ. Có điều kiện theo paymentId nên gọi lại không ảnh hưởng gì.
+   */
+  async releaseRequest(
+    requestId: Types.ObjectId,
+    from: Types.ObjectId,
+    to?: { paymentId: Types.ObjectId; paidAt: Date },
+  ): Promise<void> {
+    await this.studentRequestModel.updateOne(
+      {
+        _id: requestId,
+        paymentId: from,
+        status: StudentPaymentRequestStatus.PAID,
+      },
+      to
+        ? { $set: { paymentId: to.paymentId, paidAt: to.paidAt } }
+        : {
+            $set: { status: StudentPaymentRequestStatus.PENDING },
+            $unset: { paymentId: 1, paidAt: 1 },
+          },
+    );
+  }
+
+  /**
+   * Bước cuối sau khi gỡ khoản: khoản còn nợ mà khoản thu lớp đã huỷ thì huỷ theo (đọc
+   * trạng thái lớp SAU khi mở lại, vì admin có thể vừa huỷ), rồi tính lại số liệu lớp.
+   */
+  async finishRelease(requestIds: Types.ObjectId[]): Promise<void> {
+    const classIds = await this.studentRequestModel.distinct(
+      'classPaymentRequestId',
+      { _id: { $in: requestIds }, status: { $in: CANCELLABLE_STUDENT_STATUSES } },
+    );
+    const cancelled = await this.classRequestModel.find({
+      _id: { $in: classIds },
+      status: ClassPaymentRequestStatus.CANCELLED,
+    });
+    for (const cls of cancelled) {
+      await this.studentRequestModel.updateMany(
+        {
+          _id: { $in: requestIds },
+          classPaymentRequestId: cls._id,
+          status: { $in: CANCELLABLE_STUDENT_STATUSES },
+        },
+        {
+          $set: {
+            status: StudentPaymentRequestStatus.CANCELLED,
+            cancelledBy: cls.cancelledBy,
+            cancelledAt: cls.cancelledAt ?? new Date(),
+            cancelReason: cls.cancelReason,
+          },
+        },
+      );
+    }
+    await this.recomputeClassTotals(requestIds);
   }
 
   /** Có khoản nào trong danh sách đã bị huỷ không (kiểm lại sau khi tạo link thanh toán). */

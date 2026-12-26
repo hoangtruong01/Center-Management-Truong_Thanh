@@ -384,4 +384,243 @@ describe('Review Sprint 1 (e2e)', () => {
       await http().get(`/payments/admin/finance-overview?${q}`).set(as('admin')).expect(400);
     }
   });
+
+  describe('Review lần 2, lỗi A: hoàn tiền trả lại công nợ', () => {
+    const NOTE = 'Đã hoàn cho phụ huynh';
+    const seedPayment = async (requestIds: unknown[], extra: object = {}) => {
+      seq += 1;
+      return payments.create({
+        requestIds, paidBy: studentId, studentId,
+        amount: AMOUNT * requestIds.length, method: 'PAYOS', status: 'pending',
+        vnpTxnRef: `PAYOS_${seq}`, ...extra,
+      });
+    };
+    const webhook = async (p: any) => {
+      const data = {
+        orderCode: Number(p.vnpTxnRef.slice(6)), amount: p.amount, description: 'x',
+        accountNumber: '1', reference: `FT${p.vnpTxnRef}`,
+        transactionDateTime: '2026-12-25 10:00:00', currency: 'VND',
+        paymentLinkId: 'l', code: '00', desc: 'success', counterAccountBankId: '',
+        counterAccountBankName: '', counterAccountName: '', counterAccountNumber: '',
+        virtualAccountName: '', virtualAccountNumber: '',
+      };
+      const signature = await signer.crypto.createSignatureFromObj(data, CHECKSUM_KEY);
+      await http()
+        .post('/payments/payos/webhook')
+        .send({ code: '00', desc: 'success', success: true, data, signature })
+        .expect(200);
+    };
+    const resolve = (p: any, body: object) =>
+      http()
+        .post(`/payments/admin/${String(p._id)}/reconciliation/resolve`)
+        .set(as('admin'))
+        .send({ note: NOTE, ...body });
+    const refundAll = (p: any) => resolve(p, { outcome: 'refunded' });
+    const reqOf = (r: any) => studentReqs.findById(r._id).lean() as Promise<any>;
+    const flag = async (p: any) => (await payments.findById(p._id)).needsReconciliation;
+    const statsOf = async (c: any) => {
+      const { paidCount, totalCollected } = await classReqs.findById(c._id).lean() as any;
+      return { paidCount, totalCollected };
+    };
+
+    beforeEach(() => payments.deleteMany({}));
+
+    it('tiền về link đã đóng, hoàn hết: khoản nợ mở lại, trả lại được và không bị coi là trả trùng', async () => {
+      const { cls, req } = await seedRequest();
+      const p = await seedPayment([req._id], { status: 'cancelled' });
+      await webhook(p);
+      expect(await flag(p)).toBe(true);
+      expect((await reqOf(req)).status).toBe('paid');
+      expect(await statsOf(cls)).toEqual({ paidCount: 1, totalCollected: AMOUNT });
+
+      const res = await refundAll(p);
+      expect(res.status).toBe(201);
+      const reopened = await reqOf(req);
+      expect(reopened.status).toBe('pending');
+      expect(reopened.paymentId).toBeUndefined();
+      expect(reopened.paidAt).toBeUndefined();
+      expect(await statsOf(cls)).toEqual({ paidCount: 0, totalCollected: 0 });
+
+      await pay(req._id).expect(201);
+      const again = await payments.findOne({ requestIds: req._id, status: { $ne: 'success' } });
+      await webhook(again);
+      expect(await flag(again)).not.toBe(true);
+      expect(await reqOf(req)).toMatchObject({ status: 'paid', paymentId: again._id });
+      expect(await statsOf(cls)).toEqual({ paidCount: 1, totalCollected: AMOUNT });
+    });
+
+    it('giao dịch gộp có khoản đã huỷ: chỉ hoàn được phần đã huỷ; vượt mức trả 400 nêu mức tối đa', async () => {
+      const a = await seedRequest();
+      const b = await seedRequest();
+      const p = await seedPayment([a.req._id, b.req._id], { status: 'cancelled' });
+      await cancel(a.cls._id).expect(200);
+      await webhook(p);
+      const over = await resolve(p, { outcome: 'refunded', refundedAmount: AMOUNT + 1 });
+      expect(over.status).toBe(400);
+      expect(over.body.message).toContain('1.000.000');
+      expect(await flag(p)).toBe(true);
+      await resolve(p, { outcome: 'refunded', refundedAmount: AMOUNT }).expect(201);
+      expect((await reqOf(b.req)).status).toBe('paid');
+      expect((await reqOf(a.req)).status).toBe('cancelled');
+    });
+
+    it('giao dịch gộp, hoàn hết: khoản còn hiệu lực mở lại, khoản đã huỷ giữ nguyên', async () => {
+      const a = await seedRequest();
+      const b = await seedRequest();
+      const p = await seedPayment([a.req._id, b.req._id], { status: 'cancelled' });
+      await cancel(a.cls._id).expect(200);
+      await webhook(p);
+      await refundAll(p).expect(201);
+      expect((await reqOf(b.req)).status).toBe('pending');
+      expect((await reqOf(a.req)).status).toBe('cancelled');
+    });
+
+    it('trả trùng rồi hoàn khoản trùng: vẫn đã trả; thanh toán thứ ba không gắn cờ lại khoản đã đối soát', async () => {
+      const { req } = await seedRequest();
+      const [p1, p2, p3] = [
+        await seedPayment([req._id]), await seedPayment([req._id], { status: 'cancelled' }),
+        await seedPayment([req._id], { status: 'cancelled' }),
+      ];
+      await webhook(p1);
+      await webhook(p2);
+      await refundAll(p2).expect(201);
+      expect(await reqOf(req)).toMatchObject({ status: 'paid', paymentId: p1._id });
+      await webhook(p3);
+      expect(await flag(p2)).toBe(false);
+      expect(await flag(p3)).toBe(true);
+      expect(await flag(p1)).not.toBe(true);
+    });
+
+    it('hoàn giao dịch chính khi giao dịch trùng đã được giữ: khoản chuyển sang giao dịch kia', async () => {
+      const { req } = await seedRequest();
+      const p1 = await seedPayment([req._id], { status: 'cancelled' });
+      const p2 = await seedPayment([req._id]);
+      await webhook(p1);
+      await webhook(p2);
+      await resolve(p2, { outcome: 'kept' }).expect(201);
+      await refundAll(p1).expect(201);
+      expect(await reqOf(req)).toMatchObject({ status: 'paid', paymentId: p2._id });
+    });
+
+    it('hoàn giao dịch chính trước, rồi giữ giao dịch trùng: khoản được trả bằng giao dịch giữ lại', async () => {
+      const { req } = await seedRequest();
+      const p1 = await seedPayment([req._id], { status: 'cancelled' });
+      const p2 = await seedPayment([req._id]);
+      await webhook(p1);
+      await webhook(p2);
+      await refundAll(p1).expect(201);
+      expect((await reqOf(req)).status).toBe('pending');
+      await resolve(p2, { outcome: 'kept' }).expect(201);
+      expect(await reqOf(req)).toMatchObject({ status: 'paid', paymentId: p2._id });
+    });
+
+    it('link gộp trả sau khi A đã trả riêng: hoàn phần của A thì B được ghi nhận đã đóng', async () => {
+      const a = await seedRequest();
+      const b = await seedRequest();
+      const both = await seedPayment([a.req._id, b.req._id], { status: 'cancelled' });
+      const alone = await seedPayment([a.req._id]);
+      await webhook(alone);
+      await webhook(both);
+      expect((await reqOf(b.req)).status).toBe('pending');
+      await resolve(both, { outcome: 'refunded', refundedAmount: AMOUNT }).expect(201);
+      expect(await reqOf(b.req)).toMatchObject({ status: 'paid', paymentId: both._id });
+      expect(await reqOf(a.req)).toMatchObject({ status: 'paid', paymentId: alone._id });
+    });
+
+    it('giao dịch trùng đã hoàn một nửa thì không đủ tiền để nhận khoản: khoản mở lại', async () => {
+      const { req } = await seedRequest();
+      const half = AMOUNT / 2;
+      const p1 = await seedPayment([req._id], { status: 'cancelled' });
+      const p2 = await seedPayment([req._id]);
+      await webhook(p1);
+      await webhook(p2);
+      await resolve(p2, { outcome: 'refunded', refundedAmount: half }).expect(201);
+      await refundAll(p1).expect(201);
+      expect((await reqOf(req)).status).toBe('pending');
+    });
+
+    it('giữ tiền không đủ trả khoản nợ: 400 nêu số thiếu, không đổi dữ liệu', async () => {
+      const { req } = await seedRequest();
+      const p = await seedPayment([req._id], {
+        amount: 600_000, status: 'success', needsReconciliation: true,
+      });
+      const res = await resolve(p, { outcome: 'kept' });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain('400.000');
+      expect(await flag(p)).toBe(true);
+      expect((await payments.findById(p._id)).reconciliationOutcome).toBeUndefined();
+      expect((await reqOf(req)).status).toBe('pending');
+    });
+
+    it('dừng ngay sau khi lưu kết quả: gọi lại thì làm tiếp', async () => {
+      const { req } = await seedRequest();
+      const p = await seedPayment([req._id], { status: 'cancelled' });
+      await webhook(p);
+      const spy = jest
+        .spyOn(app.get(PaymentRequestsService), 'releaseRequest')
+        .mockRejectedValueOnce(new Error('mất kết nối'));
+      await refundAll(p).expect(500);
+      spy.mockRestore();
+      expect((await reqOf(req)).status).toBe('paid');
+      await refundAll(p).expect(201);
+      expect((await reqOf(req)).status).toBe('pending');
+    });
+
+    it('dừng sau khi mở lại khoản, PH trả giao dịch mới: khoản theo giao dịch mới, gọi lại vẫn vậy', async () => {
+      const { req } = await seedRequest();
+      const p1 = await seedPayment([req._id], { status: 'cancelled' });
+      await webhook(p1);
+      const spy = jest
+        .spyOn(app.get(PaymentRequestsService) as any, 'recomputeClassTotals')
+        .mockRejectedValueOnce(new Error('mất kết nối'));
+      await refundAll(p1).expect(500);
+      spy.mockRestore();
+      const p2 = await seedPayment([req._id]);
+      await webhook(p2);
+      expect(await flag(p2)).not.toBe(true);
+      expect(await reqOf(req)).toMatchObject({ status: 'paid', paymentId: p2._id });
+      await refundAll(p1).expect(201);
+      expect(await reqOf(req)).toMatchObject({ status: 'paid', paymentId: p2._id });
+    });
+
+    it('khoản được trả đủ: hoàn một phần trả 400, báo chỉ hoàn được toàn bộ', async () => {
+      const { req } = await seedRequest();
+      const p = await seedPayment([req._id], { status: 'cancelled' });
+      await webhook(p);
+      const res = await resolve(p, { outcome: 'refunded', refundedAmount: 1000 });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain('chỉ hoàn được toàn bộ');
+    });
+
+    it('khoản thu của lớp đã huỷ: hoàn hết thì khoản HS chuyển sang đã huỷ', async () => {
+      const { cls, req } = await seedRequest();
+      const p = await seedPayment([req._id], { status: 'cancelled' });
+      await webhook(p);
+      await classReqs.updateOne(
+        { _id: cls._id },
+        { status: 'cancelled', cancelReason: 'Lớp dừng', cancelledBy: adminId, cancelledAt: new Date() },
+      );
+      await refundAll(p).expect(201);
+      expect(await reqOf(req)).toMatchObject({ status: 'cancelled', cancelReason: 'Lớp dừng' });
+    });
+
+    it('lỗi giữa chừng: giao dịch vẫn chờ đối soát, chạy lại cùng kết quả thì xong, đổi kết quả thì 409', async () => {
+      const { cls, req } = await seedRequest();
+      const p = await seedPayment([req._id], { status: 'cancelled' });
+      await webhook(p);
+      const service: any = app.get(PaymentRequestsService);
+      const spy = jest
+        .spyOn(service, 'recomputeClassTotals')
+        .mockRejectedValueOnce(new Error('mất kết nối'));
+      await refundAll(p).expect(500);
+      spy.mockRestore();
+      expect(await flag(p)).toBe(true);
+      await resolve(p, { outcome: 'kept' }).expect(409);
+      await refundAll(p).expect(201);
+      expect(await flag(p)).toBe(false);
+      expect((await reqOf(req)).status).toBe('pending');
+      expect(await statsOf(cls)).toEqual({ paidCount: 0, totalCollected: 0 });
+      await refundAll(p).expect(404);
+    });
+  });
 });

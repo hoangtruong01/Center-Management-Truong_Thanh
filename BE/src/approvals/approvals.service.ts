@@ -60,16 +60,20 @@ export class ApprovalsService {
 
   async createContactRequest(dto: {
     name: string;
-    email: string;
+    email?: string;
     phone?: string;
     message: string;
     type: string;
   }) {
+    const { email, phone, ...rest } = dto;
     return this.approvalModel.create({
       type: ApprovalType.Contact,
       status: ApprovalStatus.Pending,
       metadata: {
-        ...dto,
+        ...rest,
+        // Người gửi có thể chỉ để lại một trong hai: không lưu trường trống.
+        ...(email ? { email } : {}),
+        ...(phone ? { phone } : {}),
         requestedAt: new Date(),
       },
     });

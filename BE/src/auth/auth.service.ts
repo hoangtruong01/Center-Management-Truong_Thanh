@@ -394,11 +394,14 @@ export class AuthService {
 
   async contactAdmin(dto: {
     name: string;
-    email: string;
+    email?: string;
     phone?: string;
     message: string;
     type: string;
   }) {
+    if (!dto.email && !dto.phone) {
+      throw new BadRequestException('Vui lòng nhập số điện thoại hoặc email');
+    }
     // Lưu yêu cầu liên hệ vào hệ thống để admin xem
     await this.approvalsService.createContactRequest(dto);
 

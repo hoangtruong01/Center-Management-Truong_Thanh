@@ -6,6 +6,13 @@ export const CONTACT_PHONE_MAX = 20;
 export const CONTACT_MESSAGE_MAX = 1000;
 export const CONTACT_TYPES = ['register', 'support', 'other'] as const;
 import { ApiProperty } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+
+/** Ô để trống trên form gửi lên chuỗi rỗng: coi như không nhập. */
+const BlankToUndefined = () =>
+  Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && !value.trim() ? undefined : value,
+  );
 
 export class ForgotPasswordDto {
   @ApiProperty({
@@ -22,15 +29,22 @@ export class ContactAdminDto {
   @MaxLength(CONTACT_NAME_MAX)
   name: string;
 
-  @ApiProperty({ description: 'Email liên hệ', example: 'user@example.com' })
-  @IsEmail()
-  email: string;
+  @ApiProperty({
+    description: 'Email liên hệ. Cần ít nhất email hoặc số điện thoại',
+    example: 'user@example.com',
+    required: false,
+  })
+  @BlankToUndefined()
+  @IsOptional()
+  @IsEmail({}, { message: 'Email không hợp lệ' })
+  email?: string;
 
   @ApiProperty({
-    description: 'Số điện thoại',
+    description: 'Số điện thoại. Cần ít nhất email hoặc số điện thoại',
     example: '0901234567',
     required: false,
   })
+  @BlankToUndefined()
   @IsOptional()
   @IsString()
   @MaxLength(CONTACT_PHONE_MAX)

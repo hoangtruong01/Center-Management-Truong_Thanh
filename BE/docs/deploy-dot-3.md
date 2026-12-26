@@ -80,6 +80,7 @@ db.payments.find(
 - Mốc tháng và năm tính theo giờ Việt Nam. Giao dịch lúc 0h–7h sáng ngày 1 trước đây bị tính vào tháng trước.
 - Huỷ khoản thu cần nhập lý do (5–500 ký tự). Nếu phụ huynh vẫn trả qua link cũ, tiền được ghi nhận vào danh sách "cần đối soát" để admin hoàn tiền.
 - Xử lý đối soát phải chọn "Đã hoàn tiền" (nhập số tiền) hoặc "Giữ tiền". Tiền đã hoàn được trừ khỏi doanh thu của tháng thu tiền. Hệ thống không tự chuyển tiền hoàn.
+- Hoàn **toàn bộ** thì khoản phí đã trả bằng giao dịch đó mở lại thành còn nợ, phụ huynh đóng lại được. Hoàn **một phần** chỉ áp dụng cho phần tiền không trả cho khoản phí nào.
 - Giáo viên có thêm phần "Quản lý Bài Tập" trong tab "Chấm Bài".
 - Lời mời đăng ký: mỗi lời mời chỉ dùng được 1 lần và không mời được vai trò admin.
 

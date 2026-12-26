@@ -94,6 +94,18 @@ function parsePayosOrderCode(ref?: string | null): number | null {
   return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
+/** Giao dịch thành công cùng khoản phí, chỉ các trường cần để chọn giao dịch "chính". */
+interface SiblingPayment {
+  _id: Types.ObjectId;
+  amount: number;
+  refundedAmount?: number;
+  needsReconciliation?: boolean;
+  reconciliationResolvedAt?: Date;
+}
+
+const sumFinalAmount = (requests: Array<{ finalAmount: number }>): number =>
+  requests.reduce((sum, r) => sum + r.finalAmount, 0);
+
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
@@ -543,20 +555,32 @@ export class PaymentsService {
    * khoản phí; các giao dịch còn lại bị gắn cờ cần đối soát để admin hoàn
    * tiền, KHÔNG ghi đè khoản phí. Giao dịch cũ chưa có succeededAt (null)
    * được xếp trước, nên giữ nguyên liên kết hiện có.
+   * Giao dịch đã hoàn hết, hoặc đã/đang đối soát mà không trả cho khoản nào, không được
+   * làm "chính": nếu không thì PH trả lại sau khi hoàn tiền sẽ bị coi là trả trùng.
    */
   private async settleRequestsOrFlagDuplicate(
     updated: PaymentDocument,
   ): Promise<void> {
-    const siblings: Array<{ _id: Types.ObjectId }> = await this.paymentModel
+    const found: SiblingPayment[] = await this.paymentModel
       .find(
         {
           requestIds: { $in: updated.requestIds },
           status: PaymentStatus.SUCCESS,
         },
-        { _id: 1 },
+        {
+          _id: 1,
+          amount: 1,
+          refundedAmount: 1,
+          needsReconciliation: 1,
+          reconciliationResolvedAt: 1,
+        },
       )
       .sort({ succeededAt: 1, _id: 1 })
       .lean();
+    const siblings: SiblingPayment[] = [];
+    for (const s of found) {
+      if (await this.canHoldRequests(s)) siblings.push(s);
+    }
 
     const selfId = (updated._id as Types.ObjectId).toString();
     const primaryId = siblings.length > 0 ? siblings[0]._id.toString() : selfId;
@@ -568,6 +592,7 @@ export class PaymentsService {
         {
           _id: { $in: duplicates.map((d) => d._id) },
           needsReconciliation: { $ne: true },
+          reconciliationResolvedAt: null, // đã đối soát xong thì không gắn cờ lại
         },
         { $set: { needsReconciliation: true, reconciliationNote: note } },
       );
@@ -591,6 +616,14 @@ export class PaymentsService {
     } else {
       updated.needsReconciliation = true;
     }
+  }
+
+  /** Giao dịch thành công này còn có thể là giao dịch "chính" trả cho khoản phí không. */
+  private async canHoldRequests(p: SiblingPayment): Promise<boolean> {
+    if (p.refundedAmount && p.refundedAmount >= p.amount) return false;
+    if (!p.needsReconciliation && !p.reconciliationResolvedAt) return true;
+    const paid = await this.paymentRequestsService.findRequestsPaidBy(p._id);
+    return paid.length > 0;
   }
 
   /**
@@ -711,6 +744,13 @@ export class PaymentsService {
       .sort({ updatedAt: -1 });
   }
 
+  /**
+   * Ghi kết quả đối soát. Ba bước để lỗi giữa chừng vẫn chạy lại được:
+   * 1. ghi outcome + refundedAmount (chỉ khi chưa có), vẫn giữ cờ;
+   * 2. sửa công nợ theo kết quả;
+   * 3. gỡ cờ.
+   * Gọi lại khi đã qua bước 1 thì chạy tiếp; kết quả khác với lần trước thì 409.
+   */
   async resolveReconciliation(
     paymentId: string,
     adminId: string,
@@ -732,19 +772,51 @@ export class PaymentsService {
     }
     const refundedAmount =
       outcome === 'refunded' ? (dto.refundedAmount ?? flagged.amount) : 0;
-    if (refundedAmount > flagged.amount) {
-      throw new BadRequestException(
-        'Số tiền hoàn không được lớn hơn số tiền giao dịch',
+    if (!flagged.reconciliationOutcome) {
+      await this.assertOutcomeAllowed(flagged, refundedAmount);
+      await this.paymentModel.updateOne(
+        {
+          _id: flagged._id,
+          needsReconciliation: true,
+          reconciliationOutcome: null,
+        },
+        { $set: { reconciliationOutcome: outcome, refundedAmount } },
       );
     }
+    // Đọc lại: admin khác có thể vừa ghi kết quả khác, hoặc lần trước dừng giữa chừng.
+    const claimed = await this.paymentModel.findOne({
+      _id: flagged._id,
+      needsReconciliation: true,
+    });
+    if (!claimed) {
+      throw new NotFoundException('Không có giao dịch cần đối soát với mã này');
+    }
+    if (
+      claimed.reconciliationOutcome !== outcome ||
+      (claimed.refundedAmount ?? 0) !== refundedAmount
+    ) {
+      const saved =
+        claimed.reconciliationOutcome === 'refunded'
+          ? `Đã hoàn ${this.formatVnd(claimed.refundedAmount ?? 0)}`
+          : 'Giữ tiền';
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'RECONCILIATION_OUTCOME_CONFLICT',
+        message: `Giao dịch này đang được xử lý với kết quả "${saved}". Chọn đúng kết quả đó để hoàn tất.`,
+      });
+    }
+
+    const debtNote =
+      refundedAmount >= claimed.amount
+        ? await this.releaseRefundedRequests(claimed)
+        : await this.settleWithHeldMoney(claimed);
+
     const adminObjectId = new Types.ObjectId(adminId);
     const updated = await this.paymentModel.findOneAndUpdate(
       { _id: new Types.ObjectId(paymentId), needsReconciliation: true },
       {
         $set: {
           needsReconciliation: false,
-          reconciliationOutcome: outcome,
-          refundedAmount,
           reconciliationResolvedBy: adminObjectId,
           reconciliationResolvedAt: new Date(),
         },
@@ -757,11 +829,130 @@ export class PaymentsService {
     await this.logTransaction(
       updated._id as Types.ObjectId,
       TransactionType.SYSTEM,
-      { note, outcome, refundedAmount },
+      { note, outcome, refundedAmount, debtNote },
       'Admin đã xử lý đối soát',
       adminObjectId,
     );
-    return { success: true, message: 'Đã đánh dấu xử lý đối soát' };
+    return {
+      success: true,
+      message: ['Đã đánh dấu xử lý đối soát', debtNote]
+        .filter(Boolean)
+        .join('. '),
+    };
+  }
+
+  /** Tiền trung tâm còn giữ ở giao dịch mà chưa dùng để trả khoản nào. */
+  private async heldAmount(payment: {
+    _id: unknown;
+    amount: number;
+    refundedAmount?: number;
+  }): Promise<number> {
+    const paid = await this.paymentRequestsService.findRequestsPaidBy(
+      payment._id as Types.ObjectId,
+    );
+    return (
+      payment.amount - (payment.refundedAmount ?? 0) - sumFinalAmount(paid)
+    );
+  }
+
+  /**
+   * Kiểm trước khi lưu kết quả. Hoàn một phần: chỉ hoàn được phần tiền không trả cho khoản
+   * nào. Giữ tiền hoặc hoàn một phần: tiền còn lại phải đủ trả mọi khoản còn nợ của giao
+   * dịch, nếu không thì trung tâm giữ tiền mà khoản vẫn nợ.
+   */
+  private async assertOutcomeAllowed(
+    payment: PaymentDocument,
+    refundedAmount: number,
+  ): Promise<void> {
+    if (refundedAmount > payment.amount) {
+      throw new BadRequestException(
+        'Số tiền hoàn không được lớn hơn số tiền giao dịch',
+      );
+    }
+    if (refundedAmount === payment.amount) return;
+    const max = Math.max(await this.heldAmount(payment), 0);
+    if (refundedAmount <= max) {
+      const due = await this.paymentRequestsService.findDueRequests(
+        payment.requestIds,
+      );
+      const missing = sumFinalAmount(due) - (max - refundedAmount);
+      if (due.length === 0 || missing <= 0) return;
+      throw new BadRequestException(
+        `Tiền giữ lại còn thiếu ${this.formatVnd(missing)} để trả ${due.length} khoản đang nợ của giao dịch này. Hãy hoàn ít hơn hoặc hoàn toàn bộ ${this.formatVnd(payment.amount)}`,
+      );
+    }
+    throw new BadRequestException(
+      max === 0
+        ? `Toàn bộ tiền của giao dịch này đã trả cho khoản phí nên chỉ hoàn được toàn bộ ${this.formatVnd(payment.amount)}`
+        : `Chỉ hoàn được tối đa ${this.formatVnd(max)} (phần không gắn với khoản phí nào), hoặc hoàn toàn bộ ${this.formatVnd(payment.amount)}`,
+    );
+  }
+
+  /**
+   * Đã hoàn hết: từng khoản đang trả bằng giao dịch này được chuyển sang giao dịch khác
+   * còn giữ đủ tiền, không có thì mở lại thành còn nợ để PH đóng lại.
+   */
+  private async releaseRefundedRequests(
+    payment: PaymentDocument,
+  ): Promise<string> {
+    const paymentId = payment._id as Types.ObjectId;
+    const attached =
+      await this.paymentRequestsService.findRequestsPaidBy(paymentId);
+    let reopened = 0;
+    for (const req of attached) {
+      const others = await this.paymentModel
+        .find({
+          _id: { $ne: paymentId },
+          requestIds: req._id,
+          status: PaymentStatus.SUCCESS,
+          needsReconciliation: { $ne: true },
+        })
+        .sort({ succeededAt: 1, _id: 1 });
+      let target: PaymentDocument | undefined;
+      for (const other of others) {
+        if ((await this.heldAmount(other)) >= req.finalAmount) {
+          target = other;
+          break;
+        }
+      }
+      await this.paymentRequestsService.releaseRequest(
+        req._id,
+        paymentId,
+        target && {
+          paymentId: target._id as Types.ObjectId,
+          paidAt: target.paidAt ?? new Date(),
+        },
+      );
+      if (!target) reopened++;
+    }
+    await this.paymentRequestsService.finishRelease(payment.requestIds);
+    return reopened > 0
+      ? `${reopened} khoản phí không còn được tính là đã đóng`
+      : '';
+  }
+
+  /** Giữ tiền hoặc hoàn một phần: tiền còn giữ đủ trả các khoản còn nợ thì gắn vào. */
+  private async settleWithHeldMoney(payment: PaymentDocument): Promise<string> {
+    const due = await this.paymentRequestsService.findDueRequests(
+      payment.requestIds,
+    );
+    if (due.length === 0) return '';
+    const need = sumFinalAmount(due);
+    const held = await this.heldAmount(payment);
+    if (held < need) {
+      // Đã kiểm trước khi lưu: chỉ xảy ra khi có giao dịch khác chen vào giữa chừng.
+      const names = due.map((r) => r.title).join(', ');
+      this.logger.warn(
+        `Đối soát ${String(payment._id)}: tiền còn giữ ${held} không đủ trả ${need}, khoản còn nợ: ${due.map((r) => String(r._id)).join(', ')}`,
+      );
+      return `Tiền còn giữ không đủ nên các khoản sau vẫn còn nợ: ${names}`;
+    }
+    await this.paymentRequestsService.markAsPaid(
+      due.map((r) => r._id.toString()),
+      payment._id as Types.ObjectId,
+      payment.paidAt,
+    );
+    return `${due.length} khoản còn nợ đã được ghi nhận là đã đóng`;
   }
 
   /** Đóng giao dịch đang chờ (chỉ khi nó vẫn còn ở trạng thái mở). */
