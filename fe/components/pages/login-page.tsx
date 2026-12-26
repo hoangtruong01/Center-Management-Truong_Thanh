@@ -532,16 +532,20 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
 
   // Handle contact admin
   const handleContactAdmin = async () => {
-    if (!contactName || !contactEmail || !contactMessage) {
-      toast.error("Vui lòng điền đầy đủ thông tin!");
+    if (!contactName.trim() || !contactMessage.trim()) {
+      toast.error("Vui lòng nhập họ tên và nội dung");
+      return;
+    }
+    if (!contactEmail.trim() && !contactPhone.trim()) {
+      toast.error("Vui lòng nhập số điện thoại hoặc email");
       return;
     }
     setContactLoading(true);
     try {
       const result = await contactAdmin({
         name: contactName,
-        email: contactEmail,
-        phone: contactPhone,
+        email: contactEmail.trim() || undefined,
+        phone: contactPhone.trim() || undefined,
         message: contactMessage,
         type: contactType,
       });
@@ -1184,8 +1188,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                   {/* Email */}
                   <div>
                     <label className="text-sm font-medium text-gray-700 flex items-center gap-2 mb-1">
-                      <span>✉️</span> Email{" "}
-                      <span className="text-red-500">*</span>
+                      <span>✉️</span> Email
                     </label>
                     <Input
                       type="email"
@@ -1206,8 +1209,13 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                       placeholder="0901234567"
                       value={contactPhone}
                       onChange={(e) => setContactPhone(e.target.value)}
+                      maxLength={20}
                       className="rounded-xl"
                     />
+                    <p className="mt-1 text-xs text-gray-500">
+                      Cần ít nhất số điện thoại hoặc email để trung tâm liên hệ lại{" "}
+                      <span className="text-red-500">*</span>
+                    </p>
                   </div>
 
                   {/* Message */}
@@ -1242,9 +1250,9 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                       onClick={handleContactAdmin}
                       disabled={
                         contactLoading ||
-                        !contactName ||
-                        !contactEmail ||
-                        !contactMessage
+                        !contactName.trim() ||
+                        (!contactEmail.trim() && !contactPhone.trim()) ||
+                        !contactMessage.trim()
                       }
                       className="flex-1 bg-linear-to-r from-purple-600 to-indigo-600 rounded-xl"
                     >

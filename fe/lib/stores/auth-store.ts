@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 import api, { registerAuthBridge } from "@/lib/api";
 import socketService from "@/lib/socket";
 import { logError } from "@/lib/log";
+import { clearDrafts } from "@/components/student/assignments/submission-draft";
 
 export type UserRole = "student" | "teacher" | "parent" | "admin";
 
@@ -242,7 +243,8 @@ interface AuthState {
 interface AuthActions {
   /** scope: vai trò/cơ sở đã chọn; BE từ chối (403) nếu không khớp tài khoản. */
   login: (email: string, password: string, scope?: LoginScope) => Promise<User>;
-  logout: () => void;
+  /** keepDrafts: hết phiên thì giữ bài nháp để HS đăng nhập lại làm tiếp. */
+  logout: (options?: { keepDrafts?: boolean }) => void;
   clearError: () => void;
   setUser: (user: User) => void;
   refreshTokens: () => Promise<void>;
@@ -329,7 +331,8 @@ export const useAuthStore = create<AuthState & AuthActions>()(
         }
       },
 
-      logout: () => {
+      logout: (options) => {
+        if (!options?.keepDrafts) clearDrafts();
         // Ngắt socket chat và xoá dữ liệu của mọi store khác (import động để tránh vòng import).
         socketService.disconnect();
         void import("./reset-all")
@@ -420,7 +423,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
       refreshTokens: async () => {
         const { refreshToken } = get();
         if (!refreshToken) {
-          get().logout();
+          get().logout({ keepDrafts: true });
           return;
         }
 
@@ -441,7 +444,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
             refreshToken: newRefreshToken,
           });
         } catch {
-          get().logout();
+          get().logout({ keepDrafts: true });
         }
       },
     }),
@@ -463,7 +466,8 @@ registerAuthBridge({
   getRefreshToken: () => useAuthStore.getState().refreshToken,
   setTokens: (accessToken, refreshToken) =>
     useAuthStore.setState({ accessToken, refreshToken }),
-  onSessionExpired: () => useAuthStore.getState().logout(),
+  onSessionExpired: () =>
+    useAuthStore.getState().logout({ keepDrafts: true }),
 });
 
 // API functions for forgot password and contact admin (không cần authentication)
@@ -484,7 +488,8 @@ export async function forgotPassword(
 
 export async function contactAdmin(data: {
   name: string;
-  email: string;
+  /** Cần ít nhất email hoặc số điện thoại. */
+  email?: string;
   phone?: string;
   message: string;
   type: "register" | "support" | "other";

@@ -5,7 +5,7 @@
  * Chuyển từ /admin/teacher-assignments (giáo viên không vào được vì nằm sau quyền admin)
  * sang tab "Chấm Bài" của giáo viên.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { logError } from '@/lib/log';
 import { notify } from '@/lib/notify';
 import {
@@ -45,18 +45,23 @@ export default function TeacherAssignments() {
         };
     }, [reloadKey]);
 
+    // Bài đang mở. Phản hồi của bài bấm trước đó thì bỏ, nếu không bài nộp của bài A
+    // sẽ hiện dưới tên và điểm tối đa của bài B.
+    const openIdRef = useRef<string | null>(null);
+
     const handleViewSubmissions = async (assignment: Assignment) => {
+        openIdRef.current = assignment._id;
         try {
-            setSelectedAssignment(assignment);
-            setLoading(true);
             const data = await teacherAssignmentService.getSubmissions(assignment._id);
+            if (openIdRef.current !== assignment._id) return;
+            setSelectedAssignment(assignment);
             setSubmissions(data);
             setShowSubmissionsModal(true);
         } catch (error) {
             logError('Failed to load submissions:', error);
-            notify.error('Không tải được bài nộp, vui lòng thử lại');
-        } finally {
-            setLoading(false);
+            if (openIdRef.current === assignment._id) {
+                notify.error('Không tải được bài nộp, vui lòng thử lại');
+            }
         }
     };
 
@@ -78,7 +83,7 @@ export default function TeacherAssignments() {
             // Reload submissions
             if (selectedAssignment) {
                 const data = await teacherAssignmentService.getSubmissions(selectedAssignment._id);
-                setSubmissions(data);
+                if (openIdRef.current === selectedAssignment._id) setSubmissions(data);
             }
 
             setShowGradeModal(false);
@@ -242,6 +247,7 @@ export default function TeacherAssignments() {
                     assignment={selectedAssignment}
                     submissions={submissions}
                     onClose={() => {
+                        openIdRef.current = null;
                         setShowSubmissionsModal(false);
                         setSelectedAssignment(null);
                     }}

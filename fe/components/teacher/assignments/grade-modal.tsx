@@ -18,8 +18,9 @@ export default function GradeModal({
     // Chấm lại: điền sẵn điểm và nhận xét cũ.
     const isRegrade = submission.graded;
     const previousScore = submission.score ?? submission.grade;
-    const [score, setScore] = useState<number>(
-        isRegrade && typeof previousScore === 'number' ? previousScore : maxScore,
+    // Bài chưa chấm để trống: điền sẵn điểm tối đa thì bấm nhầm là HS được điểm tuyệt đối.
+    const [score, setScore] = useState(
+        isRegrade && typeof previousScore === 'number' ? String(previousScore) : '',
     );
     const [feedback, setFeedback] = useState(submission.feedback ?? '');
     const [loading, setLoading] = useState(false);
@@ -27,13 +28,18 @@ export default function GradeModal({
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (score > maxScore) {
+        const value = Number(score);
+        if (!score.trim() || !Number.isFinite(value) || value < 0) {
+            notify.warning('Vui lòng nhập điểm');
+            return;
+        }
+        if (value > maxScore) {
             notify.warning(`Điểm không được vượt quá ${maxScore}`);
             return;
         }
 
         setLoading(true);
-        await onSubmit(score, feedback);
+        await onSubmit(value, feedback);
         setLoading(false);
     };
 
@@ -42,7 +48,7 @@ export default function GradeModal({
             <div className="bg-white rounded-lg p-8 max-w-md w-full">
                 <h2 className="text-2xl font-bold mb-4">{isRegrade ? 'Chấm lại' : 'Chấm Bài'}</h2>
                 <p className="text-gray-600 mb-6">
-                    Học sinh: <span className="font-medium">{submission.studentId.name}</span>
+                    Học sinh: <span className="font-medium">{submission.studentId?.name ?? 'Học sinh đã xoá'}</span>
                     {isRegrade && typeof previousScore === 'number' && (
                         <span className="block text-sm">
                             Điểm hiện tại: {previousScore}/{submission.maxScore ?? maxScore}. Lưu sẽ thay điểm cũ.
@@ -59,9 +65,9 @@ export default function GradeModal({
                             type="number"
                             min="0"
                             max={maxScore}
-                            step="0.5"
+                            step="0.01"
                             value={score}
-                            onChange={(e) => setScore(Number(e.target.value))}
+                            onChange={(e) => setScore(e.target.value)}
                             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                             required
                         />

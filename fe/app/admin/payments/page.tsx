@@ -164,6 +164,7 @@ export default function AdminPaymentRequestsPage() {
   // FIN-03: mỗi lần mở form một khoá, gửi kèm Idempotency-Key để bấm lại không tạo trùng
   const [formKey, setFormKey] = useState(() => newFormKey());
   // FIN-01: hộp thoại huỷ khoản thu, hiện cả khoản đã huỷ
+  const [resumingCancelId, setResumingCancelId] = useState<string | null>(null);
   const [cancellingRequest, setCancellingRequest] =
     useState<ClassPaymentRequest | null>(null);
   const [showCancelled, setShowCancelled] = useState(false);
@@ -310,6 +311,8 @@ export default function AdminPaymentRequestsPage() {
     }
     return result;
   }, [classRequests, filterBranch, searchQuery]);
+  // Thẻ thống kê không tính khoản đã huỷ, kể cả khi danh sách đang hiện chúng.
+  const countedRequests = filteredClassRequests.filter((r) => r.status !== "cancelled");
 
   const filteredPendingPayments = useMemo(() => {
     let result = pendingCashPayments as PaymentWithStudent[];
@@ -523,6 +526,27 @@ export default function AdminPaymentRequestsPage() {
         return;
       }
       throw err; // hộp thoại hiện lỗi và cho thử lại
+    }
+  };
+
+  /** Lần huỷ trước dừng giữa chừng: chạy lại để đóng nốt link và khoản còn mở. */
+  const handleResumeCancel = async (id: string, reason?: string) => {
+    setResumingCancelId(id);
+    try {
+      await cancelClassRequest(id, reason || "Huỷ nốt khoản còn sót");
+      notify.success("Đã huỷ nốt các khoản và link còn mở");
+    } catch (err) {
+      if (
+        err instanceof PaymentRequestApiError &&
+        err.code === "PAYMENT_REQUEST_ALREADY_CANCELLED"
+      ) {
+        notify.success("Khoản này đã huỷ xong, không còn gì phải xử lý");
+      } else {
+        notify.error(err instanceof Error ? err.message : "Không huỷ được, vui lòng thử lại");
+      }
+    } finally {
+      setResumingCancelId(null);
+      fetchClassRequests(undefined, showCancelled);
     }
   };
 
@@ -797,13 +821,13 @@ export default function AdminPaymentRequestsPage() {
               <Card className="p-4 bg-linear-to-br from-blue-500 to-indigo-600 text-white">
                 <p className="text-sm opacity-90">Tổng yêu cầu</p>
                 <p className="text-2xl font-bold">
-                  {filteredClassRequests.length}
+                  {countedRequests.length}
                 </p>
               </Card>
               <Card className="p-4 bg-linear-to-br from-green-500 to-emerald-600 text-white">
                 <p className="text-sm opacity-90">Đã thu</p>
                 <p className="text-2xl font-bold">
-                  {filteredClassRequests
+                  {countedRequests
                     .reduce((sum, r) => sum + r.totalCollected, 0)
                     .toLocaleString("vi-VN")}{" "}
                   đ
@@ -812,7 +836,7 @@ export default function AdminPaymentRequestsPage() {
               <Card className="p-4 bg-linear-to-br from-yellow-500 to-orange-500 text-white">
                 <p className="text-sm opacity-90">Chờ thanh toán</p>
                 <p className="text-2xl font-bold">
-                  {filteredClassRequests.reduce(
+                  {countedRequests.reduce(
                     (sum, r) => sum + r.totalStudents - r.paidCount,
                     0,
                   )}
@@ -952,16 +976,28 @@ export default function AdminPaymentRequestsPage() {
                           <Eye className="w-4 h-4 mr-1" />
                           Chi tiết
                         </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-red-600 hover:bg-red-50"
-                          onClick={() => setCancellingRequest(req)}
-                          disabled={req.status !== "active"}
-                        >
-                          <Trash2 className="w-4 h-4 mr-1" />
-                          Hủy
-                        </Button>
+                        {req.status === "cancelled" ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            title="Dùng khi lần huỷ trước báo lỗi giữa chừng"
+                            onClick={() => handleResumeCancel(req._id, req.cancelReason)}
+                            disabled={resumingCancelId !== null}
+                          >
+                            {resumingCancelId === req._id ? "Đang xử lý..." : "Chạy lại việc huỷ"}
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-red-600 hover:bg-red-50"
+                            onClick={() => setCancellingRequest(req)}
+                            disabled={req.status !== "active"}
+                          >
+                            <Trash2 className="w-4 h-4 mr-1" />
+                            Hủy
+                          </Button>
+                        )}
 
                         {req.status === "pending_exception" && (
                           <>

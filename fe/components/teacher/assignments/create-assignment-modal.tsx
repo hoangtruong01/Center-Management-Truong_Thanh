@@ -18,8 +18,9 @@ export default function CreateAssignmentModal({
 }) {
     const [formData, setFormData] = useState<Partial<CreateAssignmentDto>>({
         type: 'assignment',
-        maxScore: 10,
     });
+    // Giữ dạng chuỗi để ô trống vẫn là trống, không thành 0.
+    const [maxScore, setMaxScore] = useState('10');
     const [classes, setClasses] = useState<{ _id: string; name?: string }[]>([]);
     const [loading, setLoading] = useState(false);
 
@@ -41,6 +42,12 @@ export default function CreateAssignmentModal({
             return;
         }
 
+        const max = Number(maxScore);
+        if (!maxScore.trim() || !Number.isFinite(max) || max <= 0) {
+            notify.warning('Điểm tối đa phải lớn hơn 0');
+            return;
+        }
+
         // Ô datetime-local không có múi giờ: đổi sang ISO theo giờ máy trước khi gửi.
         const due = new Date(formData.dueDate);
         if (Number.isNaN(due.getTime()) || due.getTime() <= Date.now()) {
@@ -52,6 +59,7 @@ export default function CreateAssignmentModal({
             setLoading(true);
             await teacherAssignmentService.createAssignment({
                 ...(formData as CreateAssignmentDto),
+                maxScore: max,
                 dueDate: due.toISOString(),
             });
             onSuccess();
@@ -151,9 +159,10 @@ export default function CreateAssignmentModal({
                             </label>
                             <input
                                 type="number"
-                                min="0"
-                                value={formData.maxScore || 10}
-                                onChange={(e) => setFormData({ ...formData, maxScore: Number(e.target.value) })}
+                                min="0.01"
+                                step="any"
+                                value={maxScore}
+                                onChange={(e) => setMaxScore(e.target.value)}
                                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 required
                             />

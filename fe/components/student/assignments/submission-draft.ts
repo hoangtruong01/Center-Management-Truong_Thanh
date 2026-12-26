@@ -13,8 +13,21 @@ export interface SubmissionDraft {
 
 const EMPTY: SubmissionDraft = { content: "", files: [] };
 
+const PREFIX = "submission-draft:";
+
+/** Xoá mọi bản nháp. Gọi khi người dùng đăng xuất để không để lại bài trên máy dùng chung. */
+export function clearDrafts(): void {
+  try {
+    Object.keys(sessionStorage)
+      .filter((key) => key.startsWith(PREFIX))
+      .forEach((key) => sessionStorage.removeItem(key));
+  } catch {
+    /* trình duyệt chặn lưu trữ: không có nháp để xoá */
+  }
+}
+
 export const draftKey = (studentId: string, assignmentId: string) =>
-  `submission-draft:${studentId}:${assignmentId}`;
+  `${PREFIX}${studentId}:${assignmentId}`;
 
 export function readDraft(key: string): SubmissionDraft {
   try {

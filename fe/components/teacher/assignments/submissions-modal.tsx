@@ -62,9 +62,9 @@ export default function SubmissionsModal({
                                     <tr key={submission._id} className="hover:bg-gray-50">
                                         <td className="px-6 py-4 align-top">
                                             <div className="text-sm font-medium text-gray-900">
-                                                {submission.studentId.name}
+                                                {submission.studentId?.name ?? 'Học sinh đã xoá'}
                                             </div>
-                                            <div className="text-sm text-gray-500">{submission.studentId.email}</div>
+                                            <div className="text-sm text-gray-500">{submission.studentId?.email}</div>
                                             <div className="mt-2 min-w-60">
                                                 <SubmissionWork submission={submission} compact />
                                             </div>

@@ -105,8 +105,12 @@ export function useReconciliation(enabled: boolean) {
   }, [enabled, reload]);
 
   const resolve = useCallback(async (id: string, result: ReconciliationResult) => {
-    await api.post(`/payments/admin/${id}/reconciliation/resolve`, result);
+    const res = await api.post<{ message?: string }>(
+      `/payments/admin/${id}/reconciliation/resolve`,
+      result,
+    );
     setItems((prev) => prev.filter((p) => p._id !== id));
+    return res.data?.message ?? "";
   }, []);
 
   return { items, isLoading, error, reload, resolve };
@@ -117,7 +121,8 @@ interface ReconciliationTabProps {
   isLoading: boolean;
   error: string | null;
   onReload: () => void;
-  onResolve: (id: string, result: ReconciliationResult) => Promise<void>;
+  /** Trả về câu thông báo của BE (có thể kèm khoản được mở lại hoặc còn nợ). */
+  onResolve: (id: string, result: ReconciliationResult) => Promise<string>;
 }
 
 export default function ReconciliationTab({
@@ -169,12 +174,12 @@ export default function ReconciliationTab({
     setIsSubmitting(true);
     setNoteError(null);
     try {
-      await onResolve(resolving._id, {
+      const message = await onResolve(resolving._id, {
         note: trimmed,
         outcome,
         ...(outcome === "refunded" && refund !== "" ? { refundedAmount: refund } : {}),
       });
-      notify.success("Đã đánh dấu xử lý đối soát");
+      notify.success(message || "Đã đánh dấu xử lý đối soát");
       setResolving(null);
     } catch (err) {
       const status = (err as { response?: { status?: number } })?.response?.status;
@@ -307,8 +312,8 @@ export default function ReconciliationTab({
               </legend>
               {(
                 [
-                  ["refunded", "Đã hoàn tiền", "Số đã hoàn được trừ khỏi doanh thu"],
-                  ["kept", "Giữ tiền", "Tính đủ vào doanh thu"],
+                  ["refunded", "Đã hoàn tiền", "Trừ khỏi doanh thu. Hoàn toàn bộ thì khoản phí đã trả bằng giao dịch này mở lại thành còn nợ"],
+                  ["kept", "Giữ tiền", "Tính đủ vào doanh thu, dùng để trả khoản phí còn nợ của giao dịch"],
                 ] as const
               ).map(([value, label, hint]) => (
                 <label
@@ -348,7 +353,7 @@ export default function ReconciliationTab({
                   }}
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
-                <p className="text-xs text-gray-500">Mặc định hoàn toàn bộ; sửa lại nếu chỉ hoàn một phần.</p>
+                <p className="text-xs text-gray-500">Mặc định hoàn toàn bộ. Hoàn một phần chỉ áp dụng cho phần tiền không trả cho khoản phí nào.</p>
               </div>
             )}
             <div className="space-y-1">
