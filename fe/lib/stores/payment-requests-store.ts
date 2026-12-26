@@ -1,12 +1,40 @@
 import { create } from "zustand";
 import api from "../api";
+import { PaymentApiError } from "../payment-config";
 
 interface ApiErrorShape {
   response?: {
+    status?: number;
     data?: {
-      message?: string;
+      message?: string | string[];
+      code?: string;
     };
   };
+}
+
+/** Lỗi API có status + mã lỗi BE (vd. 409 PAYMENT_REQUEST_DUPLICATE_PERIOD). */
+export class PaymentRequestApiError extends PaymentApiError {
+  constructor(
+    message: string,
+    status?: number,
+    public readonly code?: string,
+  ) {
+    super(message, status);
+    this.name = "PaymentRequestApiError";
+  }
+}
+
+/** Thông điệp lỗi BE (ValidationPipe có thể trả mảng). */
+function apiMessage(error: unknown): string | undefined {
+  const raw = (error as ApiErrorShape).response?.data?.message;
+  return Array.isArray(raw) ? raw[0] : raw;
+}
+
+function toApiError(error: unknown, fallback: string): PaymentRequestApiError {
+  const res = (error as ApiErrorShape).response;
+  const raw = res?.data?.message;
+  const message = (Array.isArray(raw) ? raw[0] : raw) || fallback;
+  return new PaymentRequestApiError(message, res?.status, res?.data?.code);
 }
 
 // Types
@@ -47,6 +75,12 @@ export interface ClassPaymentRequest {
   paidCount: number;
   totalCollected: number;
   status: "active" | "cancelled" | "pending_exception";
+  /** FIN-03: kỳ thu, vd. "2027-01" */
+  periodKey?: string;
+  /** FIN-01: thông tin huỷ */
+  cancelReason?: string;
+  cancelledAt?: string;
+  cancelledBy?: { _id?: string; name?: string } | string | null;
   financialSnapshot?: {
     listedRevenue: number;
     scholarshipDiscountTotal: number;
@@ -96,27 +130,30 @@ interface PaymentRequestsState {
   fetchChildrenRequests: () => Promise<void>;
 
   // Admin actions
-  fetchClassRequests: (classId?: string) => Promise<void>;
+  fetchClassRequests: (classId?: string, includeCancelled?: boolean) => Promise<void>;
   createClassPaymentRequest: (data: {
     classId: string;
     title: string;
     description?: string;
     amount?: number;
     dueDate?: string;
+    /** FIN-03: bỏ trống thì BE lấy YYYY-MM theo hạn nộp */
+    periodKey?: string;
     expectedCollectionRate?: number;
     estimatedCost?: number;
     minProfitTarget?: number;
     scholarshipCapPercent?: number;
     capExceedPolicy?: "block" | "request_exception";
     capExceedReason?: string;
-  }) => Promise<{ classRequest: ClassPaymentRequest; studentCount: number }>;
+  }, idempotencyKey?: string) => Promise<{ classRequest: ClassPaymentRequest; studentCount: number }>;
   getClassRequestStudents: (classRequestId: string) => Promise<{
     total: number;
     paid: number;
     pending: number;
     students: StudentPaymentRequest[];
   }>;
-  cancelClassRequest: (id: string) => Promise<void>;
+  /** FIN-01: lý do bắt buộc (5–500 ký tự). Ném PaymentRequestApiError (409 = đã huỷ). */
+  cancelClassRequest: (id: string, reason: string) => Promise<void>;
   approveClassRequestException: (id: string) => Promise<void>;
   rejectClassRequestException: (id: string, reason?: string) => Promise<void>;
 
@@ -137,7 +174,7 @@ export const usePaymentRequestsStore = create<PaymentRequestsState>((set) => ({
       set({ myRequests: response.data, isLoading: false });
     } catch (error: unknown) {
       const message =
-        (error as ApiErrorShape).response?.data?.message || "Lỗi tải yêu cầu";
+        apiMessage(error) || "Lỗi tải yêu cầu";
       set({ isLoading: false, error: message });
     }
   },
@@ -149,7 +186,7 @@ export const usePaymentRequestsStore = create<PaymentRequestsState>((set) => ({
       set({ myRequests: response.data, isLoading: false });
     } catch (error: unknown) {
       const message =
-        (error as ApiErrorShape).response?.data?.message || "Lỗi tải yêu cầu";
+        apiMessage(error) || "Lỗi tải yêu cầu";
       set({ isLoading: false, error: message });
     }
   },
@@ -161,37 +198,40 @@ export const usePaymentRequestsStore = create<PaymentRequestsState>((set) => ({
       set({ childrenRequests: response.data, isLoading: false });
     } catch (error: unknown) {
       const message =
-        (error as ApiErrorShape).response?.data?.message || "Lỗi tải yêu cầu";
+        apiMessage(error) || "Lỗi tải yêu cầu";
       set({ isLoading: false, error: message });
     }
   },
 
-  fetchClassRequests: async (classId?: string) => {
+  fetchClassRequests: async (classId?: string, includeCancelled?: boolean) => {
     set({ isLoading: true, error: null });
     try {
-      const url = classId
-        ? `/payment-requests/class?classId=${classId}`
-        : "/payment-requests/class";
-      const response = await api.get(url);
+      const response = await api.get("/payment-requests/class", {
+        params: {
+          ...(classId ? { classId } : {}),
+          ...(includeCancelled ? { includeCancelled: "true" } : {}),
+        },
+      });
       set({ classRequests: response.data, isLoading: false });
     } catch (error: unknown) {
       const message =
-        (error as ApiErrorShape).response?.data?.message || "Lỗi tải yêu cầu";
+        apiMessage(error) || "Lỗi tải yêu cầu";
       set({ isLoading: false, error: message });
     }
   },
 
-  createClassPaymentRequest: async (data) => {
+  createClassPaymentRequest: async (data, idempotencyKey) => {
     set({ isLoading: true, error: null });
     try {
-      const response = await api.post("/payment-requests/class", data);
+      const response = await api.post("/payment-requests/class", data, {
+        headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+      });
       set({ isLoading: false });
       return response.data;
     } catch (error: unknown) {
-      const message =
-        (error as ApiErrorShape).response?.data?.message || "Lỗi tạo yêu cầu";
-      set({ isLoading: false, error: message });
-      throw new Error(message);
+      const apiError = toApiError(error, "Lỗi tạo yêu cầu");
+      set({ isLoading: false, error: apiError.message });
+      throw apiError;
     }
   },
 
@@ -203,21 +243,20 @@ export const usePaymentRequestsStore = create<PaymentRequestsState>((set) => ({
       return response.data;
     } catch (error: unknown) {
       throw new Error(
-        (error as ApiErrorShape).response?.data?.message || "Lỗi tải danh sách",
+        apiMessage(error) || "Lỗi tải danh sách",
       );
     }
   },
 
-  cancelClassRequest: async (id: string) => {
+  cancelClassRequest: async (id: string, reason: string) => {
     set({ isLoading: true, error: null });
     try {
-      await api.delete(`/payment-requests/class/${id}`);
+      await api.delete(`/payment-requests/class/${id}`, { data: { reason } });
       set({ isLoading: false });
     } catch (error: unknown) {
-      const message =
-        (error as ApiErrorShape).response?.data?.message || "Lỗi hủy yêu cầu";
-      set({ isLoading: false, error: message });
-      throw new Error(message);
+      const apiError = toApiError(error, "Lỗi huỷ yêu cầu");
+      set({ isLoading: false, error: apiError.message });
+      throw apiError;
     }
   },
 
@@ -228,7 +267,7 @@ export const usePaymentRequestsStore = create<PaymentRequestsState>((set) => ({
       set({ isLoading: false });
     } catch (error: unknown) {
       const message =
-        (error as ApiErrorShape).response?.data?.message ||
+        apiMessage(error) ||
         "Lỗi duyệt ngoại lệ học bổng";
       set({ isLoading: false, error: message });
       throw new Error(message);
@@ -244,7 +283,7 @@ export const usePaymentRequestsStore = create<PaymentRequestsState>((set) => ({
       set({ isLoading: false });
     } catch (error: unknown) {
       const message =
-        (error as ApiErrorShape).response?.data?.message ||
+        apiMessage(error) ||
         "Lỗi từ chối ngoại lệ học bổng";
       set({ isLoading: false, error: message });
       throw new Error(message);

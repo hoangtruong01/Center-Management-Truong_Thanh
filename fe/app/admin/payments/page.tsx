@@ -30,8 +30,15 @@ import ReconciliationTab, {
   useReconciliation,
 } from "@/components/admin/payments/reconciliation-tab";
 import CancelCashDialog from "@/components/admin/payments/cancel-cash-dialog";
+import RevenueByMethod from "@/components/admin/finance/revenue-by-method";
+import CancelClassRequestDialog from "@/components/admin/payments/cancel-class-request-dialog";
+import {
+  PaymentRequestApiError,
+  type ClassPaymentRequest,
+} from "@/lib/stores/payment-requests-store";
 import ExportTuitionDebtDialog from "@/components/reports/export-tuition-debt-dialog";
 import { PaymentApiError } from "@/lib/payment-config";
+import { logError } from "@/lib/log";
 
 interface ClassInfo {
   _id: string;
@@ -98,6 +105,21 @@ interface StudentsData {
   students: StudentPaymentStatus[];
 }
 
+/** Khoá cho Idempotency-Key, mỗi lần mở form một khoá. */
+function newFormKey(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** "YYYY-MM" của hạn nộp, không có hạn thì tháng hiện tại (theo giờ máy, VN). */
+function defaultPeriodKey(dueDate: string): string {
+  return (dueDate || toLocalDateString()).slice(0, 7);
+}
+
+const MIN_AMOUNT = 1_000;
+const MAX_AMOUNT = 1_000_000_000;
+
 export default function AdminPaymentRequestsPage() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuthStore();
@@ -136,6 +158,15 @@ export default function AdminPaymentRequestsPage() {
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState<number | "">("");
   const [dueDate, setDueDate] = useState("");
+  // FIN-03: kỳ thu; chưa sửa tay thì lấy YYYY-MM theo hạn nộp (hoặc tháng này)
+  const [periodKey, setPeriodKey] = useState("");
+  const [periodTouched, setPeriodTouched] = useState(false);
+  // FIN-03: mỗi lần mở form một khoá, gửi kèm Idempotency-Key để bấm lại không tạo trùng
+  const [formKey, setFormKey] = useState(() => newFormKey());
+  // FIN-01: hộp thoại huỷ khoản thu, hiện cả khoản đã huỷ
+  const [cancellingRequest, setCancellingRequest] =
+    useState<ClassPaymentRequest | null>(null);
+  const [showCancelled, setShowCancelled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isCreatingMultiple, setIsCreatingMultiple] = useState(false);
 
@@ -152,6 +183,11 @@ export default function AdminPaymentRequestsPage() {
   const reconciliation = useReconciliation(user?.role === "admin");
 
   useEffect(() => {
+    if (user?.role === "admin") fetchClassRequests(undefined, showCancelled);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showCancelled]);
+
+  useEffect(() => {
     const timer = setTimeout(() => {
       if (!user) {
         router.push("/");
@@ -163,7 +199,7 @@ export default function AdminPaymentRequestsPage() {
         return;
       }
 
-      fetchClassRequests();
+      fetchClassRequests(undefined, showCancelled);
       fetchPendingCashPayments();
       fetchClasses();
       fetchAllPayments();
@@ -178,7 +214,7 @@ export default function AdminPaymentRequestsPage() {
       const response = await api.get("/classes");
       setClasses(response.data);
     } catch (error) {
-      console.error("Error fetching classes:", error);
+      logError("Error fetching classes:", error);
     }
   };
 
@@ -358,9 +394,16 @@ export default function AdminPaymentRequestsPage() {
       return;
     }
 
-    // Số tiền để trống = dùng học phí lớp; nếu có nhập thì phải là số nguyên > 0.
+    // Số tiền để trống = dùng học phí lớp; nếu có nhập thì phải là số nguyên 1.000đ–1 tỷ.
+    const effectivePeriod = (periodTouched ? periodKey : defaultPeriodKey(dueDate)).trim();
     const validationMsg =
       (amount !== "" ? amountError(amount) : null) ??
+      (amount !== "" && (amount < MIN_AMOUNT || amount > MAX_AMOUNT)
+        ? "Số tiền từ 1.000đ đến 1.000.000.000đ"
+        : null) ??
+      (effectivePeriod.length === 0 || effectivePeriod.length > 30
+        ? "Kỳ thu cần từ 1 đến 30 ký tự"
+        : null) ??
       futureDateError(dueDate, "Hạn thanh toán");
     if (validationMsg) {
       setError(validationMsg);
@@ -374,33 +417,50 @@ export default function AdminPaymentRequestsPage() {
 
       let totalStudents = 0;
       let successCount = 0;
+      const duplicateClasses: string[] = [];
 
       for (const cls of classesToProcess) {
         try {
-          const result = await createClassPaymentRequest({
-            classId: cls._id,
-            title,
-            description: description || undefined,
-            amount: amount ? Number(amount) : cls.fee || undefined,
-            dueDate: dueDate || undefined,
-          });
+          const result = await createClassPaymentRequest(
+            {
+              classId: cls._id,
+              title,
+              description: description || undefined,
+              amount: amount ? Number(amount) : cls.fee || undefined,
+              dueDate: dueDate || undefined,
+              periodKey: effectivePeriod,
+            },
+            `${formKey}:${cls._id}`,
+          );
           totalStudents += result.studentCount;
           successCount++;
         } catch (err) {
-          console.error(`Error creating request for class ${cls.name}:`, err);
+          if (
+            err instanceof PaymentRequestApiError &&
+            err.code === "PAYMENT_REQUEST_DUPLICATE_PERIOD"
+          ) {
+            duplicateClasses.push(cls.name);
+          }
+          logError(`Error creating request for class ${cls.name}:`, err);
         }
       }
 
       const failedCount = classesToProcess.length - successCount;
+      const duplicateMsg = duplicateClasses.length
+        ? `Lớp ${duplicateClasses.join(", ")} đã có khoản thu cho kỳ ${effectivePeriod}.`
+        : "";
       if (successCount === 0) {
-        const msg = `Không tạo được yêu cầu đóng tiền cho lớp nào (${failedCount} lớp lỗi). Kiểm tra học phí của lớp hoặc nhập số tiền.`;
+        const msg =
+          duplicateMsg && duplicateClasses.length === failedCount
+            ? duplicateMsg
+            : `Không tạo được yêu cầu đóng tiền cho lớp nào (${failedCount} lớp lỗi). ${duplicateMsg || "Kiểm tra học phí của lớp hoặc nhập số tiền."}`;
         setError(msg);
         notify.error(msg);
         return;
       }
       if (failedCount > 0) {
         notify.warning(
-          `Đã tạo ${successCount} yêu cầu cho ${totalStudents} học sinh; ${failedCount} lớp bị lỗi, chưa tạo.`,
+          `Đã tạo ${successCount} yêu cầu cho ${totalStudents} học sinh; ${failedCount} lớp bị lỗi, chưa tạo. ${duplicateMsg}`.trim(),
         );
       } else {
         notify.success(
@@ -409,7 +469,7 @@ export default function AdminPaymentRequestsPage() {
       }
       setShowCreateForm(false);
       resetForm();
-      fetchClassRequests();
+      fetchClassRequests(undefined, showCancelled);
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : "Có lỗi xảy ra";
       setError(errorMessage);
@@ -428,6 +488,9 @@ export default function AdminPaymentRequestsPage() {
     setDescription("");
     setAmount("");
     setDueDate("");
+    setPeriodKey("");
+    setPeriodTouched(false);
+    setFormKey(newFormKey());
   };
 
   const handleViewStudents = async (requestId: string) => {
@@ -440,17 +503,26 @@ export default function AdminPaymentRequestsPage() {
     }
   };
 
-  const handleCancelRequest = async (id: string) => {
-    if (!confirm("Bạn có chắc muốn huỷ yêu cầu này?")) {
-      return;
-    }
-
+  /** FIN-01: huỷ khoản thu kèm lý do; 409 (đã huỷ) thì tải lại danh sách. */
+  const handleCancelRequest = async (reason: string) => {
+    if (!cancellingRequest) return;
     try {
-      await cancelClassRequest(id);
-      notify.success("Đã huỷ yêu cầu thành công");
-      fetchClassRequests();
+      await cancelClassRequest(cancellingRequest._id, reason);
+      notify.success("Đã huỷ khoản thu");
+      setCancellingRequest(null);
+      fetchClassRequests(undefined, showCancelled);
     } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Có lỗi xảy ra");
+      if (err instanceof PaymentRequestApiError && err.status === 409) {
+        notify.warning(
+          err.code === "PAYMENT_REQUEST_ALREADY_CANCELLED"
+            ? "Khoản này đã được huỷ trước đó"
+            : err.message,
+        );
+        setCancellingRequest(null);
+        fetchClassRequests(undefined, showCancelled);
+        return;
+      }
+      throw err; // hộp thoại hiện lỗi và cho thử lại
     }
   };
 
@@ -493,7 +565,7 @@ export default function AdminPaymentRequestsPage() {
     try {
       await approveClassRequestException(id);
       notify.success("Đã duyệt ngoại lệ thành công");
-      fetchClassRequests();
+      fetchClassRequests(undefined, showCancelled);
     } catch (err) {
       notify.error(err instanceof Error ? err.message : "Có lỗi xảy ra");
     }
@@ -509,7 +581,7 @@ export default function AdminPaymentRequestsPage() {
     try {
       await rejectClassRequestException(id, reason);
       notify.success("Đã từ chối ngoại lệ và hủy yêu cầu");
-      fetchClassRequests();
+      fetchClassRequests(undefined, showCancelled);
     } catch (err) {
       notify.error(err instanceof Error ? err.message : "Có lỗi xảy ra");
     }
@@ -758,10 +830,18 @@ export default function AdminPaymentRequestsPage() {
                 <h2 className="font-semibold text-gray-800">
                   Danh sách yêu cầu đóng tiền
                 </h2>
+                <label className="ml-auto mr-3 flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showCancelled}
+                    onChange={(e) => setShowCancelled(e.target.checked)}
+                  />
+                  Hiện khoản đã huỷ
+                </label>
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => fetchClassRequests()}
+                  onClick={() => fetchClassRequests(undefined, showCancelled)}
                 >
                   <RefreshCw className="w-4 h-4 mr-2" />
                   Làm mới
@@ -792,12 +872,29 @@ export default function AdminPaymentRequestsPage() {
                             {req.className}
                             {req.classSubject && ` - ${req.classSubject}`}
                           </p>
-                          {req.dueDate && (
+                          {(req.dueDate || req.periodKey) && (
                             <p className="text-xs text-gray-400 mt-1">
-                              Han:{" "}
-                              {new Date(req.dueDate).toLocaleDateString(
-                                "vi-VN",
+                              {req.periodKey && <>Kỳ thu: {req.periodKey}</>}
+                              {req.periodKey && req.dueDate && " · "}
+                              {req.dueDate && (
+                                <>
+                                  Hạn:{" "}
+                                  {new Date(req.dueDate).toLocaleDateString(
+                                    "vi-VN",
+                                  )}
+                                </>
                               )}
+                            </p>
+                          )}
+                          {req.status === "cancelled" && (
+                            <p className="text-xs text-gray-600 mt-1">
+                              Đã huỷ
+                              {typeof req.cancelledBy === "object" &&
+                                req.cancelledBy?.name &&
+                                ` bởi ${req.cancelledBy.name}`}
+                              {req.cancelledAt &&
+                                ` lúc ${new Date(req.cancelledAt).toLocaleString("vi-VN")}`}
+                              {req.cancelReason && <> · Lý do: {req.cancelReason}</>}
                             </p>
                           )}
                         </div>
@@ -859,7 +956,7 @@ export default function AdminPaymentRequestsPage() {
                           variant="outline"
                           size="sm"
                           className="text-red-600 hover:bg-red-50"
-                          onClick={() => handleCancelRequest(req._id)}
+                          onClick={() => setCancellingRequest(req)}
                           disabled={req.status !== "active"}
                         >
                           <Trash2 className="w-4 h-4 mr-1" />
@@ -969,6 +1066,14 @@ export default function AdminPaymentRequestsPage() {
           </Card>
         )}
 
+        {cancellingRequest && (
+          <CancelClassRequestDialog
+            target={cancellingRequest}
+            onConfirm={handleCancelRequest}
+            onClose={() => setCancellingRequest(null)}
+          />
+        )}
+
         {/* Tab: History */}
         {activeTab === "reconciliation" && (
           <ReconciliationTab
@@ -980,6 +1085,16 @@ export default function AdminPaymentRequestsPage() {
           />
         )}
 
+        {activeTab === "history" && (
+          <div className="mb-4">
+            {/* FIN-02: cùng khoảng ngày với danh sách giao dịch bên dưới */}
+            <RevenueByMethod
+              from={`${allPaymentsRange.from}T00:00:00.000+07:00`}
+              to={`${allPaymentsRange.to}T23:59:59.999+07:00`}
+              periodLabel={`Từ ${allPaymentsRange.from.split("-").reverse().join("/")} đến ${allPaymentsRange.to.split("-").reverse().join("/")}`}
+            />
+          </div>
+        )}
         {activeTab === "history" && (
           <Card className="p-0 overflow-hidden">
             {/* Khoảng ngày giao dịch (mặc định 90 ngày gần nhất), lọc ở BE */}
@@ -1329,11 +1444,14 @@ export default function AdminPaymentRequestsPage() {
                   Số tiền (VNĐ) - để trống sẽ dùng học phí của từng lớp
                 </label>
                 <Input
-                  type="number"
-                  value={amount}
-                  onChange={(e) =>
-                    setAmount(e.target.value ? Number(e.target.value) : "")
-                  }
+                  type="text"
+                  inputMode="numeric"
+                  value={amount === "" ? "" : amount.toLocaleString("vi-VN")}
+                  onChange={(e) => {
+                    // FIN-03: chỉ nhận số nguyên, hiển thị có dấu phân cách hàng nghìn
+                    const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
+                    setAmount(digits ? Number(digits) : "");
+                  }}
                   placeholder="Nhập số tiền hoặc để trống"
                 />
               </div>
@@ -1349,6 +1467,30 @@ export default function AdminPaymentRequestsPage() {
                   min={toLocalDateString()}
                   onChange={(e) => setDueDate(e.target.value)}
                 />
+              </div>
+
+              {/* Period (FIN-03) */}
+              <div>
+                <label
+                  htmlFor="payment-period-key"
+                  className="block text-sm font-medium text-gray-700 mb-1"
+                >
+                  Kỳ thu
+                </label>
+                <Input
+                  id="payment-period-key"
+                  value={periodTouched ? periodKey : defaultPeriodKey(dueDate)}
+                  maxLength={30}
+                  onChange={(e) => {
+                    setPeriodTouched(true);
+                    setPeriodKey(e.target.value);
+                  }}
+                  placeholder="VD: 2027-01 hoặc HK1-2027"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  Mỗi lớp chỉ có một khoản thu cho mỗi kỳ. Mặc định theo tháng của hạn
+                  thanh toán.
+                </p>
               </div>
 
               {/* Preview */}
