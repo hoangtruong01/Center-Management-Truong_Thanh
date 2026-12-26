@@ -12,6 +12,9 @@ describe('PaymentRequestsService financial controls', () => {
   classRequestModel.findById = jest.fn();
   classRequestModel.find = jest.fn();
   classRequestModel.findByIdAndUpdate = jest.fn();
+  // FIN-03: kiểm trùng kỳ thu trước khi ghi (mặc định chưa có khoản cùng kỳ).
+  classRequestModel.exists = jest.fn(async () => null);
+  classRequestModel.findOne = jest.fn(async () => null);
 
   const studentRequestModel: any = {
     insertMany: jest.fn(),

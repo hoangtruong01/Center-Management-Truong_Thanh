@@ -27,6 +27,7 @@ import {
   EvaluationCriteria,
   CRITERIA_LABELS,
 } from "@/lib/services/feedback.service";
+import { logError } from "@/lib/log";
 
 interface ActivePeriod {
   _id: string;
@@ -71,7 +72,7 @@ export default function StudentEvaluationTab({ userId }: { userId?: string }) {
       setPendingEvaluations(data.pendingEvaluations);
       setActivePeriods(data.activePeriods);
     } catch (error) {
-      console.error("Error loading evaluations:", error);
+      logError("Error loading evaluations:", error);
       toast.error("Không thể tải danh sách đánh giá");
     } finally {
       setLoading(false);
@@ -124,7 +125,7 @@ export default function StudentEvaluationTab({ userId }: { userId?: string }) {
       setIsModalOpen(false);
       loadData(); // Refresh list
     } catch (error: unknown) {
-      console.error("Error submitting feedback:", error);
+      logError("Error submitting feedback:", error);
       const errorMessage =
         error instanceof Error && "response" in error
           ? (error as { response?: { data?: { message?: string } } }).response

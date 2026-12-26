@@ -44,12 +44,7 @@ class SocketService {
             forceNew: true,
         });
 
-        this.socket.on('connect', () => {
-            console.log('[Socket] Connected to server');
-        });
-
         this.socket.on('disconnect', (reason: string) => {
-            console.log('[Socket] Disconnected from server:', reason);
             // The server closed it (expired token, account locked): socket.io
             // does not retry by itself. Get a new token and connect again.
             if (reason === 'io server disconnect' && this.socket === socket) {

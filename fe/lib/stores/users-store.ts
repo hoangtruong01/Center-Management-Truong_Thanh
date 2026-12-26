@@ -2,6 +2,7 @@ import { create } from "zustand";
 import api from "@/lib/api";
 import type { User, UserRole } from "./auth-store";
 import { translateErrorMessage } from "./auth-store";
+import { logError } from "@/lib/log";
 
 interface UsersState {
   users: User[];
@@ -306,7 +307,7 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
       const response = await api.get("/users/subjects/list");
       return response.data;
     } catch (error: any) {
-      console.error("Error fetching subjects:", error);
+      logError("Error fetching subjects:", error);
       return [];
     }
   },
@@ -319,7 +320,7 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
       );
       return response.data.map((u: User) => ({ ...u, id: u._id }));
     } catch (error: any) {
-      console.error("Error fetching teachers by subject:", error);
+      logError("Error fetching teachers by subject:", error);
       return [];
     }
   },
@@ -330,7 +331,7 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
       const response = await api.get("/users/teachers/stats-by-subject");
       return response.data;
     } catch (error: any) {
-      console.error("Error fetching teacher stats:", error);
+      logError("Error fetching teacher stats:", error);
       return [];
     }
   },
@@ -341,7 +342,7 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
       const response = await api.get(`/users/parent/${parentId}/children`);
       return response.data.map((u: User) => ({ ...u, id: u._id }));
     } catch (error: any) {
-      console.error("Error fetching parent children:", error);
+      logError("Error fetching parent children:", error);
       return [];
     }
   },

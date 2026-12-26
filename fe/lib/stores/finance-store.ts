@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "../api";
+import { logError } from "@/lib/log";
 
 export interface FinanceDashboard {
   branchId: string;
@@ -180,7 +181,6 @@ export const useFinanceStore = create<FinanceState>((set) => ({
   fetchDashboard: async (branchId: string, year: number) => {
     set({ isLoading: true, error: null });
     try {
-      console.log(`📊 Fetching dashboard: branchId=${branchId}, year=${year}`);
       const response = await api.get(
         `/admin/finance/dashboard?branchId=${branchId}&year=${year}`,
       );
@@ -188,7 +188,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     } catch (error: any) {
       const message =
         error.response?.data?.message || "Lỗi tải dashboard tài chính";
-      console.error("❌ Dashboard error:", error);
+      logError("❌ Dashboard error:", error);
       set({ isLoading: false, error: message });
     }
   },
@@ -230,7 +230,6 @@ export const useFinanceStore = create<FinanceState>((set) => ({
 
     set({ isLoading: true, error: null });
     try {
-      console.log(`📜 Fetching expenses: branchId=${branchId}`);
       const response = await api.get(
         `/admin/finance/expenses?branchId=${branchId}`,
       );
@@ -238,7 +237,7 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     } catch (error: any) {
       const message =
         error.response?.data?.message || "Lỗi tải danh sách chi phí";
-      console.error("❌ Expenses error:", error);
+      logError("❌ Expenses error:", error);
       set({ isLoading: false, error: message });
     }
   },
@@ -265,11 +264,10 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     set({ isLoading: true, error: null });
     try {
       await api.post("/admin/finance/expenses", data);
-      console.log("✅ Expense created successfully");
       set({ isLoading: false });
     } catch (error: any) {
       const message = error.response?.data?.message || "Lỗi tạo chi phí";
-      console.error("❌ Create expense error:", error);
+      logError("❌ Create expense error:", error);
       set({ isLoading: false, error: message });
       throw error; // Re-throw để component xử lý
     }
@@ -279,13 +277,11 @@ export const useFinanceStore = create<FinanceState>((set) => ({
   deleteExpense: async (id: string) => {
     set({ isLoading: true, error: null });
     try {
-      console.log(`🗑️ Deleting expense: ${id}`);
       await api.delete(`/admin/finance/expenses/${id}`);
-      console.log("✅ Expense deleted successfully");
       set({ isLoading: false });
     } catch (error: any) {
       const message = error.response?.data?.message || "Lỗi xóa chi phí";
-      console.error("❌ Delete expense error:", error);
+      logError("❌ Delete expense error:", error);
       set({ isLoading: false, error: message });
       throw error;
     }

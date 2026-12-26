@@ -8,7 +8,7 @@
  *
  * API (chỉ admin):
  *   GET  /payments/admin/reconciliation
- *   POST /payments/admin/:id/reconciliation/resolve  { note }
+ *   POST /payments/admin/:id/reconciliation/resolve  { note, outcome, refundedAmount? }
  */
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle, Loader2, RefreshCw } from "lucide-react";
@@ -32,6 +32,13 @@ export interface ReconciliationPayment {
   createdAt: string;
   updatedAt?: string;
   reconciliationNote?: string;
+}
+
+/** Kết quả đối soát gửi BE. refundedAmount chỉ có khi đã hoàn tiền. */
+export interface ReconciliationResult {
+  note: string;
+  outcome: "kept" | "refunded";
+  refundedAmount?: number;
 }
 
 const NOTE_MAX = 500;
@@ -97,9 +104,13 @@ export function useReconciliation(enabled: boolean) {
     if (enabled) void reload();
   }, [enabled, reload]);
 
-  const resolve = useCallback(async (id: string, note: string) => {
-    await api.post(`/payments/admin/${id}/reconciliation/resolve`, { note });
+  const resolve = useCallback(async (id: string, result: ReconciliationResult) => {
+    const res = await api.post<{ message?: string }>(
+      `/payments/admin/${id}/reconciliation/resolve`,
+      result,
+    );
     setItems((prev) => prev.filter((p) => p._id !== id));
+    return res.data?.message ?? "";
   }, []);
 
   return { items, isLoading, error, reload, resolve };
@@ -110,7 +121,8 @@ interface ReconciliationTabProps {
   isLoading: boolean;
   error: string | null;
   onReload: () => void;
-  onResolve: (id: string, note: string) => Promise<void>;
+  /** Trả về câu thông báo của BE (có thể kèm khoản được mở lại hoặc còn nợ). */
+  onResolve: (id: string, result: ReconciliationResult) => Promise<string>;
 }
 
 export default function ReconciliationTab({
@@ -122,12 +134,16 @@ export default function ReconciliationTab({
 }: ReconciliationTabProps) {
   const [resolving, setResolving] = useState<ReconciliationPayment | null>(null);
   const [note, setNote] = useState("");
+  const [outcome, setOutcome] = useState<ReconciliationResult["outcome"] | null>(null);
+  const [refund, setRefund] = useState<number | "">("");
   const [noteError, setNoteError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const openResolve = (p: ReconciliationPayment) => {
     setResolving(p);
     setNote("");
+    setOutcome(null);
+    setRefund(p.amount);
     setNoteError(null);
   };
 
@@ -138,6 +154,14 @@ export default function ReconciliationTab({
 
   const submitResolve = async () => {
     if (!resolving) return;
+    if (!outcome) {
+      setNoteError("Vui lòng chọn đã hoàn tiền hoặc giữ tiền");
+      return;
+    }
+    if (outcome === "refunded" && (refund === "" || refund < 1 || refund > resolving.amount)) {
+      setNoteError(`Số tiền hoàn từ 1đ đến ${resolving.amount.toLocaleString("vi-VN")}đ`);
+      return;
+    }
     const trimmed = note.trim();
     if (!trimmed) {
       setNoteError("Vui lòng ghi lại cách đã xử lý");
@@ -150,8 +174,12 @@ export default function ReconciliationTab({
     setIsSubmitting(true);
     setNoteError(null);
     try {
-      await onResolve(resolving._id, trimmed);
-      notify.success("Đã đánh dấu xử lý đối soát");
+      const message = await onResolve(resolving._id, {
+        note: trimmed,
+        outcome,
+        ...(outcome === "refunded" && refund !== "" ? { refundedAmount: refund } : {}),
+      });
+      notify.success(message || "Đã đánh dấu xử lý đối soát");
       setResolving(null);
     } catch (err) {
       const status = (err as { response?: { status?: number } })?.response?.status;
@@ -278,6 +306,56 @@ export default function ReconciliationTab({
                 {shortPaymentId(resolving._id)}
               </p>
             </div>
+            <fieldset className="space-y-2">
+              <legend className="mb-1 text-sm font-medium text-gray-700">
+                Kết quả <span className="text-red-500">*</span>
+              </legend>
+              {(
+                [
+                  ["refunded", "Đã hoàn tiền", "Trừ khỏi doanh thu. Hoàn toàn bộ thì khoản phí đã trả bằng giao dịch này mở lại thành còn nợ"],
+                  ["kept", "Giữ tiền", "Tính đủ vào doanh thu, dùng để trả khoản phí còn nợ của giao dịch"],
+                ] as const
+              ).map(([value, label, hint]) => (
+                <label
+                  key={value}
+                  className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm ${outcome === value ? "border-blue-500 bg-blue-50" : "border-gray-300"}`}
+                >
+                  <input
+                    type="radio"
+                    name="reconcile-outcome"
+                    value={value}
+                    checked={outcome === value}
+                    onChange={() => {
+                      setOutcome(value);
+                      setNoteError(null);
+                    }}
+                  />
+                  <span>
+                    <span className="font-medium text-gray-900">{label}</span>
+                    <span className="block text-xs text-gray-500">{hint}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            {outcome === "refunded" && (
+              <div className="space-y-1">
+                <label htmlFor="reconcile-refund" className="text-sm font-medium text-gray-700">
+                  Số tiền đã hoàn (đ)
+                </label>
+                <input
+                  id="reconcile-refund"
+                  type="text"
+                  inputMode="numeric"
+                  value={refund === "" ? "" : refund.toLocaleString("vi-VN")}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, "").slice(0, 12);
+                    setRefund(digits ? Number(digits) : "");
+                  }}
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <p className="text-xs text-gray-500">Mặc định hoàn toàn bộ. Hoàn một phần chỉ áp dụng cho phần tiền không trả cho khoản phí nào.</p>
+              </div>
+            )}
             <div className="space-y-1">
               <label htmlFor="reconcile-note" className="text-sm font-medium text-gray-700">
                 Cách đã xử lý <span className="text-red-500">*</span>
@@ -300,7 +378,7 @@ export default function ReconciliationTab({
               </div>
             </div>
             <p className="text-xs text-amber-700 bg-amber-50 rounded p-2">
-              Nút này chỉ ghi nhận đã xử lý, hệ thống không tự hoàn tiền.
+              Hệ thống chỉ ghi nhận kết quả, không tự chuyển tiền hoàn cho phụ huynh.
             </p>
             <div className="flex gap-3">
               <Button

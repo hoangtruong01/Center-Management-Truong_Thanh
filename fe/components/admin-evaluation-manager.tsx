@@ -53,6 +53,7 @@ import {
 } from "@/lib/services/feedback.service";
 import api from "@/lib/api";
 import { toLocalDateString } from "@/lib/date";
+import { logError } from "@/lib/log";
 
 interface Branch {
   _id: string;
@@ -132,7 +133,7 @@ export default function AdminEvaluationManager() {
       setStatistics(teacherStats);
       setClassStatistics(classStats);
     } catch (error) {
-      console.error("Error loading statistics:", error);
+      logError("Error loading statistics:", error);
     }
   }, [selectedPeriodFilter, selectedBranch]);
 
@@ -152,7 +153,7 @@ export default function AdminEvaluationManager() {
       if (reqId !== periodsReq.current) return;
       setPeriods(data);
     } catch (error) {
-      console.error("Error loading periods:", error);
+      logError("Error loading periods:", error);
     }
   }, [selectedBranch]);
 
@@ -178,7 +179,7 @@ export default function AdminEvaluationManager() {
         setSelectedBranch(branchesRes.data[0]._id);
       }
     } catch (error) {
-      console.error("Error loading data:", error);
+      logError("Error loading data:", error);
       toast.error("Không thể tải dữ liệu");
     } finally {
       setLoading(false);
@@ -238,7 +239,7 @@ export default function AdminEvaluationManager() {
       setIsPeriodModalOpen(false);
       loadPeriods();
     } catch (error) {
-      console.error("Error saving period:", error);
+      logError("Error saving period:", error);
       toast.error("Không thể lưu đợt đánh giá");
     }
   };
@@ -261,7 +262,7 @@ export default function AdminEvaluationManager() {
         setTimeout(loadStatistics, 500); // Small delay to ensure DB propagation
       }
     } catch (error) {
-      console.error("Error deleting period:", error);
+      logError("Error deleting period:", error);
       toast.error("Không thể xóa đợt đánh giá");
     }
   };

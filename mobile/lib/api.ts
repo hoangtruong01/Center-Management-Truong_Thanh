@@ -1,6 +1,8 @@
 import axios from "axios";
 import * as SecureStore from "expo-secure-store";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API_BASE_URL } from "./config";
+import { createAuthStorage } from "./auth/auth-storage";
 import { reportNetworkFailure, reportNetworkSuccess } from "./network-status";
 import {
   isSessionRevoked,
@@ -19,13 +21,12 @@ export const api = axios.create({
   timeout: 30000,
 });
 
-// Helper functions for SecureStore
-export const getAuthData = async () => {
+// Session on the phone: tokens in SecureStore, user in AsyncStorage (UXM-08).
+const authStorage = createAuthStorage(SecureStore, AsyncStorage);
+
+export const getAuthData = async (): Promise<any> => {
   try {
-    const authData = await SecureStore.getItemAsync("auth-storage");
-    if (authData) {
-      return JSON.parse(authData);
-    }
+    return await authStorage.get();
   } catch (e) {
     console.error("Error getting auth data:", e);
   }
@@ -34,18 +35,14 @@ export const getAuthData = async () => {
 
 export const setAuthData = async (data: any) => {
   try {
-    await SecureStore.setItemAsync("auth-storage", JSON.stringify(data));
+    await authStorage.set(data);
   } catch (e) {
     console.error("Error setting auth data:", e);
   }
 };
 
 export const clearAuthData = async () => {
-  try {
-    await SecureStore.deleteItemAsync("auth-storage");
-  } catch (e) {
-    console.error("Error clearing auth data:", e);
-  }
+  await authStorage.clear();
 };
 
 // --- Session-scoped requests ---------------------------------------------------

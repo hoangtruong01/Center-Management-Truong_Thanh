@@ -1,12 +1,6 @@
 import { Injectable, BadRequestException, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { branchIdVariants } from '../utils/branch-id';
-import {
-  Payment,
-  PaymentDocument,
-  PaymentStatus,
-} from '../payments/schemas/payment.schema';
 import { Expense, ExpenseDocument } from '../expenses/schemas/expense.schema';
 import {
   ClassPaymentRequest,
@@ -20,6 +14,8 @@ import {
   PayoutStatus,
 } from './schemas/teacher-payout.schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import { RevenueService } from './revenue.service';
+import { startOfYearVN, VN_TIME_ZONE } from '../utils/vn-time';
 import { isDuplicateKeyError } from '../utils/mongo-errors';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { UserRole } from '../common/enums/role.enum';
@@ -82,7 +78,6 @@ export class FinanceService {
   private readonly logger = new Logger(FinanceService.name);
 
   constructor(
-    @InjectModel(Payment.name) private paymentModel: Model<PaymentDocument>,
     @InjectModel(Expense.name) private expenseModel: Model<ExpenseDocument>,
     @InjectModel(ClassPaymentRequest.name)
     private classRequestModel: Model<ClassPaymentRequestDocument>,
@@ -93,6 +88,7 @@ export class FinanceService {
     @InjectModel(User.name)
     private userModel: Model<UserDocument>,
     private readonly notificationsService: NotificationsService,
+    private readonly revenueService: RevenueService,
   ) {}
 
   /**
@@ -138,8 +134,9 @@ export class FinanceService {
     }
 
     // Date range cho year
-    const startDate = new Date(year, 0, 1); // Jan 1
-    const endDate = new Date(year, 11, 31, 23, 59, 59); // Dec 31
+    // FIN-02: cả năm theo giờ VN, khoảng nửa mở [1/1 00:00, 1/1 năm sau 00:00)
+    const startDate = startOfYearVN(year);
+    const endDate = startOfYearVN(year + 1);
 
     // 1. Aggregate Revenue by Month
     const revenueByMonthData = await this.aggregateRevenueByMonth(
@@ -201,89 +198,30 @@ export class FinanceService {
     };
   }
 
+  /**
+   * FIN-02: doanh thu theo tháng (1..12) qua RevenueService (cùng nguồn với finance-overview
+   * và admin stats), tháng theo giờ VN. Khoảng nửa mở [startDate, endDate).
+   */
   private async aggregateRevenueByMonth(
     branchId: string,
     startDate: Date,
     endDate: Date,
   ): Promise<Array<{ month: number; amount: number }>> {
-    const matchStage: any = {
-      status: PaymentStatus.SUCCESS,
-      $or: [
-        { paidAt: { $gte: startDate, $lte: endDate } },
-        { paidAt: null, createdAt: { $gte: startDate, $lte: endDate } },
-      ],
-    };
-
-    // Build aggregation pipeline
-    const pipeline: any[] = [{ $match: matchStage }];
-
-    // Filter by branch if not ALL
-    if (branchId !== 'ALL') {
-      pipeline.push(
-        // Lookup student để lấy branchId nếu payment không có
-        {
-          $lookup: {
-            from: 'users',
-            localField: 'studentId',
-            foreignField: '_id',
-            as: 'student',
-          },
-        },
-        { $unwind: { path: '$student', preserveNullAndEmptyArrays: true } },
-        // Match branchId: ưu tiên payment.branchId, fallback student.branchId
-        {
-          $match: {
-            $expr: {
-              // payment.branchId là ObjectId, student.branchId là chuỗi: khớp cả 2 dạng.
-              $in: [
-                {
-                  $cond: [
-                    { $ifNull: ['$branchId', false] },
-                    '$branchId',
-                    '$student.branchId',
-                  ],
-                },
-                branchIdVariants(branchId),
-              ],
-            },
-          },
-        },
-      );
-    }
-
-    // Add fields để tính effectiveDate
-    pipeline.push({
-      $addFields: {
-        effectiveDate: { $ifNull: ['$paidAt', '$createdAt'] },
-      },
-    });
-
-    // Group by month
-    pipeline.push(
-      {
-        $group: {
-          _id: { $month: '$effectiveDate' },
-          amount: { $sum: '$amount' },
-        },
-      },
-      { $sort: { _id: 1 } },
+    const rows = await this.revenueService.revenueByMonth(
+      { from: startDate, to: endDate },
+      branchId,
     );
-
-    const result = await this.paymentModel.aggregate(pipeline);
-
-    return result.map((r) => ({
-      month: r._id,
-      amount: r.amount,
-    }));
+    return rows.map((r) => ({ month: Number(r.month.slice(5, 7)), amount: r.revenue }));
   }
 
+  /** Chi phí theo tháng (1..12) theo giờ VN, khoảng nửa mở [startDate, endDate). */
   private async aggregateExpenseByMonth(
     branchId: string,
     startDate: Date,
     endDate: Date,
   ): Promise<Array<{ month: number; amount: number }>> {
-    const matchStage: any = {
-      expenseDate: { $gte: startDate, $lte: endDate },
+    const matchStage: Record<string, unknown> = {
+      expenseDate: { $gte: startDate, $lt: endDate },
     };
 
     // Filter by branch if not ALL
@@ -295,7 +233,8 @@ export class FinanceService {
       { $match: matchStage },
       {
         $group: {
-          _id: { $month: '$expenseDate' },
+          // FIN-02: tháng theo giờ VN (chi phí lúc 00:30 ngày 1 giờ VN thuộc tháng đó)
+          _id: { $month: { date: '$expenseDate', timezone: VN_TIME_ZONE } },
           amount: { $sum: '$amount' },
         },
       },
@@ -308,75 +247,16 @@ export class FinanceService {
     }));
   }
 
+  /** FIN-02: doanh thu theo môn, qua RevenueService. Khoảng nửa mở [startDate, endDate). */
   private async aggregateRevenueBySubject(
     branchId: string,
     startDate: Date,
     endDate: Date,
   ): Promise<Array<{ subject: string; amount: number }>> {
-    const matchStage: any = {
-      status: PaymentStatus.SUCCESS,
-      $or: [
-        { paidAt: { $gte: startDate, $lte: endDate } },
-        { paidAt: null, createdAt: { $gte: startDate, $lte: endDate } },
-      ],
-    };
-
-    // Build pipeline
-    const pipeline: any[] = [{ $match: matchStage }];
-
-    // Add branch filter with fallback if not ALL
-    if (branchId !== 'ALL') {
-      pipeline.push(
-        // Lookup student for fallback
-        {
-          $lookup: {
-            from: 'users',
-            localField: 'studentId',
-            foreignField: '_id',
-            as: 'studentInfo',
-          },
-        },
-        { $unwind: { path: '$studentInfo', preserveNullAndEmptyArrays: true } },
-        // Match branch
-        {
-          $match: {
-            $expr: {
-              // payment.branchId là ObjectId, student.branchId là chuỗi: khớp cả 2 dạng.
-              $in: [
-                {
-                  $cond: [
-                    { $ifNull: ['$branchId', false] },
-                    '$branchId',
-                    '$studentInfo.branchId',
-                  ],
-                },
-                branchIdVariants(branchId),
-              ],
-            },
-          },
-        },
-      );
-    }
-
-    // Continue with request and class lookups
-    // Use snapshot subjectName for aggregation (Reliable after backfill)
-    pipeline.push(
-      {
-        $group: {
-          _id: '$subjectName',
-          amount: { $sum: '$amount' },
-        },
-      },
-      { $match: { _id: { $nin: [null, ''] } } },
-      { $sort: { amount: -1 } },
+    return this.revenueService.revenueBySubject(
+      { from: startDate, to: endDate },
+      branchId,
     );
-
-    const result = await this.paymentModel.aggregate(pipeline);
-
-    return result.map((r) => ({
-      subject: r._id || 'Không xác định',
-      amount: Math.round(r.amount),
-    }));
   }
 
   private mergeMonthlyData(

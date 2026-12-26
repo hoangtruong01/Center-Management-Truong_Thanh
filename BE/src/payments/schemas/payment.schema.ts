@@ -19,6 +19,9 @@ export enum PaymentStatus {
   PENDING_CASH = 'pending_cash',
 }
 
+/** kept = giữ tiền (tính doanh thu), refunded = đã hoàn (toàn bộ hoặc một phần). */
+export type ReconciliationOutcome = 'kept' | 'refunded';
+
 @Schema({ timestamps: true })
 export class Payment {
   // Liên kết với StudentPaymentRequest (flow mới)
@@ -106,6 +109,14 @@ export class Payment {
 
   @Prop()
   reconciliationResolvedAt?: Date;
+
+  /** Kết quả đối soát. Giao dịch xử lý trước 26/12/2026 không có trường này. */
+  @Prop({ type: String, enum: ['kept', 'refunded'] })
+  reconciliationOutcome?: ReconciliationOutcome;
+
+  /** Số tiền đã hoàn cho phụ huynh. Doanh thu = amount - refundedAmount. */
+  @Prop()
+  refundedAmount?: number;
 }
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);

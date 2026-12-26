@@ -26,13 +26,26 @@ if (PROFILE === "production" || PROFILE === "preview") {
 // It is an identifier, not a secret.
 const EAS_PROJECT_ID = process.env.EXPO_PUBLIC_EAS_PROJECT_ID || "";
 
-module.exports = ({ config }) => ({
-  ...config,
-  extra: {
-    ...config.extra,
-    buildProfile: PROFILE || "local",
-    ...(EAS_PROJECT_ID && !config.extra?.eas?.projectId
-      ? { eas: { ...(config.extra?.eas || {}), projectId: EAS_PROJECT_ID } }
-      : {}),
-  },
-});
+// Firebase file for Android push (EAS "file" variable, never committed).
+const GOOGLE_SERVICES = process.env.GOOGLE_SERVICES_JSON || "";
+
+module.exports = ({ config }) => {
+  const projectId = config.extra?.eas?.projectId || EAS_PROJECT_ID;
+  return {
+    ...config,
+    android: {
+      ...config.android,
+      ...(GOOGLE_SERVICES ? { googleServicesFile: GOOGLE_SERVICES } : {}),
+    },
+    // OTA updates come from the EAS project; without one, expo-updates stays off.
+    updates: {
+      ...config.updates,
+      ...(projectId ? { url: `https://u.expo.dev/${projectId}` } : { enabled: false }),
+    },
+    extra: {
+      ...config.extra,
+      buildProfile: PROFILE || "local",
+      ...(projectId ? { eas: { ...(config.extra?.eas || {}), projectId } } : {}),
+    },
+  };
+};

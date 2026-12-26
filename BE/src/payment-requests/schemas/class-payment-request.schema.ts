@@ -63,6 +63,32 @@ export class ClassPaymentRequest {
   @Prop({ default: 0 })
   totalCollected: number;
 
+  /** FIN-03: kỳ thu (giữ cả khi đã huỷ, để tra cứu). */
+  @Prop()
+  periodKey?: string;
+
+  /**
+   * FIN-03: bằng periodKey khi khoản thu còn hiệu lực; bị $unset khi huỷ. Unique theo
+   * (classId, activePeriodKey) nên một lớp không có 2 khoản thu hiệu lực cùng kỳ.
+   * Dùng trường phụ thay vì partial index theo status ($in cần MongoDB ≥ 6.0).
+   */
+  @Prop()
+  activePeriodKey?: string;
+
+  /** FIN-03: header Idempotency-Key (tuỳ chọn) của request tạo. */
+  @Prop()
+  idempotencyKey?: string;
+
+  // FIN-01: ai huỷ, lúc nào, lý do
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
+  cancelledBy?: Types.ObjectId;
+
+  @Prop()
+  cancelledAt?: Date;
+
+  @Prop()
+  cancelReason?: string;
+
   @Prop({
     type: {
       listedRevenue: Number,
@@ -125,3 +151,27 @@ export class ClassPaymentRequest {
 export const ClassPaymentRequestSchema =
   SchemaFactory.createForClass(ClassPaymentRequest);
 ClassPaymentRequestSchema.index({ classId: 1, createdAt: -1 });
+
+/**
+ * FIN-03: một lớp chỉ có một khoản thu hiệu lực cho mỗi kỳ. Partial theo $exists + $type
+ * (chạy trên mọi phiên bản MongoDB), bản ghi cũ chưa có activePeriodKey không bị ràng buộc.
+ */
+export const CLASS_PAYMENT_PERIOD_INDEX_NAME = 'uniq_class_active_period';
+ClassPaymentRequestSchema.index(
+  { classId: 1, activePeriodKey: 1 },
+  {
+    name: CLASS_PAYMENT_PERIOD_INDEX_NAME,
+    unique: true,
+    partialFilterExpression: {
+      activePeriodKey: { $exists: true, $type: 'string' },
+    },
+  },
+);
+/** FIN-03: tra Idempotency-Key. */
+ClassPaymentRequestSchema.index(
+  { idempotencyKey: 1, createdBy: 1 },
+  {
+    name: 'class_payment_idempotency',
+    partialFilterExpression: { idempotencyKey: { $exists: true } },
+  },
+);

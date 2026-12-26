@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useClassesStore, type Class } from "@/lib/stores/classes-store";
 import { useUsersStore } from "@/lib/stores/users-store";
+import { logError } from "@/lib/log";
 
 interface ClassStudentsModalProps {
   classData: Class;
@@ -174,12 +175,12 @@ export default function ClassStudentsModal({
         if (!cancelled) setIsLoadingStudents(false);
       })
       .catch((err) => {
-        console.error(err);
+        logError(err);
         if (!cancelled) setIsLoadingStudents(false);
       });
 
     fetchClasses().catch((err) => {
-      console.error(err);
+      logError(err);
     });
 
     return () => {

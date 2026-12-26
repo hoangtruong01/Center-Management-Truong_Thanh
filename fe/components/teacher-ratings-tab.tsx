@@ -23,6 +23,7 @@ import {
   EvaluationCriteria,
   CRITERIA_LABELS,
 } from "@/lib/services/feedback.service";
+import { logError } from "@/lib/log";
 
 // Icons for each criteria
 const CRITERIA_ICONS: Record<keyof EvaluationCriteria, React.ReactNode> = {
@@ -59,7 +60,7 @@ export default function TeacherRatingsTab() {
       const ratings = await feedbackService.getMyRatings();
       setData(ratings);
     } catch (error) {
-      console.error("Error loading ratings:", error);
+      logError("Error loading ratings:", error);
       toast.error("Không thể tải đánh giá");
     } finally {
       setLoading(false);

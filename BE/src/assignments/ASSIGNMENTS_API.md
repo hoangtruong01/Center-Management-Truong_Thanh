@@ -46,7 +46,7 @@ Tất cả endpoints yêu cầu:
 - `subjectId`: Optional, valid MongoDB ObjectId
 - `type`: Required, enum: `"assignment"` | `"test"`
 - `dueDate`: Required, ISO 8601 date string, **phải sau thời điểm hiện tại** (không thì 400 `ASSIGNMENT_DUE_IN_PAST`)
-- `maxScore`: Required, number >= 0
+- `maxScore`: Required, number > 0
 - `attachments`: Optional, array of strings (URLs)
 
 **Quyền**: admin, hoặc giáo viên đang dạy lớp `classId` (không thì 404).

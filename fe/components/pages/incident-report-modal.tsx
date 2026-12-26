@@ -13,6 +13,7 @@ import {
   type IncidentType,
   type IncidentPlatform,
 } from "@/lib/stores/incidents-store";
+import { logError } from "@/lib/log";
 
 interface IncidentReportModalProps {
   isOpen: boolean;
@@ -45,7 +46,7 @@ export default function IncidentReportModal({
 
   useEffect(() => {
     if (isOpen) {
-      fetchMyIncidents().catch(console.error);
+      fetchMyIncidents().catch(logError);
     }
   }, [isOpen, fetchMyIncidents]);
 

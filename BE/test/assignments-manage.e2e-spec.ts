@@ -297,6 +297,19 @@ describe('Giao, sửa, xoá bài tập (e2e)', () => {
       expect(res.body.gradedCount).toBeUndefined();
     });
 
+    it('điểm tối đa phải lớn hơn 0 khi tạo và khi sửa', async () => {
+      const fresh = await createOk('teacher1', 'Bài điểm tối đa', 'c9A');
+      for (const maxScore of [0, -1]) {
+        await create('teacher1', { title: 'Sai điểm', classId: ids.c9A, maxScore }).expect(400);
+        await http()
+          .patch(`/assignments/${fresh}`)
+          .set(as('teacher1'))
+          .send({ maxScore })
+          .expect(400);
+      }
+      await http().delete(`/assignments/${fresh}`).set(as('teacher1')).expect(200);
+    });
+
     it('chưa có bài nộp: xoá được, đổi điểm tối đa được', async () => {
       const fresh = await createOk('teacher1', 'Chưa ai nộp', 'c9A');
       const detail = await http().get(`/assignments/${fresh}`).set(as('teacher1')).expect(200);

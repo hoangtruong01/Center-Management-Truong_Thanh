@@ -1,7 +1,8 @@
 /**
  * Tạo index MongoDB theo schema, dùng khi production tắt autoIndex (MONGO_AUTO_INDEX=false).
  *
- *   npm run db:indexes                     # 4 model đổi index ở Đợt 1 (Session, Attendance, Notification, Payment)
+ *   npm run db:indexes                     # model đổi index ở Đợt 1 (Session, Attendance, Notification, Payment)
+ *                                          # và Đợt 3 (ClassPaymentRequest, InviteToken)
  *   npm run db:indexes -- --all            # MỌI model (dùng cho database mới, còn trống)
  *   npm run db:indexes -- --check [--all]  # chỉ liệt kê index còn thiếu, không tạo
  *
@@ -25,6 +26,11 @@ import {
   NOTIFICATION_DEDUPE_INDEX_NAME,
 } from '../notifications/schemas/notification.schema';
 import { PaymentSchema } from '../payments/schemas/payment.schema';
+import {
+  ClassPaymentRequestSchema,
+  CLASS_PAYMENT_PERIOD_INDEX_NAME,
+} from '../payment-requests/schemas/class-payment-request.schema';
+import { InviteTokenSchema } from '../invites/schemas/invite-token.schema';
 
 type Target = {
   modelName: string;
@@ -91,6 +97,22 @@ export const INDEX_TARGETS: Target[] = [
   },
   // Index của tab Bảo mật (SEC-01): { requestIds: 1, status: 1 } và các index khác của Payment.
   { modelName: 'Payment', schema: PaymentSchema, uniqueChecks: [] },
+  // Đợt 3 (FIN-03): một khoản thu hiệu lực mỗi (lớp, kỳ). Chạy payment-requests:backfill-period trước.
+  {
+    modelName: 'ClassPaymentRequest',
+    schema: ClassPaymentRequestSchema,
+    uniqueChecks: [
+      {
+        indexName: CLASS_PAYMENT_PERIOD_INDEX_NAME,
+        pipeline: dupPipeline(
+          { activePeriodKey: { $exists: true, $type: 'string' } },
+          { classId: '$classId', activePeriodKey: '$activePeriodKey' },
+        ),
+      },
+    ],
+  },
+  // Đợt 3 (DAT-01): TTL xoá lời mời hết hạn sau 30 ngày.
+  { modelName: 'InviteToken', schema: InviteTokenSchema, uniqueChecks: [] },
 ];
 
 /**
@@ -214,7 +236,7 @@ async function main() {
   const connection = await openIndexConnection(uri);
   try {
     console.log(
-      `Database: ${connection.db?.databaseName} | ${checkOnly ? 'CHỈ KIỂM TRA' : 'TẠO INDEX'} | ${all ? 'mọi model' : 'model Đợt 1'}`,
+      `Database: ${connection.db?.databaseName} | ${checkOnly ? 'CHỈ KIỂM TRA' : 'TẠO INDEX'} | ${all ? 'mọi model' : 'model Đợt 1 + Đợt 3'}`,
     );
     const results = await syncIndexes(connection, { checkOnly, all });
     let failed = false;
@@ -231,7 +253,9 @@ async function main() {
         console.error(
           r.modelName === 'Feedback'
             ? '   → Admin xử lý các đánh giá trùng (giữ 1 bản ghi mỗi nhóm) rồi thử lại.'
-            : '   → Chạy `npm run attendance:dedupe` rồi thử lại.',
+            : r.modelName === 'ClassPaymentRequest'
+              ? '   → Chạy `npm run payment-requests:backfill-period` (báo nhóm trùng) và xử lý tay rồi thử lại.'
+              : '   → Chạy `npm run attendance:dedupe` rồi thử lại.',
         );
         continue;
       }

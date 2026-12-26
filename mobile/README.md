@@ -55,6 +55,21 @@ Các loại build trong [eas.json](eas.json):
 | `preview` | Bản thử cho người dùng, trỏ API staging | APK cài trực tiếp |
 | `production` | Đưa lên cửa hàng, trỏ API chính thức | AAB (Android), IPA (iOS); số build tự tăng |
 
+### Bước 2b: bật thông báo đẩy (làm một lần)
+
+Thiếu một trong các bước này thì app vẫn chạy nhưng không nhận được thông báo đẩy.
+
+1. **Mã dự án EAS**: `eas init` ở bước 1 in ra `projectId`. `app.config.js` là file động nên EAS có thể không tự ghi được; khi đó thêm tay vào [app.json](app.json): `"extra": { "eas": { "projectId": "<mã>" } }`. Mã này không phải bí mật.
+2. **Android (Firebase)**:
+   - Tạo dự án trên Firebase Console, thêm app Android với package `com.truongthanh.giaoduc`, tải `google-services.json`. Không đưa file này vào repo.
+   - Đưa file lên EAS, làm cho cả `preview` và `production`:
+     `eas env:create --environment preview --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --visibility secret`
+   - Trong Firebase, tạo khoá tài khoản dịch vụ (FCM V1), rồi tải lên bằng `eas credentials` (Android → Google Service Account → FCM V1).
+3. **iOS**: khi build lần đầu, chọn "Yes" lúc EAS hỏi tạo khoá Apple Push Notifications.
+4. Build bản `preview`, cài lên máy thật, đăng nhập, cho phép thông báo, rồi thử "bài tập mới" và "vắng học".
+
+Biểu tượng thông báo Android là `assets/images/notification-icon.png` (96×96, trắng trên nền trong suốt, tạo từ logo), màu `#0E9548`.
+
 ### Bước 3: build APK thử (Android)
 
 ```bash
@@ -85,6 +100,29 @@ eas submit --platform ios --profile production
 - EAS hỏi đăng nhập Apple ID và tự tạo chứng chỉ, hồ sơ cấp phép.
 - Bản gửi lên xuất hiện trong TestFlight trên App Store Connect. Thử xong thì tạo phiên bản, điền mô tả, ảnh chụp màn hình, chính sách quyền riêng tư, rồi gửi Apple duyệt.
 - Apple yêu cầu có tài khoản demo để duyệt. Tạo một tài khoản riêng cho việc này, không dùng tài khoản thật.
+
+### Cập nhật qua mạng (OTA)
+
+Thay đổi chỉ có JS hoặc ảnh thì phát hành được mà không cần lên cửa hàng. Cần đã có `projectId` và máy người dùng đã cài bản build có `expo-updates`.
+
+```bash
+eas update --channel preview    --environment preview    --message "<nội dung>"
+eas update --channel production --environment production --message "<nội dung>"
+```
+
+- **Luôn ghi `--environment`**. Thiếu nó, bản cập nhật có thể không có `EXPO_PUBLIC_API_URL` và app của mọi người dùng sẽ không gọi được máy chủ.
+- App tải bản mới ngầm khi mở và dùng nó ở lần mở sau.
+- Bản cập nhật chỉ tới các máy có cùng `version` trong app.json. Thêm hoặc nâng thư viện native thì phải tăng `version` và build lại, không phát hành OTA.
+
+### Ép nâng cấp và bảo trì
+
+App gọi `GET /app/config` khi mở. Giá trị đặt ở biến môi trường của **BE**:
+
+- `APP_MIN_VERSION_IOS`, `APP_MIN_VERSION_ANDROID` (x.y.z): thấp hơn thì hiện màn "Cần cập nhật". Chỉ tăng sau khi bản mới đã có trên cửa hàng.
+- `APP_STORE_URL_IOS`, `APP_STORE_URL_ANDROID` (https): nút "Cập nhật ngay". Để trống thì không có nút này.
+- `MAINTENANCE_MESSAGE`: có nội dung thì hiện màn bảo trì với mọi vai trò, kể cả admin.
+
+Không đọc được cấu hình (mất mạng, máy chủ lỗi) thì app vẫn mở bình thường.
 
 ### Trước mỗi lần phát hành
 

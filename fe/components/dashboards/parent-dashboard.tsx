@@ -45,6 +45,7 @@ import {
 import { Bounce, ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { ATTENDANCE_RATE_HINT, EMPTY_ATTENDANCE_STATS, formatAttendanceRate } from "@/lib/attendance-rate";
+import { logError } from "@/lib/log";
 
 // Day names for schedule
 const dayNames = [
@@ -827,12 +828,12 @@ export default function ParentDashboard({
                 );
               rankings[classId as string] = rankInfo;
             } catch (err) {
-              console.error(`Failed to fetch rank for class ${classId}`, err);
+              logError(`Failed to fetch rank for class ${classId}`, err);
             }
           }
           setClassRankings(rankings);
         } catch (err) {
-          console.error("Failed to fetch child grades", err);
+          logError("Failed to fetch child grades", err);
         }
       }
     };
@@ -999,7 +1000,7 @@ export default function ParentDashboard({
     const childEmail = (authUser as unknown as Record<string, unknown>)
       ?.childEmail as string | undefined;
     if (parentId) {
-      fetchDashboardData(parentId, childEmail).catch(console.error);
+      fetchDashboardData(parentId, childEmail).catch(logError);
 
       // Fetch full user details for profile
       api
@@ -1008,7 +1009,7 @@ export default function ParentDashboard({
           setFullUserDetails(res.data),
         )
         .catch((err: unknown) =>
-          console.error("Failed to fetch full user details:", err),
+          logError("Failed to fetch full user details:", err),
         );
     }
   }, [authUser, user.id, fetchDashboardData]);
@@ -1020,15 +1021,6 @@ export default function ParentDashboard({
     return null;
   }, [user.avatarUrl, fullUserDetails]);
 
-  // Debug: log attendance records for parent
-  useEffect(() => {
-    if (dashboardData?.attendanceRecords?.length) {
-      console.log(
-        "Parent - Attendance Records:",
-        dashboardData.attendanceRecords,
-      );
-    }
-  }, [dashboardData?.attendanceRecords]);
 
   // Week navigation computed values
   const authUserCreatedAt = (authUser as unknown as Record<string, unknown>)
