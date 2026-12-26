@@ -67,6 +67,16 @@ type UserIdentity = Pick<
   toObject?: () => Record<string, unknown>;
 };
 
+/** E11000 trên email hoặc SĐT (không gồm mã HS/GV sinh trùng). */
+function isDuplicateContact(error: unknown): boolean {
+  const e = error as { code?: number; keyPattern?: Record<string, unknown> };
+  return (
+    e?.code === 11000 &&
+    !!e.keyPattern &&
+    ('email' in e.keyPattern || 'phone' in e.keyPattern)
+  );
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -162,7 +172,13 @@ export class AuthService {
         status: UserStatus.Pending,
       });
     } catch (error) {
-      if (error instanceof ConflictException) return response;
+      // 11000: 2 đăng ký cùng email/SĐT cùng qua bước kiểm trùng một lúc.
+      if (
+        error instanceof ConflictException ||
+        isDuplicateContact(error)
+      ) {
+        return response;
+      }
       throw error;
     }
     await this.approvalsService.createRegisterRequest(
@@ -284,23 +300,48 @@ export class AuthService {
     return { message: 'Đã đăng xuất khỏi mọi thiết bị' };
   }
 
+  /**
+   * DAT-01: giữ chỗ token trước (nguyên tử) → chỉ một request tạo được tài khoản.
+   * Tạo xong thì đánh dấu đã dùng; lỗi thì nhả token. Trùng email/SĐT trả cùng câu
+   * với `register` để không lộ ai đã có tài khoản (token được nhả, dùng lại được).
+   */
   async registerByInvite(dto: RegisterByInviteDto) {
-    const invite = await this.invitesService.useToken(dto.token);
+    const response = {
+      message:
+        'Đã gửi đăng ký. Tài khoản sẽ dùng được sau khi trung tâm duyệt.',
+      status: UserStatus.Pending,
+    };
+    const invite = await this.invitesService.reserveToken(dto.token);
+    const inviteId = invite._id.toString();
+    const reservedAt = invite.reservedAt as Date;
     const createPayload: CreateUserDto = {
       name: dto.name,
-      email: dto.email,
+      email: dto.email.trim().toLowerCase(),
       phone: dto.phone,
       password: dto.password,
       role: invite.role as UserRole,
       status: UserStatus.Pending,
       branchId: invite.branchId,
     };
-    const created = await this.usersService.create(createPayload);
+    let created: User;
+    try {
+      created = await this.usersService.create(createPayload);
+    } catch (error) {
+      await this.invitesService.release(inviteId, reservedAt);
+      // 11000: 2 đăng ký cùng email/SĐT cùng qua bước kiểm trùng một lúc.
+      if (
+        error instanceof ConflictException ||
+        isDuplicateContact(error)
+      ) {
+        return response;
+      }
+      throw error;
+    }
+    await this.invitesService.markUsed(inviteId, reservedAt);
     await this.approvalsService.createRegisterRequest(
-      this.extractUserId(created),
+      this.extractUserId(created as UserIdentity),
     );
-    await this.invitesService.markUsed(invite._id.toString());
-    return { message: 'Registered. Awaiting admin approval.' };
+    return response;
   }
 
   async refresh(dto: RefreshDto) {
