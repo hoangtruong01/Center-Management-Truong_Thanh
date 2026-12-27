@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import api from "../api";
 import { friendlyError } from "@/lib/errors";
+import { mergeSubjects } from "@/lib/constants/subjects";
 import { expenseBody } from "@/lib/finance/expense";
 import { ADMIN_PAYROLL_ENABLED } from "@/lib/finance/flags";
 
@@ -168,7 +169,11 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
       const response = await api.get(
         `/admin/finance/dashboard?branchId=${branchId}&year=${year}`
       );
-      set({ dashboard: response.data, isLoading: false });
+      const { data } = response;
+      set({
+        dashboard: { ...data, revenueBySubject: mergeSubjects(data.revenueBySubject ?? []) },
+        isLoading: false,
+      });
     } catch (error: any) {
       set({
         isLoading: false,

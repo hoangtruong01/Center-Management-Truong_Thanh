@@ -13,6 +13,12 @@ export class ListClassPaymentRequestsDto extends PageQueryDto {
   @IsMongoId({ message: 'Lớp không hợp lệ' })
   classId?: string;
 
+  /** Cơ sở hiện tại của lớp. Lớp chưa gán cơ sở hoặc không còn tồn tại thì không khớp. */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsMongoId({ message: 'Cơ sở không hợp lệ' })
+  branchId?: string;
+
   /** "true" thì lấy cả khoản đã huỷ. */
   @IsOptional()
   @IsString()

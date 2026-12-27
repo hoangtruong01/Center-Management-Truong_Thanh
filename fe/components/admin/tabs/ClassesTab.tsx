@@ -59,14 +59,7 @@ export default function ClassesTab({
   return (
     <div className="mt-6">
       <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="text-2xl">📚</span>
-            <div>
-              <p className="font-bold text-gray-900 text-lg">Danh sách khóa học</p>
-              <p className="text-xs text-gray-500">Quản lý các khóa học đang hoạt động</p>
-            </div>
-          </div>
+        <div className="flex justify-end">
           <div className="flex gap-2">
             <Button
               onClick={() => setShowImportStudentsModal(true)}

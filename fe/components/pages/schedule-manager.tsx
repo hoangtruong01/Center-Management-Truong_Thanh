@@ -1250,24 +1250,13 @@ export default function ScheduleManager({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            📅 Quản lý Lịch dạy học
-          </h2>
-          <p className="text-gray-500 text-sm mt-1">
-            Xem lịch các lớp và tạo buổi học bất thường (học bù, kiểm tra)
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Button
-            onClick={() => setShowCreateModal(true)}
-            className="bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700"
-          >
-            ➕ Thêm buổi học bất thường
-          </Button>
-        </div>
+      <div className="flex justify-end">
+        <Button
+          onClick={() => setShowCreateModal(true)}
+          className="bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700"
+        >
+          ➕ Thêm buổi học bất thường
+        </Button>
       </div>
 
       {/* Buổi giáo viên tạo/dời giờ, chờ admin duyệt */}
@@ -1297,7 +1286,7 @@ export default function ScheduleManager({
             aria-label="Lọc theo lớp"
             value={selectedClassFilter}
             onChange={(e) => setSelectedClassFilter(e.target.value)}
-            className="nice-select px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="nice-select max-w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <option value="">Tất cả lớp</option>
             {classes.map((c: Class) => (
@@ -1311,7 +1300,7 @@ export default function ScheduleManager({
             aria-label="Lọc theo giáo viên"
             value={selectedTeacherFilter}
             onChange={(e) => setSelectedTeacherFilter(e.target.value)}
-            className="nice-select px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="nice-select max-w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <option value="">Tất cả giáo viên</option>
             {teachers.map((t) => (
@@ -1325,7 +1314,7 @@ export default function ScheduleManager({
             aria-label="Lọc theo cơ sở"
             value={selectedBranchFilter}
             onChange={(e) => setSelectedBranchFilter(e.target.value)}
-            className="nice-select px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="nice-select max-w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <option value="">Tất cả cơ sở</option>
             {branches.map((b) => (

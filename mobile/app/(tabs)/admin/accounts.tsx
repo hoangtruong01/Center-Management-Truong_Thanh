@@ -17,7 +17,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import api from "@/lib/api";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { isBranchOpen } from "@/lib/branches/status";
@@ -42,8 +41,6 @@ import {
 } from "@/lib/accounts/temp-password";
 import {
   canChangeStatus,
-  countByStatus,
-  filterByStatus,
   lockConfirmText,
   needsConfirm,
   STATUS_FILTERS,
@@ -53,6 +50,10 @@ import {
   statusOf,
   updateStatus,
 } from "@/lib/accounts/status";
+import { useAccountList } from "@/lib/accounts/account-list";
+import { countText } from "@/lib/admin/overview";
+import LoadMoreFooter from "@/components/LoadMoreFooter";
+import SearchBar from "@/components/SearchBar";
 import TempPasswordSheet, {
   TempPasswordInfo,
 } from "@/components/accounts/TempPasswordSheet";
@@ -105,8 +106,6 @@ const getRoleBadge = (role: UserRole) => {
 };
 
 export default function AccountsManagementScreen() {
-  const [users, setUsers] = useState<User[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedRole, setSelectedRole] = useState<UserRole | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -142,67 +141,18 @@ export default function AccountsManagementScreen() {
     else setTempInfo(info);
   };
 
-  // Stats
-  const [stats, setStats] = useState({
-    total: 0,
-    students: 0,
-    parents: 0,
-    teachers: 0,
-    admins: 0,
-  });
+  // Loaded page by page; role, status and search are applied by the server
+  const accounts = useAccountList<User>(selectedRole, statusFilter, searchQuery);
 
-  useEffect(() => {
-    fetchUsers();
-  }, [selectedRole]);
-
-  const fetchUsers = async () => {
-    setIsLoading(true);
-    try {
-      const params: any = { limit: 100 };
-      if (selectedRole !== "all") {
-        params.role = selectedRole;
-      }
-
-      const response = await api.get("/users", { params });
-      const data = response.data.data || response.data || [];
-      setUsers(Array.isArray(data) ? data : []);
-
-      // Fetch stats
-      if (selectedRole === "all") {
-        calculateStats(data);
-      }
-    } catch (error) {
-      console.error("Error fetching users:", error);
-      Alert.alert("Lỗi", "Không thể tải danh sách người dùng");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const calculateStats = (data: User[]) => {
-    const stats = {
-      total: data.length,
-      students: data.filter((u) => u.role === "student").length,
-      parents: data.filter((u) => u.role === "parent").length,
-      teachers: data.filter((u) => u.role === "teacher").length,
-      admins: data.filter((u) => u.role === "admin").length,
-    };
-    setStats(stats);
+  const reloadAccounts = async () => {
+    if (!(await accounts.reload())) Alert.alert("Lỗi", "Không thể tải danh sách người dùng");
   };
 
   const onRefresh = async () => {
     setIsRefreshing(true);
-    await fetchUsers();
+    await reloadAccounts();
     setIsRefreshing(false);
   };
-
-  const statusCounts = countByStatus(users);
-  const filteredUsers = filterByStatus(users, statusFilter).filter(
-    (user) =>
-      getDisplayName(user).toLowerCase().includes(searchQuery.toLowerCase()) ||
-      user.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      user.phone?.includes(searchQuery),
-  );
 
   // active → locked (asks first); locked → active; pending → active (approve).
   const handleChangeStatus = (user: User) => {
@@ -215,13 +165,13 @@ export default function AccountsManagementScreen() {
         await updateStatus(user._id, ui.next);
         setIsDetailVisible(false);
         Alert.alert("Thành công", ui.done);
-        fetchUsers();
+        reloadAccounts();
       } catch (error) {
         const message = statusErrorMessage(error);
         Alert.alert("Lỗi", message);
         if (message === MSG_USER_GONE) {
           setIsDetailVisible(false);
-          fetchUsers();
+          reloadAccounts();
         }
       } finally {
         setIsChangingStatus(false);
@@ -258,7 +208,7 @@ export default function AccountsManagementScreen() {
       const created = await createAccount(newUserForm);
       setIsCreateModalVisible(false);
       resetCreateForm();
-      fetchUsers();
+      reloadAccounts();
       showTempPassword({
         title: "Đã tạo tài khoản",
         name: created.name,
@@ -320,7 +270,7 @@ export default function AccountsManagementScreen() {
       Alert.alert("Lỗi", message);
       if (message === MSG_USER_GONE) {
         setIsDetailVisible(false);
-        fetchUsers();
+        reloadAccounts();
       }
     } finally {
       setIsResetting(false);
@@ -383,7 +333,7 @@ export default function AccountsManagementScreen() {
         <View style={styles.headerContent}>
           <Ionicons name="people" size={28} color="rgba(255,255,255,0.9)" />
           <View style={styles.headerInfo}>
-            <Text style={styles.headerValue}>{stats.total}</Text>
+            <Text style={styles.headerValue}>{countText(accounts.total)}</Text>
             <Text style={styles.headerSubtitle}>người dùng trong hệ thống</Text>
           </View>
           <TouchableOpacity
@@ -408,17 +358,17 @@ export default function AccountsManagementScreen() {
         contentContainerStyle={styles.statsContainer}
       >
         {[
-          { label: "Học sinh", value: stats.students, color: "#3B82F6" },
-          { label: "Phụ huynh", value: stats.parents, color: "#10B981" },
-          { label: "Giáo viên", value: stats.teachers, color: "#F59E0B" },
-          { label: "Quản trị", value: stats.admins, color: "#8B5CF6" },
+          { label: "Học sinh", value: accounts.roles.student, color: "#3B82F6" },
+          { label: "Phụ huynh", value: accounts.roles.parent, color: "#10B981" },
+          { label: "Giáo viên", value: accounts.roles.teacher, color: "#F59E0B" },
+          { label: "Quản trị", value: accounts.roles.admin, color: "#8B5CF6" },
         ].map((stat, index) => (
           <View
             key={index}
             style={[styles.statCard, { borderColor: stat.color }]}
           >
             <Text style={[styles.statValue, { color: stat.color }]}>
-              {stat.value}
+              {countText(stat.value)}
             </Text>
             <Text style={styles.statLabel}>{stat.label}</Text>
           </View>
@@ -426,26 +376,11 @@ export default function AccountsManagementScreen() {
       </ScrollView>
 
       {/* Search Bar */}
-      <View style={styles.searchContainer}>
-        <Ionicons
-          name="search"
-          size={20}
-          color="#9CA3AF"
-          style={styles.searchIcon}
-        />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Tìm kiếm theo tên, email hoặc SĐT..."
-          placeholderTextColor="#9CA3AF"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-        />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery("")} accessibilityRole="button" accessibilityLabel="Đóng">
-            <Ionicons name="close-circle" size={20} color="#9CA3AF" />
-          </TouchableOpacity>
-        )}
-      </View>
+      <SearchBar
+        value={searchQuery}
+        onChange={setSearchQuery}
+        placeholder="Tìm kiếm theo tên, email hoặc SĐT..."
+      />
 
       {/* Role Tabs */}
       <ScrollView
@@ -480,7 +415,7 @@ export default function AccountsManagementScreen() {
         ))}
       </ScrollView>
 
-      {/* Status filter (client side, on the loaded list) */}
+      {/* Status filter */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -503,7 +438,7 @@ export default function AccountsManagementScreen() {
                   active && styles.statusChipTextActive,
                 ]}
               >
-                {f.label} ({statusCounts[f.key]})
+                {f.label} ({countText(accounts.statuses[f.key])})
               </Text>
             </TouchableOpacity>
           );
@@ -511,7 +446,7 @@ export default function AccountsManagementScreen() {
       </ScrollView>
 
       {/* Users List */}
-      {isLoading && !isRefreshing ? (
+      {accounts.loading && !isRefreshing ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#6366F1" />
           <Text style={styles.loadingText}>Đang tải...</Text>
@@ -519,7 +454,7 @@ export default function AccountsManagementScreen() {
       ) : (
         <FlatList
           style={{ flex: 1 }}
-          data={filteredUsers}
+          data={accounts.items}
           renderItem={renderUserCard}
           keyExtractor={(item) => item._id}
           contentContainerStyle={styles.listContent}
@@ -527,14 +462,25 @@ export default function AccountsManagementScreen() {
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />
           }
-          ListEmptyComponent={() => (
-            <View style={styles.emptyContainer}>
-              <Ionicons name="people-outline" size={48} color="#D1D5DB" />
-              <Text style={styles.emptyText}>
-                Không tìm thấy người dùng nào
-              </Text>
-            </View>
-          )}
+          onEndReached={accounts.loadMore}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            <LoadMoreFooter
+              loading={accounts.loadingMore}
+              error={accounts.error || accounts.moreError}
+              onRetry={accounts.retry}
+            />
+          }
+          ListEmptyComponent={
+            accounts.loading || accounts.error ? null : (
+              <View style={styles.emptyContainer}>
+                <Ionicons name="people-outline" size={48} color="#D1D5DB" />
+                <Text style={styles.emptyText}>
+                  Không tìm thấy người dùng nào
+                </Text>
+              </View>
+            )
+          }
         />
       )}
 
@@ -1004,31 +950,6 @@ const styles = StyleSheet.create({
     marginTop: 6,
     fontWeight: "500",
     textAlign: "center",
-  },
-  // Search
-  searchContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    marginHorizontal: 16,
-    marginTop: 16,
-    marginBottom: 12,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    height: 50,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  searchIcon: {
-    marginRight: 10,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 15,
-    color: "#1F2937",
   },
   // Tabs
   tabsScrollView: {

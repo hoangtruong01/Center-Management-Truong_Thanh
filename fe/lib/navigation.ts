@@ -1,0 +1,106 @@
+/**
+ * Menu và đường dẫn của từng vai trò (UXW-08). Mỗi mục là một đường dẫn riêng:
+ * /admin, /admin/classes, /admin/schedule...
+ */
+import {
+  ArrowLeftRight,
+  Banknote,
+  BookOpen,
+  Building2,
+  CalendarDays,
+  ChartColumn,
+  ClipboardCheck,
+  House,
+  Inbox,
+  Star,
+  TriangleAlert,
+  Trophy,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
+
+export type NavRole = "admin";
+
+export interface NavItem {
+  /** Đoạn cuối của đường dẫn; HOME là trang đầu của vai trò. */
+  section: string;
+  label: string;
+  /** Tên ngắn trên thanh dưới của điện thoại. */
+  shortLabel?: string;
+  icon: LucideIcon;
+}
+
+export interface NavGroup {
+  title?: string;
+  items: NavItem[];
+}
+
+interface RoleNav {
+  groups: NavGroup[];
+  /** Bốn mục trên thanh dưới của điện thoại, ô thứ năm luôn là "Thêm". */
+  bottom: string[];
+}
+
+export const HOME = "overview";
+/** Màn "Thêm" trên điện thoại: liệt kê mọi mục. */
+export const ALL_ITEMS = "menu";
+export const ALL_ITEMS_LABEL = "Tất cả mục";
+
+export const NAV: Record<NavRole, RoleNav> = {
+  admin: {
+    groups: [
+      {
+        items: [
+          { section: HOME, label: "Tổng quan", icon: House },
+          { section: "requests", label: "Yêu cầu cần xử lý", shortLabel: "Yêu cầu", icon: Inbox },
+        ],
+      },
+      {
+        title: "Đào tạo",
+        items: [
+          { section: "classes", label: "Lớp học", icon: BookOpen },
+          { section: "schedule", label: "Lịch dạy học", shortLabel: "Lịch", icon: CalendarDays },
+          { section: "attendance", label: "Điểm danh", icon: ClipboardCheck },
+          { section: "transfers", label: "Chuyển lớp", icon: ArrowLeftRight },
+          { section: "leaderboard", label: "Bảng xếp hạng", icon: Trophy },
+        ],
+      },
+      {
+        title: "Con người",
+        items: [
+          { section: "users", label: "Tài khoản", icon: UserRound },
+          { section: "evaluations", label: "Đánh giá giáo viên", icon: Star },
+        ],
+      },
+      {
+        title: "Tài chính",
+        items: [
+          { section: "payments", label: "Thu học phí", shortLabel: "Học phí", icon: Banknote },
+          { section: "finance", label: "Báo cáo tài chính", icon: ChartColumn },
+        ],
+      },
+      {
+        title: "Trung tâm",
+        items: [
+          { section: "branches", label: "Cơ sở", icon: Building2 },
+          { section: "incidents", label: "Sự cố", icon: TriangleAlert },
+        ],
+      },
+    ],
+    bottom: [HOME, "requests", "schedule", "payments"],
+  },
+};
+
+export const itemsOf = (role: NavRole) => NAV[role].groups.flatMap((group) => group.items);
+
+export const pathOf = (role: NavRole, section: string) =>
+  section === HOME ? `/${role}` : `/${role}/${section}`;
+
+export const labelOf = (role: NavRole, section: string) =>
+  section === ALL_ITEMS
+    ? ALL_ITEMS_LABEL
+    : (itemsOf(role).find((item) => item.section === section)?.label ?? "");
+
+/** Tiêu đề trên thẻ trình duyệt. */
+export const pageTitle = (role: NavRole, section: string) =>
+  `${labelOf(role, section)} · Trường Thành Education`;

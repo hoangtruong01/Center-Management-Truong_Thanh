@@ -75,16 +75,6 @@ export const STATUS_FILTERS: { key: StatusFilter; label: string }[] = [
   { key: "pending", label: "Chờ duyệt" },
 ];
 
-export function filterByStatus<T extends { status?: unknown }>(list: T[], filter: StatusFilter): T[] {
-  return filter === "all" ? list : list.filter((u) => statusOf(u) === filter);
-}
-
-export function countByStatus(list: { status?: unknown }[]): Record<StatusFilter, number> {
-  const c: Record<StatusFilter, number> = { all: list.length, active: 0, locked: 0, pending: 0 };
-  list.forEach((u) => c[statusOf(u)]++);
-  return c;
-}
-
 /** Nobody changes the status of the account they are signed in with. */
 export const canChangeStatus = (targetId: string | undefined, currentUserId: string | undefined) =>
   !!targetId && !!currentUserId && String(targetId) !== String(currentUserId);

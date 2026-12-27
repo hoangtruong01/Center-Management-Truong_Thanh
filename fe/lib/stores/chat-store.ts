@@ -53,6 +53,8 @@ interface OlderMessages {
   cursor: string | null;
   loading: boolean;
   error: string | null;
+  /** Vừa mất kết nối: sau tin này có thể thiếu tin, cho tới khi tải lại được trang mới nhất. */
+  gapAfter?: string;
 }
 
 interface ChatState {
@@ -95,6 +97,8 @@ export const CHAT_MESSAGE_MAX_LENGTH = 2000;
 
 /** Huỷ các listener chat đã đăng ký, để gọi initializeSocket nhiều lần không bị trùng. */
 let unsubscribeChatEvents: (() => void) | null = null;
+/** Đã từng có kết nối: lần "connect" sau là nối lại. */
+let hasConnected = false;
 
 /** Câu lỗi tiếng Việt cho lần gửi dự phòng qua REST POST /chat/messages. */
 function restSendErrorText(error: unknown): string {
@@ -137,13 +141,29 @@ async function getMessages(otherUserId: string, before?: string): Promise<Cursor
   return { items: [...data.items].reverse(), nextCursor: data.nextCursor };
 }
 
+/** Có kết nối lại: các hội thoại đã tải có thể thiếu tin sau tin cuối đang có. */
+const withGaps = (state: ChatState) =>
+  Object.fromEntries(
+    Object.entries(state.older).map(([id, older]) => [
+      id,
+      older.loaded && older.gapAfter === undefined
+        ? { ...older, gapAfter: state.messages[id]?.at(-1)?._id ?? "" }
+        : older,
+    ]),
+  );
+
 /** Phần state thay đổi khi có trang mới nhất của một hội thoại. */
 function withNewest(state: ChatState, otherUserId: string, page: CursorPage<Message>) {
   const before = olderOf(state, otherUserId);
   const current = [...(state.messages[otherUserId] ?? [])].reverse();
+  // Chỉ ghép với phần liền mạch: chưa có trang mới nhất, hoặc sau chỗ mất kết nối, thì
+  // những gì đang có chỉ là tin vừa nhận qua socket.
+  const from =
+    before.gapAfter === undefined ? 0 : current.findIndex((m) => m._id === before.gapAfter);
   const { items, nextCursor } = joinNewest(
-    // Chưa có trang mới nhất thì những gì đang có chỉ là tin vừa nhận qua socket.
-    before.loaded ? { items: current, nextCursor: before.cursor } : { items: [], nextCursor: null },
+    before.loaded && from >= 0
+      ? { items: current.slice(from), nextCursor: before.cursor }
+      : { items: [], nextCursor: null },
     page,
   );
   // Tin tới qua socket trong lúc chờ trang này.
@@ -182,9 +202,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const response = await api.get("/chat/conversations");
       set({ conversations: response.data, isLoading: false });
     } catch (error: unknown) {
-      const message =
-        (error as ApiErrorShape).message || "Không thể tải cuộc trò chuyện";
-      set({ error: message, isLoading: false });
+      set({
+        error: translateErrorMessage(error, "Không thể tải cuộc trò chuyện"),
+        isLoading: false,
+      });
     }
   },
 
@@ -216,9 +237,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!before.loaded) return get().fetchMessages(otherUserId);
     if (!before.cursor) return;
 
-    const put = (older: OlderMessages) =>
-      set((state) => ({ older: { ...state.older, [otherUserId]: older } }));
-    put({ ...before, loading: true, error: null });
+    const patch = (state: ChatState, older: Partial<OlderMessages>) => ({
+      older: { ...state.older, [otherUserId]: { ...olderOf(state, otherUserId), ...older } },
+    });
+    set((state) => patch(state, { loading: true, error: null }));
     // Hội thoại vừa được thay bằng trang mới hơn: trang này không còn nối tiếp nữa.
     const follows = () => olderOf(get(), otherUserId).cursor === before.cursor;
     try {
@@ -228,14 +250,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const { items, nextCursor } = addOlder(newestFirst, page);
       set((state) => ({
         messages: { ...state.messages, [otherUserId]: items.reverse() },
-        older: {
-          ...state.older,
-          [otherUserId]: { loaded: true, cursor: nextCursor, loading: false, error: null },
-        },
+        ...patch(state, { cursor: nextCursor, loading: false }),
       }));
     } catch (error: unknown) {
       logError("Không tải được tin nhắn cũ hơn:", error);
-      if (follows()) put({ ...before, loading: false, error: loadError(error) });
+      if (follows()) {
+        set((state) => patch(state, { loading: false, error: loadError(error) }));
+      }
     }
   },
 
@@ -381,11 +402,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
         get().setUserOnline(data.userId, false);
       }),
       // Nối lại (vd. sau khi token hết hạn): server gửi lại danh sách online; vào lại
-      // phòng hội thoại đang mở.
+      // phòng hội thoại đang mở và lấy các tin đã tới trong lúc mất kết nối.
       socketService.subscribe("connect", () => {
-        set({ onlineUsers: [], typingUsers: {} });
+        set((state) => ({ onlineUsers: [], typingUsers: {}, older: withGaps(state) }));
+        if (hasConnected) void get().fetchConversations();
+        hasConnected = true;
         const current = get().currentConversation;
-        if (current) socketService.joinConversation(current);
+        if (!current) return;
+        socketService.joinConversation(current);
+        void get().fetchMessages(current);
       }),
     ];
     unsubscribeChatEvents = () => offs.forEach((off) => off());

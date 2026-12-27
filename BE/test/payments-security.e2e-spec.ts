@@ -99,6 +99,8 @@ describe('Payments security (e2e)', () => {
 
     const userModel = app.get<Model<UserDocument>>(getModelToken(User.name));
     paymentModel = app.get<Model<PaymentDocument>>(getModelToken(Payment.name));
+    // Bài thử mã trùng cần unique index đã tạo xong.
+    await paymentModel.init();
     txModel = app.get<Model<PaymentTransactionDocument>>(
       getModelToken(PaymentTransaction.name),
     );

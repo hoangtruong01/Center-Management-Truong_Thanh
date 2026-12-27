@@ -198,6 +198,64 @@ describe('Giao, sửa, xoá bài tập (e2e)', () => {
       expect((res2.body as { _id: string }[]).map((a) => a._id)).toEqual([byTeacher2]);
     });
 
+    it('ungradedCount bằng số "Chưa chấm" ở màn chấm bài; HS, PH không nhận', async () => {
+      const many = await createOk('teacher1', 'Ba bài nộp', 'c9A');
+      const other = await createOk('teacher1', 'Một bài nộp', 'c9A');
+      const nobody = await createOk('teacher1', 'Chưa ai nộp', 'c9A');
+      // student2 không thuộc lớp (đã rời lớp): màn chấm bài vẫn hiện bài đã nộp.
+      const graded = await addSubmission(many, 'student1');
+      await addSubmission(many, 'student2');
+      await addSubmission(many, 'teacher2');
+      await submissions.updateOne(
+        { studentId: new Types.ObjectId(ids.teacher2) },
+        { $unset: { graded: '' } },
+      );
+      await addSubmission(other, 'student1');
+      await http()
+        .post('/grades/assignment')
+        .set(as('teacher1'))
+        .send({ submissionId: String(graded._id), score: 0 })
+        .expect(201);
+
+      const list = async (who: string, path = '/assignments') =>
+        (await http().get(path).set(as(who)).expect(200)).body as Array<{
+          _id: string;
+          ungradedCount?: number;
+        }>;
+      const counts = new Map(
+        (await list('teacher1')).map((a) => [a._id, a.ungradedCount]),
+      );
+      for (const [id, expected] of [
+        [many, 2],
+        [other, 1],
+        [nobody, 0],
+      ] as const) {
+        const { body } = await http()
+          .get(`/submissions/assignment/${id}`)
+          .set(as('teacher1'))
+          .expect(200);
+        const ungraded = (body as Array<{ graded?: boolean }>).filter(
+          (s) => !s.graded,
+        );
+        expect([counts.get(id), ungraded.length]).toEqual([expected, expected]);
+      }
+      // Bài của admin cũng có số đếm.
+      const mine = (await list('admin')).find((a) => a._id === byAdmin);
+      expect(mine?.ungradedCount).toBe(0);
+
+      for (const [who, path] of [
+        ['student1', `/assignments/class/${ids.c9A}`],
+        ['parent1', `/assignments/class/${ids.c9A}`],
+        ['student1', '/assignments/my'],
+      ]) {
+        const body = JSON.stringify(await list(who, path));
+        expect(body).toContain(many);
+        expect(body).not.toContain('ungradedCount');
+      }
+      await http().get('/assignments').set(as('student1')).expect(403);
+      await http().get('/assignments').set(as('parent1')).expect(403);
+    });
+
     it('GV đang dạy lớp sửa được bài người khác tạo; GV khác bị 404', async () => {
       await http()
         .patch(`/assignments/${byAdmin}`)

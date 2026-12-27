@@ -21,9 +21,10 @@ import {
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ChevronDown, Camera } from "lucide-react";
-import NotificationCenter from "@/components/notification-center";
+import { Camera } from "lucide-react";
+import { useRouter } from "next/navigation";
+import AppShell from "@/components/shell/app-shell";
+import { Section, useSection } from "@/components/shell/section";
 import ImportUsersModal from "@/components/pages/import-users-modal";
 import ImportStudentsModal from "@/components/pages/import-students-modal";
 import TempPasswordNotice from "@/components/pages/temp-password-notice";
@@ -51,8 +52,8 @@ import UsersTab from "@/components/admin/tabs/UsersTab";
 import ClassesTab from "@/components/admin/tabs/ClassesTab";
 import FinanceTab from "@/components/admin/tabs/FinanceTab";
 import PayrollTab from "@/components/admin/tabs/PayrollTab";
-import RequestsTabLabel from "@/components/admin/requests/requests-tab-label";
-import RequestsView from "@/components/admin/requests/requests-view";
+import { useRequestCount } from "@/lib/approvals/use-request-count";
+import { pathOf } from "@/lib/navigation";
 import { logError, logWarn } from "@/lib/log";
 
 /**
@@ -71,7 +72,6 @@ const PAYROLL_TAB_ENABLED = false;
 const SETTINGS_TAB_ENABLED = false;
 import BranchesTab from "@/components/admin/tabs/BranchesTab";
 import LeaderboardTab from "@/components/admin/tabs/LeaderboardTab";
-import PaymentsTab from "@/components/admin/tabs/PaymentsTab";
 import IncidentsTab from "@/components/admin/tabs/IncidentsTab";
 import EvaluationsTab from "@/components/admin/tabs/EvaluationsTab";
 import SettingsTab from "@/components/admin/tabs/SettingsTab";
@@ -88,6 +88,8 @@ interface AdminDashboardProps {
     avatarUrl?: string;
   };
   onLogout: () => void;
+  /** Mục có trang riêng: Yêu cầu cần xử lý, Thu học phí. */
+  children: React.ReactNode;
 }
 
 type RankingCategory = "score" | "attendance";
@@ -1929,7 +1931,11 @@ function BranchModal({
 export default function AdminDashboard({
   user,
   onLogout,
+  children,
 }: AdminDashboardProps) {
+  const router = useRouter();
+  const section = useSection();
+  const requestCount = useRequestCount();
   const [activeAccountTab, setActiveAccountTab] = useState<
     "students" | "parents" | "teachers"
   >("students");
@@ -1957,10 +1963,7 @@ export default function AdminDashboard({
   const [classDetailModal, setClassDetailModal] = useState<Class | null>(null);
   const [classSearchQuery, setClassSearchQuery] = useState("");
   const [classBranchFilter, setClassBranchFilter] = useState("");
-  const [activeTab, setActiveTab] = useState("overview");
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
 
   // State to hold full user details including sensitive/personal info not in initial props
   const [fullUserDetails, setFullUserDetails] = useState<Record<
@@ -2022,20 +2025,6 @@ export default function AdminDashboard({
       onLogout();
     }, 500);
   };
-
-  // Handle click outside to close profile dropdown
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
-      ) {
-        setIsProfileOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
 
   // Stores
   const {
@@ -2229,6 +2218,18 @@ export default function AdminDashboard({
     fetchDashboardOverview,
   ]);
 
+  // Mở lại một mục thì tải lại dữ liệu của mục đó; lần mở trang đầu tiên đã tải ở trên.
+  const openedSection = useRef(section);
+  useEffect(() => {
+    if (openedSection.current === section) return;
+    openedSection.current = section;
+    if (section === "classes") fetchClasses().catch(logError);
+    else if (section === "users") fetchUsers().catch(logError);
+    else if (section === "branches") fetchBranches().catch(logError);
+    else if (section === "transfers") refreshTransferPendingCount().catch(logError);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi đổi mục
+  }, [section]);
+
   // Re-fetch leaderboard when branch filter changes
   useEffect(() => {
     const params: { branchId?: string; limit: number } = { limit: 10 };
@@ -2240,7 +2241,7 @@ export default function AdminDashboard({
 
   // Fetch finance dashboard when switching to finance tab or branch/year changes
   useEffect(() => {
-    if (activeTab === "finance") {
+    if (section === "finance") {
       fetchDashboard(selectedBranch, selectedYear);
       fetchClassHealth(selectedBranch, classHealthRiskFilter);
       fetchWeeklyClassReport(selectedBranch);
@@ -2251,7 +2252,7 @@ export default function AdminDashboard({
       }
     }
   }, [
-    activeTab,
+    section,
     selectedBranch,
     selectedYear,
     classHealthRiskFilter,
@@ -2490,442 +2491,175 @@ export default function AdminDashboard({
   };
 
   return (
-    <div className="min-h-screen bg-linear-to-br from-[#89CFF0]/20 to-white">
-      {/* Header với thiết kế hiện đại */}
-      <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-gray-100 shadow-sm">
-        <div className="mx-auto max-w-7xl px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img
-              src="/logo.png"
-              alt="Trường Thành"
-              className="w-10 h-10 rounded-xl object-contain"
-            />
-            <div>
-              <h1 className="text-lg font-bold bg-linear-to-r from-blue-700 to-indigo-700 bg-clip-text text-transparent">
-                Trường Thành Education
-              </h1>
-              <p className="text-xs text-gray-500">Trang quản trị</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 md:gap-4">
-            <NotificationCenter userRole={user.role} />
-            {/* Use Dropdown in Profile */}
-            <div className="relative ml-3" ref={dropdownRef}>
-              {/* Avatar */}
-              <button
-                type="button"
-                aria-label="Tài khoản của tôi"
-                aria-expanded={isProfileOpen}
-                onClick={() => setIsProfileOpen(!isProfileOpen)}
-                className="relative group rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-              >
-                {/* Avatar chính */}
-                <div className="w-9 h-9 rounded-full bg-white text-gray-700 font-semibold text-sm shadow-md flex items-center justify-center transition-transform ring-2 ring-transparent group-focus:ring-gray-200 overflow-hidden">
-                  {avatarPreview ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={avatarPreview}
-                      alt={user.name}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    user.name.charAt(0)
-                  )}
-                </div>
+    <AppShell
+      role="admin"
+      user={user}
+      avatarUrl={avatarPreview}
+      badges={{ requests: requestCount, transfers: transferPendingCount }}
+      onOpenProfile={() => setShowSettings(true)}
+      onLogout={handleLogout}
+    >
+      {children}
 
-                <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-gray-700 rounded-full flex items-center justify-center border-[1.5px] border-white text-white shadow-sm">
-                  <ChevronDown size={10} strokeWidth={3} />
-                </div>
-              </button>
+      {/* Tab Tổng quan */}
+      <Section name="overview">
+        <OverviewTab
+          statsLoading={statsLoading}
+          dashboardData={dashboardData}
+          classes={classes}
+          pieColors={pieColors}
+        />
+      </Section>
+      <Section name="users">
+        <ArchiveView kind="users" onRestored={() => void fetchUsers().catch(logError)}>
+          <UsersTab
+            isAdmin={isAdmin}
+            effectiveBranchFilter={effectiveBranchFilter}
+            getBranchName={getBranchName}
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            setShowImportModal={setShowImportModal}
+            setShowModal={setShowModal}
+            activeAccountTab={activeAccountTab}
+            setActiveAccountTab={setActiveAccountTab}
+            branches={branches}
+            selectedBranchFilter={selectedBranchFilter}
+            setSelectedBranchFilter={setSelectedBranchFilter}
+            scholarshipFilter={scholarshipFilter}
+            setScholarshipFilter={setScholarshipFilter}
+            scholarshipTypeFilter={scholarshipTypeFilter}
+            setScholarshipTypeFilter={setScholarshipTypeFilter}
+            apiStudents={apiStudents}
+            apiParents={apiParents}
+            apiTeachers={apiTeachers}
+            usersLoading={usersLoading}
+            setSelectedUserDetail={setSelectedUserDetail}
+          />
+        </ArchiveView>
+      </Section>
 
-              {/* Dropdown */}
-              {isProfileOpen && (
-                <div className="absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-lg border border-gray-100 py-2 animate-in fade-in zoom-in-95 duration-200 origin-top-right z-50">
-                  {/* Thông tin user tóm tắt */}
-                  <div className="px-4 py-3 border-b border-gray-100 mb-1">
-                    <p className="text-sm font-semibold text-gray-900 truncate">
-                      {user.name}
-                    </p>
-                    <p className="text-xs text-gray-500 truncate">
-                      {user.email}
-                    </p>
-                  </div>
+      <Section name="classes">
+        <ArchiveView kind="classes" onRestored={() => void fetchClasses().catch(logError)}>
+          <ClassesTab
+            classes={classes}
+            setShowImportStudentsModal={setShowImportStudentsModal}
+            setEditingClass={setEditingClass}
+            setShowClassModal={setShowClassModal}
+            classBranchFilter={classBranchFilter}
+            setClassBranchFilter={setClassBranchFilter}
+            classSearchQuery={classSearchQuery}
+            setClassSearchQuery={setClassSearchQuery}
+            branches={branches}
+            setClassStudentsModal={setClassStudentsModal}
+            setClassDetailModal={setClassDetailModal}
+          />
+        </ArchiveView>
+      </Section>
 
-                  <button
-                    onClick={() => {
-                      setShowSettings(true);
-                      setIsProfileOpen(false);
-                    }}
-                    className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2 transition-colors"
-                  >
-                    <span>
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className="lucide lucide-circle-user-round-icon lucide-circle-user-round"
-                      >
-                        <path d="M18 20a6 6 0 0 0-12 0" />
-                        <circle cx="12" cy="10" r="4" />
-                        <circle cx="12" cy="12" r="10" />
-                      </svg>
-                    </span>
-                    Hồ sơ
-                  </button>
+      <Section name="transfers">
+        <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
+          <ClassTransferRequestsPanel
+            onAfterDecision={async () => {
+              await fetchClasses();
+              await refreshTransferPendingCount();
+            }}
+            onRequestsLoaded={(requests: any[]) => {
+              const pending = requests.filter((item: any) => item.status === "pending").length;
+              setTransferPendingCount(pending);
+            }}
+          />
+        </Card>
+      </Section>
 
-                  <button
-                    onClick={() => {
-                      handleLogout();
-                      setIsProfileOpen(false);
-                    }}
-                    className="w-full text-left px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-100 flex items-center gap-2 transition-colors"
-                  >
-                    <span>
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        className="lucide lucide-log-out-icon lucide-log-out"
-                      >
-                        <path d="m16 17 5-5-5-5" />
-                        <path d="M21 12H9" />
-                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                      </svg>
-                    </span>
-                    Đăng xuất
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-7xl px-4 py-6 space-y-6">
-        {/* Welcome Banner */}
-        <div className="bg-linear-to-r from-blue-600 via-indigo-600 to-purple-600 rounded-2xl p-6 text-white shadow-xl shadow-blue-200/50">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-blue-100 text-sm">Xin chào 👋</p>
-              <h2 className="text-2xl font-bold mt-1">{user.name}</h2>
-              <p className="text-blue-100 mt-2 text-sm">
-                Chào mừng bạn quay trở lại bảng điều khiển quản trị!
-              </p>
-            </div>
-            <div className="hidden md:block text-6xl opacity-80">🎯</div>
-          </div>
-        </div>
-
-        <Tabs
-          defaultValue="overview"
-          value={activeTab}
-          onValueChange={(value) => {
-            setActiveTab(value);
-            // Refetch data when switching tabs to ensure fresh data
-            if (value === "courses") {
-              fetchClasses().catch(logError);
-            } else if (value === "class-transfer") {
-              refreshTransferPendingCount().catch(logError);
-            } else if (value === "accounts") {
-              fetchUsers().catch(logError);
-            } else if (value === "branches") {
-              fetchBranches().catch(logError);
-            }
+      <Section name="leaderboard">
+        <LeaderboardTab
+          leaderboardBranch={leaderboardBranch}
+          setLeaderboardBranch={setLeaderboardBranch}
+          branches={branches}
+          leaderboardOptions={{
+            score: { label: "Điểm số" },
+            attendance: { label: "Chuyên cần" },
           }}
-          className="w-full"
-        >
-          <TabsList className="w-full overflow-x-auto flex gap-1 rounded-2xl bg-white p-1.5 shadow-sm border border-gray-100 justify-start md:justify-center">
-            <TabsTrigger
-              value="overview"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              📊 Tổng quan
-            </TabsTrigger>
-            <TabsTrigger
-              value="requests"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              <RequestsTabLabel />
-            </TabsTrigger>
-            <TabsTrigger
-              value="courses"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              📚 Khóa học
-            </TabsTrigger>
-            <TabsTrigger
-              value="class-transfer"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-indigo-600 data-[state=active]:to-violet-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              <span className="inline-flex items-center gap-2">
-                <span>🔄 Chuyển lớp</span>
-                {transferPendingCount > 0 && (
-                  <span className="inline-flex min-w-5 h-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white">
-                    {transferPendingCount > 99 ? "99+" : transferPendingCount}
-                  </span>
-                )}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger
-              value="accounts"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              👥 Tài khoản
-            </TabsTrigger>
-            <TabsTrigger
-              value="leaderboard"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              🥇 Bảng xếp hạng
-            </TabsTrigger>
-            <TabsTrigger
-              value="finance"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              💰 Tài chính
-            </TabsTrigger>
-            {PAYROLL_TAB_ENABLED && (
-            <TabsTrigger
-              value="payroll"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-lg data-[state=active]:bg-white data-[state=active]:text-blue-600 data-[state=active]:shadow-md transition-all"
-            >
-              💵 Lương
-            </TabsTrigger>
-            )}
-            <TabsTrigger
-              value="branches"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              🏢 Cơ sở
-            </TabsTrigger>
-            <TabsTrigger
-              value="schedule"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              📅 Lịch dạy học
-            </TabsTrigger>
-            <TabsTrigger
-              value="attendance"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              📋 Điểm danh
-            </TabsTrigger>
-            <TabsTrigger
-              value="payments"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-green-500 data-[state=active]:to-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              💳 Thanh toán
-            </TabsTrigger>
-            <TabsTrigger
-              value="incidents"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-orange-500 data-[state=active]:to-red-500 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              🐛 Sự cố
-            </TabsTrigger>
-            <TabsTrigger
-              value="evaluations"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-yellow-500 data-[state=active]:to-orange-500 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              ⭐ Đánh giá GV
-            </TabsTrigger>
-            {SETTINGS_TAB_ENABLED && (
-            <TabsTrigger
-              value="settings"
-              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-            >
-              ⚙️ Cài đặt
-            </TabsTrigger>
-            )}
-          </TabsList>
+          rankingView={rankingView}
+          setRankingView={setRankingView}
+          tabIcons={{ score: "🏆", attendance: "👥" }}
+          leaderboardLoading={leaderboardLoading}
+          leaderboard={leaderboard}
+        />
+      </Section>
 
-          {/* Tab Tổng quan */}
-          <TabsContent value="overview" className="mt-6">
-            <OverviewTab
-              statsLoading={statsLoading}
-              dashboardData={dashboardData}
-              classes={classes}
-              pieColors={pieColors}
-            />
-          </TabsContent>
-          <TabsContent value="requests" className="mt-6">
-            <RequestsView className="lg:h-[75vh] lg:min-h-[520px]" />
-          </TabsContent>
-          <TabsContent value="accounts" className="mt-6">
-            <ArchiveView kind="users" onRestored={() => void fetchUsers().catch(logError)}>
-              <UsersTab
-                isAdmin={isAdmin}
-                effectiveBranchFilter={effectiveBranchFilter}
-                getBranchName={getBranchName}
-                searchQuery={searchQuery}
-                setSearchQuery={setSearchQuery}
-                setShowImportModal={setShowImportModal}
-                setShowModal={setShowModal}
-                activeAccountTab={activeAccountTab}
-                setActiveAccountTab={setActiveAccountTab}
-                branches={branches}
-                selectedBranchFilter={selectedBranchFilter}
-                setSelectedBranchFilter={setSelectedBranchFilter}
-                scholarshipFilter={scholarshipFilter}
-                setScholarshipFilter={setScholarshipFilter}
-                scholarshipTypeFilter={scholarshipTypeFilter}
-                setScholarshipTypeFilter={setScholarshipTypeFilter}
-                apiStudents={apiStudents}
-                apiParents={apiParents}
-                apiTeachers={apiTeachers}
-                usersLoading={usersLoading}
-                setSelectedUserDetail={setSelectedUserDetail}
-              />
-            </ArchiveView>
-          </TabsContent>
+      <Section name="finance">
+        <FinanceTab
+          selectedBranch={selectedBranch}
+          setSelectedBranch={setSelectedBranch}
+          selectedYear={selectedYear}
+          setSelectedYear={setSelectedYear}
+          branches={branches}
+          financeLoading={financeLoading}
+          financeError={financeError}
+          clearFinanceError={clearFinanceError}
+          fetchDashboard={fetchDashboard}
+          financeDashboard={financeDashboard}
+          weeklyClassReport={weeklyClassReport}
+          classHealthRiskFilter={classHealthRiskFilter}
+          setClassHealthRiskFilter={setClassHealthRiskFilter}
+          classHealth={classHealth}
+          setShowExpenseModal={setShowExpenseModal}
+          expenses={expenses}
+          handleDeleteExpense={handleDeleteExpense}
+          showExpenseModal={showExpenseModal}
+          handleAddExpense={handleAddExpense}
+        />
+      </Section>
 
-          <TabsContent value="courses" className="mt-6">
-            <ArchiveView kind="classes" onRestored={() => void fetchClasses().catch(logError)}>
-              <ClassesTab
-                classes={classes}
-                setShowImportStudentsModal={setShowImportStudentsModal}
-                setEditingClass={setEditingClass}
-                setShowClassModal={setShowClassModal}
-                classBranchFilter={classBranchFilter}
-                setClassBranchFilter={setClassBranchFilter}
-                classSearchQuery={classSearchQuery}
-                setClassSearchQuery={setClassSearchQuery}
-                branches={branches}
-                setClassStudentsModal={setClassStudentsModal}
-                setClassDetailModal={setClassDetailModal}
-              />
-            </ArchiveView>
-          </TabsContent>
+      {PAYROLL_TAB_ENABLED && (
+      <Section name="payroll">
+        <PayrollTab
+          selectedBranch={selectedBranch}
+          setSelectedBranch={setSelectedBranch}
+          branches={branches}
+          payrollSummaries={payrollSummaries}
+          isLoading={financeLoading}
+          error={financeError}
+          fetchPayroll={fetchPayroll}
+          clearError={clearFinanceError}
+        />
+      </Section>
+      )}
 
-          <TabsContent value="class-transfer" className="mt-6">
-            <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="font-bold text-gray-900 text-lg">Quản lý chuyển lớp</p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Theo dõi, duyệt và tra cứu lịch sử yêu cầu chuyển lớp tại một nơi riêng.
-                  </p>
-                </div>
-              </div>
-              <ClassTransferRequestsPanel
-                onAfterDecision={async () => {
-                  await fetchClasses();
-                  await refreshTransferPendingCount();
-                }}
-                onRequestsLoaded={(requests: any[]) => {
-                  const pending = requests.filter((item: any) => item.status === "pending").length;
-                  setTransferPendingCount(pending);
-                }}
-              />
-            </Card>
-          </TabsContent>
+      <Section name="branches">
+        <BranchesTab
+          branches={branches}
+          branchesLoading={branchesLoading}
+          handleAddBranch={handleAddBranch}
+          handleEditBranch={handleEditBranch}
+          handleDeleteBranch={handleDeleteBranch}
+        />
+      </Section>
 
-          <TabsContent value="leaderboard" className="mt-6">
-            <LeaderboardTab
-              leaderboardBranch={leaderboardBranch}
-              setLeaderboardBranch={setLeaderboardBranch}
-              branches={branches}
-              leaderboardOptions={{
-                score: { label: "Điểm số" },
-                attendance: { label: "Chuyên cần" },
-              }}
-              rankingView={rankingView}
-              setRankingView={setRankingView}
-              tabIcons={{ score: "🏆", attendance: "👥" }}
-              leaderboardLoading={leaderboardLoading}
-              leaderboard={leaderboard}
-            />
-          </TabsContent>
+      <Section name="incidents">
+        <IncidentsTab />
+      </Section>
 
-          <TabsContent value="finance" className="mt-6">
-            <FinanceTab
-              selectedBranch={selectedBranch}
-              setSelectedBranch={setSelectedBranch}
-              selectedYear={selectedYear}
-              setSelectedYear={setSelectedYear}
-              branches={branches}
-              financeLoading={financeLoading}
-              financeError={financeError}
-              clearFinanceError={clearFinanceError}
-              fetchDashboard={fetchDashboard}
-              financeDashboard={financeDashboard}
-              weeklyClassReport={weeklyClassReport}
-              classHealthRiskFilter={classHealthRiskFilter}
-              setClassHealthRiskFilter={setClassHealthRiskFilter}
-              classHealth={classHealth}
-              setShowExpenseModal={setShowExpenseModal}
-              expenses={expenses}
-              handleDeleteExpense={handleDeleteExpense}
-              showExpenseModal={showExpenseModal}
-              handleAddExpense={handleAddExpense}
-            />
-          </TabsContent>
+      <Section name="evaluations">
+        <EvaluationsTab />
+      </Section>
 
-          {PAYROLL_TAB_ENABLED && (
-          <TabsContent value="payroll" className="mt-6">
-            <PayrollTab
-              selectedBranch={selectedBranch}
-              setSelectedBranch={setSelectedBranch}
-              branches={branches}
-              payrollSummaries={payrollSummaries}
-              isLoading={financeLoading}
-              error={financeError}
-              fetchPayroll={fetchPayroll}
-              clearError={clearFinanceError}
-            />
-          </TabsContent>
-          )}
+      {SETTINGS_TAB_ENABLED && (
+      <Section name="settings">
+        <SettingsTab />
+      </Section>
+      )}
 
-          <TabsContent value="branches" className="mt-6">
-            <BranchesTab
-              branches={branches}
-              branchesLoading={branchesLoading}
-              handleAddBranch={handleAddBranch}
-              handleEditBranch={handleEditBranch}
-              handleDeleteBranch={handleDeleteBranch}
-            />
-          </TabsContent>
+      <Section name="attendance">
+        <AttendanceTab />
+      </Section>
 
-          <TabsContent value="payments" className="mt-6">
-            <PaymentsTab />
-          </TabsContent>
-
-          <TabsContent value="incidents" className="mt-6">
-            <IncidentsTab />
-          </TabsContent>
-
-          <TabsContent value="evaluations" className="mt-6">
-            <EvaluationsTab />
-          </TabsContent>
-
-          {SETTINGS_TAB_ENABLED && (
-          <TabsContent value="settings" className="mt-6">
-            <SettingsTab />
-          </TabsContent>
-          )}
-
-          <TabsContent value="attendance" className="mt-6">
-            <AttendanceTab />
-          </TabsContent>
-
-          <TabsContent value="schedule" className="mt-6">
-            <ArchiveView kind="sessions">
-              <ScheduleTab userId={user.id} userRole={user.role} />
-            </ArchiveView>
-          </TabsContent>
-        </Tabs>
-      </main>
+      <Section name="schedule">
+        <ArchiveView kind="sessions">
+          <ScheduleTab userId={user.id} userRole={user.role} />
+        </ArchiveView>
+      </Section>
 
       {showModal && (
         <AddModal
@@ -3084,7 +2818,7 @@ export default function AdminDashboard({
             refreshTransferPendingCount().catch(logError);
           }}
           onNavigateToTransferTab={() => {
-            setActiveTab("class-transfer");
+            router.push(pathOf("admin", "transfers"));
             refreshTransferPendingCount().catch(logError);
           }}
         />
@@ -3109,6 +2843,6 @@ export default function AdminDashboard({
         />
       )}
       <ToastContainer />
-    </div>
+    </AppShell>
   );
 }

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { getSubjectLabel } from "@/lib/constants/subjects";
 import { translateErrorMessage } from "./auth-store";
 
 export interface ClassSchedule {
@@ -17,7 +18,9 @@ export interface Class {
   grade?: string;
   branchId: string;
   teacherId: string;
+  /** Missing in a list loaded page by page: only `studentCount` is there. */
   studentIds: string[];
+  studentCount?: number;
   schedule: ClassSchedule[];
   startDate: Date;
   endDate: Date;
@@ -149,11 +152,12 @@ interface ClassesState {
 }
 
 // Helper function to normalize class data
-const normalizeClass = (c: any): Class => {
+export const normalizeClass = (c: any): Class => {
   const normalized: any = { ...c };
 
   // Compute isActive from the status field returned by the backend
   normalized.isActive = c.status === "active";
+  if (c.subject) normalized.subject = getSubjectLabel(c.subject);
 
   if (c.teacherId && typeof c.teacherId === "object" && c.teacherId._id) {
     normalized.teacher = c.teacherId;

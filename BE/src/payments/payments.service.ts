@@ -36,9 +36,11 @@ import { PaymentGatewayFactory } from './gateways/gateway.factory';
 import { PayosGateway, PayosWebhook } from './gateways/payos.gateway';
 import type { PaymentResult } from './gateways/payment.gateway';
 import { ListMyPaymentsDto } from './dto/list-my-payments.dto';
+import { ListAllPaymentsDto } from './dto/list-all-payments.dto';
 import { Page, paginate } from '../common/pagination/page-query';
 import { searchIn } from '../common/pagination/search';
-import { vnDateRangeFilter } from '../common/vn-date-range';
+import { inBranch } from '../utils/branch-id';
+import { VnDateRange, vnDateRangeFilter } from '../common/vn-date-range';
 import { ChatGateway } from '../chat/chat.gateway';
 import { UserRole } from '../common/enums/role.enum';
 import { AccessPolicyService } from '../common/authz/access-policy.service';
@@ -1476,16 +1478,64 @@ export class PaymentsService {
   async getAllPayments(
     query: { from?: string; to?: string; limit?: number } = {},
   ): Promise<Payment[]> {
-    const createdAt = vnDateRangeFilter(query);
-    const filter: FilterQuery<PaymentDocument> =
-      Object.keys(createdAt).length > 0 ? { createdAt } : {};
-    const find = this.paymentModel
-      .find(filter)
-      .populate('studentId', 'name email studentCode')
-      .populate('paidBy', 'name email')
-      .sort({ createdAt: -1, _id: -1 });
+    const find = this.allPaymentsQuery(query).sort({ createdAt: -1, _id: -1 });
     if (query.limit) find.limit(query.limit);
     return find;
+  }
+
+  async getAllPaymentsPage(query: ListAllPaymentsDto): Promise<Page<Payment>> {
+    return paginate(
+      this.allPaymentsQuery(query).and([
+        await this.paymentBranch(query.branchId),
+        query.status ? { status: { $in: query.status } } : {},
+        await this.paymentSearch(query.q),
+      ]),
+      query,
+    );
+  }
+
+  private allPaymentsQuery(range: VnDateRange) {
+    const createdAt = vnDateRangeFilter(range);
+    return this.paymentModel
+      .find(Object.keys(createdAt).length > 0 ? { createdAt } : {})
+      .populate('studentId', 'name email studentCode')
+      .populate('paidBy', 'name email');
+  }
+
+  /** Cùng cách xác định cơ sở với `RevenueService`: giao dịch thiếu mã thì theo học sinh. */
+  private async paymentBranch(
+    branchId?: string,
+  ): Promise<FilterQuery<PaymentDocument>> {
+    if (!branchId) return {};
+    const studentIds = await this.userModel
+      .distinct('_id', inBranch(branchId))
+      .exec();
+    return {
+      $or: [
+        inBranch(branchId),
+        { branchId: null, studentId: { $in: studentIds } },
+      ],
+    };
+  }
+
+  /** Tìm theo tên, mã, email của học sinh hoặc một phần mã giao dịch. */
+  private async paymentSearch(
+    q?: string,
+  ): Promise<FilterQuery<PaymentDocument>> {
+    const code = q?.trim().toLowerCase();
+    if (!code) return {};
+    const studentIds = await this.userModel
+      .distinct('_id', searchIn(q, ['name', 'studentCode', 'email']))
+      .exec();
+    const byCode = {
+      $expr: { $regexMatch: { input: { $toString: '$_id' }, regex: code } },
+    };
+    return {
+      $or: [
+        { studentId: { $in: studentIds } },
+        ...(/^[\da-f]+$/.test(code) ? [byCode] : []),
+      ],
+    };
   }
 
   /**

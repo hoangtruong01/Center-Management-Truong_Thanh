@@ -53,6 +53,10 @@ export default function ChatSelector({
     conv.otherUser.name.toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
+  // Tải lại (có tin mới, có mạng lại) thì giữ danh sách đang xem.
+  const isFirstLoad =
+    isLoading && (activeTab === "conversations" ? conversations : availableUsers).length === 0;
+
   const filteredUsers = availableUsers.filter((user) =>
     user.name.toLowerCase().includes(searchTerm.toLowerCase()),
   );
@@ -119,7 +123,7 @@ export default function ChatSelector({
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto">
-          {isLoading ? (
+          {isFirstLoad ? (
             <div className="p-4 text-center text-gray-500">Đang tải...</div>
           ) : activeTab === "conversations" ? (
             <div className="p-2">

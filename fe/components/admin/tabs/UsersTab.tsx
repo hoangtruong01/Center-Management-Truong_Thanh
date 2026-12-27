@@ -112,21 +112,6 @@ export default function UsersTab({
     <div className="mt-6">
       <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="text-2xl">👥</span>
-            <div>
-              <p className="font-bold text-gray-900 text-lg">Quản lý tài khoản</p>
-              <p className="text-xs text-gray-500">
-                Học sinh, phụ huynh và giáo viên
-                {!isAdmin && effectiveBranchFilter && (
-                  <span className="ml-2 text-blue-600 font-medium">
-                    • {getBranchName(effectiveBranchFilter)}
-                  </span>
-                )}
-              </p>
-            </div>
-          </div>
-
           {/* Branch Filter - Chỉ hiển thị cho Admin */}
           {isAdmin && (
             <div className="flex flex-wrap items-center gap-3">

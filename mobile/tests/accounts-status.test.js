@@ -68,14 +68,6 @@ test("no status button on your own account", () => {
   assert.equal(S.canChangeStatus("u2", undefined), false);
 });
 
-test("filter and counts by status", () => {
-  const list = [{ status: "active" }, {}, { status: "locked" }, { status: "pending" }, { status: "pending" }];
-  assert.equal(S.filterByStatus(list, "all").length, 5);
-  assert.equal(S.filterByStatus(list, "active").length, 2);
-  assert.equal(S.filterByStatus(list, "pending").length, 2);
-  assert.deepEqual(S.countByStatus(list), { all: 5, active: 2, locked: 1, pending: 2 });
-});
-
 test("errors: server text shown (e.g. refusing to lock yourself); 404 → account gone", () => {
   assert.equal(S.statusErrorMessage(httpError(400, { message: "Không thể khoá chính mình" })), "Không thể khoá chính mình");
   assert.equal(S.statusErrorMessage(httpError(404, { code: "NOT_FOUND" })), "Tài khoản không còn tồn tại.");

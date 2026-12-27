@@ -27,14 +27,7 @@ export default function LeaderboardTab({
   return (
     <div className="mt-6">
       <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span className="text-2xl">🏆</span>
-            <div>
-              <p className="font-bold text-gray-900 text-lg">Bảng Xếp Hạng</p>
-              <p className="text-xs text-gray-500">Vinh danh những nỗ lực xuất sắc</p>
-            </div>
-          </div>
+        <div className="flex justify-end">
           {/* Branch Filter */}
           <select
             aria-label="Lọc theo cơ sở"

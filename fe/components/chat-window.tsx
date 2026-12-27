@@ -86,7 +86,6 @@ export default function ChatWindow({
     return senderId === currentUser?._id;
   };
   const lastMessageId = lastMessage?._id ?? "";
-  const isLastMine = !!lastMessage && isMine(lastMessage);
 
   const isRecipientOnline = recipientId
     ? onlineUsers.includes(recipientId)
@@ -105,15 +104,15 @@ export default function ChatWindow({
     };
   }, [recipientId, setCurrentConversation, fetchMessages]);
 
-  // Mở hội thoại, tự gửi tin, hoặc đang xem các tin cuối thì cuộn xuống tin mới. Đang đọc
-  // tin cũ thì giữ nguyên chỗ, kể cả khi trang cũ hơn được chèn lên trên.
+  // Mở hội thoại, hoặc đang xem các tin cuối thì cuộn xuống tin mới. Đang đọc tin cũ thì
+  // giữ nguyên chỗ, kể cả khi trang cũ hơn được chèn lên trên.
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
     const before = view.current;
     const isOpening = before.recipientId !== recipientId || !before.lastMessageId;
     const hasNew = before.lastMessageId !== lastMessageId;
-    const atEnd = before.atEnd || isOpening || (hasNew && isLastMine);
+    const atEnd = before.atEnd || isOpening;
     if (atEnd) {
       list.scrollTo({
         top: list.scrollHeight,
@@ -121,6 +120,9 @@ export default function ChatWindow({
       });
     } else if (before.first?.isConnected) {
       list.scrollTop += before.first.offsetTop - before.firstTop;
+    } else {
+      // Lỡ quá nhiều tin nên danh sách bắt đầu lại: về tin gần chỗ đang đọc nhất.
+      list.scrollTop = 0;
     }
     const first = list.querySelector<HTMLElement>("[data-message]");
     view.current = {
@@ -135,7 +137,6 @@ export default function ChatWindow({
     recipientId,
     conversationMessages,
     lastMessageId,
-    isLastMine,
     isRecipientTyping,
     hasOlder,
     loading,
@@ -160,6 +161,9 @@ export default function ChatWindow({
     try {
       await sendMessage(recipientId, text.trim());
       setText("");
+      // Tin có thể đã hiện trước, hoặc hiện ngay sau dòng này.
+      view.current.atEnd = true;
+      listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
     } catch {
       // Tin bị từ chối: giữ nguyên nội dung trong ô nhập để gửi lại, hiện lỗi bên dưới.
       setSendError(useChatStore.getState().error || "Chưa gửi được tin nhắn");

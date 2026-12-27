@@ -1,14 +1,8 @@
 import RequestsView from "@/components/admin/requests/requests-view";
+import { pageTitle } from "@/lib/navigation";
 
-export const metadata = { title: "Yêu cầu cần xử lý" };
+export const metadata = { title: pageTitle("admin", "requests") };
 
 export default function AdminRequestsPage() {
-  return (
-    <main className="min-h-screen bg-gray-50">
-      <RequestsView
-        homeHref="/"
-        className="mx-auto max-w-7xl p-4 lg:h-dvh lg:px-6"
-      />
-    </main>
-  );
+  return <RequestsView />;
 }

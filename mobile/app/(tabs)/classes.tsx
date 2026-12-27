@@ -24,6 +24,8 @@ import {
   MSG_CLASS_NAME_REQUIRED,
   MSG_CLASS_UPDATE_FAILED,
 } from "@/lib/classes/edit";
+import { ClassFilter, classSize, useAdminClassList } from "@/lib/classes/admin-class-list";
+import { countText } from "@/lib/admin/overview";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -34,12 +36,11 @@ import {
   useUsersStore,
   useChildrenStore,
 } from "@/lib/stores";
-import {
-  getSubjectLabel,
-  subjects as SUBJECTS,
-} from "@/lib/constants/subjects";
+import { getSubjectColors, getSubjectLabel, SUBJECTS } from "@/lib/constants/subjects";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
+import LoadMoreFooter from "@/components/LoadMoreFooter";
+import SearchBar from "@/components/SearchBar";
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
@@ -67,30 +68,14 @@ const GRADE_LEVELS = [
   { value: "6", label: "Lớp 6" },
 ];
 
-// Subject color mapping
-const getSubjectColors = (subject: string): [string, string] => {
-  const colorMap: Record<string, [string, string]> = {
-    math: ["#3B82F6", "#2563EB"],
-    english: ["#10B981", "#059669"],
-    physics: ["#8B5CF6", "#7C3AED"],
-    chemistry: ["#F59E0B", "#D97706"],
-    biology: ["#EC4899", "#DB2777"],
-    literature: ["#6366F1", "#4F46E5"],
-    history: ["#F97316", "#EA580C"],
-    geography: ["#14B8A6", "#0D9488"],
-  };
-  return colorMap[subject] || ["#6B7280", "#4B5563"];
-};
-
 export default function ClassesScreen() {
   const { classes, isLoading, fetchClasses, createClass } =
     useClassesStore();
   const { branches, fetchBranches } = useBranchesStore();
   const { users, fetchUsers } = useUsersStore();
   const { user } = useAuthStore();
-  const [activeFilter, setActiveFilter] = useState<
-    "all" | "active" | "inactive"
-  >("all");
+  const [activeFilter, setActiveFilter] = useState<ClassFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
   const [isDetailVisible, setIsDetailVisible] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -144,6 +129,8 @@ export default function ClassesScreen() {
   const isAdmin = user?.role === "admin";
   const isParent = user?.role === "parent";
   const teachers = users.filter((u) => u.role === "teacher");
+  // Admin: loaded page by page. Other roles: the full list of the store.
+  const adminList = useAdminClassList(isAdmin, activeFilter, searchQuery);
 
   // Multi-child support for parent
   const { children, selectedChild, fetchChildren } = useChildrenStore();
@@ -158,7 +145,7 @@ export default function ClassesScreen() {
         } else {
           await fetchClasses();
         }
-      } else {
+      } else if (!isAdmin) {
         await fetchClasses();
       }
       fetchBranches();
@@ -176,15 +163,27 @@ export default function ClassesScreen() {
     }
   }, [selectedChild?._id]);
 
+  const reloadAdminList = async () => {
+    if (!(await adminList.reload())) Alert.alert("Lỗi", "Không thể tải danh sách lớp học");
+  };
+
   const onRefresh = async () => {
-    if (isParent && selectedChild?._id) {
+    if (isAdmin) {
+      await reloadAdminList();
+    } else if (isParent && selectedChild?._id) {
       await fetchClasses(undefined, selectedChild._id);
     } else {
       await fetchClasses();
     }
   };
 
-  const filteredClasses = classes.filter((c) => {
+  /** After a change: this list, and the full list other admin screens show. */
+  const reloadClasses = () => {
+    if (isAdmin) void reloadAdminList();
+    if (!isAdmin || classes.length > 0) fetchClasses();
+  };
+
+  const filteredClasses = isAdmin ? adminList.items : classes.filter((c) => {
     if (activeFilter === "active") return c.isActive;
     if (activeFilter === "inactive") return !c.isActive;
     return true;
@@ -245,12 +244,9 @@ export default function ClassesScreen() {
   // Auto-generate name when subject and grade change
   useEffect(() => {
     if (createForm.subject && createForm.grade) {
-      const subjectLabel =
-        SUBJECTS.find((s) => s.value === createForm.subject)?.label ||
-        createForm.subject;
       setCreateForm((prev) => ({
         ...prev,
-        name: `${subjectLabel} - Lớp ${createForm.grade}`,
+        name: `${createForm.subject} - Lớp ${createForm.grade}`,
       }));
     }
   }, [createForm.subject, createForm.grade]);
@@ -283,7 +279,7 @@ export default function ClassesScreen() {
       });
       Alert.alert("Thành công", "Đã tạo lớp học mới");
       closeCreateModal();
-      fetchClasses();
+      reloadClasses();
     } catch (error: any) {
       Alert.alert("Lỗi", friendlyError(error, "Không thể tạo lớp học"));
     } finally {
@@ -312,7 +308,7 @@ export default function ClassesScreen() {
       }
       setShowAddStudentModal(false);
       setAddStudentSearch("");
-      fetchClasses();
+      reloadClasses();
     } catch (error: any) {
       Alert.alert(
         "Lỗi",
@@ -367,7 +363,7 @@ export default function ClassesScreen() {
     try {
       await api.patch(`/classes/${selectedClass._id}`, body);
       Alert.alert("Thành công", "Đã cập nhật thông tin lớp học");
-      fetchClasses();
+      reloadClasses();
       setIsEditing(false);
     } catch (error) {
       Alert.alert("Lỗi", friendlyError(error, MSG_CLASS_UPDATE_FAILED));
@@ -459,7 +455,7 @@ export default function ClassesScreen() {
               <Ionicons name="people-outline" size={14} color="#10B981" />
             </View>
             <Text style={styles.detailText}>
-              {classSizeText(item.studentIds?.length, item.maxStudents)} học sinh
+              {classSizeText(classSize(item), item.maxStudents)} học sinh
             </Text>
             {hasClassLimit(item.maxStudents) && (
               <View style={styles.progressBarBg}>
@@ -467,7 +463,7 @@ export default function ClassesScreen() {
                   style={[
                     styles.progressBar,
                     {
-                      width: `${classFillPercent(item.studentIds?.length, item.maxStudents)}%`,
+                      width: `${classFillPercent(classSize(item), item.maxStudents)}%`,
                     },
                   ]}
                 />
@@ -511,16 +507,16 @@ export default function ClassesScreen() {
   };
 
   const filters = [
-    { key: "all" as const, label: "Tất cả", count: classes.length },
+    { key: "all" as const, label: "Tất cả", count: isAdmin ? adminList.counts.all : classes.length },
     {
       key: "active" as const,
       label: "Đang học",
-      count: classes.filter((c) => c.isActive).length,
+      count: isAdmin ? adminList.counts.active : classes.filter((c) => c.isActive).length,
     },
     {
       key: "inactive" as const,
       label: "Đã kết thúc",
-      count: classes.filter((c) => !c.isActive).length,
+      count: isAdmin ? adminList.counts.inactive : classes.filter((c) => !c.isActive).length,
     },
   ];
 
@@ -528,6 +524,14 @@ export default function ClassesScreen() {
     <SafeAreaView style={styles.container} edges={["left", "right"]}>
       {/* Child Selector for Parent */}
       {isParent && <ChildSelector />}
+
+      {isAdmin && (
+        <SearchBar
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Tìm theo tên lớp, giáo viên, cơ sở..."
+        />
+      )}
 
       {/* Filter Tabs */}
       <View style={styles.filterContainer}>
@@ -565,7 +569,7 @@ export default function ClassesScreen() {
                     activeFilter === filter.key && styles.filterBadgeTextActive,
                   ]}
                 >
-                  {filter.count}
+                  {countText(filter.count)}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -579,10 +583,21 @@ export default function ClassesScreen() {
         renderItem={renderClassItem}
         contentContainerStyle={styles.listContent}
         refreshControl={
-          <RefreshControl refreshing={isLoading} onRefresh={onRefresh} />
+          <RefreshControl refreshing={isAdmin ? adminList.loading : isLoading} onRefresh={onRefresh} />
         }
         showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
+        onEndReached={isAdmin ? adminList.loadMore : undefined}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={
+          isAdmin ? (
+            <LoadMoreFooter
+              loading={adminList.loadingMore}
+              error={adminList.error || adminList.moreError}
+              onRetry={adminList.retry}
+            />
+          ) : null
+        }
+        ListEmptyComponent={isAdmin && (adminList.loading || adminList.error) ? null :
           <View style={styles.emptyContainer}>
             <LinearGradient
               colors={["#F3F4F6", "#E5E7EB"]}
@@ -590,9 +605,13 @@ export default function ClassesScreen() {
             >
               <Ionicons name="school-outline" size={48} color="#9CA3AF" />
             </LinearGradient>
-            <Text style={styles.emptyTitle}>Chưa có lớp học</Text>
+            <Text style={styles.emptyTitle}>
+              {searchQuery.trim() ? "Không tìm thấy lớp học" : "Chưa có lớp học"}
+            </Text>
             <Text style={styles.emptyText}>
-              Bạn chưa được phân công vào lớp học nào
+              {searchQuery.trim()
+                ? "Thử tìm với từ khóa khác"
+                : "Bạn chưa được phân công vào lớp học nào"}
             </Text>
           </View>
         }
@@ -1211,7 +1230,7 @@ export default function ClassesScreen() {
                           setStudentsList([]);
                         }
                       } catch (err) {
-                        console.error("Error fetching class students:", err);
+                        Alert.alert("Lỗi", friendlyError(err, "Không thể tải danh sách học sinh"));
                         setStudentsList(selectedClass.students || []);
                       } finally {
                         setLoadingStudents(false);
@@ -1233,9 +1252,7 @@ export default function ClassesScreen() {
                       <Text
                         style={{ fontSize: 13, color: "#6B7280", marginTop: 2 }}
                       >
-                        {selectedClass.students?.length ||
-                          selectedClass.studentIds?.length ||
-                          0}{" "}
+                        {classSize(selectedClass) ?? 0}{" "}
                         học sinh trong lớp
                       </Text>
                     </View>
@@ -1278,7 +1295,7 @@ export default function ClassesScreen() {
                       />
                       <Text style={styles.infoLabel}>Sĩ số</Text>
                       <Text style={styles.infoValue}>
-                        {classSizeText(selectedClass.studentIds?.length, selectedClass.maxStudents)}
+                        {classSizeText(classSize(selectedClass), selectedClass.maxStudents)}
                       </Text>
                     </View>
                   </View>
@@ -1532,10 +1549,7 @@ export default function ClassesScreen() {
                         : styles.formPickerPlaceholder
                     }
                   >
-                    {createForm.subject
-                      ? SUBJECTS.find((s) => s.value === createForm.subject)
-                          ?.label
-                      : "Chọn môn học"}
+                    {createForm.subject || "Chọn môn học"}
                   </Text>
                   <Ionicons
                     name={
@@ -1555,16 +1569,16 @@ export default function ClassesScreen() {
                   >
                     {SUBJECTS.map((item) => (
                       <TouchableOpacity
-                        key={item.value}
+                        key={item}
                         style={[
                           styles.inlineDropdownItem,
-                          createForm.subject === item.value &&
+                          createForm.subject === item &&
                             styles.inlineDropdownItemActive,
                         ]}
                         onPress={() => {
                           setCreateForm((prev) => ({
                             ...prev,
-                            subject: item.value,
+                            subject: item,
                           }));
                           setActiveCreatePicker(null);
                         }}
@@ -1572,13 +1586,13 @@ export default function ClassesScreen() {
                         <Text
                           style={[
                             styles.inlineDropdownText,
-                            createForm.subject === item.value &&
+                            createForm.subject === item &&
                               styles.inlineDropdownTextActive,
                           ]}
                         >
-                          {item.label}
+                          {item}
                         </Text>
-                        {createForm.subject === item.value && (
+                        {createForm.subject === item && (
                           <Ionicons
                             name="checkmark"
                             size={18}

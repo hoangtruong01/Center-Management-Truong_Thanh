@@ -4,18 +4,19 @@ import {
   type PipeTransform,
   type Type as ClassType,
 } from '@nestjs/common';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
 } from 'class-validator';
 import type { Request, Response } from 'express';
 import type { Query } from 'mongoose';
-import { AppValidationPipe } from '../validation';
+import { AppValidationPipe, emptyToUndefined } from '../validation';
 
 /** Cỡ trang mặc định và tối đa của danh sách chia theo số trang. */
 export const PAGE_LIMIT = 50;
@@ -52,8 +53,24 @@ export abstract class PageQueryDto {
   abstract sort: string;
 }
 
+/** Danh sách lọc được theo khoảng ngày Việt Nam, tính trọn hai đầu. */
+export abstract class DatedPageQueryDto extends PageQueryDto {
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from phải có dạng YYYY-MM-DD' })
+  from?: string;
+
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to phải có dạng YYYY-MM-DD' })
+  to?: string;
+}
+
 export const sortKeys = (...fields: string[]): string[] =>
   fields.flatMap((f) => [f, `-${f}`]);
+
+const hasPage = ({ page }: Request['query']) =>
+  page !== undefined && page !== '';
 
 /**
  * Query khi client có gửi `page`; không gửi thì `undefined` và header báo cách gọi cũ sắp bỏ.
@@ -63,16 +80,23 @@ const RawPageQuery = createParamDecorator(
   (_data: unknown, ctx: ExecutionContext) => {
     const http = ctx.switchToHttp();
     const { query } = http.getRequest<Request>();
-    if (query.page !== undefined && query.page !== '') return query;
+    if (hasPage(query)) return query;
     http.getResponse<Response>().setHeader('X-Deprecated-Unpaged', 'true');
     return undefined;
   },
 );
 
-class PageQueryPipe implements PipeTransform {
+const RawUnpagedQuery = createParamDecorator(
+  (_data: unknown, ctx: ExecutionContext) => {
+    const { query } = ctx.switchToHttp().getRequest<Request>();
+    return hasPage(query) ? undefined : query;
+  },
+);
+
+class QueryDtoPipe implements PipeTransform {
   private readonly validation = new AppValidationPipe();
 
-  constructor(private readonly dto: ClassType<PageQueryDto>) {}
+  constructor(private readonly dto: ClassType<unknown>) {}
 
   transform(query: unknown) {
     return query === undefined
@@ -83,7 +107,11 @@ class PageQueryPipe implements PipeTransform {
 
 /** Tham số controller: `dto` đã kiểm tra nếu gọi theo trang, `undefined` nếu gọi kiểu cũ. */
 export const PagedQuery = (dto: ClassType<PageQueryDto>) =>
-  RawPageQuery(new PageQueryPipe(dto));
+  RawPageQuery(new QueryDtoPipe(dto));
+
+/** Dùng kèm `PagedQuery` khi cách gọi cũ đã có DTO riêng: `undefined` nếu gọi theo trang. */
+export const UnpagedQuery = (dto: ClassType<unknown>) =>
+  RawUnpagedQuery(new QueryDtoPipe(dto));
 
 export const emptyPage = ({ page, limit }: PageQueryDto): Page<never> => ({
   items: [],

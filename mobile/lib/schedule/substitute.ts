@@ -3,6 +3,7 @@
  * not in their class list, so its name, subject and weekly slots come from the
  * session itself (GET /sessions/schedule fills in classId and teacherId).
  */
+import { getSubjectLabel } from "@/lib/constants/subjects";
 import { dayOf, extraFields, matchDay, slotFields } from "./match-slots";
 import type { TimetableItem } from "./constants";
 
@@ -27,7 +28,7 @@ export function substituteRows(date: Date, sessions: any[], teacherId: string | 
   const about = (cls: any) => ({
     classId: String(cls._id),
     className: cls.name || "Lớp học",
-    subject: cls.subject || "Chưa xác định",
+    subject: getSubjectLabel(cls.subject || "Chưa xác định"),
     isSubstitute: true,
   });
   return [

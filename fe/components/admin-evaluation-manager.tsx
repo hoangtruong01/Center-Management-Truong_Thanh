@@ -333,20 +333,7 @@ export default function AdminEvaluationManager() {
   return (
     <div className="space-y-6">
       <Card className="border-0 shadow-lg rounded-2xl bg-white">
-        <div className="p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="flex items-start gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-linear-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center text-2xl shadow-lg shadow-blue-200">
-              ⭐
-            </div>
-            <div>
-              <h2 className="text-2xl font-bold text-gray-900">
-                Quản lý đánh giá giáo viên
-              </h2>
-              <p className="text-sm text-gray-500 mt-1">
-                Theo dõi chất lượng giảng dạy và tạo đợt đánh giá đồng bộ giữa các cơ sở
-              </p>
-            </div>
-          </div>
+        <div className="px-4 py-3 lg:px-6">
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium text-gray-600 flex items-center gap-2">
               <Building className="w-4 h-4 text-gray-500" />

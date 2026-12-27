@@ -103,6 +103,24 @@ export class AssignmentsService {
     return this.submissionModel.countDocuments({ assignmentId }).exec();
   }
 
+  /** Số bài đã nộp mà chưa chấm của từng bài tập, như "Chưa chấm" ở màn chấm bài. */
+  private async countUngraded(
+    assignmentIds: Types.ObjectId[],
+  ): Promise<Map<string, number>> {
+    const rows = await this.submissionModel
+      .aggregate<{ _id: Types.ObjectId; count: number }>([
+        {
+          $match: {
+            assignmentId: { $in: assignmentIds },
+            graded: { $ne: true },
+          },
+        },
+        { $group: { _id: '$assignmentId', count: { $sum: 1 } } },
+      ])
+      .exec();
+    return new Map(rows.map((r) => [String(r._id), r.count]));
+  }
+
   /** Số học sinh đã có điểm của bài. */
   private async countGradedStudents(assignmentId: Types.ObjectId): Promise<number> {
     const ids = await this.gradeModel.distinct('studentId', { assignmentId }).exec();
@@ -153,7 +171,9 @@ export class AssignmentsService {
    * - Giáo viên: bài của mọi lớp đang dạy (ai tạo cũng được); lớp không dạy thì không thấy.
    * - Admin: giữ như cũ, bài do chính admin tạo.
    */
-  async findForManager(actor: Actor) {
+  async findForManager(
+    actor: Actor,
+  ): Promise<Array<Assignment & { ungradedCount: number }>> {
     let filter: Record<string, unknown>;
     if (actor.role === UserRole.Teacher) {
       const classIds = [...(await this.authz.getTaughtClassIds(actor))];
@@ -162,13 +182,18 @@ export class AssignmentsService {
     } else {
       filter = { createdBy: new Types.ObjectId(actor.id) };
     }
-    return this.assignmentModel
+    const assignments = await this.assignmentModel
       .find(filter)
       .populate('classId', 'name')
       .populate('subjectId', 'name')
       .populate('createdBy', 'name email')
       .sort({ createdAt: -1 })
       .exec();
+    const ungraded = await this.countUngraded(assignments.map((a) => a._id));
+    return assignments.map((a) => ({
+      ...a.toJSON(),
+      ungradedCount: ungraded.get(String(a._id)) ?? 0,
+    }));
   }
 
   /**
