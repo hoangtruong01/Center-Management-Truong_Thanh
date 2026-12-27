@@ -1,6 +1,6 @@
 # Triển khai Đợt 6
 
-> Trạng thái: **đã deploy 27/12/2026** (`da6658f`). **Chưa deploy**: môn học (mục 4), trùng lịch cố định và đổi giáo viên của lớp (CLS-09), từ chối điểm danh buổi đã nghỉ, điểm danh đúng ca cố định khi ngày đó có buổi khác.
+> Trạng thái: **đã deploy 27/12/2026** (`da6658f`). **Chưa deploy**: môn học (mục 4), trùng lịch cố định và đổi giáo viên của lớp (CLS-09), từ chối điểm danh buổi đã nghỉ, điểm danh đúng ca cố định khi ngày đó có buổi khác, từ chối ngoại lệ học bổng thì huỷ khoản thu, câu lỗi tiếng Việt thay cho tiếng Anh.
 >
 > Task trong đợt (BE): PLT-07 (chỉ `GET /health`), CLS-08 (danh sách lớn chia trang), CLS-09 (trùng lịch giáo viên với lịch cố định). Làm sau khi xong [Đợt 5](deploy-dot-5.md).
 

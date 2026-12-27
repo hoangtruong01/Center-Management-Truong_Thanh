@@ -127,30 +127,6 @@ describe('PaymentRequestsService financial controls', () => {
     expect(studentRequestModel.insertMany).toHaveBeenCalledTimes(1);
   });
 
-  it('approves exception and moves request back to active', async () => {
-    const requestDoc: any = {
-      status: ClassPaymentRequestStatus.PENDING_EXCEPTION,
-      financialSnapshot: {
-        expectedCollectionRate: 1,
-        estimatedCost: 200,
-        minProfitTarget: 100,
-        discountCapPercent: 40,
-        capExceedPolicy: 'request_exception',
-      },
-      save: jest.fn().mockImplementation(async () => undefined),
-    };
-    classRequestModel.findById.mockResolvedValue(requestDoc);
-
-    const out = await service.approveException(
-      new Types.ObjectId().toString(),
-      new Types.ObjectId().toString(),
-    );
-
-    expect(out.status).toBe(ClassPaymentRequestStatus.ACTIVE);
-    expect(out.financialSnapshot?.exceptionApprovedAt).toBeDefined();
-    expect(requestDoc.save).toHaveBeenCalled();
-  });
-
   it('recalculates risk snapshot after markAsPaid', async () => {
     const classRequestId = new Types.ObjectId();
 

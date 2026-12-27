@@ -210,7 +210,7 @@ export class UsersController {
 
     // Student và Parent chỉ có thể xem chính mình
 
-    throw new ForbiddenException('You can only view your own profile');
+    throw new ForbiddenException('Bạn chỉ xem được hồ sơ của chính mình');
   }
 
   @Patch(':id')

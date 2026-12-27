@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { NOT_ARCHIVED, assertNotArchived } from '../common/archive/archive';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model, Types } from 'mongoose';
+import { FilterQuery, Model, Types, UpdateQuery } from 'mongoose';
 import {
   ClassPaymentRequest,
   ClassPaymentRequestDocument,
@@ -26,6 +26,7 @@ import {
 } from './dto/create-class-payment-request.dto';
 import { ListClassPaymentRequestsDto } from './dto/list-class-payment-requests.dto';
 import { ClassPaymentSummaryDto } from './dto/class-payment-summary.dto';
+import { DEFAULT_REJECT_REASON } from './dto/reject-exception.dto';
 import { Page, paginate } from '../common/pagination/page-query';
 import { searchIn } from '../common/pagination/search';
 import { inBranch } from '../utils/branch-id';
@@ -105,6 +106,22 @@ export function alreadyCancelled(): ConflictException {
     code: 'PAYMENT_REQUEST_ALREADY_CANCELLED',
     message: 'Khoản thu này đã được huỷ',
   });
+}
+
+/** Vì sao khoản thu không duyệt hoặc từ chối ngoại lệ được nữa. */
+function whyNotPendingException(
+  request: Pick<ClassPaymentRequest, 'status' | 'financialSnapshot'>,
+): string {
+  const { exceptionApprovedAt, exceptionRejectedAt } =
+    request.financialSnapshot ?? {};
+  if (request.status === ClassPaymentRequestStatus.CANCELLED) {
+    return exceptionRejectedAt
+      ? 'Ngoại lệ của khoản thu này đã bị từ chối trước đó. Hãy tải lại danh sách.'
+      : 'Khoản thu này đã bị huỷ. Hãy tải lại danh sách.';
+  }
+  return exceptionApprovedAt
+    ? 'Ngoại lệ của khoản thu này đã được duyệt trước đó. Hãy tải lại danh sách.'
+    : 'Yêu cầu không ở trạng thái chờ ngoại lệ';
 }
 
 function notFound(): never {
@@ -625,67 +642,80 @@ export class PaymentRequestsService {
     classRequestId: string,
     adminId: string,
   ): Promise<ClassPaymentRequest> {
-    assertRequestId(classRequestId);
-    const request = await this.classRequestModel.findById(classRequestId);
-    if (!request) {
-      throw new NotFoundException('Không tìm thấy yêu cầu');
-    }
-
-    if (request.status !== ClassPaymentRequestStatus.PENDING_EXCEPTION) {
-      throw new BadRequestException('Yêu cầu không ở trạng thái chờ ngoại lệ');
-    }
-
-    request.status = ClassPaymentRequestStatus.ACTIVE;
-    if (request.financialSnapshot) {
-      request.financialSnapshot.exceptionApprovedAt = new Date();
-      request.financialSnapshot.exceptionApprovedBy = new Types.ObjectId(
-        adminId,
-      );
-      request.financialSnapshot.exceptionRejectedAt = undefined;
-      request.financialSnapshot.exceptionRejectedBy = undefined;
-      request.financialSnapshot.exceptionRejectedReason = undefined;
-      request.financialSnapshot.snapshotAt = new Date();
-    }
-    await request.save();
-    return request;
+    return this.decideException(
+      classRequestId,
+      { $set: { status: ClassPaymentRequestStatus.ACTIVE } },
+      {
+        exceptionApprovedAt: new Date(),
+        exceptionApprovedBy: new Types.ObjectId(adminId),
+      },
+    );
   }
 
+  /**
+   * Từ chối ngoại lệ là huỷ khoản thu: huỷ mọi khoản HS còn nợ, kể cả quá hạn; khoản đã PAID giữ
+   * nguyên. Trả kèm id các khoản HS đã huỷ để PaymentsService đóng giao dịch đang mở.
+   * Lỗi sau khi khoản của lớp đã huỷ thì chạy lại bằng cancelClassPaymentRequest.
+   */
   async rejectException(
     classRequestId: string,
     adminId: string,
     reason?: string,
-  ): Promise<ClassPaymentRequest> {
+  ): Promise<{ request: ClassPaymentRequest; cancelledRequestIds: string[] }> {
+    const audit = {
+      cancelledBy: new Types.ObjectId(adminId),
+      cancelledAt: new Date(),
+      cancelReason: reason ?? DEFAULT_REJECT_REASON,
+    };
+    const request = await this.decideException(
+      classRequestId,
+      {
+        $set: { status: ClassPaymentRequestStatus.CANCELLED, ...audit },
+        $unset: { activePeriodKey: 1 }, // FIN-03: được tạo lại cùng kỳ
+      },
+      {
+        exceptionRejectedAt: audit.cancelledAt,
+        exceptionRejectedBy: audit.cancelledBy,
+        ...(reason ? { exceptionRejectedReason: reason } : {}),
+      },
+    );
+    const { cancelledRequestIds } = await this.cancelStudentRequests(
+      request._id as Types.ObjectId,
+      audit,
+    );
+    return { request, cancelledRequestIds };
+  }
+
+  /**
+   * Duyệt hoặc từ chối khoản đang chờ ngoại lệ. Đổi trạng thái có điều kiện: hai admin bấm cùng
+   * lúc thì chỉ một người thắng, người kia nhận 400 nói rõ khoản đã được xử lý thế nào.
+   */
+  private async decideException(
+    classRequestId: string,
+    update: UpdateQuery<ClassPaymentRequest>,
+    decision: Partial<NonNullable<ClassPaymentRequest['financialSnapshot']>>,
+  ): Promise<ClassPaymentRequestDocument> {
     assertRequestId(classRequestId);
-    const request = await this.classRequestModel.findById(classRequestId);
-    if (!request) {
+    const found = await this.classRequestModel.findById(classRequestId);
+    if (!found) {
       throw new NotFoundException('Không tìm thấy yêu cầu');
     }
-
-    if (request.status !== ClassPaymentRequestStatus.PENDING_EXCEPTION) {
-      throw new BadRequestException('Yêu cầu không ở trạng thái chờ ngoại lệ');
-    }
-
-    request.status = ClassPaymentRequestStatus.CANCELLED;
-    request.activePeriodKey = undefined; // FIN-03: được tạo lại cùng kỳ
-    if (request.financialSnapshot) {
-      request.financialSnapshot.exceptionRejectedAt = new Date();
-      request.financialSnapshot.exceptionRejectedBy = new Types.ObjectId(
-        adminId,
-      );
-      request.financialSnapshot.exceptionRejectedReason = reason;
-      request.financialSnapshot.snapshotAt = new Date();
-    }
-
-    await this.studentRequestModel.updateMany(
-      {
-        classPaymentRequestId: new Types.ObjectId(classRequestId),
-        status: StudentPaymentRequestStatus.PENDING,
-      },
-      { status: StudentPaymentRequestStatus.CANCELLED },
+    // Khoản không có ảnh chụp tài chính (null) thì không ghi được trường con.
+    const snapshot = found.financialSnapshot
+      ? Object.fromEntries(
+          Object.entries({ ...decision, snapshotAt: new Date() }).map(
+            ([key, value]) => [`financialSnapshot.${key}`, value],
+          ),
+        )
+      : {};
+    const decided = await this.classRequestModel.findOneAndUpdate(
+      { _id: found._id, status: ClassPaymentRequestStatus.PENDING_EXCEPTION },
+      { ...update, $set: { ...update.$set, ...snapshot } },
+      { new: true },
     );
-
-    await request.save();
-    return request;
+    if (decided) return decided;
+    const current = await this.classRequestModel.findById(classRequestId);
+    throw new BadRequestException(whyNotPendingException(current ?? found));
   }
 
   // ==================== STUDENT METHODS ====================

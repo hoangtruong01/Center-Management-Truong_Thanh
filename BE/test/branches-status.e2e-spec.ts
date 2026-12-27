@@ -130,7 +130,9 @@ describe('Branches: đồng bộ status / isActive (e2e)', () => {
 
   it('id sai định dạng => 404 (không phải 500)', async () => {
     await patch('abc', { name: 'x' }).expect(404);
-    await http().get('/branches/abc').set(auth()).expect(404);
+    const res = await http().get('/branches/abc').set(auth()).expect(404);
+    // Web hiện nguyên câu này cho quản trị.
+    expect(res.body.message).toBe('Không tìm thấy cơ sở');
   });
 
   it('id đúng định dạng nhưng không có => 404', async () => {

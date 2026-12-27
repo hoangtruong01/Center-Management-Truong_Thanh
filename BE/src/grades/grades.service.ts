@@ -161,7 +161,7 @@ export class GradesService {
       .exec();
 
     if (!classDoc) {
-      throw new NotFoundException('Class not found');
+      throw new NotFoundException('Không tìm thấy lớp học');
     }
 
     // Lấy điểm đã chấm cho grading sheet này

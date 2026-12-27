@@ -14,7 +14,6 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { PaymentRequestsService } from './payment-requests.service';
 import { CreateClassPaymentRequestDto } from './dto/create-class-payment-request.dto';
-import { RejectExceptionDto } from './dto/reject-exception.dto';
 import { ListClassPaymentRequestsDto } from './dto/list-class-payment-requests.dto';
 import { ClassPaymentSummaryDto } from './dto/class-payment-summary.dto';
 import { PagedQuery } from '../common/pagination/page-query';
@@ -85,15 +84,7 @@ export class PaymentRequestsController {
     return this.service.approveException(id, req.user._id);
   }
 
-  @Patch('class/:id/exception/reject')
-  @Roles(UserRole.Admin)
-  async rejectClassRequestException(
-    @Param('id') id: string,
-    @Request() req,
-    @Body() dto: RejectExceptionDto,
-  ) {
-    return this.service.rejectException(id, req.user._id, dto.reason);
-  }
+  // PATCH class/:id/exception/reject cũng nằm ở đó: từ chối là huỷ khoản thu.
 
   @Get('my')
   @Roles(UserRole.Student)

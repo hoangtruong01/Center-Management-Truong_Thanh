@@ -73,21 +73,23 @@ export class BranchesService {
   }
 
   async findOne(id: string) {
-    if (!isObjectIdString(id)) throw new NotFoundException('Branch not found');
+    if (!isObjectIdString(id))
+      throw new NotFoundException('Không tìm thấy cơ sở');
     const branch = await this.branchModel.findById(id).exec();
-    if (!branch) throw new NotFoundException('Branch not found');
+    if (!branch) throw new NotFoundException('Không tìm thấy cơ sở');
     return branch;
   }
 
   async update(id: string, dto: UpdateBranchDto) {
-    if (!isObjectIdString(id)) throw new NotFoundException('Branch not found');
+    if (!isObjectIdString(id))
+      throw new NotFoundException('Không tìm thấy cơ sở');
     const updated = await this.branchModel
       .findByIdAndUpdate(id, this.syncStatusFlags(dto, id), {
         new: true,
         runValidators: true,
       })
       .exec();
-    if (!updated) throw new NotFoundException('Branch not found');
+    if (!updated) throw new NotFoundException('Không tìm thấy cơ sở');
     return updated;
   }
 
@@ -96,9 +98,10 @@ export class BranchesService {
    * Xoá sẽ làm các bản ghi đó trỏ tới cơ sở không còn tồn tại; nên chuyển sang "Tạm ngưng".
    */
   async remove(id: string) {
-    if (!isObjectIdString(id)) throw new NotFoundException('Branch not found');
+    if (!isObjectIdString(id))
+      throw new NotFoundException('Không tìm thấy cơ sở');
     const exists = await this.branchModel.exists({ _id: id });
-    if (!exists) throw new NotFoundException('Branch not found');
+    if (!exists) throw new NotFoundException('Không tìm thấy cơ sở');
 
     const inUse = await this.countBranchUsage(id);
     if (Object.values(inUse).some((n) => n > 0)) {

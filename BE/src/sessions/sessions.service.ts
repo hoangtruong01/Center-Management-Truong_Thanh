@@ -1572,13 +1572,13 @@ export class SessionsService {
 
     const classDoc = await this.classModel.findById(classId).exec();
     if (!classDoc) {
-      throw new NotFoundException('Class not found');
+      throw new NotFoundException('Không tìm thấy lớp học');
     }
 
     assertNotArchived('class', classDoc);
 
     if (!classDoc.schedule || classDoc.schedule.length === 0) {
-      throw new BadRequestException('Class has no schedule defined');
+      throw new BadRequestException('Lớp chưa có lịch học cố định');
     }
 
     const inRange = {
@@ -1667,7 +1667,7 @@ export class SessionsService {
       .lean()
       .exec();
     if (!classDoc) {
-      throw new NotFoundException('Class not found');
+      throw new NotFoundException('Không tìm thấy lớp học');
     }
     assertNotArchived('class', classDoc);
 
@@ -2963,7 +2963,7 @@ export class SessionsService {
       .populate(MOVE_REQUEST_POPULATE)
       .exec();
 
-    if (!session) throw new NotFoundException('Session not found');
+    if (!session) throw new NotFoundException('Không tìm thấy buổi học');
     return session;
   }
 }

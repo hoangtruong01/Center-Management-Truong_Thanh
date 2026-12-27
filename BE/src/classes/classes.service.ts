@@ -400,19 +400,21 @@ export class ClassesService {
 
   /** Dùng nội bộ (approvals, imports...), không kiểm quyền. Route dùng findOneForActor. */
   async findOne(id: string): Promise<ClassEntity> {
-    if (!isObjectIdString(id)) throw new NotFoundException('Class not found');
+    if (!isObjectIdString(id))
+      throw new NotFoundException('Không tìm thấy lớp học');
     const doc = await this.classModel
       .findById(id)
       .populate('teacherId', 'name email')
       .populate('branchId', 'name')
       .populate('studentIds', 'name email role branchId')
       .exec();
-    if (!doc) throw new NotFoundException('Class not found');
+    if (!doc) throw new NotFoundException('Không tìm thấy lớp học');
     return doc;
   }
 
   async update(id: string, dto: UpdateClassDto): Promise<ClassEntity> {
-    if (!isObjectIdString(id)) throw new NotFoundException('Class not found');
+    if (!isObjectIdString(id))
+      throw new NotFoundException('Không tìm thấy lớp học');
     const existing = await this.classModel
       .findById(id)
       .select(
@@ -420,7 +422,7 @@ export class ClassesService {
       )
       .lean()
       .exec();
-    if (!existing) throw new NotFoundException('Class not found');
+    if (!existing) throw new NotFoundException('Không tìm thấy lớp học');
     // Lớp đã lưu trữ chỉ đổi được giáo viên: giáo viên cũ đã nghỉ thì phải đổi rồi mới khôi phục.
     const changed = Object.entries(dto).filter(([, v]) => v !== undefined);
     if (!dto.teacherId || changed.length > 1) {
@@ -491,7 +493,7 @@ export class ClassesService {
         .select('studentIds +enrollments')
         .lean()
         .exec();
-      if (!current) throw new NotFoundException('Class not found');
+      if (!current) throw new NotFoundException('Không tìm thấy lớp học');
       const before = this.memberIds(current);
       const rowOf = new Map(
         (current.enrollments ?? []).map((r) => [String(r.studentId), r]),
@@ -526,7 +528,7 @@ export class ClassesService {
       .populate('branchId', 'name')
       .populate('studentIds', 'name email role branchId')
       .exec();
-    if (!updated) throw new NotFoundException('Class not found');
+    if (!updated) throw new NotFoundException('Không tìm thấy lớp học');
     return updated;
   }
 
@@ -678,7 +680,7 @@ export class ClassesService {
         .select('studentIds maxStudents archivedAt')
         .lean()
         .exec();
-      if (!cls) throw new NotFoundException('Class not found');
+      if (!cls) throw new NotFoundException('Không tìm thấy lớp học');
       assertNotArchived('class', cls);
       const members = this.memberIds(cls);
       waiting = waiting.filter((id) => !members.has(id));
@@ -779,9 +781,9 @@ export class ClassesService {
   ): Promise<ClassEntity> {
     const studentId = rawStudentId.toLowerCase();
     if (!isObjectIdString(classId))
-      throw new NotFoundException('Class not found');
+      throw new NotFoundException('Không tìm thấy lớp học');
     const classDoc = await this.classModel.findById(classId).exec();
-    if (!classDoc) throw new NotFoundException('Class not found');
+    if (!classDoc) throw new NotFoundException('Không tìm thấy lớp học');
     assertNotArchived('class', classDoc);
     await this.assertAllStudents([studentId]);
     await this.assertUsersNotArchived([studentId]);
@@ -808,9 +810,9 @@ export class ClassesService {
     studentId: string,
   ): Promise<ClassEntity> {
     if (!isObjectIdString(classId))
-      throw new NotFoundException('Class not found');
+      throw new NotFoundException('Không tìm thấy lớp học');
     const classDoc = await this.classModel.findById(classId).exec();
-    if (!classDoc) throw new NotFoundException('Class not found');
+    if (!classDoc) throw new NotFoundException('Không tìm thấy lớp học');
     assertNotArchived('class', classDoc);
 
     await this.pullStudent(classId, studentId);
@@ -824,9 +826,9 @@ export class ClassesService {
     studentIds: string[],
   ): Promise<AddStudentsResult> {
     if (!isObjectIdString(classId))
-      throw new NotFoundException('Class not found');
+      throw new NotFoundException('Không tìm thấy lớp học');
     const classDoc = await this.classModel.findById(classId).exec();
-    if (!classDoc) throw new NotFoundException('Class not found');
+    if (!classDoc) throw new NotFoundException('Không tìm thấy lớp học');
     assertNotArchived('class', classDoc);
     const ids = [...new Set(studentIds.map((id) => id.toLowerCase()))];
     await this.assertAllStudents(ids);

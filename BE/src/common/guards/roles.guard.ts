@@ -24,10 +24,10 @@ export class RolesGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<RequestWithUser>();
     const user = request.user;
     if (!user) {
-      throw new ForbiddenException('Missing authenticated user');
+      throw new ForbiddenException('Bạn cần đăng nhập để tiếp tục');
     }
     if (!requiredRoles.includes(user.role)) {
-      throw new ForbiddenException('Insufficient role');
+      throw new ForbiddenException('Bạn không có quyền thực hiện thao tác này');
     }
     return true;
   }
