@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import LoginPage from "@/components/pages/login-page";
-import StudentDashboard from "@/components/dashboards/student-dashboard";
 import ParentDashboard from "@/components/dashboards/parent-dashboard";
 import { toDashboardUser } from "@/lib/dashboard-user";
 import { NAV } from "@/lib/navigation";
@@ -53,9 +52,6 @@ export default function Home() {
 
   return (
     <div>
-      {user.role === "student" && (
-        <StudentDashboard user={currentUser} onLogout={handleLogout} />
-      )}
       {user.role === "parent" && (
         <ParentDashboard user={currentUser} onLogout={handleLogout} />
       )}
