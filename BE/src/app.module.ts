@@ -6,6 +6,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AppConfigController } from './app-config/app-config.controller';
 import { AuthModule } from './auth/auth.module';
 import { AuthzModule } from './common/authz/authz.module';
 import { UsersModule } from './users/users.module';
@@ -13,8 +14,8 @@ import { ClassesModule } from './classes/classes.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { AttendanceModule } from './attendance/attendance.module';
 import { AssessmentsModule } from './assessments/assessments.module';
-import { GoalsModule } from './goals/goals.module';
-import { TuitionModule } from './tuition/tuition.module';
+// DAT-02: GoalsModule và TuitionModule tạm gỡ (lộ dữ liệu, không client nào gọi).
+// Code giữ trong src/goals, src/tuition; dữ liệu goals/invoices giữ nguyên.
 import { NotificationsModule } from './notifications/notifications.module';
 import { ChatModule } from './chat/chat.module';
 import { FeedbackModule } from './feedback/feedback.module';
@@ -83,8 +84,6 @@ const isTestEnv = process.env.NODE_ENV === 'test';
     AssignmentsModule,
     SubmissionsModule,
     GradesModule,
-    GoalsModule,
-    TuitionModule,
     NotificationsModule,
     ChatModule,
     FeedbackModule,
@@ -102,7 +101,7 @@ const isTestEnv = process.env.NODE_ENV === 'test';
     ReportsModule,
   ],
 
-  controllers: [AppController],
+  controllers: [AppController, AppConfigController],
   providers: [
     AppService,
     {

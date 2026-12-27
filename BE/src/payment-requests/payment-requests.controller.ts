@@ -3,12 +3,13 @@ import {
   Get,
   Post,
   Patch,
-  Delete,
   Body,
   Param,
   Query,
   UseGuards,
   Request,
+  Headers,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { PaymentRequestsService } from './payment-requests.service';
@@ -34,14 +35,26 @@ export class PaymentRequestsController {
   async createClassPaymentRequest(
     @Request() req,
     @Body() dto: CreateClassPaymentRequestDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.service.createClassPaymentRequest(dto, req.user._id);
+    const key = idempotencyKey?.trim();
+    if (key !== undefined && (key.length === 0 || key.length > 100)) {
+      throw new BadRequestException('Idempotency-Key cần từ 1 đến 100 ký tự');
+    }
+    return this.service.createClassPaymentRequest(dto, req.user._id, key);
   }
 
   @Get('class')
   @Roles(UserRole.Admin)
-  async getClassPaymentRequests(@Query('classId') classId?: string) {
-    return this.service.getClassPaymentRequests(classId);
+  async getClassPaymentRequests(
+    @Query('classId') classId?: string,
+    // FIN-01.WEB: "true" thì trả cả khoản đã huỷ (kèm người huỷ, lý do). Mặc định như cũ.
+    @Query('includeCancelled') includeCancelled?: string,
+  ) {
+    return this.service.getClassPaymentRequests(
+      classId,
+      includeCancelled === 'true',
+    );
   }
 
   @Get('class/:classRequestId/students')
@@ -52,11 +65,7 @@ export class PaymentRequestsController {
     return this.service.getStudentsByClassRequest(classRequestId);
   }
 
-  @Delete('class/:id')
-  @Roles(UserRole.Admin)
-  async cancelClassRequest(@Param('id') id: string) {
-    return this.service.cancelClassPaymentRequest(id);
-  }
+  // DELETE class/:id (huỷ khoản thu) nằm ở payments/class-payment-cancel.controller.ts (FIN-01).
 
   @Patch('class/:id/exception/approve')
   @Roles(UserRole.Admin)

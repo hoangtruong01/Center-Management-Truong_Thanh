@@ -24,6 +24,7 @@
     "sessions:approve-admin": "node dist/scripts/approve-admin-sessions.js",
     "submissions:orphans": "node dist/scripts/submission-orphans.js",
     "branches:sync-status": "node dist/scripts/branches-sync-status.js",
+    "payment-requests:backfill-period": "node dist/scripts/payment-requests-backfill-period.js",
     "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\" --fix",
     "test": "jest",
     "test:watch": "jest --watch",

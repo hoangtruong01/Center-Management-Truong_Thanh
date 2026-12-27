@@ -1,4 +1,5 @@
 import api from "../api"
+import { logError } from "@/lib/log";
 
 export const notificationService = {
     delete: async (id: string) => {
@@ -6,7 +7,7 @@ export const notificationService = {
             const response = await api.delete(`/notifications/${id}`);
             return response.data;
         } catch (error) {
-            console.error("Lỗi xóa thông báo:", error);
+            logError("Lỗi xóa thông báo:", error);
             throw error;
         }
     },
@@ -15,7 +16,7 @@ export const notificationService = {
             const response = await api.delete("/notifications");
             return response.data;
         } catch (error) {
-            console.error("Lỗi xóa tất cả thông báo:", error);
+            logError("Lỗi xóa tất cả thông báo:", error);
             throw error;
         }
     },

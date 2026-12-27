@@ -26,7 +26,6 @@ const KNOWN_UNMARKED: string[] = [
   // Chủ: tab BE (xem BE/docs/sec-04-phan-quyen.md). Đánh dấu xong route nào thì xoá dòng đó.
   'GET /branches/:id',
   'GET /payment-requests/:id',
-  'GET /tuition',
 ];
 
 type Route = { key: string; marked: boolean; jwt: boolean };

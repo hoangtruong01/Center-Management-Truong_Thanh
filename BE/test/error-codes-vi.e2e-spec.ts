@@ -197,7 +197,7 @@ describe('Lỗi tiếng Việt kèm mã cố định: bài tập, bài nộp (e2
           'Lớp học không hợp lệ',
           'Loại bài không hợp lệ (chỉ nhận assignment hoặc test)',
           'Vui lòng chọn hạn nộp',
-          'Điểm tối đa không được nhỏ hơn 0',
+          'Điểm tối đa phải lớn hơn 0',
         ]),
       );
       // Không còn câu mặc định tiếng Anh của class-validator

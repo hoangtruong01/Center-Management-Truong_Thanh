@@ -30,12 +30,14 @@ describe('Khởi tạo database mới (e2e)', () => {
     if (mongo) await mongo.stop();
   });
 
-  it('db:indexes --all phủ mọi model trong registry, mặc định chỉ 4 model Đợt 1', () => {
+  it('db:indexes --all phủ mọi model trong registry, mặc định chỉ model Đợt 1 + Đợt 3', () => {
     expect(indexTargets(false).map((t) => t.modelName)).toEqual([
       'Session',
       'Attendance',
       'Notification',
       'Payment',
+      'ClassPaymentRequest', // Đợt 3 (FIN-03)
+      'InviteToken', // Đợt 3 (DAT-01)
     ]);
     const all = indexTargets(true).map((t) => t.modelName);
     expect(new Set(all).size).toBe(all.length);

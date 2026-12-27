@@ -46,9 +46,13 @@ export interface FinanceOverview {
   summary: {
     totalRevenue: number;
     totalPaymentsCount: number;
-    vnpayRevenue: number;
+    /** @deprecated FIN-02: BE sẽ gỡ, dùng payosRevenue / byMethod.PAYOS. */
+    vnpayRevenue?: number;
+    payosRevenue?: number;
     cashRevenue: number;
-    scholarshipRevenue: number;
+    /** @deprecated FIN-02: học bổng không phải doanh thu, dùng scholarshipAmount. */
+    scholarshipRevenue?: number;
+    scholarshipAmount?: number;
     previousPeriodRevenue?: number;
     growthRate?: number;
   };

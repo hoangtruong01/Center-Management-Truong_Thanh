@@ -22,6 +22,7 @@ import {
   type StudentConflicts,
 } from "@/lib/stores/schedule-store";
 import StudentConflictList from "./student-conflict-list";
+import { logError } from "@/lib/log";
 
 const LOOKBACK_DAYS = 30; // buổi chờ duyệt đã quá giờ vẫn hiện để admin từ chối
 const LOOKAHEAD_DAYS = 60;
@@ -117,7 +118,7 @@ export default function PendingSessionsPanel({
       );
       setConflicts(Object.fromEntries(entries));
     } catch (err) {
-      console.error("Không tải được buổi chờ duyệt:", err);
+      logError("Không tải được buổi chờ duyệt:", err);
       setItems([]);
     } finally {
       setLoading(false);

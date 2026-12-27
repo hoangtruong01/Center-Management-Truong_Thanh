@@ -14,6 +14,7 @@ import {
   Cell,
 } from "recharts";
 import ExpenseModal from "@/components/modals/expense-modal";
+import RevenueByMethod, { vnYearRange } from "@/components/admin/finance/revenue-by-method";
 
 interface FinanceTabProps {
   selectedBranch: string;
@@ -301,6 +302,19 @@ export default function FinanceTab({
                 </table>
               </div>
             </Card>
+          </div>
+
+          {/* FIN-02: doanh thu theo phương thức, cùng năm đang xem */}
+          <div className="mb-6">
+            <RevenueByMethod
+              {...vnYearRange(selectedYear)}
+              periodLabel={`Năm ${selectedYear}`}
+              scopeNote={
+                selectedBranch === "ALL"
+                  ? undefined
+                  : "Phần chia theo phương thức đang tính cho toàn trung tâm, chưa lọc theo cơ sở."
+              }
+            />
           </div>
 
           {/* Charts */}

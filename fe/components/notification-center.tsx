@@ -8,6 +8,7 @@ import socketService, {
   NOTIFICATION_NEW_EVENT,
   type NotificationRealtimePayload,
 } from "@/lib/socket";
+import { logError } from "@/lib/log";
 
 export default function NotificationCenter({ userRole }: { userRole: string }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -25,7 +26,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
   } = useNotificationsStore();
 
   useEffect(() => {
-    fetchNotifications().catch(console.error);
+    fetchNotifications().catch(logError);
   }, [fetchNotifications]);
 
   // Thông báo thời gian thực: thêm ngay vào danh sách và số đếm.
@@ -38,7 +39,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
       (payload: NotificationRealtimePayload) => addIncoming(payload),
     );
     const offConnect = socketService.subscribe("connect", () => {
-      if (connectedOnce) fetchNotifications().catch(console.error);
+      if (connectedOnce) fetchNotifications().catch(logError);
       connectedOnce = true;
     });
     return () => {
@@ -67,7 +68,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
     try {
       await markAsRead(id);
     } catch (error) {
-      console.error("Failed to mark notification as read", error);
+      logError("Failed to mark notification as read", error);
     }
   };
 
@@ -75,7 +76,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
     try {
       await deleteNotification(id);
     } catch (error) {
-      console.error("Failed to delete notification", error);
+      logError("Failed to delete notification", error);
     }
   };
 
@@ -83,7 +84,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
     try {
       await markAllAsRead();
     } catch (error) {
-      console.error("Failed to mark all as read", error);
+      logError("Failed to mark all as read", error);
     }
   };
 
@@ -92,7 +93,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
       try {
         await clearAll();
       } catch (error) {
-        console.error("Failed to delete all notifications", error);
+        logError("Failed to delete all notifications", error);
       }
     }
   };

@@ -83,6 +83,16 @@ export class StudentPaymentRequest {
 
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Payment' })
   paymentId?: Types.ObjectId;
+
+  // FIN-01: ai huỷ, lúc nào, lý do
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
+  cancelledBy?: Types.ObjectId;
+
+  @Prop()
+  cancelledAt?: Date;
+
+  @Prop()
+  cancelReason?: string;
 }
 
 export const StudentPaymentRequestSchema = SchemaFactory.createForClass(

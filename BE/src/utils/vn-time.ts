@@ -121,3 +121,30 @@ export function formatVnDate(input: Date | string | number): string {
   const [y, m, d] = vnDateKey(input).split('-');
   return `${d}/${m}/${y}`;
 }
+
+/** "YYYY-MM" (tháng theo giờ VN) của một thời điểm. */
+export function vnMonthKey(input: Date | string | number): string {
+  return vnDateKey(input).slice(0, 7);
+}
+
+/**
+ * Mốc 00:00 giờ VN ngày 1 của tháng (month: 1..12). Tháng ngoài khoảng được dồn sang năm
+ * trước/sau (vd. month = 13 là tháng 1 năm sau), tiện tính mốc "tháng sau".
+ */
+export function startOfMonthVN(year: number, month: number): Date {
+  return new Date(Date.UTC(year, month - 1, 1) - VN_OFFSET_MS);
+}
+
+/** Mốc 00:00 giờ VN ngày 1/1 của năm. */
+export function startOfYearVN(year: number): Date {
+  return startOfMonthVN(year, 1);
+}
+
+/** Năm và tháng (1..12) theo giờ VN của một thời điểm. */
+export function vnYearMonth(input: Date | string | number): {
+  year: number;
+  month: number;
+} {
+  const [y, m] = vnMonthKey(input).split('-').map(Number);
+  return { year: y, month: m };
+}

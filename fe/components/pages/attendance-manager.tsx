@@ -19,6 +19,7 @@ import { AlertCircle, Phone, CheckCircle2, XCircle, Clock, UserCheck, CircleDash
 import { toLocalDateString } from "@/lib/date";
 import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
 import { ATTENDANCE_RATE_HINT, formatAttendanceRate } from "@/lib/attendance-rate";
+import { logError } from "@/lib/log";
 
 interface AttendanceDetailModalProps {
   classData: Class;
@@ -86,7 +87,7 @@ function AttendanceDetailModal({
         if (recordsRes.status === "rejected") throw recordsRes.reason;
         const existingRecords = recordsRes.value.data || [];
         if (summaryRes.status === "rejected") {
-          console.error("Error fetching per-student summary:", summaryRes.reason);
+          logError("Error fetching per-student summary:", summaryRes.reason);
         }
         const statsByStudent = new Map<string, StudentAttendanceSummary>(
           summaryRes.status === "fulfilled"
@@ -116,7 +117,7 @@ function AttendanceDetailModal({
 
         setAttendanceData(studentsWithStats);
       } catch (error) {
-        console.error("Error fetching attendance details:", error);
+        logError("Error fetching attendance details:", error);
       } finally {
         setIsLoading(false);
       }
@@ -247,14 +248,14 @@ export default function AttendanceManager() {
       .then((data) => {
         if (!cancelled) setAlerts(data);
       })
-      .catch((error) => console.error("Error fetching attendance alerts:", error));
+      .catch((error) => logError("Error fetching attendance alerts:", error));
     fetchClassAttendanceSummary({ branchId })
       .then((data) => {
         if (cancelled) return;
         setClassSummary(Object.fromEntries(data.items.map((item) => [item.classId, item])));
       })
       .catch((error) => {
-        console.error("Error fetching class attendance summary:", error);
+        logError("Error fetching class attendance summary:", error);
         // Lỗi thì thôi báo "đang tải"; thẻ lớp hiện "—" và "chưa có số liệu".
         if (!cancelled) setClassSummary({});
       });

@@ -13,6 +13,7 @@ import {
   type Incident,
   type IncidentStatus,
 } from "@/lib/stores/incidents-store";
+import { logError } from "@/lib/log";
 
 interface IncidentDetailModalProps {
   incident: Incident;
@@ -282,7 +283,7 @@ export default function IncidentsManager() {
       await deleteIncident(id);
       handleRefresh();
     } catch (err) {
-      console.error(err);
+      logError(err);
     }
   };
 

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { logError } from "@/lib/log";
 
 /**
  * Dòng bảng xếp hạng. Học sinh/phụ huynh chỉ nhận rank, studentName, điểm (hoặc tỉ lệ
@@ -142,7 +143,7 @@ export const useLeaderboardStore = create<LeaderboardState>((set) => ({
       const res = await api.get("/grades/leaderboard/my-rank");
       set({ myRank: res.data });
     } catch (error: any) {
-      console.error("Failed to fetch my rank:", error);
+      logError("Failed to fetch my rank:", error);
     }
   },
 

@@ -123,6 +123,34 @@ describe('Auth: quên mật khẩu + liên hệ admin (e2e)', () => {
       expect(await approvals.countDocuments({ type: ApprovalType.Contact })).toBe(1);
     });
 
+    const last = () =>
+      approvals.findOne({ type: ApprovalType.Contact }).sort({ _id: -1 }).lean() as Promise<any>;
+
+    it.each([
+      ['chỉ số điện thoại', { email: undefined, phone: '090 123 4567' }, 'email'],
+      ['số điện thoại, email là chuỗi rỗng', { email: ' ', phone: '0901234567' }, 'email'],
+      ['chỉ email', { phone: undefined }, 'phone'],
+      ['email, số điện thoại là chuỗi rỗng', { phone: '' }, 'phone'],
+    ])('%s => 201, không lưu trường bỏ trống', async (_name, body, missing) => {
+      await contact(body).expect(201);
+      const { metadata } = await last();
+      expect(metadata).not.toHaveProperty(missing);
+      const kept = missing === 'email' ? 'phone' : 'email';
+      expect(metadata[kept]).toBe((body as any)[kept] ?? (valid as any)[kept]);
+    });
+
+    it.each([
+      ['thiếu cả hai', { email: undefined, phone: undefined }],
+      ['cả hai rỗng', { email: '', phone: '  ' }],
+    ])('%s => 400', async (_name, body) => {
+      const res = await contact(body).expect(400);
+      expect(res.body.message).toBe('Vui lòng nhập số điện thoại hoặc email');
+    });
+
+    it('email sai định dạng => 400 dù có số điện thoại', async () => {
+      await contact({ email: 'khong-phai-email' }).expect(400);
+    });
+
     it.each([
       ['name', 'n'.repeat(CONTACT_NAME_MAX + 1)],
       ['phone', '1'.repeat(CONTACT_PHONE_MAX + 1)],

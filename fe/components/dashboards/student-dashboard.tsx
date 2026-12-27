@@ -18,6 +18,7 @@ import "react-toastify/dist/ReactToastify.css";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import StudentAssignmentsTab from "@/components/student/assignments/student-assignments-tab";
 import ChatWindow from "@/components/chat-window";
 import NotificationCenter from "@/components/notification-center";
 import IncidentReportModal from "@/components/pages/incident-report-modal";
@@ -46,6 +47,7 @@ import {
   occurrenceAttendance,
   type OccurrenceAttendance,
 } from "@/lib/attendance/occurrence-status";
+import { logError } from "@/lib/log";
 
 // Helper functions for week navigation
 const getStartOfWeek = (date: Date): Date => {
@@ -826,13 +828,13 @@ export default function StudentDashboard({
                 );
               rankings[classId as string] = rankInfo;
             } catch (err) {
-              console.error(`Failed to fetch rank for class ${classId}`, err);
+              logError(`Failed to fetch rank for class ${classId}`, err);
             }
           }
           setClassRankings(rankings);
         }
       } catch (err) {
-        console.error("Failed to fetch student grades", err);
+        logError("Failed to fetch student grades", err);
       }
     };
     fetchGrades();
@@ -1030,10 +1032,9 @@ export default function StudentDashboard({
         if (userId) {
           const response = await api.get(`/users/${userId}`);
           setFullUserDetails(response.data);
-          console.log("Data của user:", response.data);
         }
       } catch (error) {
-        console.error("Failed to fetch full user details:", error);
+        logError("Failed to fetch full user details:", error);
       }
     };
     fetchFullUserDetails();
@@ -1057,7 +1058,7 @@ export default function StudentDashboard({
         const response = await api.get("/documents/for-student");
         setStudentDocuments(response.data);
       } catch (error) {
-        console.error("Failed to fetch documents:", error);
+        logError("Failed to fetch documents:", error);
       } finally {
         setDocumentsLoading(false);
       }
@@ -1302,44 +1303,27 @@ export default function StudentDashboard({
     return schedule;
   }, [selectedWeekStart, dashboardData, attendanceRecords]);
 
-  // Debug: log attendance records
-  useEffect(() => {
-    if (attendanceRecords.length > 0) {
-      console.log("Attendance Records loaded:", attendanceRecords);
-      attendanceRecords.forEach((r) => {
-        const session = r.sessionId as any;
-        console.log("Record:", {
-          status: r.status,
-          sessionId: r.sessionId,
-          sessionStartTime: session?.startTime,
-          sessionClassId: session?.classId,
-          createdAt: r.createdAt,
-        });
-      });
-    }
-  }, [attendanceRecords]);
 
   useEffect(() => {
     // Fetch dashboard data when component mounts
     const studentId = authUser?._id || user.id;
     if (studentId) {
-      fetchDashboardData(studentId).catch(console.error);
+      fetchDashboardData(studentId).catch(logError);
       // Fetch attendance records for this student
-      fetchAttendance({ studentId }).catch(console.error);
+      fetchAttendance({ studentId }).catch(logError);
       // Fetch attendance streak
       api
         .get("/attendance/streak", { params: { studentId } })
         .then((res) => setAttendanceStreak(res.data))
-        .catch(console.error);
+        .catch(logError);
       // Bảng xếp hạng: server tự lọc theo cơ sở của học sinh (gửi cơ sở khác => 403),
       // nên không gửi branchId. HS chỉ nhận tối đa 20 dòng.
-      fetchLeaderboard({ limit: 20 }).catch(console.error);
+      fetchLeaderboard({ limit: 20 }).catch(logError);
       // Fetch my rank
-      fetchMyRank().catch(console.error);
+      fetchMyRank().catch(logError);
       // Fetch real teacher contacts
-      fetchAvailableUsers().catch(console.error);
+      fetchAvailableUsers().catch(logError);
     }
-    console.log("studentId: ", studentId);
   }, [
     authUser,
     user.id,
@@ -1595,6 +1579,12 @@ export default function StudentDashboard({
               className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
             >
               📅 Lịch học
+            </TabsTrigger>
+            <TabsTrigger
+              value="assignments"
+              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
+            >
+              📝 Bài tập
             </TabsTrigger>
             <TabsTrigger
               value="progress"
@@ -2227,6 +2217,11 @@ export default function StudentDashboard({
                 })}
               </div>
             </Card>
+          </TabsContent>
+
+          {/* LRN-01: xem và nộp bài tập */}
+          <TabsContent value="assignments" className="mt-6">
+            <StudentAssignmentsTab />
           </TabsContent>
 
           <TabsContent value="progress" className="mt-6">

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -157,6 +158,13 @@ export class PaymentsController {
   ) {
     const from = fromDate ? new Date(fromDate) : undefined;
     const to = toDate ? new Date(toDate) : undefined;
+    if (
+      (from && Number.isNaN(from.getTime())) ||
+      (to && Number.isNaN(to.getTime())) ||
+      (from && to && from > to)
+    ) {
+      throw new BadRequestException('Khoảng ngày không hợp lệ');
+    }
     return this.paymentsService.getFinanceOverview(from, to);
   }
 
@@ -181,7 +189,7 @@ export class PaymentsController {
     return this.paymentsService.resolveReconciliation(
       id,
       req.user._id.toString(),
-      dto.note,
+      dto,
     );
   }
 

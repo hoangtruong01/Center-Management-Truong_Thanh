@@ -1,6 +1,7 @@
 // Documents Store - Quản lý tài liệu học tập
 import { create } from "zustand";
 import api from "@/lib/api";
+import { logError } from "@/lib/log";
 
 export type DocumentVisibility = "class" | "community";
 
@@ -141,14 +142,6 @@ export const useDocumentsStore = create<DocumentsState>((set, get) => ({
         formData.append("visibility", data.visibility);
       }
 
-      console.log("Uploading document:", {
-        fileName: file.name,
-        fileSize: file.size,
-        title: data.title,
-        classIds: data.classIds,
-        visibility: data.visibility,
-      });
-
       const response = await api.post("/documents/upload", formData, {
         headers: {
           "Content-Type": "multipart/form-data",
@@ -161,7 +154,7 @@ export const useDocumentsStore = create<DocumentsState>((set, get) => ({
       }));
       return newDoc;
     } catch (error: any) {
-      console.error("Upload error details:", error.response || error);
+      logError("Upload error details:", error.response || error);
       const message =
         error.response?.data?.message || "Lỗi khi tải lên tài liệu";
       set({ error: message, isLoading: false });

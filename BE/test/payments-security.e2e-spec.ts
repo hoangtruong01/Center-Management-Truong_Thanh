@@ -516,7 +516,7 @@ describe('Payments security (e2e)', () => {
         `/payments/admin/${oldPayment._id.toString()}/reconciliation/resolve`,
       )
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ note: 'Đã hoàn 1.500.000đ' })
+      .send({ note: 'Đã hoàn 1.500.000đ', outcome: 'refunded' })
       .expect(201);
 
     const resolved = await paymentModel.findById(oldPayment._id);

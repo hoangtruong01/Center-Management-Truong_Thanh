@@ -65,6 +65,17 @@ export class ResolveReconciliationDto {
   @IsNotEmpty()
   @MaxLength(500)
   note: string;
+
+  @IsIn(['kept', 'refunded'], {
+    message: 'Cần chọn kết quả đối soát: đã hoàn tiền hoặc giữ tiền',
+  })
+  outcome: 'kept' | 'refunded';
+
+  /** Chỉ dùng với outcome = refunded; bỏ trống = hoàn toàn bộ. Trần là số tiền giao dịch. */
+  @IsOptional()
+  @IsInt({ message: 'Số tiền hoàn phải là số nguyên' })
+  @Min(1, { message: 'Số tiền hoàn phải lớn hơn 0' })
+  refundedAmount?: number;
 }
 
 export class FakeCallbackDto {

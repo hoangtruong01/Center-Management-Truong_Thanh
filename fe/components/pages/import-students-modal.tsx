@@ -6,6 +6,7 @@ import { Class } from "@/lib/stores/classes-store";
 import { Branch } from "@/lib/stores/branches-store";
 import api from "@/lib/api";
 import { TEMP_PASSWORD_WARNING } from "@/components/pages/temp-password-notice";
+import { logError } from "@/lib/log";
 
 interface ImportStudentsModalProps {
   classes: Class[];
@@ -94,7 +95,7 @@ export default function ImportStudentsModal({
       link.click();
       link.remove();
     } catch (err) {
-      console.error("Error downloading template:", err);
+      logError("Error downloading template:", err);
       setError("Không thể tải template");
     }
   };
@@ -136,7 +137,7 @@ export default function ImportStudentsModal({
         onSuccess?.();
       }
     } catch (err: unknown) {
-      console.error("Error importing:", err);
+      logError("Error importing:", err);
       // Câu lỗi của BE (tiếng Việt), gồm các mã IMPORT_FILE_* (FILE_REQUIRED,
       // FILE_TYPE_UNSUPPORTED, FILE_CONTENT_MISMATCH, FILE_CSV_UNSUPPORTED).
       const raw = (

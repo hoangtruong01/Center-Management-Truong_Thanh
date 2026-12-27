@@ -50,11 +50,12 @@ export function assignmentErrorMessage(error: unknown, fallback: string): string
 
 export interface Submission {
   _id: string;
+  /** null khi tài khoản học sinh đã bị xoá. */
   studentId: {
     _id: string;
     name: string;
     email: string;
-  };
+  } | null;
   assignmentId: string;
   /** File đầu tiên (client cũ). Dùng fileUrls. */
   fileUrl?: string;

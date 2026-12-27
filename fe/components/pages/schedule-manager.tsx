@@ -36,6 +36,7 @@ import {
   localDateKey,
   normalizeHHMM,
 } from "@/lib/schedule/cancelled-slots";
+import { logError } from "@/lib/log";
 
 interface ScheduleManagerProps {
   userRole?: string;
@@ -221,9 +222,9 @@ export default function ScheduleManager({
 
   // Fetch data on mount
   useEffect(() => {
-    fetchClasses().catch(console.error);
-    fetchBranches().catch(console.error);
-    fetchUsers({ role: "teacher" }).catch(console.error);
+    fetchClasses().catch(logError);
+    fetchBranches().catch(logError);
+    fetchUsers({ role: "teacher" }).catch(logError);
   }, [fetchClasses, fetchBranches, fetchUsers]);
 
   // Fetch schedule when date range or filters change
@@ -236,12 +237,12 @@ export default function ScheduleManager({
     if (selectedTeacherFilter) query.teacherId = selectedTeacherFilter;
     if (selectedBranchFilter) query.branchId = selectedBranchFilter;
 
-    fetchSchedule(query).catch(console.error);
+    fetchSchedule(query).catch(logError);
     fetchStatistics(
       dateRange.start.toISOString(),
       dateRange.end.toISOString(),
       selectedBranchFilter || undefined,
-    ).catch(console.error);
+    ).catch(logError);
   }, [
     dateRange,
     selectedClassFilter,
@@ -550,7 +551,7 @@ export default function ScheduleManager({
       startTime: normalizeHHMM(selectedClassOccurrence.startTime),
       reason: reason.trim(),
     });
-    await reloadSchedule().catch(console.error);
+    await reloadSchedule().catch(logError);
     notify.success("Đã cho lớp nghỉ buổi này. Học sinh, phụ huynh và giáo viên sẽ nhận thông báo.");
   };
 
@@ -560,7 +561,7 @@ export default function ScheduleManager({
     await updateSession(selectedOccurrenceCancelled.sessionId, {
       status: SessionStatus.Approved,
     });
-    await reloadSchedule().catch(console.error);
+    await reloadSchedule().catch(logError);
     notify.success("Đã khôi phục buổi học. Học sinh chưa được báo lại, hãy nhắn lớp nếu cần.");
   };
 

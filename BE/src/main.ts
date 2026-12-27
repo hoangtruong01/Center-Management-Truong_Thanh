@@ -50,7 +50,7 @@ async function bootstrap() {
         ? frontendOrigins
         : true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'], // FIN-03
     // Cho web đọc tên file gốc khi tải bài nộp / file Excel.
     exposedHeaders: ['Content-Disposition'],
     credentials: false,

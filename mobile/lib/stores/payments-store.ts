@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
-import { friendlyError } from "@/lib/errors";
+import { errorCode, friendlyError } from "@/lib/errors";
 import { postWithCompat } from "@/lib/api-compat";
 import { createPaymentBody, type PayMethod } from "@/lib/payments/payer";
 
@@ -54,7 +54,8 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
       const message =
         friendlyError(error, "Lỗi tạo giao dịch thanh toán");
       set({ isLoading: false, error: message });
-      throw new Error(message);
+      // Keep the server's code: the modal refreshes the list on some of them.
+      throw Object.assign(new Error(message), { code: errorCode(error) });
     }
   },
 

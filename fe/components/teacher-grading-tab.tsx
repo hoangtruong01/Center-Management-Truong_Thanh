@@ -15,6 +15,7 @@ import { parseScore, scoreError } from '@/lib/validation';
 import { notify } from '@/lib/notify';
 import ExportGradesDialog from '@/components/reports/export-grades-dialog';
 import type { ExportClassOption } from '@/components/reports/export-attendance-dialog';
+import { logError } from "@/lib/log";
 
 export default function TeacherGradingTab() {
     const [gradingSheets, setGradingSheets] = useState<GradingSheet[]>([]);
@@ -56,7 +57,7 @@ export default function TeacherGradingTab() {
             const data = await teacherGradingService.getGradingSheets();
             setGradingSheets(data);
         } catch (error) {
-            console.error('Failed to load grading sheets:', error);
+            logError('Failed to load grading sheets:', error);
         } finally {
             setLoading(false);
         }
@@ -75,7 +76,7 @@ export default function TeacherGradingTab() {
             setStudents(data.students);
             setShowGradingModal(true);
         } catch (error) {
-            console.error('Failed to load students:', error);
+            logError('Failed to load students:', error);
         } finally {
             if (openingSheetRef.current === sheet._id) {
                 openingSheetRef.current = null;
@@ -295,7 +296,7 @@ function CreateGradingSheetModal({
             const data = await teacherGradingService.getMyClasses();
             setClasses(data);
         } catch (error) {
-            console.error('Failed to load classes:', error);
+            logError('Failed to load classes:', error);
         }
     };
 
@@ -318,7 +319,7 @@ function CreateGradingSheetModal({
             await teacherGradingService.createGradingSheet(formData);
             onSuccess();
         } catch (error: any) {
-            console.error('Failed to create grading sheet:', error);
+            logError('Failed to create grading sheet:', error);
             alert(`Không thể tạo bài chấm: ${error.message}`);
         } finally {
             setLoading(false);
@@ -515,7 +516,7 @@ function GradingModal({
             alert(`✅ Đã cập nhật điểm cho ${gradesToSubmit.length} học sinh`);
             onSuccess();
         } catch (error: any) {
-            console.error('Failed to submit grades:', error);
+            logError('Failed to submit grades:', error);
             alert(`Không thể cập nhật điểm: ${error.message}`);
         } finally {
             setLoading(false);

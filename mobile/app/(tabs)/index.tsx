@@ -454,6 +454,23 @@ const getQuickActions = (
         badge: 0,
         onPress: () => router.push("/attendance" as any),
       },
+      // Follows the child picked in ChildSelector.
+      {
+        icon: "ribbon" as const,
+        label: "Điểm số",
+        subtitle: "Kết quả học tập của con",
+        colors: ["#3B82F6", "#2563EB"],
+        badge: 0,
+        onPress: () => router.push("/grades"),
+      },
+      {
+        icon: "trophy" as const,
+        label: "Xếp hạng",
+        subtitle: "Bảng xếp hạng của cơ sở",
+        colors: ["#F59E0B", "#D97706"],
+        badge: 0,
+        onPress: () => router.push("/leaderboard"),
+      },
       {
         icon: "chatbubbles" as const,
         label: "Chat",
@@ -519,6 +536,14 @@ const getQuickActions = (
         colors: ["#14B8A6", "#0D9488"],
         badge: 0,
         onPress: () => router.push("/(tabs)/materials"),
+      },
+      {
+        icon: "star" as const,
+        label: "Đánh giá của tôi",
+        subtitle: "HS đánh giá GV",
+        colors: ["#6366F1", "#4F46E5"],
+        badge: 0,
+        onPress: () => router.push("/(tabs)/evaluations"),
       },
       {
         icon: "warning" as const,

@@ -42,12 +42,14 @@ import {
 } from "@/lib/services/document-files";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import TeacherGradingTab from "@/components/teacher-grading-tab";
+import TeacherAssignments from "@/components/teacher/assignments/teacher-assignments";
 import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
 import TeacherRatingsTab from "@/components/teacher-ratings-tab";
 import {
   teacherGradingService,
   GRADE_CATEGORY_LABELS,
 } from "@/lib/services/teacher-grading.service";
+import { logError, logWarn } from "@/lib/log";
 
 // Leaderboard types
 // Grade item returned from API
@@ -210,7 +212,7 @@ function StudentDetailModal({
         const data = await teacherGradingService.getStudentGrades(student._id);
         setGrades(data);
       } catch (error) {
-        console.error("Failed to fetch grades:", error);
+        logError("Failed to fetch grades:", error);
       } finally {
         setLoading(false);
       }
@@ -455,7 +457,7 @@ function AttendanceModal({
       await onSave(rows, note);
       onClose();
     } catch (error) {
-      console.error("Error saving attendance:", error);
+      logError("Error saving attendance:", error);
     } finally {
       setIsSaving(false);
     }
@@ -683,7 +685,7 @@ function TimetableAttendanceModal({
           );
         }
       } catch (error) {
-        console.error("Error fetching existing attendance:", error);
+        logError("Error fetching existing attendance:", error);
       } finally {
         setIsLoadingExisting(false);
       }
@@ -719,7 +721,7 @@ function TimetableAttendanceModal({
       await onSave(rows, note);
       onClose();
     } catch (error) {
-      console.error("Error saving attendance:", error);
+      logError("Error saving attendance:", error);
     } finally {
       setIsSaving(false);
     }
@@ -1376,7 +1378,7 @@ export default function TeacherDashboard({
           setFullUserDetails(userData);
         })
         .catch((err: unknown) => {
-          console.error("Failed to fetch full user details:", err);
+          logError("Failed to fetch full user details:", err);
         });
     }
   }, [user.id]);
@@ -1574,7 +1576,7 @@ export default function TeacherDashboard({
       .then((res) => {
         if (!ignore) setWeekCancelledSessions(Array.isArray(res.data) ? res.data : []);
       })
-      .catch((err) => console.warn("Không tải được buổi nghỉ trong tuần:", err));
+      .catch((err) => logWarn("Không tải được buổi nghỉ trong tuần:", err));
     return () => {
       ignore = true;
     };
@@ -2651,7 +2653,8 @@ export default function TeacherDashboard({
             </Card>
           </TabsContent>
 
-          <TabsContent value="assignments" className="mt-6">
+          <TabsContent value="assignments" className="mt-6 space-y-10">
+            <TeacherAssignments />
             <TeacherGradingTab />
           </TabsContent>
 

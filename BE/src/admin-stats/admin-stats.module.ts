@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AdminStatsController } from './admin-stats.controller';
 import { AdminStatsService } from './admin-stats.service';
+import { RevenueModule } from '../finance/revenue.module';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { ClassEntity, ClassSchema } from '../classes/schemas/class.schema';
 import { Payment, PaymentSchema } from '../payments/schemas/payment.schema';
@@ -10,6 +11,7 @@ import { Grade, GradeSchema } from '../grades/schemas/grade.schema';
 
 @Module({
   imports: [
+    RevenueModule, // FIN-02
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },
       { name: ClassEntity.name, schema: ClassSchema },

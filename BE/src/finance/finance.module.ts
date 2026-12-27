@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { FinanceController } from './finance.controller';
 import { FinanceService } from './finance.service';
+import { RevenueModule } from './revenue.module';
 import { Payment, PaymentSchema } from '../payments/schemas/payment.schema';
 import { Expense, ExpenseSchema } from '../expenses/schemas/expense.schema';
 import {
@@ -23,6 +24,7 @@ import { User, UserSchema } from '../users/schemas/user.schema';
 @Module({
   imports: [
     NotificationsModule,
+    RevenueModule, // FIN-02
     MongooseModule.forFeature([
       { name: Payment.name, schema: PaymentSchema },
       { name: Expense.name, schema: ExpenseSchema },

@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useUsersStore } from "@/lib/stores/users-store";
 import type { User } from "@/lib/stores/auth-store";
+import { logError } from "@/lib/log";
 
 interface ParentDetailModalProps {
   parent: User;
@@ -26,12 +27,10 @@ export default function ParentDetailModal({
     setLoading(true);
     setError(null);
     try {
-      console.log("Fetching children for parent:", parent._id, parent);
       const childrenData = await fetchParentChildren(parent._id!);
-      console.log("Children data received:", childrenData);
       setChildren(childrenData);
     } catch (err: unknown) {
-      console.error("Error loading children:", err);
+      logError("Error loading children:", err);
       setError((err as Error).message || "Lỗi khi tải thông tin con");
     } finally {
       setLoading(false);
