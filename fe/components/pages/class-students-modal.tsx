@@ -14,7 +14,6 @@ interface ClassStudentsModalProps {
   classData: Class;
   branchId?: string;
   onClose: () => void;
-  onUpdate: () => void;
   onTransferRequestCreated?: () => void;
   onNavigateToTransferTab?: () => void;
 }
@@ -23,7 +22,6 @@ export default function ClassStudentsModal({
   classData,
   branchId,
   onClose,
-  onUpdate,
   onTransferRequestCreated,
   onNavigateToTransferTab,
 }: ClassStudentsModalProps) {
@@ -282,7 +280,6 @@ export default function ClassStudentsModal({
       setSelectedStudentId("");
       setConflictWarning(null);
       setShowAddStudent(false);
-      onUpdate();
       setTimeout(() => setSuccessMessage(null), 3000);
     } catch (err: unknown) {
       // Show the error message from backend (including schedule conflict)
@@ -450,7 +447,6 @@ export default function ClassStudentsModal({
     try {
       await removeStudentFromClass(classData._id, studentId);
       setSuccessMessage("Đã xóa học sinh khỏi lớp!");
-      onUpdate();
       setTimeout(() => setSuccessMessage(null), 3000);
     } catch (err: unknown) {
       setError((err as Error).message || "Có lỗi khi xóa học sinh");
@@ -742,7 +738,6 @@ export default function ClassStudentsModal({
                                       `Đã thêm ${student.name} vào lớp!`,
                                     );
                                     setAddSearchQuery("");
-                                    onUpdate();
                                     setTimeout(
                                       () => setSuccessMessage(null),
                                       3000,

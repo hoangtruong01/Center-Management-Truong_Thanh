@@ -36,7 +36,7 @@ import ClassStudentsModal from "@/components/pages/class-students-modal";
 import ClassDetailModal from "@/components/pages/class-detail-modal";
 import ClassTransferRequestsPanel from "@/components/pages/class-transfer-requests-panel";
 import { useBranchesStore } from "@/lib/stores/branches-store";
-import { useClassesStore, type Class } from "@/lib/stores/classes-store";
+import { useClassesStore, type ClassListItem } from "@/lib/stores/classes-store";
 import { useUsersStore, type ImportResponse } from "@/lib/stores/users-store";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { usePaymentsStore } from "@/lib/stores/payments-store";
@@ -55,6 +55,7 @@ import PayrollTab from "@/components/admin/tabs/PayrollTab";
 import { useRequestCount } from "@/lib/approvals/use-request-count";
 import { HOME, pathOf } from "@/lib/navigation";
 import { logError, logWarn } from "@/lib/log";
+import { notify } from "@/lib/notify";
 
 /**
  * Tạm ẩn tab Lương: web gọi GET /admin/finance/payroll nhưng backend chưa có API tính lương
@@ -1966,7 +1967,7 @@ export default function AdminDashboard({
   const [showImportModal, setShowImportModal] = useState(false);
   const [showImportStudentsModal, setShowImportStudentsModal] = useState(false);
   const [showClassModal, setShowClassModal] = useState(false);
-  const [editingClass, setEditingClass] = useState<Class | null>(null);
+  const [editingClass, setEditingClass] = useState<ClassListItem | null>(null);
   const [showBranchModal, setShowBranchModal] = useState(false);
   const [editingBranch, setEditingBranch] = useState<BranchOption | null>(null);
   const [rankingView, setRankingView] = useState<RankingCategory>("score");
@@ -1977,12 +1978,8 @@ export default function AdminDashboard({
   const [removingUser, setRemovingUser] = useState<UserDetail | null>(null);
   const [editUserLoading, setEditUserLoading] = useState(false);
   const [editUserError, setEditUserError] = useState<string | null>(null);
-  const [classStudentsModal, setClassStudentsModal] = useState<Class | null>(
-    null,
-  );
-  const [classDetailModal, setClassDetailModal] = useState<Class | null>(null);
-  const [classSearchQuery, setClassSearchQuery] = useState("");
-  const [classBranchFilter, setClassBranchFilter] = useState("");
+  /** Hộp đang mở cho `selectedClass` của store. */
+  const [classModal, setClassModal] = useState<"detail" | "students" | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
   // State to hold full user details including sensitive/personal info not in initial props
@@ -2055,8 +2052,14 @@ export default function AdminDashboard({
     deleteBranch,
     isLoading: branchesLoading,
   } = useBranchesStore();
-  const { classes, fetchClasses, fetchClassTransferRequests } =
-    useClassesStore();
+  const {
+    classes,
+    fetchClasses,
+    fetchClassById,
+    selectedClass,
+    markChanged: markClassesChanged,
+    fetchClassTransferRequests,
+  } = useClassesStore();
   const {
     people,
     importUsers,
@@ -2127,13 +2130,10 @@ export default function AdminDashboard({
     return branch?.name || "Không xác định";
   };
 
-  // Fetch branches and classes on mount
+  // Fetch branches on mount
   useEffect(() => {
     fetchBranches().catch(() => {
       logWarn("Không tải được branches");
-    });
-    fetchClasses().catch(() => {
-      logWarn("Không tải được classes");
     });
     // Fetch leaderboard (initial - all branches)
     fetchLeaderboard({ limit: 10 }).catch(() => {
@@ -2148,7 +2148,6 @@ export default function AdminDashboard({
     });
   }, [
     fetchBranches,
-    fetchClasses,
     fetchClassTransferRequests,
     fetchLeaderboard,
     fetchDashboardOverview,
@@ -2160,7 +2159,6 @@ export default function AdminDashboard({
     if (openedSection.current === section) return;
     openedSection.current = section;
     if (section === HOME) fetchDashboardOverview().catch(logError);
-    else if (section === "classes") fetchClasses().catch(logError);
     else if (section === "branches") fetchBranches().catch(logError);
     else if (section === "transfers") refreshTransferPendingCount().catch(logError);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi đổi mục
@@ -2170,6 +2168,12 @@ export default function AdminDashboard({
   useEffect(() => {
     if (showClassModal) fetchPeople("teacher").catch(logError);
   }, [showClassModal, fetchPeople]);
+
+  // Lịch hôm nay trên Tổng quan và ô chọn lớp khi nhập học sinh cần đủ các lớp
+  const needsClasses = section === HOME || showImportStudentsModal;
+  useEffect(() => {
+    if (needsClasses) fetchClasses().catch(logError);
+  }, [needsClasses, fetchClasses]);
 
   // Re-fetch leaderboard when branch filter changes
   useEffect(() => {
@@ -2252,6 +2256,16 @@ export default function AdminDashboard({
       await fetchExpenses(selectedBranch);
     } catch (error) {
       logError("Failed to delete expense:", error);
+    }
+  };
+
+  /** Danh sách lớp không kèm học sinh: tải đủ lớp rồi mới mở hộp. */
+  const openClass = async (classId: string, modal: "detail" | "students") => {
+    try {
+      await fetchClassById(classId);
+      setClassModal(modal);
+    } catch (error) {
+      notify.error((error as Error).message);
     }
   };
 
@@ -2467,19 +2481,16 @@ export default function AdminDashboard({
       </Section>
 
       <Section name="classes">
-        <ArchiveView kind="classes" onRestored={() => void fetchClasses().catch(logError)}>
+        <ArchiveView kind="classes" onRestored={markClassesChanged}>
           <ClassesTab
-            classes={classes}
-            setShowImportStudentsModal={setShowImportStudentsModal}
-            setEditingClass={setEditingClass}
-            setShowClassModal={setShowClassModal}
-            classBranchFilter={classBranchFilter}
-            setClassBranchFilter={setClassBranchFilter}
-            classSearchQuery={classSearchQuery}
-            setClassSearchQuery={setClassSearchQuery}
             branches={branches}
-            setClassStudentsModal={setClassStudentsModal}
-            setClassDetailModal={setClassDetailModal}
+            onImport={() => setShowImportStudentsModal(true)}
+            onAdd={() => setShowClassModal(true)}
+            onEdit={(course) => {
+              setEditingClass(course);
+              setShowClassModal(true);
+            }}
+            onOpen={openClass}
           />
         </ArchiveView>
       </Section>
@@ -2487,10 +2498,7 @@ export default function AdminDashboard({
       <Section name="transfers">
         <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
           <ClassTransferRequestsPanel
-            onAfterDecision={async () => {
-              await fetchClasses();
-              await refreshTransferPendingCount();
-            }}
+            onAfterDecision={refreshTransferPendingCount}
             onRequestsLoaded={(requests: any[]) => {
               const pending = requests.filter((item: any) => item.status === "pending").length;
               setTransferPendingCount(pending);
@@ -2701,8 +2709,9 @@ export default function AdminDashboard({
           branches={branches}
           onClose={() => setShowImportStudentsModal(false)}
           onSuccess={() => {
-            fetchClasses();
             markUsersChanged();
+            markClassesChanged();
+            fetchClasses().catch(logError);
           }}
         />
       )}
@@ -2717,28 +2726,19 @@ export default function AdminDashboard({
             setShowClassModal(false);
             setEditingClass(null);
           }}
-          onSuccess={() => {
-            fetchClasses();
-          }}
         />
       )}
 
       {/* Class Students Modal */}
-      {classStudentsModal && (
+      {classModal === "students" && selectedClass && (
         <ClassStudentsModal
-          classData={classStudentsModal}
+          classData={selectedClass}
           branchId={
-            typeof classStudentsModal.branchId === "object" &&
-            classStudentsModal.branchId
-              ? classStudentsModal.branchId._id
-              : classStudentsModal.branchId ||
-                classStudentsModal.branch?._id ||
-                ""
+            typeof selectedClass.branchId === "object" && selectedClass.branchId
+              ? selectedClass.branchId._id
+              : selectedClass.branchId || selectedClass.branch?._id || ""
           }
-          onClose={() => setClassStudentsModal(null)}
-          onUpdate={() => {
-            fetchClasses();
-          }}
+          onClose={() => setClassModal(null)}
           onTransferRequestCreated={() => {
             refreshTransferPendingCount().catch(logError);
           }}
@@ -2750,10 +2750,10 @@ export default function AdminDashboard({
       )}
 
       {/* Class Detail Modal */}
-      {classDetailModal && (
+      {classModal === "detail" && selectedClass && (
         <ClassDetailModal
-          classData={classDetailModal}
-          onClose={() => setClassDetailModal(null)}
+          classData={selectedClass}
+          onClose={() => setClassModal(null)}
         />
       )}
 

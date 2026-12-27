@@ -4,7 +4,6 @@ import { useRef, useState, type RefObject } from "react";
 import ChildAvatar from "@/components/parent/child-avatar";
 import { Button } from "@/components/ui/button";
 import {
-  classNamesOf,
   countOtherParents,
   fetchArchivedStudents,
   MAX_PARENTS_PER_CHILD,
@@ -12,7 +11,6 @@ import {
   type StudentBrief,
 } from "@/lib/admin-child-links";
 import { logError } from "@/lib/log";
-import type { Class } from "@/lib/stores/classes-store";
 import { useUsersStore } from "@/lib/stores/users-store";
 
 const MIN_CHARS = 2;
@@ -21,7 +19,7 @@ const MAX_SHOWN = 20;
 interface AddChildProps {
   parentId: string;
   linkedIds: string[];
-  classes: Class[];
+  classText: (studentId: string) => string;
   busy: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   /** true: đã liên kết, xoá ô tìm để thêm con tiếp theo. */
@@ -29,7 +27,7 @@ interface AddChildProps {
 }
 
 /** Tìm học sinh theo tên hoặc mã rồi gán cho phụ huynh. */
-export default function AddChild({ parentId, linkedIds, classes, busy, inputRef, onAdd }: AddChildProps) {
+export default function AddChild({ parentId, linkedIds, classText, busy, inputRef, onAdd }: AddChildProps) {
   const { people, fetchPeople } = useUsersStore();
   const [q, setQ] = useState("");
   const [archived, setArchived] = useState<StudentBrief[]>([]);
@@ -111,7 +109,7 @@ export default function AddChild({ parentId, linkedIds, classes, busy, inputRef,
                       {student.studentCode && ` · ${student.studentCode}`}
                     </p>
                     <p className="text-gray-600">
-                      {classNamesOf(classes, student._id)}
+                      {classText(student._id)}
                       {reason && ` · ${reason}`}
                     </p>
                   </div>

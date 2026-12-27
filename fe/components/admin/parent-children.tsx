@@ -25,7 +25,8 @@ type Message = { kind: "ok" | "error"; text: string };
 /** Khối "Con đã liên kết" trong chi tiết phụ huynh: admin gán và bỏ con (ACC-01). */
 export default function ParentChildren({ parent }: { parent: ParentBrief }) {
   const parentId = parent._id;
-  const classes = useClassesStore((s) => s.classes);
+  const { classes, isLoaded: classesLoaded, fetchClasses } = useClassesStore();
+  const [classesFailed, setClassesFailed] = useState(false);
   const [children, setChildren] = useState<LinkedChild[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -46,6 +47,15 @@ export default function ParentChildren({ parent }: { parent: ParentBrief }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- chỉ đặt state sau khi API trả về
     void load();
   }, [load]);
+
+  useEffect(() => {
+    fetchClasses().catch(() => setClassesFailed(true));
+  }, [fetchClasses]);
+
+  const classText = (studentId: string) => {
+    if (classesLoaded) return classNamesOf(classes, studentId);
+    return classesFailed ? "Chưa tải được lớp" : "Đang tải lớp...";
+  };
 
   /** Danh sách tài khoản đang mở phải biết con mới, để đếm đúng số phụ huynh của học sinh. */
   const apply = (next: LinkedChild[]) => {
@@ -135,7 +145,7 @@ export default function ParentChildren({ parent }: { parent: ParentBrief }) {
                   {child.studentCode && ` · ${child.studentCode}`}
                 </p>
                 <p className="text-gray-600">
-                  {classNamesOf(classes, child._id)}
+                  {classText(child._id)}
                   {child.archivedAt && " · đã lưu trữ"}
                 </p>
               </div>
@@ -218,7 +228,7 @@ export default function ParentChildren({ parent }: { parent: ParentBrief }) {
         <AddChild
           parentId={parentId}
           linkedIds={children.map((c) => c._id)}
-          classes={classes}
+          classText={classText}
           busy={busy}
           inputRef={search}
           onAdd={add}
