@@ -14,6 +14,7 @@ import { Transform } from 'class-transformer';
 import { UserRole } from '../../common/enums/role.enum';
 import { IsAllowedAvatarUrl } from '../../common/security/avatar-url';
 import { normalizeEmail } from '../../common/email-match';
+import { toSubjectName } from '../../common/subject-codes';
 import { UserStatus } from '../../common/enums/user-status.enum';
 import { Gender, ScholarshipType } from '../schemas/user.schema';
 
@@ -84,6 +85,7 @@ export class CreateUserDto {
   // ===== Thông tin dành cho Giáo viên =====
   // Danh sách môn học giáo viên có thể dạy
   @IsOptional()
+  @Transform(toSubjectName)
   @IsArray()
   @IsString({ each: true })
   subjects?: string[];

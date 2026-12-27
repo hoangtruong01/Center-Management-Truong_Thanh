@@ -11,6 +11,7 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { emptyToUndefined } from '../../common/validation';
+import { toSubjectName } from '../../common/subject-codes';
 
 export const CLASS_STATUSES = ['active', 'inactive', 'completed'] as const;
 export type ClassStatus = (typeof CLASS_STATUSES)[number];
@@ -35,6 +36,7 @@ export class CreateClassDto {
   name: string;
 
   @IsOptional()
+  @Transform(toSubjectName)
   @IsString()
   subject?: string;
 

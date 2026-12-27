@@ -1,6 +1,6 @@
 # Triển khai Đợt 6
 
-> Trạng thái: **đã deploy 27/12/2026** (`93e7963`). Riêng phần trang học phí của admin (`/payments/admin/all?page`, `/payment-requests/class/summary`) và `ungradedCount` trong `GET /assignments` **chưa deploy**; chủ dự án cho phép riêng thì mới deploy.
+> Trạng thái: **đã deploy 27/12/2026** (`93e7963`). Riêng phần trang học phí của admin (`/payments/admin/all?page`, `/payment-requests/class/summary`), `ungradedCount` trong `GET /assignments` và phần môn học (mục 4) **chưa deploy**; chủ dự án cho phép riêng thì mới deploy.
 >
 > Task trong đợt (BE): PLT-07 (chỉ `GET /health`), CLS-08 (danh sách lớn chia trang). Làm sau khi xong [Đợt 5](deploy-dot-5.md).
 
@@ -35,10 +35,27 @@ Backend trước, web và mobile sau. Bản web và mobile đang chạy vẫn d�
 - [ ] Trên web và app đang dùng: danh sách tài khoản, lớp, lịch học, sự cố, học phí vẫn hiện đủ.
 - [ ] Khi bản web mới của trang học phí đã lên, bỏ hết bộ lọc: bốn số ở đầu trang phải bằng lúc trước khi đổi. Khi chọn cơ sở, danh sách và các số có thể khác trước vì nay lọc theo đúng cơ sở thay vì theo chữ trong tên lớp.
 
+## 4. Sau khi deploy — đổi môn học cũ sang tên chuẩn
+
+App gửi môn học bằng mã ("math"), web gửi tên ("Toán"), nên dữ liệu cũ có cả hai. Backend mới tự đổi mã sang tên khi lưu; bước này đổi những bản ghi đã lưu từ trước. Chạy **sau** khi backend mới đã lên, để không có thêm bản ghi lưu mã.
+
+```bash
+npm run build
+npm run db:normalize-subjects                                  # chạy thử, đọc báo cáo
+npm run db:normalize-subjects -- --apply --confirm <tên database>
+npm run db:normalize-subjects                                  # chạy lại: "còn mã" phải là 0
+```
+
+- Đổi ở lớp, buổi học, tài khoản giáo viên và tên môn đã chép vào khoản thu, đơn, giao dịch. Không đụng số tiền hay trường nào khác.
+- Môn trung tâm tự đặt giữ nguyên. Báo cáo liệt kê chúng ở `otherNames`; nếu có tên gõ lệch (ví dụ "Toan") thì admin sửa tay.
+- Chưa chạy thì backend vẫn chạy đúng: lọc và tìm theo "Toán" vẫn ra bản ghi còn lưu "math". Riêng biểu đồ theo môn còn tách thành hai dòng.
+- Chạy lại nhiều lần không sao.
+
 ## Ghi chú nội bộ (cho dev)
 
 - Các danh sách có thêm cách gọi theo trang (`?page&limit&q&sort`): `/users`, `/classes`, `/sessions`, `/branches`, `/incidents`, `/payments/my`, `/payment-requests/class`, `/payments/admin/all`. Không gửi `page` thì trả như trước, thêm header `X-Deprecated-Unpaged: true`. Khi mọi client đã gửi `page` mới bỏ cách gọi cũ.
 - `GET /payment-requests/class/summary` (Admin) trả bốn con số ở đầu trang học phí, số khoản thu và số tiền quá hạn, tính ở server. Khoản đã huỷ không được cộng.
+- Môn học: gửi mã cũ của app thì backend lưu tên trong `subject.enum.ts`. App đang cài vẫn gửi mã nên không bỏ phần này.
 - `GET /assignments` có thêm `ungradedCount` ở từng bài: số bài đã nộp mà chưa chấm.
 - `/sessions` có `page`: admin xem cả trung tâm mà không gửi `from`, `to` thì chỉ nhận 30 ngày kể từ hôm nay.
 - Quay về bản backend cũ: không cần dọn gì trên database, nhưng bản web, app đã gọi theo trang sẽ không đọc được danh sách.

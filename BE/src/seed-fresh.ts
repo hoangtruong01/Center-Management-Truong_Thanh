@@ -1,6 +1,7 @@
 import { Connection } from 'mongoose';
 import { getConnectionToken } from '@nestjs/mongoose';
 import { ConfigService } from '@nestjs/config';
+import { Subject } from './common/enums/subject.enum';
 import * as bcrypt from 'bcrypt';
 import {
   assertNotProduction,
@@ -321,7 +322,7 @@ export async function seedFresh(argv: string[] = process.argv.slice(2)) {
       branchId,
       passwordHash,
       teacherCode: 'GV0001',
-      subjects: ['math', 'physics'],
+      subjects: [Subject.Math, Subject.Physics],
       qualification: 'Thạc sĩ Toán học',
       teacherNote: 'Giáo viên có 10 năm kinh nghiệm dạy luyện thi đại học',
       createdAt: now,
@@ -336,7 +337,7 @@ export async function seedFresh(argv: string[] = process.argv.slice(2)) {
       branchId,
       passwordHash,
       teacherCode: 'GV0002',
-      subjects: ['literature', 'history'],
+      subjects: [Subject.Literature, Subject.History],
       qualification: 'Cử nhân Ngữ văn',
       teacherNote: 'Chuyên gia nghị luận văn học',
       createdAt: now,
@@ -351,7 +352,7 @@ export async function seedFresh(argv: string[] = process.argv.slice(2)) {
       branchId,
       passwordHash,
       teacherCode: 'GV0003',
-      subjects: ['english'],
+      subjects: [Subject.English],
       qualification: 'Thạc sĩ Ngôn ngữ Anh',
       teacherNote: 'IELTS 8.0, có kinh nghiệm giảng dạy tại nước ngoài',
       createdAt: now,

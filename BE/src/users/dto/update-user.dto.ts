@@ -14,6 +14,7 @@ import {
 import { UserRole } from '../../common/enums/role.enum';
 import { IsAllowedAvatarUrl } from '../../common/security/avatar-url';
 import { normalizeEmail } from '../../common/email-match';
+import { toSubjectName } from '../../common/subject-codes';
 import { UserStatus } from '../../common/enums/user-status.enum';
 import { Gender, ScholarshipType } from '../schemas/user.schema';
 
@@ -61,6 +62,7 @@ export class UpdateUserDto extends PartialType(CreateUserDto) {
 
   // ===== Thông tin dành cho Giáo viên =====
   @IsOptional()
+  @Transform(toSubjectName)
   @IsArray()
   @IsString({ each: true })
   subjects?: string[];

@@ -1,5 +1,6 @@
 import type { FilterQuery } from 'mongoose';
 import { escapeRegex } from '../email-match';
+import { storedCodesMatching } from '../subject-codes';
 
 const ACCENTED = [
   'aàáảãạăằắẳẵặâầấẩẫậ',
@@ -27,11 +28,23 @@ export function searchPattern(q?: string): RegExp | null {
   return new RegExp(words.join('\\s+'), 'i');
 }
 
+/** Trường lưu tên môn. Bản ghi cũ có thể còn lưu mã của app ("math") thay cho tên. */
+const SUBJECT_FIELDS = ['subject', 'classSubject', 'subjectName'];
+
 /** Điều kiện một trong các trường khớp `q`; `{}` nếu không tìm gì. */
 export function searchIn(
   q: string | undefined,
   fields: readonly string[],
 ): FilterQuery<unknown> {
   const pattern = searchPattern(q);
-  return pattern ? { $or: fields.map((f) => ({ [f]: pattern })) } : {};
+  if (!pattern) return {};
+  const codes = storedCodesMatching(pattern);
+  return {
+    $or: [
+      ...fields.map((f) => ({ [f]: pattern })),
+      ...(codes ? fields : [])
+        .filter((f) => SUBJECT_FIELDS.includes(f))
+        .map((f) => ({ [f]: codes })),
+    ],
+  };
 }
