@@ -54,7 +54,7 @@ const payload = (classId) => ({
   records: [{ studentId: "s1", status: "present" }, { studentId: "s2", status: "absent" }],
 });
 const NOTIFY = { params: { notify: "1" } };
-const err = (status, message) => Object.assign(new Error("x"), { response: { status, data: { message } } });
+const err = (status, message, code) => Object.assign(new Error("x"), { response: { status, data: { message, code } } });
 
 let passed = 0;
 const test = async (name, fn) => {
@@ -140,6 +140,30 @@ const test = async (name, fn) => {
     nextResponse = () => { calls++; return { data: {} }; };
     await store.getState().flush();
     assert.equal(calls, 0);
+  });
+
+  await test("409 SESSION_CANCELLED: the server's own sentence, on the right lesson, not retried", async () => {
+    const said = "Buổi học 18:00 ngày 23/12/2026 đã bị huỷ nên không ghi được điểm danh. Hãy tải lại lịch và liên hệ quản trị viên nếu lớp vẫn học.";
+    const cancelled = () => { throw err(409, said, "SESSION_CANCELLED"); };
+    nextResponse = () => { throw new Error("Network Error"); };
+    await store.getState().submit(payload("c4"));
+    await store.getState().submit({ ...payload("c4"), startTime: "19:30" });
+    nextResponse = (body) => (body.startTime === "18:00" ? cancelled() : { data: {} });
+    assert.deepEqual(await store.getState().flush(), { sent: 1, remaining: 0 });
+    const left = store.getState().items.filter((i) => i.classId === "c4");
+    assert.deepEqual(left.map((i) => [i.className, i.startTime, i.failedMessage]), [["Toán 9A", "18:00", said]]);
+    assert.equal(left[0].records.length, 2);
+    posts.length = 0;
+    await store.getState().flush();
+    assert.equal(posts.length, 0);
+    await store.getState().remove(left[0].key);
+    // Saved with a connection: refused at once, nothing queued
+    nextResponse = cancelled;
+    await assert.rejects(store.getState().submit(payload("c4")), (e) => Q.attendanceErrorMessage(e) === said);
+    assert.equal(store.getState().items.some((i) => i.classId === "c4"), false);
+    // Shown in full: neither the lesson nor the reason is cut
+    const banner = fs.readFileSync(path.join(mobile, "components/PendingAttendanceBanner.tsx"), "utf8");
+    assert.equal(/numberOfLines/.test(banner), false);
   });
 
   await test("session moved while the save was waiting: sent to that session's new day and time", async () => {
