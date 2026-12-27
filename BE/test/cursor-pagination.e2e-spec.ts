@@ -1,5 +1,5 @@
 /**
- * NTF-02: thông báo và chat tải theo con trỏ, số thông báo chưa đọc.
+ * NTF-02: thông báo và chat tải theo con trỏ, số thông báo chưa đọc, đọc/xoá tất cả theo con.
  */
 import { INestApplication } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
@@ -28,6 +28,10 @@ describe('NTF-02: tải theo con trỏ (e2e)', () => {
   const patch = (url: string, who = 'ph') =>
     request(app.getHttpServer())
       .patch(url)
+      .set('Authorization', `Bearer ${token[who]}`);
+  const del = (url: string, who = 'ph') =>
+    request(app.getHttpServer())
+      .delete(url)
       .set('Authorization', `Bearer ${token[who]}`);
   /** Tải hết các trang; trả id theo thứ tự nhận được. */
   const pages = async (url: string, who = 'ph', afterFirst?: () => unknown) => {
@@ -252,6 +256,130 @@ describe('NTF-02: tải theo con trỏ (e2e)', () => {
       expect((await count()).count).toBe(2);
       await patch('/notifications/read-all').expect(200);
       expect((await count()).count).toBe(0);
+    });
+  });
+
+  describe('PATCH /notifications/read-all, DELETE /notifications theo con', () => {
+    /** Mỗi loại 40 bản, nhiều hơn một trang app tải về. */
+    const N = 40;
+    const seed = async () => {
+      const add = (who: string | null, extra?: object) =>
+        insert('Notification', N, () => note(who, extra));
+      return {
+        be1: await add('ph', { studentId: oid('be1') }),
+        be2: await add('ph', { studentId: oid('be2') }),
+        plain: await add('ph'),
+        plainNull: await add('ph', { studentId: null }),
+        all: await add(null),
+        allBe1: await add(null, { studentId: oid('be1') }),
+        allBe2: await add(null, { studentId: oid('be2') }),
+        other: await add('gv', { studentId: oid('be1') }),
+      };
+    };
+    type Seed = Awaited<ReturnType<typeof seed>>;
+    const ids = (s: Seed, ...keys: (keyof Seed)[]) =>
+      keys.flatMap((k) => s[k]).sort();
+    const listed = async (query = '', who = 'ph') => {
+      const url = `/notifications?limit=100${query}`;
+      return (await pages(url, who)).flat().sort();
+    };
+    const unread = async (who = 'ph') =>
+      (await get('/notifications/unread-count', who).expect(200)).body;
+    /** Id các bản người này đã đọc. */
+    const readIds = async (who = 'ph') =>
+      (
+        await m('Notification')
+          .find({
+            $or: [
+              { userId: oid(who), read: true },
+              { userId: null, readBy: oid(who) },
+            ],
+          })
+          .lean()
+      )
+        .map((n) => String(n._id))
+        .sort();
+    const forChild = (who: string) => `studentId=${uid[who]}`;
+
+    it('đọc tất cả của bé 1: đúng tập đang xem, bản của bé 2 vẫn chưa đọc', async () => {
+      const s = await seed();
+      const seen = await listed(`&${forChild('be1')}`);
+      expect(seen).toEqual(
+        ids(s, 'be1', 'plain', 'plainNull', 'all', 'allBe1'),
+      );
+      expect(await unread()).toEqual({
+        count: 7 * N,
+        byStudent: { [uid.be1]: 2 * N, [uid.be2]: 2 * N },
+      });
+
+      await patch(`/notifications/read-all?${forChild('be1')}`).expect(200);
+      expect(await readIds()).toEqual(seen);
+      expect(await unread()).toEqual({
+        count: 2 * N,
+        byStudent: { [uid.be2]: 2 * N },
+      });
+      // Người khác không bị ảnh hưởng, kể cả với thông báo chung.
+      expect(await readIds('gv')).toEqual([]);
+
+      await patch(`/notifications/read-all?${forChild('be2')}`).expect(200);
+      expect(await unread()).toEqual({ count: 0, byStudent: {} });
+    });
+
+    it('xoá tất cả của bé 1: bản của bé 2, thông báo chung và của người khác còn nguyên', async () => {
+      const s = await seed();
+      await del(`/notifications?${forChild('be1')}`).expect(200);
+      expect(await listed()).toEqual(ids(s, 'be2', 'all', 'allBe1', 'allBe2'));
+      expect(await listed(`&${forChild('be1')}`)).toEqual(
+        ids(s, 'all', 'allBe1'),
+      );
+      expect(await listed('', 'gv')).toEqual(
+        ids(s, 'other', 'all', 'allBe1', 'allBe2'),
+      );
+      expect(await unread()).toEqual({
+        count: 4 * N,
+        byStudent: { [uid.be1]: N, [uid.be2]: 2 * N },
+      });
+    });
+
+    it('không gửi studentId: vẫn đọc và xoá của mọi con như trước', async () => {
+      const s = await seed();
+      await patch('/notifications/read-all').expect(200);
+      expect(await unread()).toEqual({ count: 0, byStudent: {} });
+      await del('/notifications').expect(200);
+      expect(await listed()).toEqual(ids(s, 'all', 'allBe1', 'allBe2'));
+      expect(await listed('', 'gv')).toHaveLength(4 * N);
+    });
+
+    it('studentId sai dạng => 400, không đổi gì', async () => {
+      await seed();
+      for (const bad of ['x', '', `${uid.be1}&studentId=${uid.be2}`]) {
+        for (const res of [
+          await get(`/notifications?studentId=${bad}`),
+          await patch(`/notifications/read-all?studentId=${bad}`),
+          await del(`/notifications?studentId=${bad}`),
+        ]) {
+          expect([bad, res.status, res.body.code]).toEqual([
+            bad,
+            400,
+            'VALIDATION_FAILED',
+          ]);
+        }
+      }
+      expect(await readIds()).toEqual([]);
+      expect(await listed()).toHaveLength(7 * N);
+    });
+
+    it('studentId không phải con: như GET, chỉ gồm các bản không gắn em nào', async () => {
+      const s = await seed();
+      const stranger = `studentId=${String(new Types.ObjectId())}`;
+      const seen = await listed(`&${stranger}`);
+      expect(seen).toEqual(ids(s, 'plain', 'plainNull', 'all'));
+      await patch(`/notifications/read-all?${stranger}`).expect(200);
+      expect(await readIds()).toEqual(seen);
+      await del(`/notifications?${stranger}`).expect(200);
+      expect(await listed()).toEqual(
+        ids(s, 'be1', 'be2', 'all', 'allBe1', 'allBe2'),
+      );
     });
   });
 
