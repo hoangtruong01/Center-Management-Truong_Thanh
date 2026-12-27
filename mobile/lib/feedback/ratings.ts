@@ -1,4 +1,5 @@
 import { errorCode, friendlyError } from "@/lib/errors";
+import { decimalText } from "@/lib/format/numbers";
 
 /**
  * GET /feedback/my-ratings since BE ec2b7d8: the teacher only sees totals per
@@ -96,9 +97,9 @@ export function parseMyRatings(data: any): TeacherRatings {
   };
 }
 
-/** "4.3", or "—" when hidden / unknown. */
+/** "4,3", or "—" when hidden / unknown. */
 export const ratingText = (v: number | null | undefined, digits = 1) =>
-  typeof v === "number" && Number.isFinite(v) ? v.toFixed(digits) : "—";
+  typeof v === "number" && Number.isFinite(v) ? decimalText(v, digits) : "—";
 
 export const countText = (v: number | null | undefined) =>
   typeof v === "number" && Number.isFinite(v) ? String(v) : "—";

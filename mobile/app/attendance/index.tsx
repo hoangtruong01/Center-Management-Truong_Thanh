@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useAuthStore } from "@/lib/stores";
+import { goBack } from "@/lib/navigation/go-back";
 import { useChildrenStore } from "@/lib/stores/children-store";
 import ChildSelector from "@/components/ChildSelector";
 import {
@@ -41,11 +42,6 @@ const STATUS_UI: Record<AttendanceStatus, { label: string; color: string; bg: st
   late: { label: "Đi muộn", color: "#D97706", bg: "#FEF3C7" },
   absent: { label: "Vắng", color: "#EF4444", bg: "#FEE2E2" },
   excused: { label: "Có phép", color: "#3B82F6", bg: "#DBEAFE" },
-};
-
-const goBack = () => {
-  if (router.canGoBack()) router.back();
-  else router.replace("/(tabs)");
 };
 
 export default function AttendanceScreen() {
@@ -139,7 +135,7 @@ export default function AttendanceScreen() {
   const header = (
     <View style={styles.header}>
       <TouchableOpacity
-        onPress={goBack}
+        onPress={() => goBack()}
         style={styles.backButton}
         accessibilityRole="button"
         accessibilityLabel="Quay lại"

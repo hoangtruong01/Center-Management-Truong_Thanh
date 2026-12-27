@@ -14,6 +14,7 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/lib/stores/auth-store";
+import { goBack } from "@/lib/navigation/go-back";
 import { formatTimeVN } from "@/lib/format/date";
 import {
   AlertItem,
@@ -43,11 +44,6 @@ import {
 } from "@/components/assignments/ui";
 
 const LOAD_FAILED = "Chưa tải được danh sách cảnh báo.";
-
-const goBack = () => {
-  if (router.canGoBack()) router.back();
-  else router.replace("/(tabs)");
-};
 
 /**
  * At-risk students (approved draft "Cảnh báo vắng"). Opened from the admin

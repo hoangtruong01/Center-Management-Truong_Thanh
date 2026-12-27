@@ -1,4 +1,4 @@
-import { Redirect, Tabs, router } from "expo-router";
+import { Redirect, Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
   useAuthStore,
@@ -6,7 +6,10 @@ import {
   usePaymentRequestsStore,
 } from "@/lib/stores";
 import { useUiStore } from "@/lib/stores/ui-store";
+import { goBack } from "@/lib/navigation/go-back";
 import { useAttendanceSync } from "@/lib/offline/use-attendance-sync";
+import { useChildAccess } from "@/lib/children/use-child-access";
+import { usePrefetchSchedule } from "@/lib/offline/use-prefetch-schedule";
 import { usePendingPaymentsCheck } from "@/lib/payments/use-pending-payments-check";
 import { useNotificationsRealtime } from "@/lib/notifications/use-notifications-realtime";
 import { usePushSetup } from "@/lib/push/use-push";
@@ -28,6 +31,9 @@ export default function TabsLayout() {
   const { myRequests, childrenRequests } = usePaymentRequestsStore();
   // Resend attendance that was saved on the phone while offline
   useAttendanceSync();
+  // Keep a copy of the coming weeks for reading without network
+  usePrefetchSchedule();
+  useChildAccess();
   // Confirm PayOS payments left open (app killed while in the banking app…)
   usePendingPaymentsCheck();
   // Live notifications ("notification:new" on the shared socket)
@@ -98,7 +104,6 @@ export default function TabsLayout() {
   const shouldShowPayments = role === "parent"; // Hidden for student
   const shouldShowChat =
     role === "teacher" || role === "student" || role === "parent";
-  const shouldShowContact = false; // Replaced by chat in incidents tab
   const shouldShowSchedule =
     role === "student" ||
     role === "teacher" ||
@@ -114,7 +119,7 @@ export default function TabsLayout() {
   // Back button component for admin accessing schedule/classes
   const BackButton = () => (
     <TouchableOpacity
-      onPress={() => router.replace("/(tabs)/admin")}
+      onPress={() => goBack("/(tabs)/admin")}
       style={{ marginLeft: 8, padding: 8 }}
       accessibilityRole="button"
       accessibilityLabel="Quay lại"
@@ -123,10 +128,10 @@ export default function TabsLayout() {
     </TouchableOpacity>
   );
 
-  // Back button for teacher/student/parent to go back to home
+  // Back button for teacher/student/parent (Home when there is no history)
   const HomeBackButton = () => (
     <TouchableOpacity
-      onPress={() => router.replace("/(tabs)")}
+      onPress={() => goBack()}
       style={{ marginLeft: 8, padding: 8 }}
       accessibilityRole="button"
       accessibilityLabel="Quay lại"
@@ -137,6 +142,8 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      // Back returns to the tab the user came from, not always to Home
+      backBehavior="history"
       screenOptions={{
         tabBarActiveTintColor: getHeaderColor(),
         tabBarInactiveTintColor: isDark ? "#9CA3AF" : "#9CA3AF",
@@ -265,25 +272,6 @@ export default function TabsLayout() {
             <View style={focused ? { transform: [{ scale: 1.1 }] } : undefined}>
               <Ionicons
                 name={focused ? "document-text" : "document-text-outline"}
-                size={24}
-                color={color}
-              />
-            </View>
-          ),
-        }}
-      />
-
-      {/* Contact - visible for student ONLY */}
-      <Tabs.Screen
-        name="contact"
-        options={{
-          title: "Liên hệ",
-          headerTitle: "Liên hệ",
-          href: shouldShowContact ? "/(tabs)/contact" : null,
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { transform: [{ scale: 1.1 }] } : undefined}>
-              <Ionicons
-                name={focused ? "chatbubbles" : "chatbubbles-outline"}
                 size={24}
                 color={color}
               />

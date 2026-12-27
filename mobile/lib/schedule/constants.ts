@@ -92,7 +92,7 @@ export interface TimetableItem {
   // Irregular session fields
   sessionId?: string;
   sessionTitle?: string;
-  sessionType?: "makeup" | "exam";
+  sessionType?: string;
   isIrregular?: boolean;
   /** Session status from the server: "pending" (waiting for admin), "approved", "cancelled". */
   sessionStatus?: string;

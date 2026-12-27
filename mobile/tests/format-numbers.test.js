@@ -47,8 +47,10 @@ test("money: missing → '—' (was '0 ₫'); real 0 stays 0", () => {
   assert.equal(N.plainNumber(1500000), "1.500.000");
 });
 
-test("fixedOrDash: '8.5' or '—' (was '0')", () => {
-  assert.equal(N.fixedOrDash(8.46, 1), "8.5");
+test("fixedOrDash: '8,5' or '—' (was '0')", () => {
+  assert.equal(N.fixedOrDash(8.46, 1), "8,5");
+  assert.equal(N.decimalText(8.25), "8,25");
+  assert.equal(N.decimalText(9), "9");
   assert.equal(N.fixedOrDash(undefined, 1), "—");
 });
 

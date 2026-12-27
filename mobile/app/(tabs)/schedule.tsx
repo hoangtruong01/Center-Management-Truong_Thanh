@@ -14,7 +14,7 @@ import {
   Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { friendlyError } from "@/lib/errors";
+import { errorCode, friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -35,6 +35,8 @@ import { subjects } from "@/lib/constants/subjects";
 import { isAutoRecord } from "@/lib/attendance/auto";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
+import LeaveReason from "@/components/schedule/LeaveReason";
+import LessonDot from "@/components/schedule/LessonDot";
 import PendingAttendanceBanner from "@/components/PendingAttendanceBanner";
 import AttendanceModal from "@/components/schedule/AttendanceModal";
 import { styles } from "@/components/schedule/styles";
@@ -44,6 +46,9 @@ import BranchPickerModal from "@/components/schedule/BranchPickerModal";
 import ClassDetailModal from "@/components/schedule/ClassDetailModal";
 import CreateSessionModal from "@/components/schedule/CreateSessionModal";
 import SessionStatusBadge from "@/components/schedule/SessionStatusBadge";
+import { extraKind, hasExtraSessionOn, hasStaffLessonOn, isExtraSession } from "@/lib/schedule/week-marks";
+import { matchDay, recordsOfRow, slotFields, toHHMM } from "@/lib/schedule/match-slots";
+import { confirmRemoveSession } from "@/lib/archive/confirm-remove-session";
 import { sessionErrorMessage } from "@/lib/schedule/session-errors";
 import {
   useOfflineAttendanceStore,
@@ -61,12 +66,7 @@ import {
 } from "@/lib/schedule/constants";
 import {
   cancelledCacheKey,
-  cancelledReason,
-  cancelledSlotFields,
-  cancelledSlotIndex,
-  cancelledSessionIdIndex,
   loadCancelledSessions,
-  slotKey,
 } from "@/lib/schedule/cancelled-slots";
 import {
   RESTORE_BODY,
@@ -77,15 +77,9 @@ import {
   skipReasonError,
 } from "@/lib/schedule/skip-occurrence";
 import {
-  approvedSlotKeys,
-  attendanceSlotIndex,
+  attendanceIndex,
   studentSlotStatus,
 } from "@/lib/schedule/student-slot-status";
-
-const onlyCancelled = (data: unknown): any[] =>
-  Array.isArray(data)
-    ? data.filter((s: any) => String(s?.status ?? "").toLowerCase() === "cancelled")
-    : [];
 
 
 export default function ScheduleScreen() {
@@ -138,29 +132,21 @@ export default function ScheduleScreen() {
   const [selectedScheduleItem, setSelectedScheduleItem] =
     useState<TimetableItem | null>(null);
 
-  // Teacher view mode: day view only
-  const [teacherViewMode, setTeacherViewMode] = useState<"week" | "day">("day");
-
   // Admin: Add irregular session states
   const {
     createSession: createNewSession,
     fetchSessions,
     sessions: extraSessions,
   } = useSessionsStore();
-  const [adminDaySessions, setAdminDaySessions] = useState<any[]>([]);
-  const [adminExtraSessions, setAdminExtraSessions] = useState<any[]>([]);
-  const [teacherExtraSessions, setTeacherExtraSessions] = useState<any[]>([]);
-  // Cancelled sessions of the week (every role): their fixed slot shows "Nghỉ".
+  // Teacher/admin: every session of the week, cancelled and pending ones included.
+  const [weekSessions, setWeekSessions] = useState<any[]>([]);
+  const weekLoad = useRef(0);
+  const extraWeekSessions = useMemo(
+    () => weekSessions.filter((s) => isExtraSession(s, classes)),
+    [weekSessions, classes],
+  );
+  // Student/parent: cancelled sessions of the week (/sessions/student has none).
   const [weekCancelledSessions, setWeekCancelledSessions] = useState<any[]>([]);
-  const cancelledIndex = useMemo(
-    () => cancelledSlotIndex(weekCancelledSessions),
-    [weekCancelledSessions],
-  );
-  // Admin: id of the cancelled session per slot, for "Khôi phục buổi".
-  const cancelledIdIndex = useMemo(
-    () => cancelledSessionIdIndex(weekCancelledSessions),
-    [weekCancelledSessions],
-  );
   // Student/parent: cancelled sessions per week (kept on error, reused when a
   // parent switches child), plus the last list shown.
   const cancelledCache = useRef(new Map<string, unknown[]>());
@@ -237,51 +223,23 @@ export default function ScheduleScreen() {
 
     if (user.role === "teacher" || user.role === "admin") {
       // Fetch classes for teacher/admin to build timetable
+      const seq = ++weekLoad.current;
       await fetchClasses();
-      // For admin, also fetch irregular sessions for the current week
-      if (user.role === "admin") {
-        try {
-          const { startDate, endDate } = getWeekRange(currentWeekStart);
-          const res = await api.get("/sessions/schedule", {
-            params: { startDate, endDate },
-          });
-          const data = res.data;
-          const daySessions = Array.isArray(data) ? data : [];
-          setAdminDaySessions(daySessions);
-          setWeekCancelledSessions(onlyCancelled(daySessions));
-          setAdminExtraSessions(
-            daySessions
-              ? daySessions.filter(
-                  (s: any) => s.type === "makeup" || s.type === "exam",
-                )
-              : [],
-          );
-        } catch {
-          setAdminDaySessions([]);
-          setAdminExtraSessions([]);
-          setWeekCancelledSessions([]);
-        }
-      }
-      // For teacher, fetch irregular sessions assigned to them
-      if (user.role === "teacher") {
-        try {
-          const { startDate, endDate } = getWeekRange(currentWeekStart);
-          const res = await api.get("/sessions/schedule", {
-            params: { startDate, endDate, teacherId: user._id },
-          });
-          const data = res.data;
-          setTeacherExtraSessions(
-            Array.isArray(data)
-              ? data.filter(
-                  (s: any) => s.type === "makeup" || s.type === "exam",
-                )
-              : [],
-          );
-          setWeekCancelledSessions(onlyCancelled(data));
-        } catch {
-          setTeacherExtraSessions([]);
-          setWeekCancelledSessions([]);
-        }
+      // Real sessions of the week: paired with the weekly slots, or own rows
+      try {
+        const { startDate, endDate } = getWeekRange(currentWeekStart);
+        const res = await api.get("/sessions/schedule", {
+          params: {
+            startDate,
+            endDate,
+            ...(user.role === "teacher" ? { teacherId: user._id } : {}),
+          },
+        });
+        // Late answer of a week the user already left
+        if (seq !== weekLoad.current) return;
+        setWeekSessions(Array.isArray(res.data) ? res.data : []);
+      } catch {
+        if (seq === weekLoad.current) setWeekSessions([]);
       }
     } else if (user.role === "student") {
       // Fetch classes to get schedule for student
@@ -400,216 +358,70 @@ export default function ScheduleScreen() {
     return date.getDate().toString();
   };
 
-  // Build timetable for teacher from class schedules
+  // Classes taught by this teacher
+  const teacherClasses = useMemo(
+    () =>
+      user?.role !== "teacher"
+        ? []
+        : classes.filter((cls) => {
+            const teacherId =
+              typeof cls.teacherId === "object" && cls.teacherId
+                ? (cls.teacherId as any)._id
+                : cls.teacherId;
+            return teacherId === user._id;
+          }),
+    [classes, user],
+  );
+
   // Build timetable for teacher from class schedules
   const teacherTimetable = useMemo((): TimetableItem[] => {
     if (user?.role !== "teacher") return [];
 
-    const dayIndex = selectedDate.getDay();
     const timetable: TimetableItem[] = [];
+    // All classes are given, so a session of a class not listed here stays out
+    const day = matchDay(selectedDate, classes, weekSessions);
 
-    // Filter classes taught by this teacher
-    const teacherClasses = classes.filter((cls) => {
-      const teacherId =
-        typeof cls.teacherId === "object" && cls.teacherId
-          ? (cls.teacherId as any)._id
-          : cls.teacherId;
-      return teacherId === user._id;
+    day.slots.forEach((match) => {
+      const cls = match.cls;
+      if (!teacherClasses.includes(cls)) return;
+      timetable.push({
+        classId: cls._id,
+        className: cls.name,
+        subject: cls.subject || "Chưa xác định",
+        ...slotFields(match),
+      });
     });
 
-    teacherClasses.forEach((cls) => {
-      if (cls.schedule && cls.schedule.length > 0) {
-        cls.schedule.forEach((sch) => {
-          if (sch.dayOfWeek === dayIndex) {
-            timetable.push({
-              classId: cls._id,
-              className: cls.name,
-              subject: cls.subject || "Chưa xác định",
-              startTime: sch.startTime,
-              endTime: sch.endTime,
-              room: undefined,
-              ...cancelledSlotFields(
-                cancelledReason(cancelledIndex, cls._id, selectedDate, sch.startTime),
-              ),
-            });
-          }
-        });
-      }
-    });
-
-    // Sort by start time
-    timetable.sort((a, b) => a.startTime.localeCompare(b.startTime));
-
-    // Add irregular sessions assigned to this teacher for selected date
-    const toHHMM = (d: Date) =>
-      `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`;
-    teacherExtraSessions.forEach((session: any) => {
-      if (!session.startTime) return;
-      const sessDate = new Date(session.startTime);
-      if (
-        sessDate.getDate() === selectedDate.getDate() &&
-        sessDate.getMonth() === selectedDate.getMonth() &&
-        sessDate.getFullYear() === selectedDate.getFullYear()
-      ) {
-        const classId =
-          typeof session.classId === "object"
-            ? session.classId?._id || ""
-            : session.classId || "";
-        const classObj = classes.find((c) => c._id === classId);
-        timetable.push({
-          classId,
-          className:
-            typeof session.classId === "object"
-              ? session.classId?.name || "Buổi học bất thường"
-              : classObj?.name || "Buổi học bất thường",
-          subject:
-            typeof session.classId === "object"
-              ? session.classId?.subject || "Chưa xác định"
-              : classObj?.subject || "Chưa xác định",
-          startTime: toHHMM(sessDate),
-          endTime: toHHMM(new Date(session.endTime)),
-          room: session.room,
-          sessionId: session._id,
-          sessionTitle: session.title,
-          sessionType: session.type as "makeup" | "exam",
-          isIrregular: true,
-          sessionStatus: session.status,
-        });
-      }
+    // Sessions with their own row: makeup, exam, lesson moved out of its slot
+    day.extras.forEach((session: any) => {
+      const classId = String(session.classId?._id ?? session.classId ?? "");
+      const classObj = classes.find((c) => c._id === classId);
+      timetable.push({
+        classId,
+        className: session.classId?.name || classObj?.name || "Buổi học bất thường",
+        subject: session.classId?.subject || classObj?.subject || "Chưa xác định",
+        startTime: toHHMM(session.startTime),
+        endTime: toHHMM(session.endTime),
+        room: session.room,
+        sessionId: session._id,
+        sessionTitle: session.title,
+        sessionType: session.type,
+        isIrregular: true,
+        sessionStatus: session.status,
+      });
     });
     timetable.sort((a, b) => a.startTime.localeCompare(b.startTime));
 
     return timetable;
-  }, [classes, selectedDate, user, teacherExtraSessions, cancelledIndex]);
-
-  // Build timetable by week for teacher (giống web)
-  interface DaySchedule {
-    day: string;
-    date: string;
-    schedules: (TimetableItem & { studentCount: number })[];
-    fullDate: Date;
-  }
-
-  const teacherTimetableByWeek = useMemo((): DaySchedule[] => {
-    if (user?.role !== "teacher") return [];
-
-    const dayNamesVN = [
-      "CHỦ NHẬT",
-      "THỨ HAI",
-      "THỨ BA",
-      "THỨ TƯ",
-      "THỨ NĂM",
-      "THỨ SÁU",
-      "THỨ BẢY",
-    ];
-
-    const days: DaySchedule[] = [];
-
-    // Filter classes taught by this teacher
-    const teacherClasses = classes.filter((cls) => {
-      const teacherId =
-        typeof cls.teacherId === "object" && cls.teacherId
-          ? (cls.teacherId as any)._id
-          : cls.teacherId;
-      return teacherId === user._id;
-    });
-
-    for (let i = 0; i < 7; i++) {
-      const date = new Date(currentWeekStart);
-      date.setDate(currentWeekStart.getDate() + i);
-      const dayIndex = date.getDay();
-
-      // Find all class schedules for this day
-      const daySchedules: (TimetableItem & { studentCount: number })[] = [];
-
-      teacherClasses.forEach((cls) => {
-        if (cls.schedule && cls.schedule.length > 0) {
-          cls.schedule.forEach((sch) => {
-            if (sch.dayOfWeek === dayIndex) {
-              const studentCount =
-                cls.students?.length || cls.studentIds?.length || 0;
-              daySchedules.push({
-                classId: cls._id,
-                className: cls.name,
-                subject: cls.subject || "Chưa xác định",
-                startTime: sch.startTime,
-                endTime: sch.endTime,
-                room: sch.room,
-                studentCount,
-                ...cancelledSlotFields(
-                  cancelledReason(cancelledIndex, cls._id, date, sch.startTime),
-                ),
-              });
-            }
-          });
-        }
-      });
-
-      // Add irregular sessions for this day
-      const toHHMM2 = (d: Date) =>
-        `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`;
-      teacherExtraSessions.forEach((session: any) => {
-        if (!session.startTime) return;
-        const sessDate = new Date(session.startTime);
-        if (
-          sessDate.getDate() === date.getDate() &&
-          sessDate.getMonth() === date.getMonth() &&
-          sessDate.getFullYear() === date.getFullYear()
-        ) {
-          const classId =
-            typeof session.classId === "object"
-              ? session.classId?._id || ""
-              : session.classId || "";
-          const classObj = classes.find((c) => c._id === classId);
-          daySchedules.push({
-            classId,
-            className:
-              typeof session.classId === "object"
-                ? session.classId?.name || "Buổi học bất thường"
-                : classObj?.name || "Buổi học bất thường",
-            subject:
-              typeof session.classId === "object"
-                ? session.classId?.subject || "Chưa xác định"
-                : classObj?.subject || "Chưa xác định",
-            startTime: toHHMM2(sessDate),
-            endTime: toHHMM2(new Date(session.endTime)),
-            room: session.room,
-            studentCount:
-              classObj?.students?.length || classObj?.studentIds?.length || 0,
-            sessionId: session._id,
-            sessionTitle: session.title,
-            sessionType: session.type as "makeup" | "exam",
-            isIrregular: true,
-            sessionStatus: session.status,
-          });
-        }
-      });
-
-      // Sort by start time
-      daySchedules.sort((a, b) => a.startTime.localeCompare(b.startTime));
-
-      days.push({
-        day: dayNamesVN[dayIndex],
-        date: date.toLocaleDateString("vi-VN", {
-          day: "2-digit",
-          month: "2-digit",
-        }),
-        schedules: daySchedules,
-        fullDate: date,
-      });
-    }
-
-    // Reorder so Monday is first
-    const mondayIndex = days.findIndex((d) => d.day === "THỨ HAI");
-    return [...days.slice(mondayIndex), ...days.slice(0, mondayIndex)];
-  }, [classes, currentWeekStart, user, teacherExtraSessions, cancelledIndex]);
+  }, [teacherClasses, selectedDate, user, weekSessions, classes]);
 
   // Build timetable for admin - all classes with filters
   const adminTimetable = useMemo((): TimetableItem[] => {
     if (user?.role !== "admin") return [];
 
-    const dayIndex = selectedDate.getDay();
     const timetable: TimetableItem[] = [];
+    // Every class is paired first; the filters only choose which rows to show
+    const day = matchDay(selectedDate, classes as any[], weekSessions);
 
     // Apply filters
     let filteredClasses: any[] = classes;
@@ -649,48 +461,29 @@ export default function ScheduleScreen() {
           ? cls.branchId.name
           : branches.find((b) => b._id === cls.branchId)?.name || "";
 
-      if (cls.schedule && cls.schedule.length > 0) {
-        cls.schedule.forEach((sch: any) => {
-          if (sch.dayOfWeek === dayIndex) {
-            // A cancelled lesson keeps its slot, shown "Nghỉ · <lý do>".
-            timetable.push({
-              classId: cls._id,
-              className: cls.name,
-              subject: cls.subject || "Chưa xác định",
-              startTime: sch.startTime,
-              endTime: sch.endTime,
-              room: sch.room,
-              teacherName,
-              branchName,
-              colorIndex: classIndex % CLASS_COLORS.length,
-              ...cancelledSlotFields(
-                cancelledReason(cancelledIndex, cls._id, selectedDate, sch.startTime),
-              ),
-              cancelledSessionId: cancelledIdIndex.get(
-                slotKey(cls._id, selectedDate, sch.startTime),
-              ),
-            });
-          }
+      day.slots.forEach((match) => {
+        if (match.cls._id !== cls._id) return;
+        // A cancelled lesson keeps its slot, shown "Nghỉ · <lý do>".
+        timetable.push({
+          classId: cls._id,
+          className: cls.name,
+          subject: cls.subject || "Chưa xác định",
+          teacherName,
+          branchName,
+          colorIndex: classIndex % CLASS_COLORS.length,
+          ...slotFields(match),
         });
-      }
+      });
     });
 
     // Sort by start time
     timetable.sort((a, b) => a.startTime.localeCompare(b.startTime));
 
-    // Add irregular sessions (makeup / exam) for the selected date
-    adminExtraSessions.forEach((session: any) => {
-      if (!session.startTime) return;
-      const sessionDate = new Date(session.startTime);
-      if (
-        sessionDate.getDate() === selectedDate.getDate() &&
-        sessionDate.getMonth() === selectedDate.getMonth() &&
-        sessionDate.getFullYear() === selectedDate.getFullYear()
-      ) {
-        const classId =
-          typeof session.classId === "object"
-            ? session.classId?._id || ""
-            : session.classId || "";
+    // Sessions with their own row: makeup, exam, lesson moved out of its slot
+    const isFiltered = filteredClasses.length !== classes.length;
+    day.extras.forEach((session: any) => {
+        const classId = String(session.classId?._id ?? session.classId ?? "");
+        if (isFiltered && !filteredClasses.some((c) => c._id === classId)) return;
         const classObj = classes.find((c) => c._id === classId);
         const teacherName =
           typeof session.teacherId === "object" && session.teacherId
@@ -702,8 +495,6 @@ export default function ScheduleScreen() {
             ? (classObj.branchId as any).name
             : branches.find((b) => b._id === classObj.branchId)?.name || ""
           : "";
-        const toHHMM = (d: Date) =>
-          `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`;
         timetable.push({
           classId,
           className:
@@ -714,19 +505,18 @@ export default function ScheduleScreen() {
             typeof session.classId === "object"
               ? session.classId.subject || session.subject || "Chưa xác định"
               : classObj?.subject || session.subject || "Chưa xác định",
-          startTime: toHHMM(sessionDate),
-          endTime: toHHMM(new Date(session.endTime)),
+          startTime: toHHMM(session.startTime),
+          endTime: toHHMM(session.endTime),
           room: session.room,
           teacherName,
           branchName,
           colorIndex: timetable.length % CLASS_COLORS.length,
           sessionId: session._id,
           sessionTitle: session.title,
-          sessionType: session.type as "makeup" | "exam",
+          sessionType: session.type,
           isIrregular: true,
           sessionStatus: session.status,
         });
-      }
     });
 
     // Re-sort after adding irregular sessions
@@ -741,10 +531,7 @@ export default function ScheduleScreen() {
     searchQuery,
     users,
     branches,
-    adminDaySessions,
-    adminExtraSessions,
-    cancelledIndex,
-    cancelledIdIndex,
+    weekSessions,
   ]);
 
   // Admin list view - all classes regardless of selected day
@@ -805,34 +592,14 @@ export default function ScheduleScreen() {
     branches,
   ]);
 
-  // Filter sessions by selected date (for students)
-  const filteredSessions = useMemo(() => {
-    if (user?.role === "teacher") return [];
-
-    return sessions.filter((session) => {
-      const sessionDate = new Date(session.startTime);
-      return (
-        sessionDate.getDate() === selectedDate.getDate() &&
-        sessionDate.getMonth() === selectedDate.getMonth() &&
-        sessionDate.getFullYear() === selectedDate.getFullYear()
-      );
-    });
-  }, [sessions, selectedDate, user]);
-
   // Build timetable for student from class schedules (when no sessions available)
   const studentTimetable = useMemo((): (TimetableItem & {
     attendanceStatus?: string;
   })[] => {
     if (user?.role !== "student" && user?.role !== "parent") return [];
 
-    const dayIndex = selectedDate.getDay();
     const timetable: (TimetableItem & { attendanceStatus?: string })[] = [];
-    const attendanceBySlot = attendanceSlotIndex(studentAttendanceRecords);
-    const approvedSlots = approvedSlotKeys(sessions as any[]);
-
-    // For parent, use selectedChild._id; for student, use user._id
-    const targetStudentId =
-      user?.role === "parent" ? selectedChild?._id : user?._id;
+    const attendance = attendanceIndex(studentAttendanceRecords);
 
     // Filter classes where student is enrolled
     // For parent: API already returns child's classes, so we can use all classes
@@ -850,6 +617,11 @@ export default function ScheduleScreen() {
             return false;
           });
 
+    // A pending session is not shown: its slot keeps the fixed time
+    const day = matchDay(selectedDate, studentClasses, [...sessions, ...weekCancelledSessions], {
+      hidePending: true,
+    });
+
     studentClasses.forEach((cls, classIndex) => {
       const teacherName =
         typeof cls.teacherId === "object" && cls.teacherId
@@ -858,60 +630,37 @@ export default function ScheduleScreen() {
             "Giáo viên"
           : "Giáo viên";
 
-      if (cls.schedule && cls.schedule.length > 0) {
-        cls.schedule.forEach((sch) => {
-          if (sch.dayOfWeek === dayIndex) {
-            // BE record > "Nghỉ" > "Đang học" (approved session) > nothing.
-            // Never an app-made "Vắng" (BE returns its automatic absences).
-            const cancelReasonText = cancelledReason(
-              cancelledIndex,
-              cls._id,
-              selectedDate,
-              sch.startTime,
-            );
-            const attendanceStatus = studentSlotStatus(
-              {
-                classId: cls._id,
-                date: selectedDate,
-                startTime: sch.startTime,
-                endTime: sch.endTime,
-              },
-              {
-                attendance: attendanceBySlot,
-                cancelled: cancelledIndex,
-                approved: approvedSlots,
-              },
-            );
-
-            timetable.push({
-              classId: cls._id,
-              className: cls.name,
-              subject: cls.subject || "Chưa xác định",
-              startTime: sch.startTime,
-              endTime: sch.endTime,
-              room: sch.room,
-              teacherName,
-              colorIndex: classIndex % CLASS_COLORS.length,
-              attendanceStatus,
-              ...(attendanceStatus === "cancelled"
-                ? cancelledSlotFields(cancelReasonText)
-                : {}),
-            });
-          }
+      day.slots.forEach((match) => {
+        if (match.cls !== cls) return;
+        const fields = slotFields(match);
+        // BE record > "Nghỉ" > "Đang học" (approved session) > nothing.
+        // Never an app-made "Vắng" (BE returns its automatic absences).
+        const attendanceStatus = studentSlotStatus(
+          {
+            classId: cls._id,
+            date: selectedDate,
+            startTime: fields.startTime,
+            endTime: fields.endTime,
+            session: match.session,
+          },
+          attendance,
+        );
+        timetable.push({
+          classId: cls._id,
+          className: cls.name,
+          subject: cls.subject || "Chưa xác định",
+          teacherName,
+          colorIndex: classIndex % CLASS_COLORS.length,
+          ...fields,
+          isCancelledSlot: attendanceStatus === "cancelled",
+          attendanceStatus,
         });
-      }
+      });
     });
 
-    // Merge irregular sessions (makeup/exam) for the selected date
-    const toHHMM = (d: Date) =>
-      `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`;
-    filteredSessions.forEach((session) => {
-      if (session.type !== "makeup" && session.type !== "exam") return;
-      // Students and parents only see sessions the admin approved
-      const status = String((session as any).status || "").toLowerCase();
-      if (status === "pending" || status === "cancelled") return;
-      const sessStart = new Date(session.startTime);
-      const sessEnd = new Date(session.endTime);
+    // Sessions with their own row: makeup, exam, lesson moved out of its slot
+    day.extras.forEach((session) => {
+      if (String(session.status || "").toLowerCase() === "cancelled") return;
       const classId =
         typeof session.classId === "object"
           ? session.classId._id
@@ -924,13 +673,6 @@ export default function ScheduleScreen() {
             "Giáo viên"
           : "Giáo viên"
         : "Giáo viên";
-      // Find attendance status for this session if available
-      const attRecord = studentAttendanceRecords.find(
-        (r) =>
-          String(
-            typeof r.sessionId === "object" ? r.sessionId?._id : r.sessionId,
-          ) === String(session._id),
-      );
       timetable.push({
         classId: classId || "",
         className:
@@ -941,15 +683,24 @@ export default function ScheduleScreen() {
           (typeof session.classId === "object"
             ? (session.classId as any).subject
             : cls?.subject) || "",
-        startTime: toHHMM(sessStart),
-        endTime: toHHMM(sessEnd),
+        startTime: toHHMM(session.startTime),
+        endTime: toHHMM(session.endTime),
         room: session.room,
         teacherName,
         isIrregular: true,
         sessionId: session._id,
-        sessionType: session.type as "makeup" | "exam",
+        sessionType: session.type,
         colorIndex: timetable.length % CLASS_COLORS.length,
-        attendanceStatus: attRecord?.status,
+        attendanceStatus: studentSlotStatus(
+          {
+            classId: classId || "",
+            date: selectedDate,
+            startTime: toHHMM(session.startTime),
+            endTime: toHHMM(session.endTime),
+            session,
+          },
+          attendance,
+        ),
       });
     });
 
@@ -961,16 +712,15 @@ export default function ScheduleScreen() {
     selectedDate,
     user,
     sessions,
-    filteredSessions,
-    selectedChild?._id,
     studentAttendanceRecords,
-    cancelledIndex,
+    weekCancelledSessions,
   ]);
 
   // Check if day has classes for student
   const studentHasClassesOnDate = useCallback(
     (date: Date) => {
       if (user?.role !== "student" && user?.role !== "parent") return false;
+      if (hasExtraSessionOn(sessions, date, classes)) return true;
 
       const dayIndex = date.getDay();
 
@@ -993,7 +743,7 @@ export default function ScheduleScreen() {
           cls.schedule.some((sch) => sch.dayOfWeek === dayIndex),
       );
     },
-    [classes, user],
+    [classes, user, sessions],
   );
 
   // Get class name from session
@@ -1158,7 +908,8 @@ export default function ScheduleScreen() {
           date: toLocalNoonISO(dateForAttendance),
         },
       });
-      const existingRecords = response.data || [];
+      // Only this lesson's records: the class can have another one that day
+      const existingRecords = recordsOfRow(response.data || [], item, teacherTimetable);
 
       if (existingRecords.length > 0) {
         setAttendanceRecords((prevRows) =>
@@ -1293,6 +1044,7 @@ export default function ScheduleScreen() {
         className: selectedScheduleItem.className,
         date: toLocalNoonISO(attendanceDate),
         startTime: selectedScheduleItem.startTime,
+        sessionId: selectedScheduleItem.sessionId,
         records: payloadRecords,
         note: attendanceNote || undefined,
       });
@@ -1448,19 +1200,15 @@ export default function ScheduleScreen() {
                   },
                 ]}
               >
-                {item.isIrregular
-                  ? item.sessionType === "exam"
-                    ? "Kiểm tra"
-                    : "Học bù"
-                  : "Cố định"}
+                {item.isIrregular ? extraKind(item.sessionType) : "Cố định"}
               </Text>
             </View>
             <SessionStatusBadge
                 status={item.sessionStatus}
                 cancelledSlot={item.isCancelledSlot}
-                reason={item.cancelReason}
               />
           </View>
+          <LeaveReason item={item} />
           <Text style={styles.subject} numberOfLines={1} ellipsizeMode="tail">
             {item.isIrregular && item.sessionTitle
               ? item.className
@@ -1645,8 +1393,14 @@ export default function ScheduleScreen() {
             } catch (error: any) {
               Alert.alert(
                 "Không khôi phục được",
-                friendlyError(error, "Không khôi phục được buổi học"),
+                sessionErrorMessage(error, "Không khôi phục được buổi học"),
               );
+              // Moved by someone else meanwhile: what is on screen is out of date
+              if (errorCode(error) === "SESSION_MOVED") {
+                setShowClassDetailModal(false);
+                setSelectedScheduleItem(null);
+                await loadSchedule(true);
+              }
             } finally {
               setIsSlotBusy(false);
             }
@@ -1661,34 +1415,15 @@ export default function ScheduleScreen() {
       return;
     }
 
-    Alert.alert(
-      "Xóa buổi học",
-      "Bạn có chắc muốn xóa buổi học bất thường này không?",
-      [
-        { text: "Hủy", style: "cancel" },
-        {
-          text: "Xóa",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              setIsDeletingSession(true);
-              await api.delete(`/sessions/${selectedScheduleItem.sessionId}`);
-              setShowClassDetailModal(false);
-              setSelectedScheduleItem(null);
-              Alert.alert("Thành công", "Đã xóa buổi học bất thường");
-              await loadSchedule();
-            } catch (error: any) {
-              Alert.alert(
-                "Lỗi",
-                friendlyError(error, "Không thể xóa buổi học"),
-              );
-            } finally {
-              setIsDeletingSession(false);
-            }
-          },
-        },
-      ],
-    );
+    await confirmRemoveSession(selectedScheduleItem.sessionId, {
+      name: `${selectedScheduleItem.className} · ${selectedScheduleItem.startTime}`,
+      setBusy: setIsDeletingSession,
+      onDone: async () => {
+        setShowClassDetailModal(false);
+        setSelectedScheduleItem(null);
+        await loadSchedule();
+      },
+    });
   };
 
   // Admin View
@@ -1772,7 +1507,7 @@ export default function ScheduleScreen() {
                 style={styles.weekNavButton}
                 onPress={goToPreviousWeek}
                 accessibilityRole="button"
-                accessibilityLabel="Quay lại"
+                accessibilityLabel="Tuần trước"
               >
                 <Ionicons name="chevron-back" size={20} color="#6B7280" />
               </TouchableOpacity>
@@ -1782,7 +1517,7 @@ export default function ScheduleScreen() {
               </Text>
               <TouchableOpacity
                 style={styles.weekNavButton}
-                onPress={goToNextWeek}
+                onPress={goToNextWeek} accessibilityRole="button" accessibilityLabel="Tuần sau"
               >
                 <Ionicons name="chevron-forward" size={20} color="#6B7280" />
               </TouchableOpacity>
@@ -1827,6 +1562,9 @@ export default function ScheduleScreen() {
                         {formatDate(date)}
                       </Text>
                     </View>
+                    {hasStaffLessonOn(adminClassList, extraWeekSessions, date) && (
+                      <LessonDot selected={selected} today={today} />
+                    )}
                   </TouchableOpacity>
                 );
               })}
@@ -2059,6 +1797,7 @@ export default function ScheduleScreen() {
         isToday={isToday}
         formatDate={formatDate}
         timetable={teacherTimetable}
+        hasLessonOn={(date) => hasStaffLessonOn(teacherClasses, extraWeekSessions, date)}
         classes={classes}
         isWithinClassTime={isWithinClassTime}
         onOpenAttendance={handleOpenAttendance}

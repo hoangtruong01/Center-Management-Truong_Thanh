@@ -8,7 +8,7 @@ const js = ts.transpileModule(fs.readFileSync(path.join(ROOT, "lib/home/overview
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText;
 const mod = { exports: {} };
-new Function("require", "module", "exports", js)(require, mod, mod.exports);
+new Function("require", "module", "exports", js)((n) => (n === "@/lib/format/numbers" ? { decimalText: (v, d) => v.toFixed(d).replace(".", ",") } : require(n)), mod, mod.exports);
 const O = mod.exports;
 
 let passed = 0;
@@ -27,10 +27,10 @@ test("grade bands match grade detail screen", () => {
 });
 test("no grades / no rating shows —, never a made-up number", () => {
   assert.equal(O.formatScore(null), "—");
-  assert.equal(O.formatScore(7.25), "7.3");
+  assert.equal(O.formatScore(7.25), "7,3");
   assert.equal(O.formatRating(0), "—");
   assert.equal(O.formatRating(undefined), "—");
-  assert.equal(O.formatRating(4.333), "4.3");
+  assert.equal(O.formatRating(4.333), "4,3");
 });
 test("distinct students across classes (ids or populated objects)", () => {
   assert.equal(O.countDistinctStudents([

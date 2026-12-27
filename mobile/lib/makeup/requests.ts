@@ -437,7 +437,7 @@ export function requestErrorMessage(error: any, fallback: string): RequestError 
   const status = error?.response?.status;
   const code = errorCode(error);
   if (code === "SESSION_INVALID_ORIGINAL") return { message: MSG_INVALID_ORIGINAL, leave: false, field: "original" };
-  if (code === "SESSION_IN_PAST" || code === "SESSION_INVALID_RANGE")
+  if (code === "SESSION_IN_PAST" || code === "SESSION_INVALID_RANGE" || code === "TEACHER_CONFLICT")
     return { message: sessionErrorMessage(error, fallback), leave: false, field: "time" };
   if (status === 409) return { message: MSG_SLOT_TAKEN, leave: false, field: "time" };
   if (status === 404) return { message: "Bạn không còn dạy lớp này, hoặc yêu cầu không còn.", leave: true };

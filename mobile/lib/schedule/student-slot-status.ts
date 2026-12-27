@@ -1,7 +1,7 @@
 /**
- * Status of one fixed timetable slot for a student / parent.
+ * Status of one timetable row for a student / parent.
  * Order: BE attendance record > "Nghỉ" (cancelled session) > "Đang học"
- * (only with an approved Session at that slot, while it runs) > nothing.
+ * (only with an approved session, while it runs) > nothing.
  * The app never infers "Vắng": GET /attendance?studentId already returns the
  * server's automatic absences (approved, ended sessions, from enrolment on).
  * Pending sessions, days without a real session, days before the student
@@ -24,35 +24,31 @@ const RECORD_STATUSES = new Set(["present", "absent", "late", "excused"]);
 const refId = (v: any): string =>
   v && typeof v === "object" ? String(v._id ?? v.$oid ?? "") : v ? String(v) : "";
 
-const toHHMM = (d: Date) => `${d.getHours()}:${d.getMinutes()}`;
+const statusOf = (s: any) => String(s?.status ?? "").toLowerCase();
 
-/** slotKey → status from attendance records (sessionId populated with startTime, classId). */
-export function attendanceSlotIndex(records: any[] | undefined | null): Map<string, string> {
-  const index = new Map<string, string>();
+export interface AttendanceIndex {
+  bySession: Map<string, string>;
+  /** Class + day + start time, for rows whose session is not known. */
+  bySlot: Map<string, string>;
+}
+
+/** Attendance records (sessionId populated with startTime, classId, or a raw id). */
+export function attendanceIndex(records: any[] | undefined | null): AttendanceIndex {
+  const bySession = new Map<string, string>();
+  const bySlot = new Map<string, string>();
   for (const r of records ?? []) {
     if (!r || !RECORD_STATUSES.has(r.status)) continue;
     const session = r.sessionId && typeof r.sessionId === "object" ? r.sessionId : null;
-    if (!session?.startTime || session.status === "cancelled") continue;
-    const classId = refId(session.classId) || refId(r.classId);
-    const start = new Date(session.startTime);
+    if (statusOf(session) === "cancelled") continue;
+    const id = refId(r.sessionId);
+    if (id && !bySession.has(id)) bySession.set(id, r.status);
+    const classId = refId(session?.classId) || refId(r.classId);
+    const start = new Date(session?.startTime);
     if (!classId || Number.isNaN(start.getTime())) continue;
-    const key = slotKey(classId, start, toHHMM(start));
-    if (!index.has(key)) index.set(key, r.status);
+    const key = slotKey(classId, start, `${start.getHours()}:${start.getMinutes()}`);
+    if (!bySlot.has(key)) bySlot.set(key, r.status);
   }
-  return index;
-}
-
-/** Slot keys of approved sessions (GET /sessions/student). */
-export function approvedSlotKeys(sessions: any[] | undefined | null): Set<string> {
-  const keys = new Set<string>();
-  for (const s of sessions ?? []) {
-    if (String(s?.status ?? "").toLowerCase() !== "approved") continue;
-    const classId = refId(s.classId);
-    const start = s.startTime ? new Date(s.startTime) : null;
-    if (!classId || !start || Number.isNaN(start.getTime())) continue;
-    keys.add(slotKey(classId, start, toHHMM(start)));
-  }
-  return keys;
+  return { bySession, bySlot };
 }
 
 const at = (date: Date, hhmm: string): Date | null => {
@@ -64,23 +60,21 @@ const at = (date: Date, hhmm: string): Date | null => {
   return d;
 };
 
+/** startTime / endTime: the ones on screen (the real session's when there is one). */
 export function studentSlotStatus(
-  slot: { classId: string; date: Date; startTime: string; endTime: string },
-  ctx: {
-    attendance: Map<string, string>;
-    cancelled: Map<string, string>;
-    approved: Set<string>;
-    now?: Date;
-  },
+  row: { classId: string; date: Date; startTime: string; endTime: string; session?: any },
+  attendance: AttendanceIndex,
+  now = new Date(),
 ): SlotStatus | undefined {
-  const key = slotKey(slot.classId, slot.date, slot.startTime);
-  const recorded = ctx.attendance.get(key);
+  // With a session, only its own record: a makeup at the same hour is another lesson
+  const recorded = row.session
+    ? attendance.bySession.get(refId(row.session._id))
+    : attendance.bySlot.get(slotKey(row.classId, row.date, row.startTime));
   if (recorded) return recorded as SlotStatus;
-  if (ctx.cancelled.has(key)) return "cancelled";
-  const now = ctx.now ?? new Date();
-  const start = at(slot.date, slot.startTime);
-  const end = at(slot.date, slot.endTime);
-  if (ctx.approved.has(key) && start && end && now >= start && now < end) {
+  if (statusOf(row.session) === "cancelled") return "cancelled";
+  const start = at(row.date, row.startTime);
+  const end = at(row.date, row.endTime);
+  if (statusOf(row.session) === "approved" && start && end && now >= start && now < end) {
     return "in_progress";
   }
   // Ended without a record: no label (pending session, no real session,

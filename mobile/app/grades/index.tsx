@@ -12,20 +12,21 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useAuthStore } from "@/lib/stores/auth-store";
+import { goBack } from "@/lib/navigation/go-back";
 import { useChildrenStore } from "@/lib/stores/children-store";
+import { decimalText } from "@/lib/format/numbers";
 import {
   gradingService,
   StudentGradeRecord,
 } from "@/lib/services/grading.service";
 import ChildSelector from "@/components/ChildSelector";
-
-const safeGoBack = () => {
-  router.replace("/(tabs)");
-};
+import SavedCopyNote from "@/components/SavedCopyNote";
+import { useEnsureChildren } from "@/lib/children/use-ensure-children";
 
 export default function GradesListScreen() {
   const { user } = useAuthStore();
   const { selectedChild } = useChildrenStore();
+  const waitingForChild = useEnsureChildren();
   const [grades, setGrades] = useState<StudentGradeRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -127,7 +128,7 @@ export default function GradesListScreen() {
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => safeGoBack()}
+          onPress={() => goBack()}
           style={styles.backButton}
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
@@ -140,6 +141,7 @@ export default function GradesListScreen() {
 
       {/* Child Selector for Parent */}
       {user?.role === "parent" && <ChildSelector />}
+      <SavedCopyNote kind="grades" />
 
       <ScrollView
         style={styles.content}
@@ -153,7 +155,7 @@ export default function GradesListScreen() {
           Chọn môn học để xem chi tiết điểm số và nhận xét
         </Text>
 
-        {loading && !refreshing ? (
+        {(loading || waitingForChild) && !refreshing ? (
           <ActivityIndicator
             size="large"
             color="#3B82F6"
@@ -189,7 +191,7 @@ export default function GradesListScreen() {
                         : { color: "#F59E0B" },
                   ]}
                 >
-                  {sub.avgScore}
+                  {decimalText(sub.avgScore, 1)}
                 </Text>
                 {sub.trend === "up" && (
                   <Ionicons name="trending-up" size={16} color="#10B981" />

@@ -3,6 +3,8 @@
  * "8.2", "Tốt", "45", "12", "4.8", "120", "15"). Unknown → "—", never a guess.
  */
 
+import { decimalText } from "@/lib/format/numbers";
+
 export const NO_VALUE = "—";
 
 /** Same bands as the grade detail screen (app/grades/[id].tsx). */
@@ -71,7 +73,7 @@ export function countTaughtSessions(
 }
 
 export const formatScore = (avg: number | null) =>
-  typeof avg === "number" && Number.isFinite(avg) ? avg.toFixed(1) : NO_VALUE;
+  typeof avg === "number" && Number.isFinite(avg) ? decimalText(avg, 1) : NO_VALUE;
 
 export const formatRating = (rating: number | null | undefined) =>
-  typeof rating === "number" && rating > 0 ? rating.toFixed(1) : NO_VALUE;
+  typeof rating === "number" && rating > 0 ? decimalText(rating, 1) : NO_VALUE;

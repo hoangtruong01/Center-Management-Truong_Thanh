@@ -16,7 +16,7 @@ const load = (file, stubs) => {
   return mod.exports;
 };
 const E = load("lib/errors.ts", {});
-const R = load("lib/feedback/ratings.ts", { "@/lib/errors": E });
+const R = load("lib/feedback/ratings.ts", { "@/lib/errors": E, "@/lib/format/numbers": load("lib/format/numbers.ts", { "./date": load("lib/format/date.ts", {}) }) });
 
 let passed = 0;
 const test = async (name, fn) => {

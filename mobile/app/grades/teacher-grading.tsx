@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { checkMaxScore, checkScore, parseScoreText } from "@/lib/grade-input";
+import { goBack } from "@/lib/navigation/go-back";
 import {
   View,
   Text,
@@ -20,16 +21,8 @@ import { friendlyError } from "@/lib/errors";
 import { formatDateVN } from "@/lib/format/date";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
 import { useAuthStore, useClassesStore, Class } from "@/lib/stores";
 
-const safeGoBack = () => {
-  if (router.canGoBack()) {
-    router.back();
-  } else {
-    router.replace("/(tabs)");
-  }
-};
 import {
   gradingService,
   GradingSheet,
@@ -481,26 +474,6 @@ export default function TeacherGradingScreen() {
     useState<GradingSheetWithStudents | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Check if user is teacher
-  if (user?.role !== "teacher") {
-    return (
-      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-        <View style={styles.notTeacher}>
-          <Ionicons name="close-circle" size={64} color="#EF4444" />
-          <Text style={styles.notTeacherText}>
-            Chức năng này chỉ dành cho giáo viên
-          </Text>
-          <TouchableOpacity
-            style={styles.goBackButton}
-            onPress={() => safeGoBack()}
-          >
-            <Text style={styles.goBackButtonText}>Quay lại</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   const fetchSheets = useCallback(async () => {
     try {
       if (!refreshing) setLoading(true);
@@ -514,10 +487,33 @@ export default function TeacherGradingScreen() {
     }
   }, [refreshing]);
 
+  const isTeacher = user?.role === "teacher";
   useEffect(() => {
+    if (!isTeacher) return;
     fetchClasses();
     fetchSheets();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isTeacher]);
+
+  // Check if user is teacher
+  if (!isTeacher) {
+    return (
+      <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+        <View style={styles.notTeacher}>
+          <Ionicons name="close-circle" size={64} color="#EF4444" />
+          <Text style={styles.notTeacherText}>
+            Chức năng này chỉ dành cho giáo viên
+          </Text>
+          <TouchableOpacity
+            style={styles.goBackButton}
+            onPress={() => goBack()}
+          >
+            <Text style={styles.goBackButtonText}>Quay lại</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -586,7 +582,7 @@ export default function TeacherGradingScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => safeGoBack()}
+          onPress={() => goBack()}
           style={styles.backButton}
           accessibilityRole="button"
           accessibilityLabel="Quay lại"

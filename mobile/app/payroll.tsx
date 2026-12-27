@@ -11,10 +11,10 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
+import { goBack } from "@/lib/navigation/go-back";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFinanceStore } from "@/lib/stores";
-import { router } from "expo-router";
 import { payoutConfirmedAt, payoutNotifiedAt } from "@/lib/finance/payout";
 
 // dd/MM/yyyy HH:mm in device local time (date-fns was imported here but never
@@ -129,7 +129,7 @@ export default function PayrollScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Quay lại">
+        <TouchableOpacity onPress={() => goBack()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Quay lại">
           <Ionicons name="arrow-back" size={24} color="#1F2937" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Lịch sử tiền lương</Text>

@@ -13,21 +13,16 @@ import { useLocalSearchParams, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAuthStore } from "@/lib/stores/auth-store";
+import SavedCopyNote from "@/components/SavedCopyNote";
+import { goBack } from "@/lib/navigation/go-back";
 import { useChildrenStore } from "@/lib/stores/children-store";
 import { formatDateVN } from "@/lib/format/date";
+import { decimalText } from "@/lib/format/numbers";
 import { gradeCategoryLabel, gradeCategoryOf } from "@/lib/grades/category";
 import {
   gradingService,
   StudentGradeRecord,
 } from "@/lib/services/grading.service";
-
-const safeGoBack = () => {
-  if (router.canGoBack()) {
-    router.back();
-  } else {
-    router.replace("/(tabs)");
-  }
-};
 
 export default function GradeDetailScreen() {
   const { id, name } = useLocalSearchParams(); // id is classId
@@ -87,7 +82,7 @@ export default function GradeDetailScreen() {
     let avg = 0;
     if (totalMax > 0) avg = (totalScore / totalMax) * 10;
 
-    const avgStr = avg.toFixed(1);
+    const avgStr = decimalText(avg, 1);
 
     let rank = "Yếu";
     let rankColor = "#EF4444"; // Red
@@ -131,7 +126,7 @@ export default function GradeDetailScreen() {
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => safeGoBack()}
+          onPress={() => goBack()}
           style={styles.backButton}
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
@@ -141,6 +136,7 @@ export default function GradeDetailScreen() {
         <Text style={styles.headerTitle}>{subjectName}</Text>
         <View style={{ width: 40 }} />
       </View>
+      <SavedCopyNote kind="grades" />
 
       <ScrollView
         style={styles.content}
@@ -191,7 +187,7 @@ export default function GradeDetailScreen() {
                       <View style={styles.multiScore}>
                         {groupedScores[cat].map((g, i) => (
                           <Text key={i} style={styles.scoreTag}>
-                            {g.score}
+                            {decimalText(g.score)}
                           </Text>
                         ))}
                       </View>

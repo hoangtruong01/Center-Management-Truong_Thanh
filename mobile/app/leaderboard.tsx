@@ -9,8 +9,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
 import { DASH } from "@/lib/format/date";
+import { goBack } from "@/lib/navigation/go-back";
 import { fixedOrDash } from "@/lib/format/numbers";
 import { useState, useEffect, useCallback } from "react";
 import {
@@ -18,11 +18,8 @@ import {
   useLeaderboardStore,
   isOwnRow,
   leaderboardRowKey,
+  rankTotal,
 } from "@/lib/stores";
-
-const safeGoBack = () => {
-  router.replace("/(tabs)");
-};
 
 const leaderboardTypes = [
   { id: "score", label: "Top điểm", icon: "📊" },
@@ -86,7 +83,7 @@ export default function LeaderboardScreen() {
   const getMyRankForTab = () => {
     if (!myRank) return null;
     if (activeTab === "score") {
-      return myRank.scoreRank;
+      return leaderboard?.ownUnscored ? null : myRank.scoreRank;
     }
     return myRank.attendanceRank;
   };
@@ -99,7 +96,7 @@ export default function LeaderboardScreen() {
       <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
         <View style={styles.header}>
           <TouchableOpacity
-            onPress={() => safeGoBack()}
+            onPress={() => goBack()}
             style={styles.backButton}
             accessibilityRole="button"
             accessibilityLabel="Quay lại"
@@ -178,7 +175,7 @@ export default function LeaderboardScreen() {
             isFirst && { fontSize: 18, color: "#D97706" },
           ]}
         >
-          {item.averageScore?.toFixed(1)} điểm
+          {fixedOrDash(item.averageScore, 1)} điểm
         </Text>
         {typeof item.totalGrades === "number" && (
           <Text style={styles.podiumDetail}>{item.totalGrades} bài KT</Text>
@@ -252,7 +249,7 @@ export default function LeaderboardScreen() {
             isFirst && { fontSize: 18 },
           ]}
         >
-          {item.attendanceRate?.toFixed(1)}%
+          {fixedOrDash(item.attendanceRate, 1)}%
         </Text>
         {typeof item.presentCount === "number" &&
           typeof item.totalSessions === "number" && (
@@ -271,7 +268,7 @@ export default function LeaderboardScreen() {
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => safeGoBack()}
+          onPress={() => goBack()}
           style={styles.backButton}
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
@@ -419,7 +416,7 @@ export default function LeaderboardScreen() {
                   </View>
                   <View style={styles.listScoreContainer}>
                     <Text style={styles.listScore}>
-                      {item.averageScore?.toFixed(1)}
+                      {fixedOrDash(item.averageScore, 1)}
                     </Text>
                     <Text style={styles.listScoreLabel}>điểm</Text>
                   </View>
@@ -479,7 +476,7 @@ export default function LeaderboardScreen() {
                   </View>
                   <View style={styles.listScoreContainer}>
                     <Text style={[styles.listScore, { color: "#10B981" }]}>
-                      {item.attendanceRate?.toFixed(1)}%
+                      {fixedOrDash(item.attendanceRate, 1)}%
                     </Text>
                   </View>
                 </View>
@@ -490,6 +487,15 @@ export default function LeaderboardScreen() {
       </ScrollView>
 
       {/* My Rank Footer - Only show for students */}
+      {user?.role === "student" && myRank && !myCurrentRank && !noBranch && (
+        <View style={styles.myRankFooter}>
+          <Text style={styles.myRankLabel}>
+            {activeTab === "score"
+              ? "Bạn chưa có điểm nên chưa được xếp hạng"
+              : "Bạn chưa có buổi điểm danh nên chưa được xếp hạng"}
+          </Text>
+        </View>
+      )}
       {user?.role === "student" && myCurrentRank && (
         <View style={styles.myRankFooter}>
           <View style={styles.myRankContainer}>
@@ -504,7 +510,7 @@ export default function LeaderboardScreen() {
                 <Text style={styles.myRankText}>#{myCurrentRank}</Text>
               </View>
               <Text style={styles.myRankTotal}>
-                / {myRank?.totalStudents || DASH} học sinh
+                / {rankTotal(myRank, activeTab) || DASH} học sinh
               </Text>
             </View>
           </View>

@@ -3,6 +3,8 @@ import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API_BASE_URL } from "./config";
 import { createAuthStorage } from "./auth/auth-storage";
+import { copyRoute } from "./offline/saved-copies";
+import { savedCopies, setCopyState } from "./offline/saved-copy-status";
 import { reportNetworkFailure, reportNetworkSuccess } from "./network-status";
 import {
   isSessionRevoked,
@@ -83,6 +85,11 @@ api.interceptors.request.use(
       if (ownSignal) config.signal = sessionController.signal;
     }
     const authData = await getAuthData();
+    const account = authData?.state?.user;
+    if (account?.role === "student" || account?.role === "parent") {
+      // Whose saved copy this answer is / may be replaced by when offline
+      tagged._copyOwner = String(account._id ?? account.id ?? "");
+    }
     if (authData?.state?.accessToken) {
       config.headers.Authorization = `Bearer ${authData.state.accessToken}`;
     } else if (fresh) {
@@ -214,7 +221,13 @@ export const refreshAccessTokenForDownload = async (): Promise<string | null> =>
 api.interceptors.response.use(
   (response) => {
     reportNetworkSuccess();
-    return isStaleRequest(response.config) ? dropForEndedSession() : response;
+    if (isStaleRequest(response.config)) return dropForEndedSession();
+    const owner = (response.config as any)._copyOwner;
+    if (owner) {
+      void savedCopies.save(owner, response.config, response.data);
+      setCopyState(copyRoute(response.config)?.kind, null);
+    }
+    return response;
   },
   async (error) => {
     const originalRequest = error.config;
@@ -226,6 +239,24 @@ api.interceptors.response.use(
 
     // Cancelled by abortSessionRequests, or answered after the session ended.
     if (isStaleRequest(originalRequest)) return dropForEndedSession();
+
+    // Server unreachable: the last copy saved on the phone, if this is one of
+    // the few saved answers. A refusal deletes the copy instead.
+    const copyOwner = originalRequest?._copyOwner;
+    const copy = copyOwner ? copyRoute(originalRequest) : null;
+    if (copy) {
+      const status = error?.response?.status;
+      if (isNetworkError(error) && !axios.isCancel(error)) {
+        const saved = await savedCopies.read(copyOwner, originalRequest);
+        if (isStaleRequest(originalRequest)) return dropForEndedSession();
+        setCopyState(copy.kind, saved ? saved.at : "missing");
+        if (saved) {
+          return { data: saved.data, status: 200, statusText: "saved copy", headers: {}, config: originalRequest };
+        }
+      } else if (!isMustChangePassword(error) && (status === 403 || status === 404)) {
+        void savedCopies.remove(copyOwner, originalRequest);
+      }
+    }
 
     if (isMustChangePassword(error)) {
       sessionListeners.onMustChangePassword?.();

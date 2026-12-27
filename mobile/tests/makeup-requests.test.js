@@ -248,6 +248,10 @@ const httpError = (status, code) => ({ response: { status, data: code ? { code }
 
   await test("errors → Vietnamese, field to highlight, leave on 404", () => {
     assert.deepEqual(M.requestErrorMessage(httpError(409), "f"), { message: "Lớp đã có buổi học vào giờ này", leave: false, field: "time" });
+    const busy = { response: { status: 409, data: { code: "TEACHER_CONFLICT", conflicts: [{ className: "Toán 9B" }] } } };
+    assert.deepEqual(M.requestErrorMessage(busy, "f"), { message: "Giáo viên đã có buổi của lớp Toán 9B vào giờ này.", leave: false, field: "time" });
+    const hidden = { response: { status: 409, data: { code: "TEACHER_CONFLICT", message: "Giáo viên đã có lịch khác", conflicts: [{ sessionId: null, classId: null, className: "" }] } } };
+    assert.equal(M.requestErrorMessage(hidden, "f").message, "Giáo viên đã có lịch khác");
     assert.equal(M.requestErrorMessage(httpError(400, "SESSION_IN_PAST"), "f").message, "Không tạo hoặc dời buổi học vào thời điểm đã qua.");
     assert.equal(M.requestErrorMessage(httpError(400, "SESSION_INVALID_ORIGINAL"), "f").field, "original");
     assert.equal(M.requestErrorMessage(httpError(404), "f").leave, true);

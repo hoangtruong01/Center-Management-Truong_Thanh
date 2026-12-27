@@ -9,6 +9,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import ChildSelector from "@/components/ChildSelector";
+import LeaveReason from "@/components/schedule/LeaveReason";
+import LessonDot from "@/components/schedule/LessonDot";
 import { styles } from "@/components/schedule/styles";
 import {
   daysOfWeek,
@@ -16,7 +18,8 @@ import {
   CLASS_COLORS,
   type TimetableItem,
 } from "@/lib/schedule/constants";
-import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
+import SavedCopyNote from "@/components/SavedCopyNote";
+import { subjectLine } from "@/lib/schedule/week-marks";
 
 /**
  * Student / parent view of the schedule screen (week strip + the day's
@@ -63,6 +66,7 @@ export default function StudentScheduleView({
     <SafeAreaView style={styles.container} edges={["left", "right"]}>
       {/* Child Selector for Parent */}
       {isParent && <ChildSelector />}
+      <SavedCopyNote kind="schedule" />
 
       {/* Week Calendar Header */}
       <View style={styles.calendarContainer}>
@@ -71,7 +75,7 @@ export default function StudentScheduleView({
             style={styles.weekNavButton}
             onPress={onPrevWeek}
             accessibilityRole="button"
-            accessibilityLabel="Quay lại"
+            accessibilityLabel="Tuần trước"
           >
             <Ionicons name="chevron-back" size={20} color="#6B7280" />
           </TouchableOpacity>
@@ -79,7 +83,7 @@ export default function StudentScheduleView({
             Tháng {weekStart.getMonth() + 1},{" "}
             {weekStart.getFullYear()}
           </Text>
-          <TouchableOpacity style={styles.weekNavButton} onPress={onNextWeek}>
+          <TouchableOpacity style={styles.weekNavButton} onPress={onNextWeek} accessibilityRole="button" accessibilityLabel="Tuần sau">
             <Ionicons name="chevron-forward" size={20} color="#6B7280" />
           </TouchableOpacity>
         </View>
@@ -124,19 +128,7 @@ export default function StudentScheduleView({
                     {formatDate(date)}
                   </Text>
                 </View>
-                {/* Class Indicator Dot */}
-                {hasClasses && (
-                  <View
-                    style={[
-                      styles.sessionDot,
-                      selected
-                        ? { backgroundColor: "#FFFFFF" }
-                        : today
-                          ? { backgroundColor: "#3B82F6" }
-                          : { backgroundColor: "#10B981" },
-                    ]}
-                  />
-                )}
+                {hasClasses && <LessonDot selected={selected} today={today} />}
               </TouchableOpacity>
             );
           })}
@@ -230,11 +222,11 @@ export default function StudentScheduleView({
                     label: "",
                   };
                 case "cancelled":
-                  // Lesson cancelled by the centre: "Nghỉ · <lý do>"
+                  // Lesson cancelled by the centre: "Nghỉ", the reason below
                   return {
                     colors: ["#6B7280", "#4B5563"],
                     icon: "remove-circle",
-                    label: cancelledSlotLabel(item.cancelReason),
+                    label: "Nghỉ",
                   };
                 default:
                   return { colors: colors, icon: "calendar", label: "Sắp tới" };
@@ -287,12 +279,13 @@ export default function StudentScheduleView({
                     </View>
                     )}
                   </View>
+                  <LeaveReason item={item} />
                   <Text
                     style={styles.subject}
                     numberOfLines={1}
                     ellipsizeMode="tail"
                   >
-                    {item.subject}
+                    {subjectLine(item)}
                   </Text>
                   <View style={styles.scheduleDetails}>
                     <View style={styles.detailItem}>

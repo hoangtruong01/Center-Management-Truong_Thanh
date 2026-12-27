@@ -8,6 +8,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useChildrenStore, ChildInfo } from "@/lib/stores/children-store";
+import { useEnsureChildren } from "@/lib/children/use-ensure-children";
 
 interface ChildSelectorProps {
   onChildChange?: (child: ChildInfo) => void;
@@ -15,8 +16,18 @@ interface ChildSelectorProps {
 
 export default function ChildSelector({ onChildChange }: ChildSelectorProps) {
   const { children, selectedChild, setSelectedChild } = useChildrenStore();
+  useEnsureChildren();
 
-  if (children.length <= 1) return null;
+  const archivedNote = selectedChild?.archivedAt ? (
+    <View style={styles.archivedNote}>
+      <Ionicons name="archive-outline" size={16} color="#4B5563" />
+      <Text style={styles.archivedText}>
+        Hồ sơ của {selectedChild.name} đã được lưu trữ, chỉ xem lại dữ liệu cũ.
+      </Text>
+    </View>
+  ) : null;
+
+  if (children.length <= 1) return archivedNote;
 
   const handleSelect = (child: ChildInfo) => {
     setSelectedChild(child);
@@ -24,6 +35,7 @@ export default function ChildSelector({ onChildChange }: ChildSelectorProps) {
   };
 
   return (
+    <>
     <View style={styles.container}>
       <Text style={styles.label}>Chọn con:</Text>
       <ScrollView
@@ -33,6 +45,7 @@ export default function ChildSelector({ onChildChange }: ChildSelectorProps) {
       >
         {children.map((child) => {
           const isSelected = selectedChild?._id === child._id;
+          const label = child.archivedAt ? `${child.name} (đã lưu trữ)` : child.name;
           return (
             <TouchableOpacity
               key={child._id}
@@ -46,16 +59,12 @@ export default function ChildSelector({ onChildChange }: ChildSelectorProps) {
                   style={styles.chipGradient}
                 >
                   <Ionicons name="person" size={14} color="#FFFFFF" />
-                  <Text style={styles.chipTextSelected}>
-                    {child.name}
-                  </Text>
+                  <Text style={styles.chipTextSelected}>{label}</Text>
                 </LinearGradient>
               ) : (
                 <View style={styles.chipInner}>
                   <Ionicons name="person-outline" size={14} color="#6B7280" />
-                  <Text style={styles.chipText}>
-                    {child.name}
-                  </Text>
+                  <Text style={styles.chipText}>{label}</Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -63,10 +72,24 @@ export default function ChildSelector({ onChildChange }: ChildSelectorProps) {
         })}
       </ScrollView>
     </View>
+    {archivedNote}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
+  archivedNote: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: "#F3F4F6",
+    borderRadius: 12,
+    marginHorizontal: 16,
+    marginBottom: 8,
+  },
+  archivedText: { flex: 1, fontSize: 13, lineHeight: 18, color: "#374151" },
   container: {
     flexDirection: "row",
     alignItems: "center",
