@@ -29,56 +29,6 @@ export function getWeekRange(date: Date) {
   return { startDate: monday.toISOString(), endDate: sunday.toISOString() };
 }
 
-// Status colors matching web
-export const getStatusConfig = (status?: string) => {
-  switch (status) {
-    case "present":
-      return {
-        colors: ["#10B981", "#059669"],
-        icon: "checkmark-circle",
-        label: "Có mặt",
-      };
-    case "absent":
-      return {
-        colors: ["#EF4444", "#DC2626"],
-        icon: "close-circle",
-        label: "Vắng",
-      };
-    case "late":
-      return { colors: ["#F59E0B", "#D97706"], icon: "time", label: "Đi trễ" };
-    case "excused":
-      return {
-        colors: ["#8B5CF6", "#7C3AED"],
-        icon: "document-text",
-        label: "Có phép",
-      };
-    case "approved":
-      return {
-        colors: ["#10B981", "#059669"],
-        icon: "checkmark-circle",
-        label: "Đã xác nhận",
-      };
-    case "pending":
-      return {
-        colors: ["#F59E0B", "#D97706"],
-        icon: "time",
-        label: "Chờ duyệt",
-      };
-    case "cancelled":
-      return {
-        colors: ["#EF4444", "#DC2626"],
-        icon: "close-circle",
-        label: "Đã hủy",
-      };
-    default:
-      return {
-        colors: ["#3B82F6", "#2563EB"],
-        icon: "calendar",
-        label: "Sắp tới",
-      };
-  }
-};
-
 export interface TimetableItem {
   classId: string;
   className: string;
@@ -88,7 +38,6 @@ export interface TimetableItem {
   room?: string;
   teacherName?: string;
   branchName?: string;
-  colorIndex?: number;
   // Irregular session fields
   sessionId?: string;
   sessionTitle?: string;
@@ -104,20 +53,6 @@ export interface TimetableItem {
   /** id of the cancelled session (admin "Khôi phục buổi"). */
   cancelledSessionId?: string;
 }
-
-// Class colors for admin view
-export const CLASS_COLORS: [string, string][] = [
-  ["#3B82F6", "#2563EB"],
-  ["#10B981", "#059669"],
-  ["#8B5CF6", "#7C3AED"],
-  ["#F59E0B", "#D97706"],
-  ["#EC4899", "#DB2777"],
-  ["#14B8A6", "#0D9488"],
-  ["#6366F1", "#4F46E5"],
-  ["#F43F5E", "#E11D48"],
-  ["#06B6D4", "#0891B2"],
-  ["#84CC16", "#65A30D"],
-];
 
 // Time slots for admin timetable (7:00 - 21:00)
 export const TIME_SLOTS = [

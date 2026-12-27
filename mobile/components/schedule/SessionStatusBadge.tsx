@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { styles } from "@/components/schedule/styles";
 import { sessionStatusBadge } from "@/lib/schedule/session-errors";
 import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
+import { tones } from "@/lib/theme/colors";
 
 /**
  * "Chờ duyệt" / "Đã hủy" next to a session; nothing for approved sessions.
@@ -19,22 +20,23 @@ export default function SessionStatusBadge({
 }) {
   const badge = sessionStatusBadge(status);
   if (!badge) return null;
+  const tone = tones[badge.tone];
   const label = cancelledSlot ? cancelledSlotLabel(reason) : badge.label;
   return (
     <View
       style={[
         styles.statusBadge,
-        { backgroundColor: badge.background, marginLeft: 4, flexShrink: 1 },
+        { backgroundColor: tone.soft, marginLeft: 4, flexShrink: 1 },
       ]}
       accessibilityLabel={`Trạng thái: ${label}`}
     >
       <Ionicons
         name={status === "pending" ? "hourglass-outline" : "close-circle"}
         size={10}
-        color={badge.color}
+        color={tone.color}
       />
       <Text
-        style={[styles.statusText, { color: badge.color, flexShrink: 1 }]}
+        style={[styles.statusText, { color: tone.color, flexShrink: 1 }]}
         numberOfLines={1}
       >
         {label}

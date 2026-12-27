@@ -33,9 +33,9 @@ export function sessionErrorMessage(error: any, fallback: string): string {
 export const sessionStatusBadge = (status?: string) => {
   switch ((status || "").toLowerCase()) {
     case "pending":
-      return { label: "Chờ duyệt", color: "#B45309", background: "#FEF3C7" };
+      return { label: "Chờ duyệt", tone: "amber" as const };
     case "cancelled":
-      return { label: "Đã hủy", color: "#B91C1C", background: "#FEE2E2" };
+      return { label: "Đã hủy", tone: "red" as const };
     default:
       return null;
   }

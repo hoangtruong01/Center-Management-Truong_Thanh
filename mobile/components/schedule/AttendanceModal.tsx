@@ -13,6 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { fullDaysOfWeek } from "@/lib/schedule/constants";
 import { ATTENDANCE_NOTE_MAX } from "@/lib/offline/attendance-queue";
 import { autoAbsentLabel } from "@/lib/attendance/auto";
+import { colors } from "@/lib/theme/colors";
 
 /**
  * Teacher attendance sheet of the schedule screen. Moved out of
@@ -68,14 +69,11 @@ export default function AttendanceModal({
     return (
     <View style={styles.attendanceRow}>
       <View style={styles.attendanceStudentInfo}>
-        <LinearGradient
-          colors={["#10B981", "#059669"]}
-          style={styles.attendanceAvatar}
-        >
+        <View style={styles.attendanceAvatar}>
           <Text style={styles.attendanceAvatarText}>
             {record.name.charAt(0).toUpperCase()}
           </Text>
-        </LinearGradient>
+        </View>
         <View style={styles.attendanceStudentDetails}>
           <Text style={styles.attendanceStudentName}>{record.name}</Text>
           {autoLabel ? (
@@ -103,7 +101,7 @@ export default function AttendanceModal({
           <Ionicons
             name="checkmark"
             size={16}
-            color={record.status === "present" ? "#FFFFFF" : "#10B981"}
+            color={record.status === "present" ? colors.white : colors.green}
           />
         </TouchableOpacity>
         <TouchableOpacity
@@ -123,7 +121,7 @@ export default function AttendanceModal({
           <Ionicons
             name="close"
             size={16}
-            color={record.status === "absent" ? "#FFFFFF" : "#EF4444"}
+            color={record.status === "absent" ? colors.white : colors.red}
           />
         </TouchableOpacity>
         <TouchableOpacity
@@ -142,7 +140,7 @@ export default function AttendanceModal({
           <Ionicons
             name="time"
             size={16}
-            color={record.status === "late" ? "#FFFFFF" : "#F59E0B"}
+            color={record.status === "late" ? colors.white : colors.amber}
           />
         </TouchableOpacity>
       </View>
@@ -168,7 +166,7 @@ export default function AttendanceModal({
             accessibilityRole="button"
             accessibilityLabel="Đóng"
           >
-            <Ionicons name="close" size={24} color="#6B7280" />
+            <Ionicons name="close" size={24} color={colors.muted} />
           </TouchableOpacity>
           <Text style={styles.attendanceModalTitle}>Điểm danh</Text>
           <View style={{ width: 40 }} />
@@ -192,8 +190,8 @@ export default function AttendanceModal({
             <Text style={styles.attendanceStatValue}>{records.length}</Text>
             <Text style={styles.attendanceStatLabel}>Tổng số</Text>
           </View>
-          <View style={[styles.attendanceStat, { backgroundColor: "#D1FAE5" }]}>
-            <Text style={[styles.attendanceStatValue, { color: "#059669" }]}>
+          <View style={[styles.attendanceStat, { backgroundColor: colors.greenSoft }]}>
+            <Text style={[styles.attendanceStatValue, { color: colors.green }]}>
               {
                 records.filter(
                   (r) => r.status === "present" || r.status === "late",
@@ -202,8 +200,8 @@ export default function AttendanceModal({
             </Text>
             <Text style={styles.attendanceStatLabel}>Có mặt</Text>
           </View>
-          <View style={[styles.attendanceStat, { backgroundColor: "#FEE2E2" }]}>
-            <Text style={[styles.attendanceStatValue, { color: "#DC2626" }]}>
+          <View style={[styles.attendanceStat, { backgroundColor: colors.redSoft }]}>
+            <Text style={[styles.attendanceStatValue, { color: colors.red }]}>
               {records.filter((r) => r.status === "absent").length}
             </Text>
             <Text style={styles.attendanceStatLabel}>Vắng</Text>
@@ -228,7 +226,7 @@ export default function AttendanceModal({
               accessibilityLabel="Có mặt tất cả"
               accessibilityHint="Đánh dấu có mặt cho các học sinh chưa được đánh dấu. Không đổi các em đã chọn vắng hoặc đi muộn."
             >
-              <Ionicons name="checkmark-done" size={16} color="#059669" />
+              <Ionicons name="checkmark-done" size={16} color={colors.green} />
               <Text style={styles.attendanceBulkBtnText}>Có mặt tất cả</Text>
             </TouchableOpacity>
           </View>
@@ -250,7 +248,7 @@ export default function AttendanceModal({
               <TextInput
                 style={styles.attendanceNoteInput}
                 placeholder="Nội dung dạy, bài tập giao..."
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.muted}
                 multiline
                 numberOfLines={3}
                 value={note}
@@ -272,14 +270,18 @@ export default function AttendanceModal({
             disabled={saving}
           >
             <LinearGradient
-              colors={saving ? ["#D1D5DB", "#9CA3AF"] : ["#10B981", "#059669"]}
+              colors={
+                saving
+                  ? [colors.muted, colors.muted]
+                  : [colors.brand, colors.brandDark]
+              }
               style={styles.attendanceSaveBtnGradient}
             >
               {saving ? (
                 <Text style={styles.attendanceSaveBtnText}>Đang lưu...</Text>
               ) : (
                 <>
-                  <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
+                  <Ionicons name="checkmark-circle" size={20} color={colors.white} />
                   <Text style={styles.attendanceSaveBtnText}>
                     Lưu điểm danh
                   </Text>
@@ -303,13 +305,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 6,
   },
   // Attendance Modal Styles (moved from schedule.tsx)
   attendanceModalContainer: {
     flex: 1,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
   },
   attendanceModalHeader: {
     flexDirection: "row",
@@ -317,9 +319,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   attendanceCloseBtn: {
     width: 40,
@@ -330,33 +332,33 @@ const styles = StyleSheet.create({
   attendanceModalTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   attendanceClassInfo: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   attendanceClassName: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 4,
   },
   attendanceDateTime: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
   },
   attendanceStats: {
     flexDirection: "row",
     padding: 16,
     gap: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   attendanceStat: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 12,
     padding: 12,
     alignItems: "center",
@@ -364,11 +366,11 @@ const styles = StyleSheet.create({
   attendanceStatValue: {
     fontSize: 24,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
   },
   attendanceStatLabel: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   attendanceList: {
@@ -382,13 +384,13 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingBottom: 8,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     gap: 12,
   },
   attendanceBulkText: {
     flex: 1,
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   attendanceBulkBtn: {
     flexDirection: "row",
@@ -399,8 +401,8 @@ const styles = StyleSheet.create({
     minHeight: 40,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#10B981",
-    backgroundColor: "#ECFDF5",
+    borderColor: colors.green,
+    backgroundColor: colors.greenSoft,
   },
   attendanceBulkBtnDisabled: {
     opacity: 0.5,
@@ -408,13 +410,13 @@ const styles = StyleSheet.create({
   attendanceBulkBtnText: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#059669",
+    color: colors.green,
   },
   attendanceRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 12,
     marginBottom: 8,
@@ -430,6 +432,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   attendanceAvatar: {
+    backgroundColor: colors.brandSoft,
     width: 40,
     height: 40,
     borderRadius: 20,
@@ -440,7 +443,7 @@ const styles = StyleSheet.create({
   attendanceAvatarText: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.brandDark,
   },
   attendanceStudentDetails: {
     flex: 1,
@@ -448,11 +451,11 @@ const styles = StyleSheet.create({
   attendanceStudentName: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   attendanceStudentEmail: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
   },
   autoAbsentPill: {
     alignSelf: "flex-start",
@@ -460,12 +463,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: 6,
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.amberSoft,
   },
   autoAbsentText: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#B45309",
+    color: colors.amber,
   },
   attendanceButtons: {
     flexDirection: "row",
@@ -476,28 +479,28 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     borderWidth: 2,
-    borderColor: "#10B981",
+    borderColor: colors.green,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   attendanceStatusBtnActive: {
-    backgroundColor: "#10B981",
-    borderColor: "#10B981",
+    backgroundColor: colors.green,
+    borderColor: colors.green,
   },
   attendanceStatusBtnAbsent: {
-    borderColor: "#EF4444",
+    borderColor: colors.red,
   },
   attendanceStatusBtnAbsentActive: {
-    backgroundColor: "#EF4444",
-    borderColor: "#EF4444",
+    backgroundColor: colors.red,
+    borderColor: colors.red,
   },
   attendanceStatusBtnLate: {
-    borderColor: "#F59E0B",
+    borderColor: colors.amber,
   },
   attendanceStatusBtnLateActive: {
-    backgroundColor: "#F59E0B",
-    borderColor: "#F59E0B",
+    backgroundColor: colors.amber,
+    borderColor: colors.amber,
   },
   attendanceNoteSection: {
     marginTop: 16,
@@ -506,25 +509,25 @@ const styles = StyleSheet.create({
   attendanceNoteLabel: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 8,
   },
   attendanceNoteInput: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 12,
     fontSize: 14,
-    color: "#111827",
+    color: colors.ink,
     minHeight: 80,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     textAlignVertical: "top",
   },
   attendanceSaveContainer: {
     padding: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: colors.line,
   },
   attendanceSaveBtn: {
     borderRadius: 12,
@@ -543,6 +546,6 @@ const styles = StyleSheet.create({
   attendanceSaveBtnText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
 });

@@ -10,7 +10,8 @@ import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { styles } from "@/components/schedule/styles";
 import SessionStatusBadge from "@/components/schedule/SessionStatusBadge";
-import { extraKind } from "@/lib/schedule/week-marks";
+import { extraKind, extraTone } from "@/lib/schedule/week-marks";
+import { colors, tones } from "@/lib/theme/colors";
 import { fullDaysOfWeek, type TimetableItem } from "@/lib/schedule/constants";
 import {
   SKIP_NOTICE,
@@ -98,7 +99,7 @@ function SlotActions({
         <TouchableOpacity
           style={[
             styles.deleteSessionButton,
-            { backgroundColor: "#0061FF" },
+            { backgroundColor: colors.brand },
             busy && styles.deleteSessionButtonDisabled,
           ]}
           onPress={onRestore}
@@ -106,7 +107,7 @@ function SlotActions({
           activeOpacity={0.8}
           accessibilityRole="button"
         >
-          <Ionicons name="refresh" size={18} color="#FFFFFF" />
+          <Ionicons name="refresh" size={18} color={colors.white} />
           <Text style={styles.deleteSessionButtonText}>
             {busy ? "Đang khôi phục..." : "Khôi phục buổi"}
           </Text>
@@ -120,7 +121,7 @@ function SlotActions({
           activeOpacity={0.8}
           accessibilityRole="button"
         >
-          <Ionicons name="close-circle-outline" size={18} color="#FFFFFF" />
+          <Ionicons name="close-circle-outline" size={18} color={colors.white} />
           <Text style={styles.deleteSessionButtonText}>Nghỉ buổi này</Text>
         </TouchableOpacity>
       ) : null}
@@ -139,31 +140,31 @@ function SlotActions({
             accessibilityLabel="Lý do nghỉ"
             style={{
               borderWidth: 1,
-              borderColor: touched && error ? "#EF4444" : "#D1D5DB",
+              borderColor: touched && error ? colors.red : colors.line,
               borderRadius: 10,
               padding: 10,
               minHeight: 70,
               textAlignVertical: "top",
-              color: "#111827",
+              color: colors.ink,
             }}
           />
           <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-            <Text style={{ fontSize: 12, color: "#EF4444" }}>
+            <Text style={{ fontSize: 12, color: colors.red }}>
               {touched && error ? error : ""}
             </Text>
-            <Text style={{ fontSize: 12, color: "#6B7280" }}>
+            <Text style={{ fontSize: 12, color: colors.muted }}>
               {reason.trim().length}/{SKIP_REASON_MAX}
             </Text>
           </View>
           <View style={styles.infoRow}>
-            <Ionicons name="notifications-outline" size={16} color="#6B7280" />
+            <Ionicons name="notifications-outline" size={16} color={colors.muted} />
             <Text style={styles.infoText}>{SKIP_NOTICE}</Text>
           </View>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <TouchableOpacity
               style={[
                 styles.deleteSessionButton,
-                { flex: 1, backgroundColor: "#E5E7EB" },
+                { flex: 1, backgroundColor: colors.graySoft },
               ]}
               onPress={() => {
                 setOpen(false);
@@ -173,7 +174,7 @@ function SlotActions({
               disabled={busy}
               accessibilityRole="button"
             >
-              <Text style={[styles.deleteSessionButtonText, { color: "#374151" }]}>
+              <Text style={[styles.deleteSessionButtonText, { color: colors.ink }]}>
                 Huỷ
               </Text>
             </TouchableOpacity>
@@ -232,7 +233,7 @@ export default function ClassDetailModal({
               accessibilityRole="button"
               accessibilityLabel="Đóng"
             >
-              <Ionicons name="close" size={24} color="#6B7280" />
+              <Ionicons name="close" size={24} color={colors.muted} />
             </TouchableOpacity>
           </View>
           {item?.isIrregular ? (
@@ -252,20 +253,14 @@ export default function ClassDetailModal({
                       paddingHorizontal: 10,
                       paddingVertical: 4,
                       borderRadius: 20,
-                      backgroundColor:
-                        item.sessionType === "exam"
-                          ? "#FEE2E2"
-                          : "#D1FAE5",
+                      backgroundColor: tones[extraTone(item.sessionType)].soft,
                     }}
                   >
                     <Text
                       style={{
                         fontSize: 12,
                         fontWeight: "600",
-                        color:
-                          item.sessionType === "exam"
-                            ? "#EF4444"
-                            : "#10B981",
+                        color: tones[extraTone(item.sessionType)].color,
                       }}
                     >
                       {extraKind(item.sessionType)}
@@ -299,7 +294,7 @@ export default function ClassDetailModal({
               <View style={styles.classDetailSection}>
                 <Text style={styles.sectionTitle}>Thời gian</Text>
                 <View style={styles.infoRow}>
-                  <Ionicons name="time" size={16} color="#6B7280" />
+                  <Ionicons name="time" size={16} color={colors.muted} />
                   <Text style={styles.infoText}>
                     {item.startTime} –{" "}
                     {item.endTime}
@@ -307,7 +302,7 @@ export default function ClassDetailModal({
                 </View>
                 {item.room && (
                   <View style={styles.infoRow}>
-                    <Ionicons name="location" size={16} color="#6B7280" />
+                    <Ionicons name="location" size={16} color={colors.muted} />
                     <Text style={styles.infoText}>
                       Phòng: {item.room}
                     </Text>
@@ -321,7 +316,7 @@ export default function ClassDetailModal({
                 </Text>
                 {item.teacherName ? (
                   <View style={styles.infoRow}>
-                    <Ionicons name="person" size={16} color="#6B7280" />
+                    <Ionicons name="person" size={16} color={colors.muted} />
                     <Text style={styles.infoText}>
                       GV: {item.teacherName}
                     </Text>
@@ -329,7 +324,7 @@ export default function ClassDetailModal({
                 ) : null}
                 {item.branchName ? (
                   <View style={styles.infoRow}>
-                    <Ionicons name="business" size={16} color="#6B7280" />
+                    <Ionicons name="business" size={16} color={colors.muted} />
                     <Text style={styles.infoText}>
                       Chi nhánh: {item.branchName}
                     </Text>
@@ -350,7 +345,7 @@ export default function ClassDetailModal({
                   <Ionicons
                     name="trash-outline"
                     size={18}
-                    color="#FFFFFF"
+                    color={colors.white}
                   />
                   <Text style={styles.deleteSessionButtonText}>
                     {deleting
@@ -374,21 +369,21 @@ export default function ClassDetailModal({
               <View style={styles.classDetailSection}>
                 <Text style={styles.sectionTitle}>Thông tin giảng dạy</Text>
                 <View style={styles.infoRow}>
-                  <Ionicons name="person" size={16} color="#6B7280" />
+                  <Ionicons name="person" size={16} color={colors.muted} />
                   <Text style={styles.infoText}>
                     GV: {classDetail.teacherName}
                   </Text>
                 </View>
                 {classDetail.branchName && (
                   <View style={styles.infoRow}>
-                    <Ionicons name="business" size={16} color="#6B7280" />
+                    <Ionicons name="business" size={16} color={colors.muted} />
                     <Text style={styles.infoText}>
                       Chi nhánh: {classDetail.branchName}
                     </Text>
                   </View>
                 )}
                 <View style={styles.infoRow}>
-                  <Ionicons name="people" size={16} color="#6B7280" />
+                  <Ionicons name="people" size={16} color={colors.muted} />
                   <Text style={styles.infoText}>
                     Sĩ số: {classDetail.studentIds?.length || 0} học
                     sinh

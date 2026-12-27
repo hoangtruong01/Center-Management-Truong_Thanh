@@ -1,4 +1,5 @@
 import { Dimensions, StyleSheet } from "react-native";
+import { colors } from "@/lib/theme/colors";
 
 /**
  * Styles of the schedule screen (app/(tabs)/schedule.tsx), shared by its
@@ -9,10 +10,10 @@ const { width } = Dimensions.get("window");
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   calendarContainer: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     paddingVertical: 14,
     paddingHorizontal: 8,
     borderBottomLeftRadius: 24,
@@ -32,13 +33,13 @@ export const styles = StyleSheet.create({
   },
   weekNavButton: {
     padding: 6,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 8,
   },
   weekTitle: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   weekRow: {
     flexDirection: "row",
@@ -54,19 +55,19 @@ export const styles = StyleSheet.create({
     maxWidth: (width - 24) / 7,
   },
   selectedDateCell: {
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
   },
   dayText: {
     fontSize: 11,
     fontWeight: "500",
-    color: "#9CA3AF",
+    color: colors.muted,
     marginBottom: 6,
   },
   selectedDayText: {
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   todayDayText: {
-    color: "#3B82F6",
+    color: colors.brandDark,
     fontWeight: "600",
   },
   dateCircle: {
@@ -78,27 +79,27 @@ export const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   selectedDateCircle: {
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
   },
   todayDateCircle: {
-    backgroundColor: "#DBEAFE",
+    backgroundColor: colors.brandSoft,
   },
   dateText: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
   },
   selectedDateText: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   todayDateText: {
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   sessionDot: {
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#10B981",
+    backgroundColor: colors.green,
     marginTop: 4,
   },
   selectedDateHeader: {
@@ -107,7 +108,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     marginTop: 10,
     marginHorizontal: 16,
     borderRadius: 14,
@@ -124,15 +125,15 @@ export const styles = StyleSheet.create({
   selectedDateTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
   },
   selectedDateSubtitle: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   sessionCount: {
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 16,
@@ -141,7 +142,7 @@ export const styles = StyleSheet.create({
   sessionCountText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   scheduleList: {
     flex: 1,
@@ -157,6 +158,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 48,
   },
   emptyIconBg: {
+    backgroundColor: colors.graySoft,
     width: 80,
     height: 80,
     borderRadius: 24,
@@ -167,17 +169,17 @@ export const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 6,
   },
   emptyText: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     textAlign: "center",
   },
   scheduleCard: {
     flexDirection: "row",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 14,
     marginBottom: 12,
@@ -204,12 +206,12 @@ export const styles = StyleSheet.create({
   startTime: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
   },
   endTime: {
     fontSize: 12,
     fontWeight: "500",
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 4,
   },
   scheduleInfo: {
@@ -227,7 +229,7 @@ export const styles = StyleSheet.create({
   className: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     flex: 1,
     flexShrink: 1,
     marginRight: 8,
@@ -247,7 +249,7 @@ export const styles = StyleSheet.create({
   },
   subject: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 8,
   },
   scheduleDetails: {
@@ -263,12 +265,12 @@ export const styles = StyleSheet.create({
   },
   detailText: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     flexShrink: 1,
   },
   // Admin-specific styles
   adminHeader: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     padding: 16,
     paddingTop: 12,
     borderBottomLeftRadius: 24,
@@ -288,11 +290,11 @@ export const styles = StyleSheet.create({
   adminTitle: {
     fontSize: 20,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
   },
   viewModeToggle: {
     flexDirection: "row",
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 10,
     padding: 3,
   },
@@ -301,12 +303,12 @@ export const styles = StyleSheet.create({
     borderRadius: 8,
   },
   viewModeBtnActive: {
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
   },
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 12,
     paddingHorizontal: 12,
     marginBottom: 10,
@@ -318,23 +320,23 @@ export const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     fontSize: 14,
-    color: "#1F2937",
+    color: colors.ink,
   },
   filterPicker: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     gap: 8,
   },
   filterPickerText: {
     flex: 1,
     fontSize: 14,
-    color: "#374151",
+    color: colors.ink,
   },
   adminStats: {
     flexDirection: "row",
@@ -344,7 +346,7 @@ export const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 14,
     padding: 12,
     alignItems: "center",
@@ -365,16 +367,16 @@ export const styles = StyleSheet.create({
   statValue: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
   },
   statLabel: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   adminClassCard: {
     flexDirection: "row",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 14,
     padding: 14,
     marginBottom: 10,
@@ -405,13 +407,13 @@ export const styles = StyleSheet.create({
   adminClassName: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     flex: 1,
     marginRight: 8,
   },
   adminClassSubject: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 6,
   },
   adminClassDetails: {
@@ -422,7 +424,7 @@ export const styles = StyleSheet.create({
   },
   schedulePreview: {
     fontSize: 11,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 4,
   },
   pickerOverlay: {
@@ -431,7 +433,7 @@ export const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   pickerContainer: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: "60%",
@@ -442,12 +444,12 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   pickerTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   pickerList: {
     padding: 8,
@@ -461,14 +463,14 @@ export const styles = StyleSheet.create({
     marginBottom: 4,
   },
   pickerItemActive: {
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
   },
   pickerItemText: {
     fontSize: 15,
-    color: "#374151",
+    color: colors.ink,
   },
   pickerItemTextActive: {
-    color: "#3B82F6",
+    color: colors.brandDark,
     fontWeight: "600",
   },
   modalOverlay: {
@@ -477,7 +479,7 @@ export const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   classDetailModal: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: "80%",
@@ -488,12 +490,12 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   modalTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   classDetailContent: {
     padding: 16,
@@ -504,17 +506,17 @@ export const styles = StyleSheet.create({
   classDetailName: {
     fontSize: 20,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 4,
   },
   classDetailSubject: {
     fontSize: 15,
-    color: "#6B7280",
+    color: colors.muted,
   },
   sectionTitle: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 10,
     textTransform: "uppercase",
     letterSpacing: 0.5,
@@ -527,10 +529,10 @@ export const styles = StyleSheet.create({
   },
   infoText: {
     fontSize: 14,
-    color: "#374151",
+    color: colors.ink,
   },
   scheduleItem: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 10,
     padding: 12,
     marginBottom: 8,
@@ -539,35 +541,35 @@ export const styles = StyleSheet.create({
     gap: 12,
   },
   scheduleDay: {
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
   },
   scheduleDayText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 12,
     fontWeight: "600",
   },
   scheduleTime: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     flex: 1,
   },
   scheduleRoom: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
   },
   noScheduleText: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
     fontStyle: "italic",
   },
   // Teacher Schedule Card
   teacherScheduleCard: {
     flexDirection: "row",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 14,
     marginBottom: 12,
@@ -589,7 +591,7 @@ export const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#10B981",
+    backgroundColor: colors.brand,
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 8,
@@ -597,20 +599,20 @@ export const styles = StyleSheet.create({
     marginTop: 4,
   },
   attendanceButtonDisabled: {
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.graySoft,
   },
   attendanceButtonText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   attendanceButtonTextDisabled: {
-    color: "#9CA3AF",
+    color: colors.muted,
   },
 
   // ========== TEACHER WEEK VIEW STYLES ==========
   teacherHeader: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 16,
@@ -631,7 +633,7 @@ export const styles = StyleSheet.create({
   teacherTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
   },
   weekNavRow: {
     flexDirection: "row",
@@ -641,13 +643,13 @@ export const styles = StyleSheet.create({
   },
   weekNavBtnSmall: {
     padding: 6,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 8,
   },
   weekNavText: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
   },
   teacherWeekStats: {
     flexDirection: "row",
@@ -656,7 +658,7 @@ export const styles = StyleSheet.create({
   },
   statCardSmall: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 12,
     marginHorizontal: 4,
@@ -678,11 +680,11 @@ export const styles = StyleSheet.create({
   statValueSmall: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
   },
   statLabelSmall: {
     fontSize: 10,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   weekGrid: {
@@ -693,7 +695,7 @@ export const styles = StyleSheet.create({
   dayColumn: {
     width: (width - 48) / 2,
     marginBottom: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     overflow: "hidden",
     shadowColor: "#000",
@@ -704,7 +706,7 @@ export const styles = StyleSheet.create({
   },
   dayColumnToday: {
     borderWidth: 2,
-    borderColor: "#10B981",
+    borderColor: colors.green,
   },
   dayHeader: {
     paddingVertical: 8,
@@ -714,7 +716,7 @@ export const styles = StyleSheet.create({
   dayHeaderText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   dayHeaderDate: {
     fontSize: 10,
@@ -728,34 +730,34 @@ export const styles = StyleSheet.create({
   },
   emptyDayText: {
     fontSize: 16,
-    color: "#D1D5DB",
+    color: colors.muted,
   },
   dayContent: {
     padding: 8,
     gap: 8,
   },
   weekScheduleCard: {
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     borderRadius: 10,
     padding: 10,
     borderWidth: 1,
-    borderColor: "#DBEAFE",
+    borderColor: colors.brandSoft,
   },
   weekScheduleCardActive: {
-    backgroundColor: "#D1FAE5",
-    borderColor: "#10B981",
+    backgroundColor: colors.greenSoft,
+    borderColor: colors.green,
     borderWidth: 2,
   },
   weekCardClassName: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#1E40AF",
+    color: colors.brandDark,
     textAlign: "center",
     marginBottom: 4,
   },
   weekCardSubject: {
     fontSize: 11,
-    color: "#4B5563",
+    color: colors.muted,
     textAlign: "center",
     marginBottom: 6,
   },
@@ -768,13 +770,13 @@ export const styles = StyleSheet.create({
   },
   weekCardInfoText: {
     fontSize: 10,
-    color: "#6B7280",
+    color: colors.muted,
   },
   weekCardTimeBox: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 6,
     paddingVertical: 4,
     paddingHorizontal: 8,
@@ -784,7 +786,7 @@ export const styles = StyleSheet.create({
   weekCardTime: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
   },
   weekCardActiveIndicator: {
     flexDirection: "row",
@@ -792,7 +794,7 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 4,
     marginTop: 4,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 6,
     paddingVertical: 4,
     paddingHorizontal: 8,
@@ -800,11 +802,11 @@ export const styles = StyleSheet.create({
   weekCardActiveText: {
     fontSize: 10,
     fontWeight: "600",
-    color: "#059669",
+    color: colors.green,
   },
   teacherScheduleCardActive: {
     borderWidth: 2,
-    borderColor: "#10B981",
+    borderColor: colors.brand,
   },
   // FAB styles
   fab: {
@@ -819,7 +821,7 @@ export const styles = StyleSheet.create({
     borderRadius: 28,
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#3B82F6",
+    shadowColor: colors.brand,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
@@ -829,25 +831,25 @@ export const styles = StyleSheet.create({
   formLabel: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 6,
   },
   formInput: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 14,
-    color: "#1F2937",
+    color: colors.ink,
   },
   formPicker: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -856,7 +858,7 @@ export const styles = StyleSheet.create({
   formPickerText: {
     flex: 1,
     fontSize: 14,
-    color: "#1F2937",
+    color: colors.ink,
   },
   formButton: {
     borderRadius: 10,
@@ -881,7 +883,7 @@ export const styles = StyleSheet.create({
   },
   deleteSessionButton: {
     marginTop: 8,
-    backgroundColor: "#EF4444",
+    backgroundColor: colors.red,
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 14,
@@ -894,7 +896,7 @@ export const styles = StyleSheet.create({
     opacity: 0.7,
   },
   deleteSessionButtonText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 14,
     fontWeight: "700",
   },
@@ -902,27 +904,27 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
   typeChipActive: {
-    backgroundColor: "#EEF2FF",
-    borderColor: "#3B82F6",
+    backgroundColor: colors.brandSoft,
+    borderColor: colors.brand,
   },
   typeChipText: {
     fontSize: 13,
     fontWeight: "500",
-    color: "#6B7280",
+    color: colors.muted,
   },
   typeChipTextActive: {
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   inlineDropdown: {
     marginTop: 4,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "#3B82F6",
+    borderColor: colors.brand,
     borderRadius: 10,
     maxHeight: 200,
     overflow: "hidden",
@@ -934,17 +936,17 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   inlineDropdownItemActive: {
-    backgroundColor: "#EEF2FF",
+    backgroundColor: colors.brandSoft,
   },
   inlineDropdownText: {
     fontSize: 14,
-    color: "#374151",
+    color: colors.ink,
   },
   inlineDropdownTextActive: {
-    color: "#3B82F6",
+    color: colors.brandDark,
     fontWeight: "600",
   },
 });

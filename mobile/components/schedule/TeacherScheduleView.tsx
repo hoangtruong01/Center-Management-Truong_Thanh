@@ -9,7 +9,6 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import PendingAttendanceBanner from "@/components/PendingAttendanceBanner";
 import LeaveReason from "@/components/schedule/LeaveReason";
@@ -21,6 +20,8 @@ import {
   fullDaysOfWeek,
   type TimetableItem,
 } from "@/lib/schedule/constants";
+import { getSubjectStyle } from "@/lib/constants/subjects";
+import { colors, tones } from "@/lib/theme/colors";
 import { isSlotOver, subjectLine } from "@/lib/schedule/week-marks";
 import type { Class } from "@/lib/stores/classes-store";
 
@@ -90,7 +91,7 @@ export default function TeacherScheduleView({
             accessibilityRole="button"
             accessibilityLabel="Yêu cầu buổi bù"
           >
-            <Ionicons name="add" size={16} color="#FFFFFF" />
+            <Ionicons name="add" size={16} color={colors.white} />
             <Text style={makeupButton.text}>Buổi bù</Text>
           </TouchableOpacity>
         </View>
@@ -108,7 +109,7 @@ export default function TeacherScheduleView({
             accessibilityRole="button"
             accessibilityLabel="Tuần trước"
           >
-            <Ionicons name="chevron-back" size={18} color="#6B7280" />
+            <Ionicons name="chevron-back" size={18} color={colors.muted} />
           </TouchableOpacity>
           <Text style={styles.weekNavText}>
             Tuần{" "}
@@ -128,7 +129,7 @@ export default function TeacherScheduleView({
             style={styles.weekNavBtnSmall}
             onPress={onNextWeek} accessibilityRole="button" accessibilityLabel="Tuần sau"
           >
-            <Ionicons name="chevron-forward" size={18} color="#6B7280" />
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
           </TouchableOpacity>
         </View>
       </View>
@@ -216,12 +217,9 @@ export default function TeacherScheduleView({
         >
           {timetable.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <LinearGradient
-                colors={["#F3F4F6", "#E5E7EB"]}
-                style={styles.emptyIconBg}
-              >
-                <Ionicons name="calendar-outline" size={48} color="#9CA3AF" />
-              </LinearGradient>
+              <View style={styles.emptyIconBg}>
+                <Ionicons name="calendar-outline" size={48} color={colors.muted} />
+              </View>
               <Text style={styles.emptyTitle}>Không có lịch dạy</Text>
               <Text style={styles.emptyText}>
                 Bạn không có tiết dạy nào trong ngày này
@@ -240,6 +238,7 @@ export default function TeacherScheduleView({
                 !isOff &&
                 isWithinClassTime(selectedDate, item.startTime, item.endTime);
               const isOver = !canAttend && isSlotOver(selectedDate, item.endTime);
+              const tone = canAttend ? tones.brand : tones.gray;
 
               return (
                 <View
@@ -250,13 +249,15 @@ export default function TeacherScheduleView({
                   ]}
                 >
                   <View style={styles.timeColumn}>
-                    <LinearGradient
-                      colors={
-                        canAttend
-                          ? ["#10B981", "#059669"]
-                          : ["#3B82F6", "#2563EB"]
-                      }
-                      style={styles.timeIndicator}
+                    <View
+                      style={[
+                        styles.timeIndicator,
+                        {
+                          backgroundColor: canAttend
+                            ? colors.sun
+                            : getSubjectStyle(item.subject).color,
+                        },
+                      ]}
                     />
                     <Text style={styles.startTime}>{item.startTime}</Text>
                     <Text style={styles.endTime}>{item.endTime}</Text>
@@ -274,24 +275,18 @@ export default function TeacherScheduleView({
                       <View
                         style={[
                           styles.statusBadge,
-                          {
-                            backgroundColor: canAttend
-                              ? "#D1FAE5"
-                              : isOver
-                                ? "#F3F4F6"
-                                : "#DBEAFE",
-                          },
+                          { backgroundColor: tone.soft },
                         ]}
                       >
                         <Ionicons
                           name={canAttend ? "checkmark-circle" : "time"}
                           size={10}
-                          color={canAttend ? "#059669" : isOver ? "#4B5563" : "#3B82F6"}
+                          color={tone.color}
                         />
                         <Text
                           style={[
                             styles.statusText,
-                            { color: canAttend ? "#059669" : isOver ? "#4B5563" : "#3B82F6" },
+                            { color: tone.color },
                           ]}
                         >
                           {canAttend ? "Đang diễn ra" : isOver ? "Đã kết thúc" : "Sắp tới"}
@@ -319,7 +314,7 @@ export default function TeacherScheduleView({
                         <Ionicons
                           name={item.isSubstitute ? "swap-horizontal" : "people-outline"}
                           size={12}
-                          color={item.isSubstitute ? "#92400E" : "#6B7280"}
+                          color={item.isSubstitute ? colors.amber : colors.muted}
                         />
                         <Text style={[styles.detailText, item.isSubstitute && substituteText]}>
                           {item.isSubstitute ? "Dạy thay" : `${studentCount} học sinh`}
@@ -330,7 +325,7 @@ export default function TeacherScheduleView({
                           <Ionicons
                             name="location-outline"
                             size={12}
-                            color="#6B7280"
+                            color={colors.muted}
                           />
                           <Text style={styles.detailText} numberOfLines={1}>
                             {item.room}
@@ -355,7 +350,7 @@ export default function TeacherScheduleView({
                       <Ionicons
                         name="checkmark-done-circle"
                         size={16}
-                        color={canAttend ? "#FFFFFF" : "#9CA3AF"}
+                        color={canAttend ? colors.white : colors.muted}
                       />
                       <Text
                         style={[
@@ -379,17 +374,17 @@ export default function TeacherScheduleView({
   );
 }
 
-const substituteText = { color: "#92400E", fontWeight: "700" } as const;
+const substituteText = { color: colors.amber, fontWeight: "700" } as const;
 
 const makeupButton = StyleSheet.create({
   button: {
     minHeight: 36,
     paddingHorizontal: 12,
     borderRadius: 18,
-    backgroundColor: "#2563EB",
+    backgroundColor: colors.brand,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
   },
-  text: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  text: { color: colors.white, fontSize: 13, fontWeight: "700" },
 });

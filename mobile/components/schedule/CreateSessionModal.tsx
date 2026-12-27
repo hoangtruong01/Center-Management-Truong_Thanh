@@ -18,6 +18,7 @@ import { styles } from "@/components/schedule/styles";
 import type { Class } from "@/lib/stores/classes-store";
 import type { Branch } from "@/lib/stores/branches-store";
 import type { UsersStoreUser } from "@/lib/stores/users-store";
+import { colors } from "@/lib/theme/colors";
 
 /**
  * Admin "Tạo buổi học" sheet of the schedule screen (make-up / exam session:
@@ -113,18 +114,18 @@ export default function CreateSessionModal({
                   width: 36,
                   height: 36,
                   borderRadius: 10,
-                  backgroundColor: "#EEF2FF",
+                  backgroundColor: colors.brandSoft,
                   justifyContent: "center",
                   alignItems: "center",
                 }}
               >
-                <Ionicons name="calendar" size={20} color="#3B82F6" />
+                <Ionicons name="calendar" size={20} color={colors.brand} />
               </View>
               <View>
                 <Text style={styles.modalTitle}>
                   Thêm buổi học bất thường
                 </Text>
-                <Text style={{ fontSize: 12, color: "#9CA3AF" }}>
+                <Text style={{ fontSize: 12, color: colors.muted }}>
                   Tạo buổi học bù hoặc kiểm tra
                 </Text>
               </View>
@@ -137,7 +138,7 @@ export default function CreateSessionModal({
               accessibilityRole="button"
               accessibilityLabel="Đóng"
             >
-              <Ionicons name="close" size={24} color="#6B7280" />
+              <Ionicons name="close" size={24} color={colors.muted} />
             </TouchableOpacity>
           </View>
 
@@ -197,7 +198,7 @@ export default function CreateSessionModal({
               <TextInput
                 style={styles.formInput}
                 placeholder="VD: Buổi ôn tập, Kiểm tra giữa kỳ..."
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.muted}
                 value={sessionForm.title}
                 onChangeText={(text) =>
                   setSessionForm((prev) => ({ ...prev, title: text }))
@@ -212,7 +213,7 @@ export default function CreateSessionModal({
                 style={[
                   styles.formPicker,
                   activeSessionPicker === "branch" && {
-                    borderColor: "#3B82F6",
+                    borderColor: colors.brand,
                   },
                 ]}
                 onPress={() =>
@@ -224,12 +225,12 @@ export default function CreateSessionModal({
                 <Ionicons
                   name="business-outline"
                   size={18}
-                  color="#6B7280"
+                  color={colors.muted}
                 />
                 <Text
                   style={[
                     styles.formPickerText,
-                    !sessionForm.branchId && { color: "#9CA3AF" },
+                    !sessionForm.branchId && { color: colors.muted },
                   ]}
                   numberOfLines={1}
                 >
@@ -245,7 +246,7 @@ export default function CreateSessionModal({
                       : "chevron-down"
                   }
                   size={16}
-                  color="#6B7280"
+                  color={colors.muted}
                 />
               </TouchableOpacity>
               {activeSessionPicker === "branch" && (
@@ -282,7 +283,7 @@ export default function CreateSessionModal({
                       <Ionicons
                         name="checkmark"
                         size={16}
-                        color="#3B82F6"
+                        color={colors.brand}
                       />
                     )}
                   </TouchableOpacity>
@@ -316,7 +317,7 @@ export default function CreateSessionModal({
                         <Ionicons
                           name="checkmark"
                           size={16}
-                          color="#3B82F6"
+                          color={colors.brand}
                         />
                       )}
                     </TouchableOpacity>
@@ -332,7 +333,7 @@ export default function CreateSessionModal({
                 style={[
                   styles.formPicker,
                   activeSessionPicker === "class" && {
-                    borderColor: "#3B82F6",
+                    borderColor: colors.brand,
                   },
                 ]}
                 onPress={() =>
@@ -341,11 +342,11 @@ export default function CreateSessionModal({
                   )
                 }
               >
-                <Ionicons name="school-outline" size={18} color="#6B7280" />
+                <Ionicons name="school-outline" size={18} color={colors.muted} />
                 <Text
                   style={[
                     styles.formPickerText,
-                    !sessionForm.classId && { color: "#9CA3AF" },
+                    !sessionForm.classId && { color: colors.muted },
                   ]}
                   numberOfLines={1}
                 >
@@ -362,7 +363,7 @@ export default function CreateSessionModal({
                       : "chevron-down"
                   }
                   size={16}
-                  color="#6B7280"
+                  color={colors.muted}
                 />
               </TouchableOpacity>
               {activeSessionPicker === "class" && (
@@ -375,7 +376,7 @@ export default function CreateSessionModal({
                     <Text
                       style={{
                         padding: 12,
-                        color: "#9CA3AF",
+                        color: colors.muted,
                         textAlign: "center",
                         fontSize: 13,
                       }}
@@ -416,7 +417,7 @@ export default function CreateSessionModal({
                           </Text>
                           {cls.subject ? (
                             <Text
-                              style={{ fontSize: 11, color: "#9CA3AF" }}
+                              style={{ fontSize: 11, color: colors.muted }}
                             >
                               {getSubjectLabel(cls.subject)}
                             </Text>
@@ -426,7 +427,7 @@ export default function CreateSessionModal({
                           <Ionicons
                             name="checkmark"
                             size={16}
-                            color="#3B82F6"
+                            color={colors.brand}
                           />
                         )}
                       </TouchableOpacity>
@@ -443,7 +444,7 @@ export default function CreateSessionModal({
                 style={[
                   styles.formPicker,
                   activeSessionPicker === "teacher" && {
-                    borderColor: "#3B82F6",
+                    borderColor: colors.brand,
                   },
                 ]}
                 onPress={() =>
@@ -452,11 +453,11 @@ export default function CreateSessionModal({
                   )
                 }
               >
-                <Ionicons name="person-outline" size={18} color="#6B7280" />
+                <Ionicons name="person-outline" size={18} color={colors.muted} />
                 <Text
                   style={[
                     styles.formPickerText,
-                    !sessionForm.teacherId && { color: "#9CA3AF" },
+                    !sessionForm.teacherId && { color: colors.muted },
                   ]}
                   numberOfLines={1}
                 >
@@ -476,7 +477,7 @@ export default function CreateSessionModal({
                       : "chevron-down"
                   }
                   size={16}
-                  color="#6B7280"
+                  color={colors.muted}
                 />
               </TouchableOpacity>
               {activeSessionPicker === "teacher" && (
@@ -489,7 +490,7 @@ export default function CreateSessionModal({
                     <Text
                       style={{
                         padding: 12,
-                        color: "#9CA3AF",
+                        color: colors.muted,
                         textAlign: "center",
                         fontSize: 13,
                       }}
@@ -523,7 +524,7 @@ export default function CreateSessionModal({
                           >
                             {teacher.fullName || teacher.name}
                           </Text>
-                          <Text style={{ fontSize: 11, color: "#9CA3AF" }}>
+                          <Text style={{ fontSize: 11, color: colors.muted }}>
                             {teacher.email}
                           </Text>
                         </View>
@@ -531,7 +532,7 @@ export default function CreateSessionModal({
                           <Ionicons
                             name="checkmark"
                             size={16}
-                            color="#3B82F6"
+                            color={colors.brand}
                           />
                         )}
                       </TouchableOpacity>
@@ -547,7 +548,7 @@ export default function CreateSessionModal({
               <TextInput
                 style={styles.formInput}
                 placeholder="VD: P201, Lab A..."
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.muted}
                 value={sessionForm.room}
                 onChangeText={(text) =>
                   setSessionForm((prev) => ({ ...prev, room: text }))
@@ -565,7 +566,7 @@ export default function CreateSessionModal({
                 <Ionicons
                   name="calendar-outline"
                   size={18}
-                  color="#6B7280"
+                  color={colors.muted}
                 />
                 <Text style={styles.formPickerText}>
                   {sessionForm.date.toLocaleDateString("vi-VN", {
@@ -598,7 +599,7 @@ export default function CreateSessionModal({
                   style={styles.formPicker}
                   onPress={() => setShowSessionStartTimePicker(true)}
                 >
-                  <Ionicons name="time-outline" size={18} color="#6B7280" />
+                  <Ionicons name="time-outline" size={18} color={colors.muted} />
                   <Text style={styles.formPickerText}>
                     {sessionForm.startTime}
                   </Text>
@@ -639,7 +640,7 @@ export default function CreateSessionModal({
                   style={styles.formPicker}
                   onPress={() => setShowSessionEndTimePicker(true)}
                 >
-                  <Ionicons name="time-outline" size={18} color="#6B7280" />
+                  <Ionicons name="time-outline" size={18} color={colors.muted} />
                   <Text style={styles.formPickerText}>
                     {sessionForm.endTime}
                   </Text>
@@ -685,7 +686,7 @@ export default function CreateSessionModal({
                   { height: 80, textAlignVertical: "top" },
                 ]}
                 placeholder="Ghi chú thêm..."
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.muted}
                 value={sessionForm.note}
                 onChangeText={(text) =>
                   setSessionForm((prev) => ({ ...prev, note: text }))
@@ -703,20 +704,20 @@ export default function CreateSessionModal({
               padding: 16,
               paddingTop: 12,
               borderTopWidth: 1,
-              borderTopColor: "#F3F4F6",
+              borderTopColor: colors.line,
             }}
           >
             <TouchableOpacity
               style={[
                 styles.formButton,
-                { flex: 1, backgroundColor: "#F3F4F6" },
+                { flex: 1, backgroundColor: colors.page },
               ]}
               onPress={() => {
                 setShowCreateSessionModal(false);
                 setActiveSessionPicker(null);
               }}
             >
-              <Text style={[styles.formButtonText, { color: "#6B7280" }]}>
+              <Text style={[styles.formButtonText, { color: colors.muted }]}>
                 Hủy
               </Text>
             </TouchableOpacity>
@@ -726,14 +727,14 @@ export default function CreateSessionModal({
               disabled={isCreatingSession}
             >
               <LinearGradient
-                colors={["#3B82F6", "#2563EB"]}
+                colors={[colors.brand, colors.brandDark]}
                 style={[
                   styles.formButtonGradient,
                   isCreatingSession && { opacity: 0.7 },
                 ]}
               >
-                <Ionicons name="add-circle" size={18} color="#fff" />
-                <Text style={[styles.formButtonText, { color: "#fff" }]}>
+                <Ionicons name="add-circle" size={18} color={colors.white} />
+                <Text style={[styles.formButtonText, { color: colors.white }]}>
                   {isCreatingSession ? "Đang tạo..." : "Tạo buổi học"}
                 </Text>
               </LinearGradient>
