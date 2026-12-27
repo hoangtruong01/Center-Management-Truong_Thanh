@@ -24,7 +24,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type NavRole = "admin" | "teacher" | "student";
+export type NavRole = "admin" | "teacher" | "student" | "parent";
 
 export interface NavItem {
   /** Đoạn cuối của đường dẫn; HOME là trang đầu của vai trò. */
@@ -143,6 +143,27 @@ export const NAV: Record<NavRole, RoleNav> = {
       },
     ],
     bottom: [HOME, "schedule", "assignments", "grades"],
+  },
+  parent: {
+    groups: [
+      { items: [{ section: HOME, label: "Tổng quan", icon: House }] },
+      {
+        title: "Việc học của con",
+        items: [
+          { section: "schedule", label: "Lịch học", icon: CalendarDays },
+          { section: "progress", label: "Tiến độ", icon: TrendingUp },
+        ],
+      },
+      {
+        title: "Khác",
+        items: [
+          { section: "payments", label: "Học phí", icon: Banknote },
+          { section: "contacts", label: "Liên hệ giáo viên", icon: MessageCircle },
+          { section: "incidents", label: "Báo sự cố", icon: TriangleAlert },
+        ],
+      },
+    ],
+    bottom: [HOME, "schedule", "progress", "payments"],
   },
 };
 
