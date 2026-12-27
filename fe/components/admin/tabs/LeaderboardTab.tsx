@@ -32,11 +32,12 @@ export default function LeaderboardTab({
             <span className="text-2xl">🏆</span>
             <div>
               <p className="font-bold text-gray-900 text-lg">Bảng Xếp Hạng</p>
-              <p className="text-xs text-gray-500">Vinh dân những nỗ lực xuất sắc</p>
+              <p className="text-xs text-gray-500">Vinh danh những nỗ lực xuất sắc</p>
             </div>
           </div>
           {/* Branch Filter */}
           <select
+            aria-label="Lọc theo cơ sở"
             value={leaderboardBranch}
             onChange={(e) => setLeaderboardBranch(e.target.value)}
             className="nice-select rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"

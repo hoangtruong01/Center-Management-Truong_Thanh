@@ -1,5 +1,5 @@
 import * as React from "react";
-import clsx from "clsx";
+import { cn } from "@/lib/utils";
 
 interface ProgressProps extends React.HTMLAttributes<HTMLDivElement> {
   value?: number;
@@ -16,7 +16,7 @@ export function Progress({
 
   return (
     <div
-      className={clsx(
+      className={cn(
         "relative h-4 w-full overflow-hidden rounded-full bg-gray-200",
         className,
       )}

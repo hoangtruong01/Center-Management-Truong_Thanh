@@ -174,6 +174,7 @@ function IncidentDetailModal({
               Trạng thái
             </label>
             <select
+              aria-label="Trạng thái"
               value={status}
               onChange={(e) => setStatus(e.target.value as IncidentStatus)}
               className="nice-select w-full rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
@@ -352,6 +353,7 @@ export default function IncidentsManager() {
             />
           </div>
           <select
+            aria-label="Lọc theo trạng thái"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value as IncidentStatus)}
             className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-45"
@@ -363,6 +365,7 @@ export default function IncidentsManager() {
             <option value="rejected">Từ chối</option>
           </select>
           <select
+            aria-label="Lọc theo loại sự cố"
             value={filterType}
             onChange={(e) => setFilterType(e.target.value)}
             className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-45"
@@ -418,7 +421,7 @@ export default function IncidentsManager() {
                       <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded-full">
                         {INCIDENT_TYPE_LABELS[incident.type]}
                       </span>
-                      <span className="text-xs text-gray-400">
+                      <span className="text-xs text-gray-500">
                         {INCIDENT_PLATFORM_LABELS[incident.platform]}
                       </span>
                     </div>

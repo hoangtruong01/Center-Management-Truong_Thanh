@@ -121,7 +121,7 @@ export default function StudentAssignmentsTab() {
                   setSelectedId(null);
                 }}
                 className={`flex-1 rounded-lg py-1.5 text-sm transition-colors ${
-                  group === g.key ? "bg-white font-semibold text-gray-900 shadow-sm" : "text-gray-500"
+                  group === g.key ? "bg-white font-semibold text-gray-900 shadow-sm" : "text-gray-600"
                 }`}
               >
                 {g.label} ({grouped[g.key].length})
@@ -153,7 +153,7 @@ export default function StudentAssignmentsTab() {
                         <span className="font-semibold text-gray-900">{item.assignment.title}</span>
                         <StateBadge item={item} />
                       </span>
-                      <span className="mt-1 block text-xs text-gray-500">
+                      <span className="mt-1 block text-xs text-gray-600">
                         {item.assignment.className} ·{" "}
                         {group === "todo"
                           ? `Hạn ${formatDateTime(item.assignment.dueDate)}`

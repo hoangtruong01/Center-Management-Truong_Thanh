@@ -56,7 +56,7 @@ const STATUS_VIEW: Record<
   absent: { label: "Vắng học", icon: <XCircle />, iconBox: "bg-red-100 text-red-600", pill: "bg-red-500 text-white" },
   late: { label: "Đi muộn", icon: <Clock />, iconBox: "bg-amber-100 text-amber-600", pill: "bg-amber-500 text-white" },
   excused: { label: "Có phép", icon: <Clock />, iconBox: "bg-sky-100 text-sky-600", pill: "bg-sky-500 text-white" },
-  unmarked: { label: "Chưa điểm danh", icon: <CircleDashed />, iconBox: "bg-gray-100 text-gray-400", pill: "bg-gray-200 text-gray-600" },
+  unmarked: { label: "Chưa điểm danh", icon: <CircleDashed />, iconBox: "bg-gray-100 text-gray-500", pill: "bg-gray-200 text-gray-600" },
 };
 
 const ATTENDANCE_STATUSES: readonly string[] = ["present", "absent", "late", "excused"];
@@ -176,11 +176,11 @@ function AttendanceDetailModal({
                       <div>
                         <div className="flex items-center gap-2">
                           <h4 className="font-bold text-gray-900">{student.studentName}</h4>
-                          <span className="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">{student.studentCode}</span>
+                          <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">{student.studentCode}</span>
                         </div>
                         <div className="flex flex-wrap gap-x-4 mt-1">
                           <p className="text-xs text-gray-500 flex items-center gap-1">
-                             <Phone size={12} className="text-gray-400" /> {student.parentPhone || "Không có SĐT"}
+                             <Phone size={12} className="text-gray-500" /> {student.parentPhone || "Không có SĐT"}
                           </p>
                           <p className={`text-xs font-medium ${isHighRisk ? "text-red-600" : "text-gray-500"}`}>
                             Tỷ lệ nghỉ trong lớp này, 30 ngày gần nhất:{" "}
@@ -233,6 +233,9 @@ export default function AttendanceManager() {
   /** GET /attendance/class-summary theo classId; null = chưa tải xong hoặc lỗi. */
   const [classSummary, setClassSummary] = useState<Record<string, ClassAttendanceSummary> | null>(null);
 
+  /** Số lượt vắng trong hôm nay theo classId; lớp chưa có buổi nào hôm nay thì không có. */
+  const [absentToday, setAbsentToday] = useState<Record<string, number>>({});
+
   useEffect(() => {
     fetchClasses();
     fetchBranches();
@@ -244,6 +247,20 @@ export default function AttendanceManager() {
     const branchId = selectedBranchFilter || undefined;
     setAlerts(null);
     setClassSummary(null);
+    setAbsentToday({});
+    const today = toLocalDateString();
+    fetchClassAttendanceSummary({ branchId, from: today, to: today })
+      .then((data) => {
+        if (cancelled) return;
+        setAbsentToday(
+          Object.fromEntries(
+            data.items
+              .filter((item) => item.sessions > 0)
+              .map((item) => [item.classId, item.absent]),
+          ),
+        );
+      })
+      .catch((error) => logError("Error fetching absences of today:", error));
     fetchAttendanceAlerts({ branchId })
       .then((data) => {
         if (!cancelled) setAlerts(data);
@@ -342,9 +359,10 @@ export default function AttendanceManager() {
       {/* Filters & Search */}
       <div className="flex flex-col md:flex-row gap-4 items-center bg-white p-6 rounded-3xl border border-gray-100 shadow-xs">
           <div className="flex items-center gap-3 bg-gray-50 px-4 py-2 rounded-2xl border border-gray-100 w-full md:w-auto">
-            <span className="text-gray-400"><Clock size={18} /></span>
+            <span className="text-gray-500"><Clock size={18} /></span>
             <input 
-              type="date" 
+              type="date"
+              aria-label="Ngày điểm danh"
               className="bg-transparent border-none text-sm font-bold focus:ring-0" 
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
@@ -352,6 +370,7 @@ export default function AttendanceManager() {
           </div>
           
           <select 
+            aria-label="Lọc theo cơ sở"
             className="w-full md:w-48 bg-gray-50 border-gray-100 rounded-2xl text-sm font-bold px-4 h-[42px] focus:ring-emerald-500"
             value={selectedBranchFilter}
             onChange={(e) => setSelectedBranchFilter(e.target.value)}
@@ -363,12 +382,13 @@ export default function AttendanceManager() {
           <div className="flex-1 w-full relative">
             <input
               type="text"
+              aria-label="Tìm lớp hoặc giáo viên"
               placeholder="Tìm lớp hoặc giáo viên..."
               className="w-full bg-gray-50 border-gray-100 rounded-2xl pl-10 text-sm font-medium h-[42px] focus:ring-emerald-500"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">🔍</span>
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500">🔍</span>
           </div>
 
           <Button
@@ -384,7 +404,7 @@ export default function AttendanceManager() {
       <div className="grid grid-cols-1 gap-4">
         {filteredClasses.length === 0 ? (
           <div className="text-center py-20 bg-gray-50 rounded-3xl border-2 border-dashed border-gray-200">
-            <p className="text-gray-400 font-medium italic">Không tìm thấy lớp học nào phù hợp</p>
+            <p className="text-gray-500 font-medium italic">Không tìm thấy lớp học nào phù hợp</p>
           </div>
         ) : (
           filteredClasses.map((cls) => {
@@ -428,8 +448,8 @@ export default function AttendanceManager() {
                       title={ATTENDANCE_RATE_HINT}
                     >
                       <div className="flex justify-between items-end mb-1.5">
-                        <span className="text-[10px] uppercase font-black text-gray-400 tracking-widest">Tỷ lệ chuyên cần</span>
-                        <span className={`text-xs font-black text-${statusColor}-600`}>
+                        <span className="text-[10px] uppercase font-black text-gray-500 tracking-widest">Tỷ lệ chuyên cần</span>
+                        <span className={`text-xs font-black text-${statusColor}-700`}>
                           {formatAttendanceRate(stats.rate)}
                         </span>
                       </div>
@@ -439,18 +459,27 @@ export default function AttendanceManager() {
                           style={{ width: `${stats.rate ?? 0}%` }}
                         ></div>
                       </div>
-                      <p className="mt-1 text-[10px] text-gray-400">{rateNote}</p>
+                      <p className="mt-1 text-[10px] text-gray-500">{rateNote}</p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-8 px-6 border-x border-gray-50 hidden xl:flex">
                     <div className="text-center">
-                      <p className="text-[10px] text-gray-400 font-bold uppercase">Sĩ số</p>
+                      <p className="text-[10px] text-gray-500 font-bold uppercase">Sĩ số</p>
                       <p className="text-lg font-black text-gray-900">{stats.total}</p>
                     </div>
                     <div className="text-center">
-                      <p className="text-[10px] text-gray-400 font-bold uppercase">Vắng hôm nay</p>
-                      <p className="text-lg font-black text-red-600">--</p>
+                      <p className="text-[10px] text-gray-500 font-bold uppercase">Vắng hôm nay</p>
+                      <p
+                        className={`text-lg font-black ${absentToday[cls._id] ? "text-red-600" : "text-gray-900"}`}
+                        title={
+                          absentToday[cls._id] === undefined
+                            ? "Hôm nay lớp chưa có buổi học nào kết thúc"
+                            : undefined
+                        }
+                      >
+                        {absentToday[cls._id] ?? "—"}
+                      </p>
                     </div>
                   </div>
 

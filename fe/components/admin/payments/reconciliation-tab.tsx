@@ -372,7 +372,7 @@ export default function ReconciliationTab({
               />
               <div className="flex justify-between text-xs">
                 <span className="text-red-600">{noteError}</span>
-                <span className="text-gray-400">
+                <span className="text-gray-500">
                   {note.trim().length}/{NOTE_MAX}
                 </span>
               </div>

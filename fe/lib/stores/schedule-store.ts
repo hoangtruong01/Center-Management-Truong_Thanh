@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { parseArchiveError, removeRecord, type RemoveResult } from "@/lib/services/archive.service";
 
 export enum SessionStatus {
   Pending = "pending",
@@ -94,6 +95,10 @@ export interface Session {
   cancelledBy?: string;
   cancelledAt?: string;
   cancelReason?: string;
+  /** Ô cũ của buổi đã dời. Chỉ có khi buổi mới còn mở; khi đó không khôi phục được. */
+  movedToSessionId?: string | null;
+  /** Giờ bắt đầu của ô lịch cố định khi buổi xê dịch trong ô; buổi cũ không có. */
+  fixedStart?: string | null;
   conflictResolutionRequired?: boolean;
   conflictResolutionStatus?: "pending" | "resolved";
   note?: string;
@@ -300,7 +305,7 @@ interface ScheduleActions {
   // CRUD operations
   createSession: (data: CreateSessionData) => Promise<Session>;
   updateSession: (id: string, data: UpdateSessionData) => Promise<Session>;
-  deleteSession: (id: string) => Promise<void>;
+  deleteSession: (id: string) => Promise<RemoveResult>;
 
   // Utility
   checkConflict: (data: ConflictCheckData) => Promise<ConflictResult>;
@@ -468,18 +473,16 @@ export const useScheduleStore = create<ScheduleState & ScheduleActions>(
     deleteSession: async (id: string) => {
       set({ isLoading: true, error: null });
       try {
-        await api.delete(`/sessions/${id}`);
+        const result = await removeRecord("sessions", id);
         set((state) => ({
           sessions: state.sessions.filter((s) => s._id !== id),
           selectedSession:
             state.selectedSession?._id === id ? null : state.selectedSession,
           isLoading: false,
         }));
-      } catch (error: any) {
-        set({
-          error: sessionErrorMessage(error, "Không xoá được buổi học"),
-          isLoading: false,
-        });
+        return result;
+      } catch (error: unknown) {
+        set({ error: parseArchiveError(error).message, isLoading: false });
         throw error;
       }
     },
@@ -604,3 +607,11 @@ export const getTypeColor = (type: SessionType): string => {
       return "bg-gray-100 text-gray-800";
   }
 };
+
+/** "Toán 9A · Ôn tập (18:00 - 19:30, 28/12/2026)": gọi tên một buổi trong hộp xác nhận. */
+export function sessionDisplayName(session: Session): string {
+  const className = typeof session.classId === "object" ? session.classId?.name : undefined;
+  const name = [className, session.title].filter(Boolean).join(" · ") || "Buổi học";
+  const day = new Date(session.startTime).toLocaleDateString("vi-VN");
+  return `${name} (${formatSessionTime(session)}, ${day})`;
+}

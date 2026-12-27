@@ -27,6 +27,7 @@ import NotificationCenter from "@/components/notification-center";
 import ImportUsersModal from "@/components/pages/import-users-modal";
 import ImportStudentsModal from "@/components/pages/import-students-modal";
 import TempPasswordNotice from "@/components/pages/temp-password-notice";
+import ArchiveDialog from "@/components/admin/archive-dialog";
 import ClassFormModal from "@/components/pages/class-form-modal";
 import ClassStudentsModal from "@/components/pages/class-students-modal";
 import ClassDetailModal from "@/components/pages/class-detail-modal";
@@ -151,7 +152,6 @@ interface UserDetail {
   gender?: string;
   createdAt?: string;
   updatedAt?: string;
-  expiresAt?: string;
   subjects?: string[];
   teacherNote?: string;
   qualification?: string;
@@ -530,19 +530,6 @@ function UserDetailModal({
                     : "Không xác định"}
                 </p>
               </div>
-              {(user.role === "student" || user.role === "parent") &&
-                user.expiresAt && (
-                  <div>
-                    <p className="text-gray-500">Hết hạn</p>
-                    <p className="font-medium text-gray-900">
-                      {new Date(user.expiresAt).toLocaleDateString("vi-VN", {
-                        day: "2-digit",
-                        month: "2-digit",
-                        year: "numeric",
-                      })}
-                    </p>
-                  </div>
-                )}
               <div>
                 <p className="text-gray-500">Cập nhật lần cuối</p>
                 <p className="font-medium text-gray-900">
@@ -754,6 +741,7 @@ function EditUserModal({
           <div className="space-y-1">
             <label className="text-sm font-medium text-gray-700">Cơ sở</label>
             <select
+              aria-label="Cơ sở"
               value={formData.branchId}
               onChange={(e) =>
                 setFormData({ ...formData, branchId: e.target.value })
@@ -791,7 +779,7 @@ function EditUserModal({
               disabled
               className="rounded-xl border-gray-200 bg-gray-100 cursor-not-allowed"
             />
-            <p className="text-xs text-gray-400">Email không thể thay đổi</p>
+            <p className="text-xs text-gray-500">Email không thể thay đổi</p>
           </div>
 
           {/* Số điện thoại */}
@@ -832,6 +820,7 @@ function EditUserModal({
                   Giới tính
                 </label>
                 <select
+                  aria-label="Giới tính"
                   value={formData.gender}
                   onChange={(e) =>
                     setFormData({ ...formData, gender: e.target.value })
@@ -853,6 +842,7 @@ function EditUserModal({
               Trạng thái
             </label>
             <select
+              aria-label="Trạng thái"
               value={formData.status}
               onChange={(e) =>
                 setFormData({ ...formData, status: e.target.value })
@@ -946,6 +936,7 @@ function EditUserModal({
                         Loại học bổng <span className="text-red-500">*</span>
                       </label>
                       <select
+                        aria-label="Loại học bổng"
                         value={formData.scholarshipType}
                         onChange={(e) =>
                           setFormData({
@@ -1045,7 +1036,7 @@ function EditUserModal({
                       ))}
                     </div>
                   ) : (
-                    <span className="text-gray-400">
+                    <span className="text-gray-500">
                       Nhấn để chọn môn dạy...
                     </span>
                   )}
@@ -1098,6 +1089,7 @@ function EditUserModal({
                     Trình độ
                   </label>
                   <select
+                    aria-label="Trình độ"
                     value={formData.qualification}
                     onChange={(e) =>
                       setFormData({
@@ -1298,6 +1290,7 @@ function AddModal({
         <div className="space-y-3 mb-5">
           {/* Dropdown chọn cơ sở */}
           <select
+            aria-label="Cơ sở"
             value={selectedBranch}
             onChange={(e) => setSelectedBranch(e.target.value)}
             className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -1344,6 +1337,7 @@ function AddModal({
                 Giới tính
               </label>
               <select
+                aria-label="Giới tính"
                 value={selectedGender}
                 onChange={(e) => setSelectedGender(e.target.value)}
                 className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -1387,6 +1381,7 @@ function AddModal({
                       Loại học bổng <span className="text-red-500">*</span>
                     </label>
                     <select
+                      aria-label="Loại học bổng"
                       value={scholarshipType}
                       onChange={(e) => setScholarshipType(e.target.value)}
                       className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -1446,7 +1441,7 @@ function AddModal({
           {isTeacherForm && (
             <div className="space-y-2">
               <label className="block text-sm font-medium text-gray-700">
-                Môn dạy <span className="text-gray-400">(chọn nhiều)</span>
+                Môn dạy <span className="text-gray-500">(chọn nhiều)</span>
               </label>
 
               {/* Selected subjects display */}
@@ -1476,7 +1471,7 @@ function AddModal({
                     ))}
                   </div>
                 ) : (
-                  <span className="text-gray-400">Nhấn để chọn môn dạy...</span>
+                  <span className="text-gray-500">Nhấn để chọn môn dạy...</span>
                 )}
               </div>
 
@@ -1499,7 +1494,7 @@ function AddModal({
                         >
                           {cat.category}
                         </button>
-                        <span className="text-xs text-gray-400">
+                        <span className="text-xs text-gray-500">
                           {
                             cat.subjects.filter((s) =>
                               selectedSubjects.includes(s),
@@ -1688,7 +1683,7 @@ function SettingsModal({
           </div>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 transition-colors"
+            className="text-gray-500 hover:text-gray-600 transition-colors"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -2025,6 +2020,7 @@ export default function AdminDashboard({
   const [selectedUserDetail, setSelectedUserDetail] =
     useState<UserDetail | null>(null);
   const [editingUser, setEditingUser] = useState<UserDetail | null>(null);
+  const [removingUser, setRemovingUser] = useState<UserDetail | null>(null);
   const [editUserLoading, setEditUserLoading] = useState(false);
   const [editUserError, setEditUserError] = useState<string | null>(null);
   const [classStudentsModal, setClassStudentsModal] = useState<Class | null>(
@@ -2580,7 +2576,7 @@ export default function AdminDashboard({
               <h1 className="text-lg font-bold bg-linear-to-r from-blue-700 to-indigo-700 bg-clip-text text-transparent">
                 Trường Thành Education
               </h1>
-              <p className="text-xs text-gray-500">Dashboard Quản trị</p>
+              <p className="text-xs text-gray-500">Trang quản trị</p>
             </div>
           </div>
           <div className="flex items-center gap-2 md:gap-4">
@@ -2589,8 +2585,11 @@ export default function AdminDashboard({
             <div className="relative ml-3" ref={dropdownRef}>
               {/* Avatar */}
               <button
+                type="button"
+                aria-label="Tài khoản của tôi"
+                aria-expanded={isProfileOpen}
                 onClick={() => setIsProfileOpen(!isProfileOpen)}
-                className="relative group focus:outline-none"
+                className="relative group rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 {/* Avatar chính */}
                 <div className="w-9 h-9 rounded-full bg-white text-gray-700 font-semibold text-sm shadow-md flex items-center justify-center transition-transform ring-2 ring-transparent group-focus:ring-gray-200 overflow-hidden">
@@ -2902,7 +2901,7 @@ export default function AdminDashboard({
               }}
               rankingView={rankingView}
               setRankingView={setRankingView}
-              tabIcons={{ score: "���", attendance: "���" }}
+              tabIcons={{ score: "🏆", attendance: "👥" }}
               leaderboardLoading={leaderboardLoading}
               leaderboard={leaderboard}
             />
@@ -3044,23 +3043,21 @@ export default function AdminDashboard({
             setEditingUser(selectedUserDetail);
             setSelectedUserDetail(null);
           }}
-          onDelete={async () => {
-            if (
-              confirm(
-                `Bạn có chắc muốn xóa tài khoản "${selectedUserDetail.name}"?`,
-              )
-            ) {
-              try {
-                const { deleteUser } = useUsersStore.getState();
-                await deleteUser(selectedUserDetail._id);
-                setSelectedUserDetail(null);
-                await fetchUsers();
-              } catch (error) {
-                logError("Error deleting user:", error);
-                alert("Lỗi khi xóa tài khoản");
-              }
-            }
+          onDelete={() => setRemovingUser(selectedUserDetail)}
+        />
+      )}
+      {removingUser && (
+        <ArchiveDialog
+          kind="users"
+          id={removingUser._id}
+          name={removingUser.name}
+          onRemove={useUsersStore.getState().deleteUser}
+          onDone={() => {
+            setRemovingUser(null);
+            setSelectedUserDetail(null);
+            void fetchUsers();
           }}
+          onClose={() => setRemovingUser(null)}
         />
       )}
 

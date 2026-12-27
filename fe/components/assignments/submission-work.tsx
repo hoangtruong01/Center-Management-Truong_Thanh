@@ -97,13 +97,13 @@ export function SubmissionWork({
                   <FileText className="h-3.5 w-3.5" />
                 )}
                 <span className="max-w-55 truncate">{name}</span>
-                {size && <span className="text-xs text-gray-400">{size}</span>}
+                {size && <span className="text-xs text-gray-500">{size}</span>}
               </button>
             );
           })}
         </div>
       ) : (
-        !content && <p className="text-sm text-gray-400">Bài nộp không có nội dung</p>
+        !content && <p className="text-sm text-gray-500">Bài nộp không có nội dung</p>
       )}
 
       {error && <p className="text-xs text-red-600">{error}</p>}

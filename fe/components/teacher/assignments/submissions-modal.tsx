@@ -24,7 +24,7 @@ export default function SubmissionsModal({
                             {[assignment.classId?.name, assignment.subjectId?.name].filter(Boolean).join(' - ')}
                         </p>
                     </div>
-                    <button onClick={onClose} aria-label="Đóng" className="text-gray-400 hover:text-gray-600">
+                    <button onClick={onClose} aria-label="Đóng" className="text-gray-500 hover:text-gray-600">
                         <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                         </svg>
@@ -88,7 +88,7 @@ export default function SubmissionsModal({
                                                     {submission.score ?? submission.grade}/{submission.maxScore}
                                                 </span>
                                             ) : (
-                                                <span className="text-gray-400">Chưa chấm</span>
+                                                <span className="text-gray-500">Chưa chấm</span>
                                             )}
                                         </td>
                                         <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">

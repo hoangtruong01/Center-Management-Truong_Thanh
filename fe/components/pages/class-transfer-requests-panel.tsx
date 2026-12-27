@@ -118,10 +118,12 @@ export default function ClassTransferRequestsPanel({
       const data = await fetchClassTransferRequests();
       setRequests(data);
       onRequestsLoaded?.(data);
+      return data;
     } catch (err: unknown) {
       setError(
         (err as Error).message || "Không tải được danh sách yêu cầu chuyển lớp",
       );
+      return requests;
     } finally {
       setLoading(false);
     }
@@ -198,19 +200,39 @@ export default function ClassTransferRequestsPanel({
     );
   };
 
+  /** Gọi sau reload(): reload xoá thông báo lỗi đang hiện. Yêu cầu lỗi còn chờ duyệt thì vẫn được chọn. */
+  const showBulkFailures = (
+    action: string,
+    result: Awaited<ReturnType<typeof bulkApproveClassTransferRequests>>,
+    latest: ClassTransferRequest[],
+  ) => {
+    const failedIds = new Set(result.failures.map((item) => item.requestId));
+    setSelectedIds(
+      latest
+        .filter((item) => item.status === "pending" && failedIds.has(item._id))
+        .map((item) => item._id),
+    );
+    if (result.failed === 0) return;
+    const details = result.failures.map(({ requestId, error: reason }) => {
+      const request = requests.find((item) => item._id === requestId);
+      return `${request?.metadata?.studentName || "Học sinh"}: ${reason}`;
+    });
+    setError(
+      [
+        `Có ${result.failed}/${result.total} yêu cầu ${action} thất bại.`,
+        ...details,
+      ].join("\n"),
+    );
+  };
+
   const handleBulkApprove = async () => {
     if (selectedIds.length === 0) return;
     if (!confirm(`Duyệt ${selectedIds.length} yêu cầu đã chọn?`)) return;
 
     try {
       const result = await bulkApproveClassTransferRequests(selectedIds);
-      if (result.failed > 0) {
-        setError(
-          `Có ${result.failed}/${result.total} yêu cầu duyệt thất bại. Vui lòng kiểm tra lại.`,
-        );
-      }
-      setSelectedIds([]);
-      await reload();
+      const latest = await reload();
+      showBulkFailures("duyệt", result, latest);
       await onAfterDecision?.();
     } catch (err: unknown) {
       setError((err as Error).message || "Có lỗi khi duyệt hàng loạt");
@@ -226,13 +248,8 @@ export default function ClassTransferRequestsPanel({
 
     try {
       const result = await bulkRejectClassTransferRequests(selectedIds, reason);
-      if (result.failed > 0) {
-        setError(
-          `Có ${result.failed}/${result.total} yêu cầu từ chối thất bại. Vui lòng kiểm tra lại.`,
-        );
-      }
-      setSelectedIds([]);
-      await reload();
+      const latest = await reload();
+      showBulkFailures("từ chối", result, latest);
       await onAfterDecision?.();
     } catch (err: unknown) {
       setError((err as Error).message || "Có lỗi khi từ chối hàng loạt");
@@ -263,6 +280,7 @@ export default function ClassTransferRequestsPanel({
 
       <div className="flex flex-col gap-2 md:flex-row md:items-center">
         <select
+          aria-label="Lọc theo trạng thái"
           value={statusFilter}
           onChange={(e) =>
             setStatusFilter(
@@ -285,6 +303,7 @@ export default function ClassTransferRequestsPanel({
         />
 
         <select
+          aria-label="Số dòng mỗi trang"
           value={pageSize}
           onChange={(e) => setPageSize(Number(e.target.value) as 10 | 20 | 50)}
           className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm"
@@ -345,7 +364,7 @@ export default function ClassTransferRequestsPanel({
       )}
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 whitespace-pre-line">
           {error}
         </div>
       )}

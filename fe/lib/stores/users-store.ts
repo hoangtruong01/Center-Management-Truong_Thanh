@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { parseArchiveError, removeRecord, type RemoveResult } from "@/lib/services/archive.service";
 import type { User, UserRole } from "./auth-store";
 import { translateErrorMessage } from "./auth-store";
 import { logError } from "@/lib/log";
@@ -24,7 +25,7 @@ interface UsersActions {
     data: CreateUserData,
   ) => Promise<User & { tempPassword?: string }>;
   updateUser: (id: string, data: UpdateUserData) => Promise<User>;
-  deleteUser: (id: string) => Promise<void>;
+  deleteUser: (id: string) => Promise<RemoveResult>;
   importUsers: (
     file: File,
     role: UserRole,
@@ -220,7 +221,7 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
   deleteUser: async (id: string) => {
     set({ isLoading: true, error: null });
     try {
-      await api.delete(`/users/${id}`);
+      const result = await removeRecord("users", id);
 
       set((state) => ({
         users: state.users.filter((u) => u._id !== id),
@@ -228,10 +229,10 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
           state.selectedUser?._id === id ? null : state.selectedUser,
         isLoading: false,
       }));
-    } catch (error: any) {
-      const message = translateErrorMessage(error, "Lỗi khi xóa người dùng");
-      set({ isLoading: false, error: message });
-      throw new Error(message);
+      return result;
+    } catch (error: unknown) {
+      set({ isLoading: false, error: parseArchiveError(error).message });
+      throw error;
     }
   },
 

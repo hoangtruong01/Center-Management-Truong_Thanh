@@ -101,7 +101,10 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
   return (
     <div className="relative">
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
+        aria-label={unreadCount > 0 ? `Thông báo, ${unreadCount} chưa đọc` : "Thông báo"}
+        aria-expanded={isOpen}
         className="relative p-2 hover:bg-gray-100 rounded-full transition"
       >
         <Bell size={22} />
@@ -175,7 +178,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                         <button
                           onClick={() => !n.isRead && markOne(n._id)}
                           className={`font-medium transition-colors ${n.isRead
-                              ? 'text-gray-400 cursor-default'
+                              ? 'text-gray-500 cursor-default'
                               : 'text-blue-600 hover:text-blue-800'
                             }`}
                           disabled={n.isRead}

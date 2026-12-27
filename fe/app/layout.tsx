@@ -6,10 +6,13 @@ import ChatButton from "@/components/chat-button";
 import MustChangePasswordGate from "@/components/must-change-password-gate";
 import "./globals.css";
 
-const manrope = Manrope({ subsets: ["latin"], variable: "--font-sans" });
+const manrope = Manrope({
+  subsets: ["latin", "vietnamese"],
+  variable: "--font-manrope",
+});
 const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  variable: "--font-mono",
+  subsets: ["latin", "vietnamese"],
+  variable: "--font-jetbrains",
 });
 
 export const metadata: Metadata = {
@@ -44,7 +47,7 @@ export default function RootLayout({
     <html lang="vi">
       <body
         suppressHydrationWarning
-        className={`${manrope.className} ${jetbrainsMono.className} font-sans antialiased`}
+        className={`${manrope.variable} ${jetbrainsMono.variable} font-sans antialiased`}
       >
         {children}
         <ChatButton />

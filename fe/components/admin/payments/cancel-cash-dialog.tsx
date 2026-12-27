@@ -160,7 +160,7 @@ export default function CancelCashDialog({
                 disabled={isSubmitting}
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
-              <p className="text-right text-xs text-gray-400">
+              <p className="text-right text-xs text-gray-500">
                 {otherText.trim().length}/{REASON_MAX}
               </p>
             </div>

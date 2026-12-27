@@ -1,10 +1,10 @@
 import * as React from "react";
-import clsx from "clsx";
+import { cn } from "@/lib/utils";
 
 type Variant = "solid" | "outline" | "ghost" | "destructive";
 type Size = "sm" | "md" | "lg";
 
-type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = React.ComponentProps<"button"> & {
   variant?: Variant;
   size?: Size;
 };
@@ -30,7 +30,7 @@ export function Button({
   };
   return (
     <button
-      className={clsx(base, variants[variant], sizes[size], className)}
+      className={cn(base, variants[variant], sizes[size], className)}
       {...props}
     />
   );

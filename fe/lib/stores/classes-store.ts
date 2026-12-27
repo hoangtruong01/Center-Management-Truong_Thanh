@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { parseArchiveError, removeRecord, type RemoveResult } from "@/lib/services/archive.service";
 
 export interface Class {
   _id: string;
@@ -99,7 +100,7 @@ interface ClassesActions {
   fetchClassById: (id: string) => Promise<Class>;
   createClass: (data: CreateClassData) => Promise<Class>;
   updateClass: (id: string, data: UpdateClassData) => Promise<Class>;
-  deleteClass: (id: string) => Promise<void>;
+  deleteClass: (id: string) => Promise<RemoveResult>;
   addStudentToClass: (classId: string, studentId: string) => Promise<void>;
   checkStudentScheduleConflicts: (
     classId: string,
@@ -307,7 +308,7 @@ export const useClassesStore = create<ClassesState & ClassesActions>(
     deleteClass: async (id: string) => {
       set({ isLoading: true, error: null });
       try {
-        await api.delete(`/classes/${id}`);
+        const result = await removeRecord("classes", id);
 
         set((state) => ({
           classes: state.classes.filter((c) => c._id !== id),
@@ -315,10 +316,10 @@ export const useClassesStore = create<ClassesState & ClassesActions>(
             state.selectedClass?._id === id ? null : state.selectedClass,
           isLoading: false,
         }));
-      } catch (error: any) {
-        const message = error.response?.data?.message || "Lỗi khi xóa lớp học";
-        set({ isLoading: false, error: message });
-        throw new Error(message);
+        return result;
+      } catch (error: unknown) {
+        set({ isLoading: false, error: parseArchiveError(error).message });
+        throw error;
       }
     },
 

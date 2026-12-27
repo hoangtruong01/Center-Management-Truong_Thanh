@@ -90,7 +90,7 @@ export default function ExpenseModal({
           <h3 className="text-xl font-bold text-gray-900">💰 Thêm chi phí</h3>
           <button
             onClick={handleClose}
-            className="text-gray-400 hover:text-gray-600 text-2xl leading-none"
+            className="text-gray-500 hover:text-gray-600 text-2xl leading-none"
           >
             ×
           </button>

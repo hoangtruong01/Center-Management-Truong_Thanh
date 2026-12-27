@@ -251,7 +251,7 @@ export default function SubmissionForm({ studentId, assignmentId, dueDate, onSub
           placeholder="Bài làm hoặc ghi chú cho giáo viên (không bắt buộc nếu có file)"
           className="min-h-20 w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
-        <p className="text-right text-xs text-gray-400">
+        <p className="text-right text-xs text-gray-500">
           {content.length}/{SUBMISSION_CONTENT_MAX} ký tự
         </p>
       </div>

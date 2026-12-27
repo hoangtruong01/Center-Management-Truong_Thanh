@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import ArchiveDialog from "@/components/admin/archive-dialog";
 import {
   useClassesStore,
   type Class,
@@ -197,20 +198,6 @@ export default function ClassFormModal({
     setSchedules(newSchedules);
   };
 
-  // Handle delete class
-  const handleDeleteClass = async () => {
-    if (!classData) return;
-
-    try {
-      await deleteClass(classData._id);
-      onSuccess();
-      onClose();
-    } catch (err: any) {
-      setError(err.message || "Có lỗi khi xóa khóa học");
-      setShowDeleteConfirm(false);
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -318,7 +305,10 @@ export default function ClassFormModal({
           <div className="space-y-5">
             {/* Error Message */}
             {error && (
-              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">
+              <div
+                role="alert"
+                className="sticky top-0 z-10 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm"
+              >
                 {error}
               </div>
             )}
@@ -346,6 +336,7 @@ export default function ClassFormModal({
                   Môn học <span className="text-red-500">*</span>
                 </label>
                 <select
+                  aria-label="Môn học"
                   value={formData.subject}
                   onChange={(e) =>
                     setFormData({
@@ -371,6 +362,7 @@ export default function ClassFormModal({
                   Khối lớp <span className="text-red-500">*</span>
                 </label>
                 <select
+                  aria-label="Khối lớp"
                   value={formData.grade}
                   onChange={(e) =>
                     setFormData({ ...formData, grade: e.target.value })
@@ -392,6 +384,7 @@ export default function ClassFormModal({
                   Chi nhánh <span className="text-red-500">*</span>
                 </label>
                 <select
+                  aria-label="Chi nhánh"
                   value={formData.branchId}
                   onChange={(e) =>
                     setFormData({
@@ -417,6 +410,7 @@ export default function ClassFormModal({
                   Giáo viên phụ trách <span className="text-red-500">*</span>
                 </label>
                 <select
+                  aria-label="Giáo viên phụ trách"
                   value={formData.teacherId}
                   onChange={(e) =>
                     setFormData({ ...formData, teacherId: e.target.value })
@@ -479,6 +473,7 @@ export default function ClassFormModal({
                     Trạng thái
                   </label>
                   <select
+                    aria-label="Trạng thái"
                     value={formData.status}
                     onChange={(e) =>
                       setFormData({
@@ -580,6 +575,7 @@ export default function ClassFormModal({
                     >
                       {/* Day of Week */}
                       <select
+                        aria-label="Thứ trong tuần"
                         value={schedule.dayOfWeek}
                         onChange={(e) =>
                           handleScheduleChange(
@@ -724,41 +720,18 @@ export default function ClassFormModal({
           </div>
         </form>
 
-        {/* Delete Confirmation Modal */}
-        {showDeleteConfirm && (
-          <div className="absolute inset-0 bg-black/50 flex items-center justify-center rounded-2xl">
-            <div className="bg-white rounded-xl p-6 m-4 max-w-sm shadow-2xl">
-              <div className="text-center">
-                <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mx-auto mb-4">
-                  <span className="text-2xl">⚠️</span>
-                </div>
-                <h3 className="text-lg font-bold text-gray-900 mb-2">
-                  Xác nhận xóa khóa học
-                </h3>
-                <p className="text-sm text-gray-600 mb-4">
-                  Bạn có chắc muốn xóa khóa học "{classData?.name}"? Hành động
-                  này không thể hoàn tác.
-                </p>
-                <div className="flex gap-3">
-                  <Button
-                    variant="outline"
-                    className="flex-1 rounded-xl"
-                    onClick={() => setShowDeleteConfirm(false)}
-                    disabled={isLoading}
-                  >
-                    Hủy
-                  </Button>
-                  <Button
-                    className="flex-1 rounded-xl bg-red-600 hover:bg-red-700"
-                    onClick={handleDeleteClass}
-                    disabled={isLoading}
-                  >
-                    {isLoading ? "Đang xóa..." : "Xóa"}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </div>
+        {showDeleteConfirm && classData && (
+          <ArchiveDialog
+            kind="classes"
+            id={classData._id}
+            name={classData.name}
+            onRemove={deleteClass}
+            onDone={() => {
+              onSuccess();
+              onClose();
+            }}
+            onClose={() => setShowDeleteConfirm(false)}
+          />
         )}
       </div>
     </div>

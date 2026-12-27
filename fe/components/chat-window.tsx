@@ -165,14 +165,14 @@ export default function ChatWindow({
         {/* Messages */}
         <div className="min-h-64 max-h-96 sm:flex-1 sm:max-h-none overflow-y-auto mb-4 space-y-3">
           {!recipientId ? (
-            <div className="text-center py-8 text-gray-400">
+            <div className="text-center py-8 text-gray-500">
               <p className="font-medium">Không thể trò chuyện</p>
               <p className="text-sm">
                 Vui lòng chọn người nhận từ danh sách chat
               </p>
             </div>
           ) : conversationMessages.length === 0 ? (
-            <div className="text-center py-8 text-gray-400">
+            <div className="text-center py-8 text-gray-500">
               <p className="font-medium">Chưa có tin nhắn nào</p>
               <p className="text-sm">Bắt đầu trò chuyện nhé!</p>
             </div>
@@ -221,7 +221,7 @@ export default function ChatWindow({
                         {msg.content}
                       </p>
                     </div>
-                    <p className="text-xs text-gray-400 px-2">
+                    <p className="text-xs text-gray-500 px-2">
                       {formatTime(msg.createdAt)}
                     </p>
                   </div>

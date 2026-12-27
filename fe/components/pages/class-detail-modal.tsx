@@ -243,7 +243,7 @@ export default function ClassDetailModal({
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center text-sm font-bold">
                         {DAYS_OF_WEEK_NAMES[sch.dayOfWeek].charAt(0)}
-                        {sch.dayOfWeek === 0 ? "N" : sch.dayOfWeek}
+                        {sch.dayOfWeek === 0 ? "N" : sch.dayOfWeek + 1}
                       </div>
                       <div className="flex-1">
                         <div className="font-medium text-gray-900">

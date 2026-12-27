@@ -110,6 +110,7 @@ export default function CreateAssignmentModal({
                                 Lớp <span className="text-red-500">*</span>
                             </label>
                             <select
+                              aria-label="Lớp"
                                 value={formData.classId || ''}
                                 onChange={(e) => setFormData({ ...formData, classId: e.target.value })}
                                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -129,6 +130,7 @@ export default function CreateAssignmentModal({
                                 Loại <span className="text-red-500">*</span>
                             </label>
                             <select
+                              aria-label="Loại"
                                 value={formData.type || 'assignment'}
                                 onChange={(e) => setFormData({ ...formData, type: e.target.value as 'assignment' | 'test' })}
                                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"

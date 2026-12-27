@@ -106,7 +106,7 @@ export default function IncidentReportModal({
         <div className="flex border-b">
           <button
             className={`flex-1 py-3 px-4 text-sm font-medium transition-colors ${activeTab === "report"
-                ? "text-orange-600 border-b-2 border-orange-500"
+                ? "text-orange-700 border-b-2 border-orange-500"
                 : "text-gray-500 hover:text-gray-700"
               }`}
             onClick={() => setActiveTab("report")}
@@ -115,7 +115,7 @@ export default function IncidentReportModal({
           </button>
           <button
             className={`flex-1 py-3 px-4 text-sm font-medium transition-colors ${activeTab === "history"
-                ? "text-orange-600 border-b-2 border-orange-500"
+                ? "text-orange-700 border-b-2 border-orange-500"
                 : "text-gray-500 hover:text-gray-700"
               }`}
             onClick={() => setActiveTab("history")}
@@ -130,9 +130,9 @@ export default function IncidentReportModal({
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* User Info */}
               <div className="bg-gray-50 rounded-xl p-4 space-y-2">
-                <h4 className="font-medium text-gray-700 text-sm">
+                <h3 className="font-medium text-gray-700 text-sm">
                   Thông tin người gửi
-                </h4>
+                </h3>
                 <div className="grid grid-cols-2 gap-2 text-sm">
                   <div>
                     <span className="text-gray-500">Họ tên:</span>{" "}
@@ -169,6 +169,7 @@ export default function IncidentReportModal({
                   Loại sự cố <span className="text-red-500">*</span>
                 </label>
                 <select
+                  aria-label="Loại sự cố"
                   value={type}
                   onChange={(e) => setType(e.target.value as IncidentType)}
                   className="w-full rounded-xl border border-gray-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500"
@@ -270,7 +271,7 @@ export default function IncidentReportModal({
                           {INCIDENT_TYPE_LABELS[incident.type]}
                         </span>
                       </div>
-                      <span className="text-xs text-gray-400">
+                      <span className="text-xs text-gray-500">
                         {new Date(incident.createdAt).toLocaleDateString(
                           "vi-VN"
                         )}
@@ -338,7 +339,7 @@ export default function IncidentReportModal({
         <div className="flex border-b">
           <button
             className={`flex-1 py-3 px-4 text-sm font-medium transition-colors ${activeTab === "report"
-                ? "text-orange-600 border-b-2 border-orange-500"
+                ? "text-orange-700 border-b-2 border-orange-500"
                 : "text-gray-500 hover:text-gray-700"
               }`}
             onClick={() => setActiveTab("report")}
@@ -347,7 +348,7 @@ export default function IncidentReportModal({
           </button>
           <button
             className={`flex-1 py-3 px-4 text-sm font-medium transition-colors ${activeTab === "history"
-                ? "text-orange-600 border-b-2 border-orange-500"
+                ? "text-orange-700 border-b-2 border-orange-500"
                 : "text-gray-500 hover:text-gray-700"
               }`}
             onClick={() => setActiveTab("history")}
@@ -362,9 +363,9 @@ export default function IncidentReportModal({
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* User Info */}
               <div className="bg-gray-50 rounded-xl p-4 space-y-2">
-                <h4 className="font-medium text-gray-700 text-sm">
+                <h3 className="font-medium text-gray-700 text-sm">
                   Thông tin người gửi
-                </h4>
+                </h3>
                 <div className="grid grid-cols-2 gap-2 text-sm">
                   <div>
                     <span className="text-gray-500">Họ tên:</span>{" "}
@@ -401,6 +402,7 @@ export default function IncidentReportModal({
                   Loại sự cố <span className="text-red-500">*</span>
                 </label>
                 <select
+                  aria-label="Loại sự cố"
                   value={type}
                   onChange={(e) => setType(e.target.value as IncidentType)}
                   className="w-full rounded-xl border border-gray-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500"
@@ -502,7 +504,7 @@ export default function IncidentReportModal({
                           {INCIDENT_TYPE_LABELS[incident.type]}
                         </span>
                       </div>
-                      <span className="text-xs text-gray-400">
+                      <span className="text-xs text-gray-500">
                         {new Date(incident.createdAt).toLocaleDateString(
                           "vi-VN"
                         )}

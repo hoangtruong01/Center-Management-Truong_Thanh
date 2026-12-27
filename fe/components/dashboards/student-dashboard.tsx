@@ -43,131 +43,24 @@ import {
 import { GRADE_CATEGORY_LABELS } from "@/lib/services/teacher-grading.service";
 import { ATTENDANCE_RATE_HINT, formatAttendanceRate } from "@/lib/attendance-rate";
 import {
-  findOccurrenceSession,
-  occurrenceAttendance,
-  type OccurrenceAttendance,
-} from "@/lib/attendance/occurrence-status";
+  WEEKDAY_LABELS,
+  addDays,
+  defaultWeekOfYear,
+  formatWeekRange,
+  getAvailableYears,
+  getStartOfWeek,
+  getWeeksInYear,
+  isSameWeek,
+} from "@/lib/schedule/week";
+import {
+  buildWeekSchedule,
+  countRemainingLessons,
+  lastScheduleDate,
+  LESSON_PHASE_LABEL,
+  lessonKindText,
+} from "@/lib/schedule/week-schedule";
+import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
 import { logError } from "@/lib/log";
-
-// Helper functions for week navigation
-const getStartOfWeek = (date: Date): Date => {
-  const d = new Date(date);
-  const day = d.getDay();
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Adjust when day is Sunday
-  return new Date(d.setDate(diff));
-};
-
-const addDays = (date: Date, days: number): Date => {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
-};
-
-const formatDate = (date: Date): string => {
-  const day = date.getDate().toString().padStart(2, "0");
-  const month = (date.getMonth() + 1).toString().padStart(2, "0");
-  return `${day}/${month}`;
-};
-
-const formatWeekRange = (startOfWeek: Date): string => {
-  const endOfWeek = addDays(startOfWeek, 6);
-  const startDay = startOfWeek.getDate().toString().padStart(2, "0");
-  const startMonth = (startOfWeek.getMonth() + 1).toString().padStart(2, "0");
-  const endDay = endOfWeek.getDate().toString().padStart(2, "0");
-  const endMonth = (endOfWeek.getMonth() + 1).toString().padStart(2, "0");
-  const year = startOfWeek.getFullYear();
-
-  if (startOfWeek.getMonth() === endOfWeek.getMonth()) {
-    return `${startDay} - ${endDay}/${startMonth}/${year}`;
-  }
-  return `${startDay}/${startMonth} - ${endDay}/${endMonth}/${year}`;
-};
-
-const isSameWeek = (date1: Date, date2: Date): boolean => {
-  const start1 = getStartOfWeek(date1);
-  const start2 = getStartOfWeek(date2);
-  return start1.getTime() === start2.getTime();
-};
-
-// Get all weeks in a year (from account creation to current date)
-const getWeeksInYear = (
-  year: number,
-  accountCreatedAt: Date,
-  currentDate: Date,
-): { value: string; label: string; startDate: Date }[] => {
-  const weeks: { value: string; label: string; startDate: Date }[] = [];
-
-  // Start from first Monday of the year
-  let date = new Date(year, 0, 1);
-  const day = date.getDay();
-  const diff = day === 0 ? 1 : day === 1 ? 0 : 8 - day;
-  date.setDate(date.getDate() + diff);
-
-  const accountStart = getStartOfWeek(accountCreatedAt);
-  accountStart.setHours(0, 0, 0, 0);
-  const currentWeekStart = getStartOfWeek(currentDate);
-  currentWeekStart.setHours(0, 0, 0, 0);
-
-  while (
-    date.getFullYear() === year ||
-    (date.getFullYear() === year + 1 &&
-      date.getMonth() === 0 &&
-      date.getDate() <= 7)
-  ) {
-    const weekStart = new Date(date);
-    weekStart.setHours(0, 0, 0, 0);
-    const weekEnd = addDays(weekStart, 6);
-
-    // Only include weeks from account creation to current week
-    if (
-      weekStart.getTime() >= accountStart.getTime() &&
-      weekStart.getTime() <= currentWeekStart.getTime()
-    ) {
-      const startStr = `${weekStart.getDate().toString().padStart(2, "0")}/${(
-        weekStart.getMonth() + 1
-      )
-        .toString()
-        .padStart(2, "0")}`;
-      const endStr = `${weekEnd.getDate().toString().padStart(2, "0")}/${(
-        weekEnd.getMonth() + 1
-      )
-        .toString()
-        .padStart(2, "0")}`;
-
-      weeks.push({
-        value: weekStart.toISOString(),
-        label: `${startStr} To ${endStr}`,
-        startDate: weekStart,
-      });
-    }
-
-    date = addDays(date, 7);
-
-    // Stop if we've passed the current date
-    if (weekStart.getTime() > currentWeekStart.getTime()) break;
-  }
-
-  return weeks;
-};
-
-// Get available years from account creation to current
-const getAvailableYears = (
-  accountCreatedAt: Date,
-  currentDate: Date,
-): number[] => {
-  const years: number[] = [];
-  const startYear = accountCreatedAt.getFullYear();
-  const endYear = currentDate.getFullYear();
-
-  for (let year = endYear; year >= startYear; year--) {
-    years.push(year);
-  }
-
-  return years;
-};
-
-const DAY_NAMES = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
-const DAY_NAMES_VN = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
 interface StudentDashboardProps {
   user: {
@@ -182,19 +75,6 @@ interface StudentDashboardProps {
   };
   onLogout: () => void;
 }
-
-type DaySchedule = {
-  day: string;
-  date: string;
-  code: string;
-  subject: string;
-  teacher: string;
-  room: string;
-  time: string;
-  status: "confirmed" | "pending" | "unconfirmed";
-  sessionId?: string;
-  attendanceStatus?: OccurrenceAttendance;
-};
 
 type RankingCategory = "score" | "attendance";
 
@@ -423,7 +303,7 @@ function SettingsModal({
           </div>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 transition-colors"
+            className="text-gray-500 hover:text-gray-600 transition-colors"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -793,6 +673,8 @@ export default function StudentDashboard({
     fetchLeaderboard,
     fetchMyRank,
   } = useLeaderboardStore();
+  const myRankedStudents =
+    rankingView === "score" ? myRank?.scoreStudents : myRank?.attendanceStudents;
 
   // State to hold full user details including sensitive/personal info not in initial props
   const [fullUserDetails, setFullUserDetails] = useState<any>(null);
@@ -1122,15 +1004,19 @@ export default function StudentDashboard({
   const currentWeekStart = useMemo(() => getStartOfWeek(new Date()), []);
   const currentDate = useMemo(() => new Date(), []);
 
-  // Get available years and weeks
+  // Xem được cả tuần sau và các tuần đã xếp buổi học
+  const lastDate = useMemo(
+    () => lastScheduleDate(dashboardData?.scheduleSessions, currentDate),
+    [dashboardData?.scheduleSessions, currentDate],
+  );
   const availableYears = useMemo(
-    () => getAvailableYears(accountCreatedAt, currentDate),
-    [accountCreatedAt, currentDate],
+    () => getAvailableYears(accountCreatedAt, lastDate),
+    [accountCreatedAt, lastDate],
   );
 
   const weeksInSelectedYear = useMemo(
-    () => getWeeksInYear(selectedYear, accountCreatedAt, currentDate),
-    [selectedYear, accountCreatedAt, currentDate],
+    () => getWeeksInYear(selectedYear, accountCreatedAt, lastDate),
+    [selectedYear, accountCreatedAt, lastDate],
   );
 
   // Check if current week is selected
@@ -1139,16 +1025,11 @@ export default function StudentDashboard({
   // Handle year change
   const handleYearChange = (year: number) => {
     setSelectedYear(year);
-    // Auto-select the latest week in that year
-    const weeks = getWeeksInYear(year, accountCreatedAt, currentDate);
-    if (weeks.length > 0) {
-      // If it's current year, select current week; otherwise select last week of that year
-      if (year === currentDate.getFullYear()) {
-        setSelectedWeekStart(currentWeekStart);
-      } else {
-        setSelectedWeekStart(weeks[weeks.length - 1].startDate);
-      }
-    }
+    const week = defaultWeekOfYear(
+      getWeeksInYear(year, accountCreatedAt, lastDate),
+      currentDate,
+    );
+    if (week) setSelectedWeekStart(week);
   };
 
   // Handle week change
@@ -1162,146 +1043,30 @@ export default function StudentDashboard({
     setSelectedWeekStart(currentWeekStart);
   };
 
-  // Helper function to get attendance status for a session or by date
-  const getAttendanceForSession = (sessionId: string) => {
-    const record = attendanceRecords.find((r) => {
-      // sessionId might be a string or populated object
-      const sid =
-        typeof r.sessionId === "string"
-          ? r.sessionId
-          : (r.sessionId as any)?._id;
-      return sid === sessionId;
-    });
-    return record?.status || null;
-  };
+  const weekSchedule = useMemo(
+    () =>
+      buildWeekSchedule({
+        weekStart: selectedWeekStart,
+        classes: dashboardData?.classes,
+        sessions: dashboardData?.scheduleSessions,
+        records: attendanceRecords,
+      }),
+    [selectedWeekStart, dashboardData, attendanceRecords],
+  );
 
-  // Generate schedule for selected week
-  const weekSchedule = useMemo(() => {
-    const schedule: DaySchedule[] = [];
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const now = new Date();
-
-    for (let i = 0; i < 7; i++) {
-      const dayDate = addDays(selectedWeekStart, i);
-      const dayName = DAY_NAMES[i];
-      const dateStr = formatDate(dayDate);
-      const isDayPast = dayDate < today;
-      const isToday = dayDate.getTime() === today.getTime();
-
-      // Check if there's a session from API data for this day
-      let sessionForDay = null;
-      if (dashboardData?.upcomingSessions) {
-        sessionForDay = dashboardData.upcomingSessions.find((session) => {
-          const sessionDate = new Date(session.date);
-          sessionDate.setHours(0, 0, 0, 0);
-          return sessionDate.getTime() === dayDate.getTime();
-        });
-      }
-
-      // Also check class schedules from API
-      let classForDay = null;
-      if (dashboardData?.classes) {
-        const dayOfWeek = dayDate.getDay(); // 0 = Sunday, 1 = Monday, etc.
-        for (const cls of dashboardData.classes) {
-          if ((cls as any).status && (cls as any).status !== "active") continue;
-          const matchingSchedule = cls.schedule?.find(
-            (s) => s.dayOfWeek === dayOfWeek,
-          );
-          if (matchingSchedule) {
-            classForDay = { class: cls, schedule: matchingSchedule };
-            break;
-          }
-        }
-      }
-
-      // Trạng thái điểm danh: chỉ từ bản ghi thật hoặc buổi bị huỷ (Nghỉ).
-      // Không tự gán "vắng" (xem lib/attendance/occurrence-status.ts).
-      let attendanceStatus: OccurrenceAttendance = null;
-      if (classForDay) {
-        const occurrence = findOccurrenceSession(
-          dashboardData?.scheduleSessions,
-          classForDay.class._id,
-          dayDate,
-          classForDay.schedule.startTime,
-        );
-        attendanceStatus = occurrenceAttendance({
-          session: occurrence,
+  // Thẻ "Buổi học tới" đếm trên cùng dữ liệu với lịch tuần để hai chỗ luôn khớp.
+  const remainingThisWeek = useMemo(
+    () =>
+      countRemainingLessons(
+        buildWeekSchedule({
+          weekStart: new Date(),
+          classes: dashboardData?.classes,
+          sessions: dashboardData?.scheduleSessions,
           records: attendanceRecords,
-          classId: classForDay.class._id,
-          day: dayDate,
-        });
-      } else if (sessionForDay?._id) {
-        attendanceStatus = getAttendanceForSession(sessionForDay._id);
-      }
-
-      // Determine if class time has ended (for today, check end time)
-      const getEndTimeStr = (): string | null => {
-        if (sessionForDay) return sessionForDay.endTime || null;
-        if (classForDay) return classForDay.schedule.endTime || null;
-        return null;
-      };
-      let classTimeEnded = isDayPast;
-      if (!classTimeEnded && isToday) {
-        const endTimeStr = getEndTimeStr();
-        if (endTimeStr) {
-          const [endH, endM] = endTimeStr.split(":").map(Number);
-          if (
-            now.getHours() > endH ||
-            (now.getHours() === endH && now.getMinutes() >= endM)
-          ) {
-            classTimeEnded = true;
-          }
-        }
-      }
-
-      if (sessionForDay) {
-        schedule.push({
-          day: dayName,
-          date: dateStr,
-          code:
-            sessionForDay.class?.name?.substring(0, 7).toUpperCase() || "CLASS",
-          subject: sessionForDay.class?.name || "Lớp học",
-          teacher: sessionForDay.class?.teacher?.name || "Giáo viên",
-          room: "Phòng học",
-          time: `${sessionForDay.startTime}-${sessionForDay.endTime}`,
-          status: classTimeEnded
-            ? "confirmed"
-            : sessionForDay.status === "approved"
-              ? "pending"
-              : "confirmed",
-          sessionId: sessionForDay._id,
-          attendanceStatus,
-        });
-      } else if (classForDay) {
-        schedule.push({
-          day: dayName,
-          date: dateStr,
-          code: classForDay.class.name.substring(0, 7).toUpperCase(),
-          subject: classForDay.class.name,
-          teacher: classForDay.class.teacherName,
-          room: classForDay.schedule.room || "Phòng học",
-          time: `${classForDay.schedule.startTime}-${classForDay.schedule.endTime}`,
-          status: classTimeEnded ? "confirmed" : "pending",
-          attendanceStatus,
-        });
-      } else {
-        // Không có lịch học ngày này
-        schedule.push({
-          day: dayName,
-          date: dateStr,
-          code: "",
-          subject: "",
-          teacher: "",
-          room: "",
-          time: "",
-          status: "unconfirmed",
-        });
-      }
-    }
-
-    return schedule;
-  }, [selectedWeekStart, dashboardData, attendanceRecords]);
+        }),
+      ),
+    [dashboardData, attendanceRecords],
+  );
 
 
   useEffect(() => {
@@ -1346,8 +1111,8 @@ export default function StudentDashboard({
         },
         {
           label: "Buổi học tới",
-          value: dashboardData.upcomingSessions.length,
-          note: "Sắp diễn ra",
+          value: remainingThisWeek,
+          note: "Tuần này",
           icon: "📅",
           color: "from-emerald-500 to-emerald-600",
         },
@@ -1384,23 +1149,6 @@ export default function StudentDashboard({
       ]
     : overviewCards;
 
-  const statusStyle = (status: DaySchedule["status"]) => {
-    if (status === "confirmed")
-      return {
-        label: "Đã xác nhận",
-        className: "bg-emerald-500 hover:bg-emerald-600 text-white",
-      };
-    if (status === "pending")
-      return {
-        label: "Chưa xác nhận",
-        className: "bg-amber-400 hover:bg-amber-500 text-white",
-      };
-    return {
-      label: "Chưa xác nhận",
-      className: "bg-[#89CFF0]/30 text-blue-700 hover:bg-[#89CFF0]/40",
-    };
-  };
-
   return (
     <div className="min-h-screen bg-linear-to-br from-[#89CFF0]/20 to-white">
       <ToastContainer />
@@ -1417,7 +1165,7 @@ export default function StudentDashboard({
               <h1 className="text-lg font-bold bg-linear-to-r from-blue-700 to-indigo-700 bg-clip-text text-transparent">
                 Trường Thành Education
               </h1>
-              <p className="text-xs text-gray-500">Dashboard Học sinh</p>
+              <p className="text-xs text-gray-500">Trang học sinh</p>
             </div>
           </div>
           <div className="flex items-center gap-2 md:gap-4">
@@ -1426,11 +1174,14 @@ export default function StudentDashboard({
             <div className="relative ml-3" ref={dropdownRef}>
               {/* Avatar */}
               <button
+                type="button"
+                aria-label="Tài khoản của tôi"
+                aria-expanded={isProfileOpen}
                 onClick={() => setIsProfileOpen(!isProfileOpen)}
-                className="relative group focus:outline-none"
+                className="relative group rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 {/* Avatar chính */}
-                <div className="w-9 h-9 rounded-full bg-white text-white font-semibold text-sm shadow-md flex items-center justify-center transition-transform ring-2 ring-transparent group-focus:ring-gray-200 overflow-hidden">
+                <div className="w-9 h-9 rounded-full bg-white text-gray-700 font-semibold text-sm shadow-md flex items-center justify-center transition-transform ring-2 ring-transparent group-focus:ring-gray-200 overflow-hidden">
                   {avatarPreview ? (
                     <img
                       src={avatarPreview}
@@ -1532,7 +1283,7 @@ export default function StudentDashboard({
                   <p className="text-sm font-bold text-red-700">
                     Thông báo học phí
                   </p>
-                  <p className="text-sm text-red-600">
+                  <p className="text-sm text-red-700">
                     Bạn có{" "}
                     <span className="font-bold">{pendingPayments.length}</span>{" "}
                     khoản cần thanh toán. Tổng tiền:{" "}
@@ -1703,7 +1454,7 @@ export default function StudentDashboard({
                 <div className="p-4 rounded-xl bg-red-50 border border-red-100">
                   <div className="flex items-center justify-between mb-1">
                     <p className="text-sm text-gray-600">Cần thanh toán</p>
-                    <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-medium">
+                    <span className="text-xs bg-red-100 text-red-800 px-2 py-0.5 rounded-full font-medium">
                       {pendingPayments.length} khoản
                     </span>
                   </div>
@@ -1715,7 +1466,7 @@ export default function StudentDashboard({
                 <div className="p-4 rounded-xl bg-green-50 border border-green-100">
                   <div className="flex items-center justify-between mb-1">
                     <p className="text-sm text-gray-600">Đã thanh toán</p>
-                    <span className="text-xs bg-green-100 text-green-600 px-2 py-0.5 rounded-full font-medium">
+                    <span className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded-full font-medium">
                       {paidPayments.length} khoản
                     </span>
                   </div>
@@ -1742,7 +1493,7 @@ export default function StudentDashboard({
                     </div>
                   </div>
                   <span className="text-xs px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">
-                    🔥 Streak
+                    🔥 Chuỗi đi học
                   </span>
                 </div>
                 <p className="text-xs text-gray-500 mt-3">
@@ -1926,7 +1677,7 @@ export default function StudentDashboard({
                           </div>
                         </div>
                         {b.earned ? (
-                          <span className="inline-flex mt-3 text-xs px-3 py-1.5 rounded-full bg-emerald-600 text-white font-semibold shadow-sm">
+                          <span className="inline-flex mt-3 text-xs px-3 py-1.5 rounded-full bg-emerald-700 text-white font-semibold shadow-sm">
                             ✓ Đã đạt
                           </span>
                         ) : (
@@ -2035,9 +1786,10 @@ export default function StudentDashboard({
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {/* Year Selector */}
                   <select
+                    aria-label="Chọn năm"
                     value={selectedYear}
                     onChange={(e) => handleYearChange(Number(e.target.value))}
                     className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white hover:border-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent cursor-pointer"
@@ -2051,6 +1803,7 @@ export default function StudentDashboard({
 
                   {/* Week Selector */}
                   <select
+                    aria-label="Chọn tuần"
                     value={
                       weeksInSelectedYear.find(
                         (w) =>
@@ -2073,7 +1826,7 @@ export default function StudentDashboard({
                     variant="outline"
                     size="sm"
                     onClick={goToCurrentWeek}
-                    className="text-sm border-gray-200 hover:bg-gray-50"
+                    className="text-sm whitespace-nowrap border-gray-200 hover:bg-gray-50"
                   >
                     Tuần hiện tại
                   </Button>
@@ -2081,135 +1834,121 @@ export default function StudentDashboard({
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
-                {weekSchedule.map((slot) => {
-                  const style = statusStyle(slot.status);
-                  const today = new Date();
-                  today.setHours(0, 0, 0, 0);
-                  const slotDate = addDays(
-                    selectedWeekStart,
-                    DAY_NAMES.indexOf(slot.day),
-                  );
-                  const isToday = slotDate.getTime() === today.getTime();
-                  // Check if class time has passed: day is before today, OR it's today and class end time has passed
-                  let isPast = slotDate < today;
-                  if (isToday && slot.time && !isPast) {
-                    const endTimePart = slot.time.split("-")[1];
-                    if (endTimePart) {
-                      const [endH, endM] = endTimePart.split(":").map(Number);
-                      const now = new Date();
-                      if (
-                        now.getHours() > endH ||
-                        (now.getHours() === endH && now.getMinutes() >= endM)
-                      ) {
-                        isPast = true;
-                      }
-                    }
-                  }
+                {weekSchedule.map((day, dayIndex) => {
+                  // Mờ đi khi ngày đã qua, hoặc hôm nay đã học xong hết
+                  const isPast =
+                    day.isPast ||
+                    (day.lessons.length > 0 &&
+                      day.lessons.every((lesson) => lesson.phase === "past"));
 
                   return (
                     <div
-                      key={slot.day}
+                      key={day.date.toISOString()}
                       className={`rounded-2xl border-2 bg-white shadow-sm overflow-hidden flex flex-col transition-all duration-300 hover:shadow-md ${
-                        isToday
+                        day.isToday
                           ? "border-blue-400 ring-2 ring-blue-100"
                           : isPast
-                            ? "border-gray-200 opacity-80"
+                            ? "border-gray-200"
                             : "border-gray-100"
                       }`}
                     >
                       <div
-                        className={`px-3 py-3 text-center ${
-                          isToday
-                            ? "bg-linear-to-r from-blue-600 to-indigo-600 text-white"
+                        className={`px-3 py-3 text-center text-white ${
+                          day.isToday
+                            ? "bg-linear-to-r from-blue-600 to-indigo-600"
                             : isPast
-                              ? "bg-linear-to-r from-gray-500 to-gray-600 text-white"
-                              : "bg-linear-to-r from-gray-700 to-gray-800 text-white"
+                              ? "bg-linear-to-r from-gray-500 to-gray-600"
+                              : "bg-linear-to-r from-gray-700 to-gray-800"
                         }`}
                       >
                         <p className="text-xs font-bold leading-tight">
-                          {slot.day}
+                          {WEEKDAY_LABELS[dayIndex]}
                         </p>
                         <p className="text-lg font-bold leading-tight">
-                          {slot.date.split("/")[0]}
+                          {day.date.getDate()}
                         </p>
-                        {isToday && (
-                          <p className="text-[10px] mt-0.5 text-blue-200">
-                            Hôm nay
-                          </p>
+                        {day.isToday && (
+                          <p className="text-[10px] mt-0.5">Hôm nay</p>
                         )}
-                        {isPast && !isToday && (
-                          <p className="text-[10px] mt-0.5 text-gray-300">
-                            Đã qua
-                          </p>
+                        {day.isPast && (
+                          <p className="text-[10px] mt-0.5">Đã qua</p>
                         )}
                       </div>
 
-                      {slot.code ? (
-                        <div className="flex-1 p-3 space-y-2 text-center">
-                          <div
-                            className={`inline-flex px-3 py-1 rounded-full text-xs font-bold ${
-                              isPast
-                                ? "bg-gray-100 text-gray-600"
-                                : "bg-blue-100 text-blue-700"
-                            }`}
-                          >
-                            {slot.subject || slot.code}
-                          </div>
-                          <div className="text-xs text-gray-500">
-                            📍 {slot.room || "123"}
-                          </div>
-                          <div className="text-sm text-gray-900 font-bold">
-                            {slot.time || "—"}
-                          </div>
-                          {slot.teacher && (
-                            <div className="text-xs text-gray-600">
-                              👨‍🏫 {slot.teacher}
-                            </div>
-                          )}
-                          <div className="space-y-2 pt-2">
-                            <Button
-                              className="w-full bg-linear-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white text-xs rounded-xl shadow-md"
-                              onClick={() => setShowDocumentsModal(true)}
-                            >
-                              📄 Tài liệu
-                            </Button>
-                            {/* Attendance Status */}
-                            {slot.attendanceStatus ? (
+                      {day.lessons.length > 0 ? (
+                        <div className="flex-1 p-3 text-center flex flex-col">
+                          <div className="divide-y divide-gray-200">
+                            {day.lessons.map((lesson) => (
                               <div
-                                className={`w-full text-xs rounded-xl py-2 px-3 font-medium ${
-                                  slot.attendanceStatus === "present"
-                                    ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
-                                    : slot.attendanceStatus === "absent"
-                                      ? "bg-red-100 text-red-700 border border-red-200"
-                                      : slot.attendanceStatus === "late"
-                                        ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
-                                        : slot.attendanceStatus === "excused"
-                                          ? "bg-blue-100 text-blue-700 border border-blue-200"
-                                          : "bg-gray-100 text-gray-600"
-                                }`}
+                                key={lesson.key}
+                                className="space-y-2 py-3 first:pt-0"
                               >
-                                {slot.attendanceStatus === "present" &&
-                                  "✅ Có mặt"}
-                                {slot.attendanceStatus === "absent" &&
-                                  "❌ Vắng"}
-                                {slot.attendanceStatus === "late" &&
-                                  "✅ Có mặt (muộn)"}
-                                {slot.attendanceStatus === "excused" &&
-                                  "📝 Nghỉ phép"}
-                                {slot.attendanceStatus === "cancelled" &&
-                                  "🚫 Nghỉ"}
+                                <div
+                                  className={`inline-flex max-w-full px-3 py-1 rounded-full text-xs font-bold ${
+                                    lesson.phase === "past"
+                                      ? "bg-gray-100 text-gray-700"
+                                      : "bg-blue-100 text-blue-700"
+                                  }`}
+                                >
+                                  {lesson.className}
+                                </div>
+                                {lesson.kind !== "regular" && (
+                                  <div className="text-xs font-semibold text-purple-700">
+                                    {lessonKindText(lesson)}
+                                  </div>
+                                )}
+                                <div className="text-xs text-gray-600">
+                                  📍 {lesson.room || "Chưa xếp phòng"}
+                                </div>
+                                <div className="text-sm text-gray-900 font-bold">
+                                  {lesson.startTime}-{lesson.endTime}
+                                </div>
+                                {lesson.teacherName && (
+                                  <div className="text-xs text-gray-600">
+                                    👨‍🏫 {lesson.teacherName}
+                                  </div>
+                                )}
+                                {/* Attendance Status */}
+                                {lesson.attendance ? (
+                                  <div
+                                    className={`w-full text-xs rounded-xl py-2 px-3 font-medium ${
+                                      lesson.attendance === "absent"
+                                        ? "bg-red-100 text-red-800 border border-red-200"
+                                        : lesson.attendance === "excused"
+                                          ? "bg-blue-100 text-blue-800 border border-blue-200"
+                                          : lesson.attendance === "cancelled"
+                                            ? "bg-gray-100 text-gray-700"
+                                            : "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                    }`}
+                                  >
+                                    {lesson.attendance === "present" &&
+                                      "✅ Có mặt"}
+                                    {lesson.attendance === "absent" && "❌ Vắng"}
+                                    {lesson.attendance === "late" &&
+                                      "✅ Có mặt (muộn)"}
+                                    {lesson.attendance === "excused" &&
+                                      "📝 Nghỉ phép"}
+                                    {lesson.attendance === "cancelled" &&
+                                      `🚫 ${cancelledSlotLabel(lesson.cancelReason)}`}
+                                  </div>
+                                ) : (
+                                  <div className="w-full text-xs rounded-xl py-2 px-3 font-medium bg-gray-100 text-gray-700 border border-gray-200">
+                                    {LESSON_PHASE_LABEL[lesson.phase]}
+                                  </div>
+                                )}
                               </div>
-                            ) : slot.code && !isPast ? (
-                              <div className="w-full text-xs rounded-xl py-2 px-3 font-medium bg-amber-100 text-amber-700 border border-amber-200">
-                                ⏳ Chưa xác nhận
-                              </div>
-                            ) : null}
+                            ))}
                           </div>
+                          <Button
+                            className="mt-auto w-full bg-linear-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white text-xs rounded-xl shadow-md"
+                            onClick={() => setShowDocumentsModal(true)}
+                          >
+                            📄 Tài liệu
+                          </Button>
                         </div>
                       ) : (
-                        <div className="flex-1 flex flex-col items-center justify-center text-gray-300 py-8">
-                          <span className="text-3xl mb-2">😴</span>
-                          <span className="text-xs">Nghỉ</span>
+                        <div className="flex-1 flex flex-col items-center justify-center text-gray-500 py-8">
+                          <span className="text-xs">Không có lịch</span>
                         </div>
                       )}
                     </div>
@@ -2347,7 +2086,7 @@ export default function StudentDashboard({
                     )}
                   </div>
                   <div className="p-4 rounded-xl bg-linear-to-r from-emerald-50 to-green-50 border border-emerald-100">
-                    <p className="text-xs text-emerald-600 font-medium">
+                    <p className="text-xs text-emerald-700 font-medium">
                       Số bài đã chấm
                     </p>
                     <p className="text-2xl font-bold text-emerald-700">
@@ -2358,7 +2097,7 @@ export default function StudentDashboard({
                     </p>
                   </div>
                   <div className="p-4 rounded-xl bg-linear-to-r from-amber-50 to-orange-50 border border-amber-100">
-                    <p className="text-xs text-amber-600 font-medium">
+                    <p className="text-xs text-amber-800 font-medium">
                       Xếp hạng trong lớp
                     </p>
                     <p className="text-2xl font-bold text-amber-700">
@@ -2394,7 +2133,7 @@ export default function StudentDashboard({
                             {subject.name}
                           </p>
                           {subject.rank && (
-                            <p className="text-xs text-amber-600 font-medium">
+                            <p className="text-xs text-amber-800 font-medium">
                               🏆 Xếp hạng: #{subject.rank}/
                               {subject.totalStudents}
                             </p>
@@ -2420,7 +2159,7 @@ export default function StudentDashboard({
                             title={`${item.label} - ${item.date}`}
                           >
                             <span className="font-bold">{item.score}</span>
-                            <span className="text-xs ml-1 opacity-75">
+                            <span className="text-xs ml-1">
                               {item.label.length > 10
                                 ? item.label.substring(0, 10) + "..."
                                 : item.label}
@@ -2496,7 +2235,7 @@ export default function StudentDashboard({
                       <p className="text-3xl font-bold bg-linear-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
                         {g.score}
                       </p>
-                      <p className="text-xs text-gray-400">điểm</p>
+                      <p className="text-xs text-gray-500">điểm</p>
                     </div>
                     <Button
                       variant="outline"
@@ -2570,7 +2309,7 @@ export default function StudentDashboard({
                               <span className="text-amber-500">🏆</span>
                             )}
                             {row.rank === 2 && (
-                              <span className="text-gray-400">🥈</span>
+                              <span className="text-gray-500">🥈</span>
                             )}
                             {row.rank === 3 && (
                               <span className="text-orange-400">🥉</span>
@@ -2596,7 +2335,7 @@ export default function StudentDashboard({
                           <p className="text-lg font-bold text-blue-700">
                             {row.averageScore.toFixed(1)}
                           </p>
-                          <p className="text-xs text-gray-500">Điểm TB</p>
+                          <p className="text-xs text-gray-600">Điểm TB</p>
                         </div>
                       </div>
                     ))}
@@ -2617,7 +2356,7 @@ export default function StudentDashboard({
                               <span className="text-amber-500">🏆</span>
                             )}
                             {row.rank === 2 && (
-                              <span className="text-gray-400">🥈</span>
+                              <span className="text-gray-500">🥈</span>
                             )}
                             {row.rank === 3 && (
                               <span className="text-orange-400">🥉</span>
@@ -2643,7 +2382,7 @@ export default function StudentDashboard({
                           <p className="text-lg font-bold text-emerald-700">
                             {row.attendanceRate}%
                           </p>
-                          <p className="text-xs text-gray-500">Chuyên cần</p>
+                          <p className="text-xs text-gray-600">Chuyên cần</p>
                         </div>
                       </div>
                     ))}
@@ -2685,9 +2424,9 @@ export default function StudentDashboard({
                       : "Chưa có xếp hạng"}
                 </span>{" "}
                 trong {leaderboardOptions[rankingView].label}
-                {myRank?.totalStudents && (
-                  <span className="text-gray-500 ml-1">
-                    ({myRank.totalStudents} học sinh)
+                {!!myRankedStudents && (
+                  <span className="text-gray-700 ml-1">
+                    ({myRankedStudents} học sinh)
                   </span>
                 )}
               </div>
@@ -2747,7 +2486,7 @@ export default function StudentDashboard({
                               className={`text-xs mt-0.5 ${
                                 teacher.isOnline
                                   ? "text-emerald-600"
-                                  : "text-gray-400"
+                                  : "text-gray-500"
                               }`}
                             >
                               {teacher.isOnline

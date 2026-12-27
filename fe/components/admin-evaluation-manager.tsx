@@ -353,6 +353,7 @@ export default function AdminEvaluationManager() {
               Cơ sở:
             </span>
             <select
+              aria-label="Lọc theo cơ sở"
               value={selectedBranch || "all"}
               onChange={(e) =>
                 setSelectedBranch(e.target.value === "all" ? "" : e.target.value)
@@ -401,7 +402,7 @@ export default function AdminEvaluationManager() {
           <Card className="p-6 space-y-5 bg-white border-0 shadow-lg rounded-2xl">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <p className="text-xs uppercase tracking-wide text-gray-400 font-semibold">
+                <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold">
                   Danh sách đợt đánh giá
                 </p>
                 <h3 className="text-xl font-bold text-gray-900">
@@ -420,7 +421,7 @@ export default function AdminEvaluationManager() {
 
             {periods.length === 0 ? (
               <div className="py-12 text-center text-gray-500">
-                <Calendar className="w-12 h-12 mx-auto mb-4 text-gray-400" />
+                <Calendar className="w-12 h-12 mx-auto mb-4 text-gray-500" />
                 <p>Chưa có đợt đánh giá nào</p>
                 <Button
                   className="mt-4 rounded-xl bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-lg shadow-blue-200"
@@ -504,7 +505,7 @@ export default function AdminEvaluationManager() {
           <Card className="p-6 space-y-5 bg-white border-0 shadow-lg rounded-2xl">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <p className="text-xs uppercase tracking-wide text-gray-400 font-semibold">
+                <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold">
                   Thống kê theo lớp
                 </p>
                 <h3 className="text-xl font-bold text-gray-900">
@@ -517,6 +518,7 @@ export default function AdminEvaluationManager() {
                   Đợt đánh giá:
                 </span>
                 <select
+                  aria-label="Lọc theo đợt đánh giá"
                   value={selectedPeriodFilter}
                   onChange={(e) => setSelectedPeriodFilter(e.target.value)}
                   className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-52"
@@ -533,7 +535,7 @@ export default function AdminEvaluationManager() {
 
             {classStatistics.length === 0 ? (
               <div className="py-12 text-center text-gray-500">
-                <BookOpen className="w-12 h-12 mx-auto mb-4 text-gray-400" />
+                <BookOpen className="w-12 h-12 mx-auto mb-4 text-gray-500" />
                 <p>Chưa có dữ liệu đánh giá</p>
               </div>
             ) : (
@@ -585,9 +587,9 @@ export default function AdminEvaluationManager() {
                           {cls.feedbacks?.length || 0} đánh giá
                         </Badge>
                         {expandedClasses.has(cls.classId) ? (
-                          <ChevronUp className="w-5 h-5 text-gray-400" />
+                          <ChevronUp className="w-5 h-5 text-gray-500" />
                         ) : (
-                          <ChevronDown className="w-5 h-5 text-gray-400" />
+                          <ChevronDown className="w-5 h-5 text-gray-500" />
                         )}
                       </div>
                     </button>
@@ -667,6 +669,7 @@ export default function AdminEvaluationManager() {
                 Đợt đánh giá:
               </span>
               <select
+                aria-label="Lọc theo đợt đánh giá"
                 value={selectedPeriodFilter}
                 onChange={(e) => setSelectedPeriodFilter(e.target.value)}
                 className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-48"
@@ -684,7 +687,7 @@ export default function AdminEvaluationManager() {
           {statistics.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center text-gray-500">
-                <BarChart3 className="w-12 h-12 mx-auto mb-4 text-gray-400" />
+                <BarChart3 className="w-12 h-12 mx-auto mb-4 text-gray-500" />
                 <p>Chưa có dữ liệu thống kê</p>
               </CardContent>
             </Card>
@@ -792,6 +795,7 @@ export default function AdminEvaluationManager() {
             <div>
               <Label>Cơ sở</Label>
               <select
+                aria-label="Cơ sở"
                 value={periodForm.branchId || "all"}
                 onChange={(e) =>
                   setPeriodForm({
@@ -841,6 +845,7 @@ export default function AdminEvaluationManager() {
             <div>
               <Label>Trạng thái</Label>
               <select
+                aria-label="Trạng thái"
                 value={periodForm.status || "draft"}
                 onChange={(e) =>
                   setPeriodForm({

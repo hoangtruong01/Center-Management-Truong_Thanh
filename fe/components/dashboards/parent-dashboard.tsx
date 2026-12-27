@@ -20,6 +20,7 @@ import {
   useParentDashboardStore,
   type ChildInfo,
 } from "@/lib/stores/parent-dashboard-store";
+import ViewingChildNote from "@/components/parent/viewing-child-note";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
 import {
   AlertTriangle,
@@ -38,137 +39,26 @@ import {
   StudentRankInfo,
 } from "@/lib/services/student-grading.service";
 import {
-  findOccurrenceSession,
-  occurrenceAttendance,
-  type OccurrenceAttendance,
-} from "@/lib/attendance/occurrence-status";
+  WEEKDAY_LABELS,
+  addDays,
+  defaultWeekOfYear,
+  formatWeekRange,
+  getAvailableYears,
+  getStartOfWeek,
+  getWeeksInYear,
+  isSameWeek,
+} from "@/lib/schedule/week";
+import {
+  buildWeekSchedule,
+  lastScheduleDate,
+  LESSON_PHASE_LABEL,
+  lessonKindText,
+} from "@/lib/schedule/week-schedule";
+import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
 import { Bounce, ToastContainer, toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import { ATTENDANCE_RATE_HINT, EMPTY_ATTENDANCE_STATS, formatAttendanceRate } from "@/lib/attendance-rate";
 import { logError } from "@/lib/log";
-
-// Day names for schedule
-const dayNames = [
-  "CHỦ NHẬT",
-  "THỨ HAI",
-  "THỨ BA",
-  "THỨ TƯ",
-  "THỨ NĂM",
-  "THỨ SÁU",
-  "THỨ BẢY",
-];
-
-const DAY_NAMES = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
-const DAY_NAMES_VN = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
-
-// Helper functions for week navigation
-const getStartOfWeek = (date: Date): Date => {
-  const d = new Date(date);
-  const day = d.getDay();
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-  return new Date(d.setDate(diff));
-};
-
-const addDays = (date: Date, days: number): Date => {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
-};
-
-const formatDate = (date: Date): string => {
-  const day = date.getDate().toString().padStart(2, "0");
-  const month = (date.getMonth() + 1).toString().padStart(2, "0");
-  return `${day}/${month}`;
-};
-
-const formatWeekRange = (startOfWeek: Date): string => {
-  const endOfWeek = addDays(startOfWeek, 6);
-  const startDay = startOfWeek.getDate().toString().padStart(2, "0");
-  const startMonth = (startOfWeek.getMonth() + 1).toString().padStart(2, "0");
-  const endDay = endOfWeek.getDate().toString().padStart(2, "0");
-  const endMonth = (endOfWeek.getMonth() + 1).toString().padStart(2, "0");
-  const year = startOfWeek.getFullYear();
-  if (startOfWeek.getMonth() === endOfWeek.getMonth()) {
-    return `${startDay} - ${endDay}/${startMonth}/${year}`;
-  }
-  return `${startDay}/${startMonth} - ${endDay}/${endMonth}/${year}`;
-};
-
-const isSameWeek = (date1: Date, date2: Date): boolean => {
-  const start1 = getStartOfWeek(date1);
-  const start2 = getStartOfWeek(date2);
-  return start1.getTime() === start2.getTime();
-};
-
-const getWeeksInYear = (
-  year: number,
-  accountCreatedAt: Date,
-  currentDate: Date,
-): { value: string; label: string; startDate: Date }[] => {
-  const weeks: { value: string; label: string; startDate: Date }[] = [];
-  let date = new Date(year, 0, 1);
-  const day = date.getDay();
-  const diff = day === 0 ? 1 : day === 1 ? 0 : 8 - day;
-  date.setDate(date.getDate() + diff);
-  const accountStart = getStartOfWeek(accountCreatedAt);
-  accountStart.setHours(0, 0, 0, 0);
-  const currentWeekStart = getStartOfWeek(currentDate);
-  currentWeekStart.setHours(0, 0, 0, 0);
-  while (
-    date.getFullYear() === year ||
-    (date.getFullYear() === year + 1 &&
-      date.getMonth() === 0 &&
-      date.getDate() <= 7)
-  ) {
-    const weekStart = new Date(date);
-    weekStart.setHours(0, 0, 0, 0);
-    const weekEnd = addDays(weekStart, 6);
-    if (
-      weekStart.getTime() >= accountStart.getTime() &&
-      weekStart.getTime() <= currentWeekStart.getTime()
-    ) {
-      const startStr = `${weekStart.getDate().toString().padStart(2, "0")}/${(weekStart.getMonth() + 1).toString().padStart(2, "0")}`;
-      const endStr = `${weekEnd.getDate().toString().padStart(2, "0")}/${(weekEnd.getMonth() + 1).toString().padStart(2, "0")}`;
-      weeks.push({
-        value: weekStart.toISOString(),
-        label: `${startStr} To ${endStr}`,
-        startDate: weekStart,
-      });
-    }
-    date = addDays(date, 7);
-    if (weekStart.getTime() > currentWeekStart.getTime()) break;
-  }
-  return weeks;
-};
-
-const getAvailableYears = (
-  accountCreatedAt: Date,
-  currentDate: Date,
-): number[] => {
-  const years: number[] = [];
-  const startYear = accountCreatedAt.getFullYear();
-  const endYear = currentDate.getFullYear();
-  for (let year = endYear; year >= startYear; year--) {
-    years.push(year);
-  }
-  return years;
-};
-
-type ParentDaySchedule = {
-  day: string;
-  date: string;
-  items: Array<{
-    classId: string;
-    className: string;
-    classCode: string;
-    teacherName: string;
-    startTime: string;
-    endTime: string;
-    room?: string;
-    attendanceStatus: OccurrenceAttendance;
-    sessionStatus: "past" | "in-progress" | "upcoming";
-  }>;
-};
 
 interface ParentDashboardProps {
   user: {
@@ -217,6 +107,9 @@ function SettingsModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const linkedChildNames = useParentDashboardStore((s) =>
+    s.data?.children.map((c) => c.name).join(", "),
+  );
 
   // Form state
   const [formData, setFormData] = useState({
@@ -311,7 +204,7 @@ function SettingsModal({
           </div>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 transition-colors"
+            className="text-gray-500 hover:text-gray-600 transition-colors"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -464,10 +357,10 @@ function SettingsModal({
               />
             </div>
             <div className="space-y-2">
-              <label className="text-gray-700 font-medium">Email con</label>
+              <label className="text-gray-700 font-medium">Con đã liên kết</label>
               <input
                 className="w-full rounded-lg border border-gray-300 px-3 py-2.5"
-                defaultValue={user.childEmail || "Chưa có"}
+                value={linkedChildNames || "Chưa có"}
                 readOnly
               />
             </div>
@@ -788,6 +681,7 @@ export default function ParentDashboard({
   const {
     data: dashboardData,
     isLoading: dashboardLoading,
+    error: dashboardError,
     fetchDashboardData,
   } = useParentDashboardStore();
   const { childrenRequests, fetchChildrenRequests } = usePaymentRequestsStore();
@@ -997,10 +891,8 @@ export default function ParentDashboard({
   // Fetch data on mount
   useEffect(() => {
     const parentId = authUser?._id || user.id;
-    const childEmail = (authUser as unknown as Record<string, unknown>)
-      ?.childEmail as string | undefined;
     if (parentId) {
-      fetchDashboardData(parentId, childEmail).catch(logError);
+      fetchDashboardData(parentId).catch(logError);
 
       // Fetch full user details for profile
       api
@@ -1035,28 +927,31 @@ export default function ParentDashboard({
   const currentWeekStartMemo = useMemo(() => getStartOfWeek(new Date()), []);
   const currentDateMemo = useMemo(() => new Date(), []);
 
+  // Xem được cả tuần sau và các tuần đã xếp buổi học
+  const lastDate = useMemo(
+    () => lastScheduleDate(dashboardData?.scheduleSessions, currentDateMemo),
+    [dashboardData?.scheduleSessions, currentDateMemo],
+  );
+
   const availableYears = useMemo(
-    () => getAvailableYears(accountCreatedAt, currentDateMemo),
-    [accountCreatedAt, currentDateMemo],
+    () => getAvailableYears(accountCreatedAt, lastDate),
+    [accountCreatedAt, lastDate],
   );
 
   const weeksInSelectedYear = useMemo(
-    () => getWeeksInYear(selectedYear, accountCreatedAt, currentDateMemo),
-    [selectedYear, accountCreatedAt, currentDateMemo],
+    () => getWeeksInYear(selectedYear, accountCreatedAt, lastDate),
+    [selectedYear, accountCreatedAt, lastDate],
   );
 
   const isCurrentWeek = isSameWeek(selectedWeekStart, new Date());
 
   const handleYearChange = (year: number) => {
     setSelectedYear(year);
-    const weeks = getWeeksInYear(year, accountCreatedAt, currentDateMemo);
-    if (weeks.length > 0) {
-      if (year === currentDateMemo.getFullYear()) {
-        setSelectedWeekStart(currentWeekStartMemo);
-      } else {
-        setSelectedWeekStart(weeks[weeks.length - 1].startDate);
-      }
-    }
+    const week = defaultWeekOfYear(
+      getWeeksInYear(year, accountCreatedAt, lastDate),
+      currentDateMemo,
+    );
+    if (week) setSelectedWeekStart(week);
   };
 
   const handleWeekChange = (weekValue: string) => {
@@ -1070,6 +965,11 @@ export default function ParentDashboard({
 
   // Chỉ dùng dữ liệu thật; chưa có thì để trống (không dùng dữ liệu mẫu).
   const childData = dashboardData?.child ?? null;
+  const childStatusText = childData
+    ? `${childData.name}${childData.studentCode ? ` (${childData.studentCode})` : ""}`
+    : dashboardData
+      ? "Chưa liên kết tài khoản con. Vui lòng liên hệ trung tâm."
+      : (dashboardError ?? "Đang tải…");
   const classesData = (dashboardData?.classes ?? []).map((c) => {
     // Điểm TB của lớp từ các bài đã chấm (thang 10); chưa có bài nào thì "—".
     const graded = (dashboardData?.recentGrades ?? []).filter(
@@ -1154,166 +1054,19 @@ export default function ParentDashboard({
     ]
     : overviewStats;
 
-  // Build timetable from classes (child's enrolled classes)
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const timetableByDay = useMemo(() => {
-    if (!dashboardData?.classes?.length) return [];
-
-    // Group all schedule entries by dayOfWeek
-    const scheduleMap = new Map<
-      number,
-      Array<{
-        classInfo: (typeof dashboardData.classes)[0];
-        schedule: {
-          dayOfWeek: number;
-          startTime: string;
-          endTime: string;
-          room?: string;
-        };
-      }>
-    >();
-
-    dashboardData.classes
-      .filter((c: any) => !c.status || c.status === "active")
-      .forEach((classItem) => {
-        const scheduleArray = classItem.schedule || [];
-        scheduleArray.forEach((sched) => {
-          const day = sched.dayOfWeek;
-          if (!scheduleMap.has(day)) {
-            scheduleMap.set(day, []);
-          }
-          scheduleMap.get(day)!.push({
-            classInfo: classItem,
-            schedule: sched,
-          });
-        });
-      });
-
-    // Convert to array sorted by dayOfWeek (0-6)
-    const result: Array<{
-      dayOfWeek: number;
-      dayName: string;
-      items: Array<{
-        classId: string;
-        className: string;
-        classCode: string;
-        teacherName: string;
-        startTime: string;
-        endTime: string;
-        room?: string;
-      }>;
-    }> = [];
-
-    for (let day = 0; day < 7; day++) {
-      const items = scheduleMap.get(day) || [];
-      result.push({
-        dayOfWeek: day,
-        dayName: dayNames[day],
-        items: items.map((item) => ({
-          classId: item.classInfo._id,
-          className: item.classInfo.name,
-          classCode: item.classInfo.name.substring(0, 7).toUpperCase(),
-          teacherName: item.classInfo.teacherName,
-          startTime: item.schedule.startTime,
-          endTime: item.schedule.endTime,
-          room: item.schedule.room,
-        })),
-      });
-    }
-
-    return result;
-  }, [dashboardData]);
-
-  // Build week schedule with attendance status (week-navigated, like student)
-  const weekSchedule = useMemo((): ParentDaySchedule[] => {
-    if (!dashboardData?.classes?.length) return [];
-
-    const now = new Date();
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const result: ParentDaySchedule[] = [];
-
-    for (let i = 0; i < 7; i++) {
-      const dayDate = addDays(selectedWeekStart, i);
-      dayDate.setHours(0, 0, 0, 0);
-      const dayOfWeek = dayDate.getDay();
-      const isPast = dayDate < today;
-      const isToday = dayDate.getTime() === today.getTime();
-
-      const items: ParentDaySchedule["items"] = [];
-
-      dashboardData.classes
-        .filter((c: any) => !c.status || c.status === "active")
-        .forEach((classItem) => {
-          const scheduleArray = classItem.schedule || [];
-          scheduleArray.forEach((sched) => {
-            if (sched.dayOfWeek === dayOfWeek) {
-              // Chỉ hiện trạng thái có thật: bản ghi điểm danh hoặc buổi bị huỷ (Nghỉ).
-              // Không tự gán "vắng" (xem lib/attendance/occurrence-status.ts).
-              const occurrence = findOccurrenceSession(
-                dashboardData.upcomingSessions,
-                classItem._id,
-                dayDate,
-                sched.startTime,
-              );
-              const attendanceStatus = occurrenceAttendance({
-                session: occurrence,
-                records: dashboardData.attendanceRecords,
-                classId: classItem._id,
-                day: dayDate,
-              });
-
-              // Determine session status: past / in-progress / upcoming
-              let sessionStatus: "past" | "in-progress" | "upcoming" =
-                "upcoming";
-              if (isPast && !isToday) {
-                sessionStatus = "past";
-              } else if (isToday) {
-                // Parse startTime and endTime (format "HH:mm")
-                const [startH, startM] = sched.startTime.split(":").map(Number);
-                const [endH, endM] = sched.endTime.split(":").map(Number);
-                const sessionStart = new Date(dayDate);
-                sessionStart.setHours(startH, startM, 0, 0);
-                const sessionEnd = new Date(dayDate);
-                sessionEnd.setHours(endH, endM, 0, 0);
-
-                if (now >= sessionStart && now <= sessionEnd) {
-                  sessionStatus = "in-progress";
-                } else if (now > sessionEnd) {
-                  sessionStatus = "past";
-                } else {
-                  sessionStatus = "upcoming";
-                }
-              }
-
-              items.push({
-                classId: classItem._id,
-                className: classItem.name,
-                classCode:
-                  ((classItem as unknown as Record<string, unknown>)
-                    .code as string) ||
-                  classItem.name.substring(0, 7).toUpperCase(),
-                teacherName: classItem.teacherName,
-                startTime: sched.startTime,
-                endTime: sched.endTime,
-                room: sched.room,
-                attendanceStatus,
-                sessionStatus,
-              });
-            }
-          });
-        });
-
-      result.push({
-        day: DAY_NAMES[i],
-        date: formatDate(dayDate),
-        items: items.sort((a, b) => a.startTime.localeCompare(b.startTime)),
-      });
-    }
-
-    return result;
-  }, [selectedWeekStart, dashboardData]);
+  const weekSchedule = useMemo(
+    () =>
+      buildWeekSchedule({
+        weekStart: selectedWeekStart,
+        classes: dashboardData?.classes,
+        sessions: dashboardData?.scheduleSessions,
+        records: dashboardData?.attendanceRecords,
+      }),
+    [selectedWeekStart, dashboardData],
+  );
+  const hasSchedule =
+    !!dashboardData?.classes?.length ||
+    weekSchedule.some((day) => day.lessons.length > 0);
 
   const handleLogout = () => {
     toast.info("Đang đăng xuất...", {
@@ -1345,7 +1098,7 @@ export default function ParentDashboard({
               <h1 className="text-lg font-bold bg-linear-to-r from-blue-700 to-indigo-700 bg-clip-text text-transparent">
                 Trường Thành Education
               </h1>
-              <p className="text-xs text-gray-500">Dashboard Phụ huynh</p>
+              <p className="text-xs text-gray-500">Trang phụ huynh</p>
             </div>
           </div>
           <div className="flex items-center gap-2 md:gap-4">
@@ -1354,8 +1107,11 @@ export default function ParentDashboard({
             <div className="relative ml-3" ref={dropdownRef}>
               {/* Avatar */}
               <button
+                type="button"
+                aria-label="Tài khoản của tôi"
+                aria-expanded={isProfileOpen}
                 onClick={() => setIsProfileOpen(!isProfileOpen)}
-                className="relative group focus:outline-none"
+                className="relative group rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 {/* Avatar chính */}
                 <div className="w-9 h-9 rounded-full bg-white text-gray-700 font-semibold text-sm shadow-md flex items-center justify-center transition-transform ring-2 ring-transparent group-focus:ring-gray-200 overflow-hidden">
@@ -1452,6 +1208,12 @@ export default function ParentDashboard({
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 space-y-6">
+        {childData && (
+          <ViewingChildNote
+            current={childData}
+            childCount={dashboardData?.children.length ?? 0}
+          />
+        )}
         {pendingPayments.length > 0 && (
           <div
             onClick={() => (window.location.href = "/payment")}
@@ -1464,7 +1226,7 @@ export default function ParentDashboard({
                   <p className="text-sm font-bold text-red-700">
                     Thông báo học phí
                   </p>
-                  <p className="text-sm text-red-600">
+                  <p className="text-sm text-red-700">
                     Bạn có{" "}
                     <span className="font-bold">{pendingPayments.length}</span>{" "}
                     khoản cần thanh toán cho con. Tổng tiền:{" "}
@@ -1585,10 +1347,7 @@ export default function ParentDashboard({
                         Thông tin con
                       </p>
                       <p className="text-sm text-gray-500">
-                        {childData?.name ?? "Chưa liên kết tài khoản con"}
-                        {(childData as unknown as { grade?: string } | null)?.grade
-                          ? ` - ${(childData as unknown as { grade: string }).grade}`
-                          : ""}
+                        {childStatusText}
                       </p>
                     </div>
                     <Button
@@ -1599,7 +1358,7 @@ export default function ParentDashboard({
                     </Button>
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    {classesData.length === 0 && (
+                    {childData && classesData.length === 0 && (
                       <p className="col-span-full text-sm text-gray-500">
                         Con chưa có lớp đang học.
                       </p>
@@ -1639,7 +1398,7 @@ export default function ParentDashboard({
                     <div className="p-4 rounded-xl bg-red-50 border border-red-100">
                       <div className="flex items-center justify-between mb-1">
                         <p className="text-sm text-gray-600">Cần thanh toán</p>
-                        <span className="text-xs bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-medium">
+                        <span className="text-xs bg-red-100 text-red-800 px-2 py-0.5 rounded-full font-medium">
                           {pendingPayments.length} khoản
                         </span>
                       </div>
@@ -1651,7 +1410,7 @@ export default function ParentDashboard({
                     <div className="p-4 rounded-xl bg-green-50 border border-green-100">
                       <div className="flex items-center justify-between mb-1">
                         <p className="text-sm text-gray-600">Đã thanh toán</p>
-                        <span className="text-xs bg-green-100 text-green-600 px-2 py-0.5 rounded-full font-medium">
+                        <span className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded-full font-medium">
                           {paidPayments.length} khoản
                         </span>
                       </div>
@@ -1681,9 +1440,10 @@ export default function ParentDashboard({
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {/* Year Selector */}
                   <select
+                    aria-label="Chọn năm"
                     value={selectedYear}
                     onChange={(e) => handleYearChange(Number(e.target.value))}
                     className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white hover:border-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent cursor-pointer"
@@ -1697,6 +1457,7 @@ export default function ParentDashboard({
 
                   {/* Week Selector */}
                   <select
+                    aria-label="Chọn tuần"
                     value={
                       weeksInSelectedYear.find(
                         (w) =>
@@ -1719,119 +1480,111 @@ export default function ParentDashboard({
                     variant="outline"
                     size="sm"
                     onClick={goToCurrentWeek}
-                    className="text-sm border-gray-200 hover:bg-gray-50"
+                    className="text-sm whitespace-nowrap border-gray-200 hover:bg-gray-50"
                   >
                     Tuần hiện tại
                   </Button>
                 </div>
               </div>
 
-              {weekSchedule.length > 0 ? (
+              {hasSchedule ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
-                  {weekSchedule.map((dayData, dayIndex) => {
-                    const dayDate = addDays(selectedWeekStart, dayIndex);
-                    const todayDate = new Date();
-                    todayDate.setHours(0, 0, 0, 0);
-                    dayDate.setHours(0, 0, 0, 0);
-                    const isToday = dayDate.getTime() === todayDate.getTime();
-                    const isPast = dayDate < todayDate;
-
+                  {weekSchedule.map((day, dayIndex) => {
                     return (
                       <div
-                        key={dayData.day}
-                        className={`rounded-2xl border-2 bg-white shadow-sm overflow-hidden flex flex-col transition-all duration-300 hover:shadow-md ${isToday
+                        key={day.date.toISOString()}
+                        className={`rounded-2xl border-2 bg-white shadow-sm overflow-hidden flex flex-col transition-all duration-300 hover:shadow-md ${day.isToday
                             ? "border-amber-400 ring-2 ring-amber-100"
-                            : isPast
-                              ? "border-gray-200 opacity-80"
+                            : day.isPast
+                              ? "border-gray-200"
                               : "border-gray-100"
                           }`}
                       >
                         <div
-                          className={`px-3 py-3 text-center ${isToday
-                              ? "bg-linear-to-r from-amber-500 to-orange-500 text-white"
-                              : isPast
-                                ? "bg-linear-to-r from-gray-500 to-gray-600 text-white"
-                                : "bg-linear-to-r from-gray-700 to-gray-800 text-white"
+                          className={`px-3 py-3 text-center text-white ${day.isToday
+                              ? "bg-linear-to-r from-amber-600 to-orange-600"
+                              : day.isPast
+                                ? "bg-linear-to-r from-gray-500 to-gray-600"
+                                : "bg-linear-to-r from-gray-700 to-gray-800"
                             }`}
                         >
                           <p className="text-xs font-bold leading-tight">
-                            {DAY_NAMES_VN[dayIndex]}
+                            {WEEKDAY_LABELS[dayIndex]}
                           </p>
                           <p className="text-lg font-bold leading-tight">
-                            {dayData.date.split("/")[0]}
+                            {day.date.getDate()}
                           </p>
-                          {isToday && (
-                            <p className="text-[10px] mt-0.5 text-amber-200">
-                              Hôm nay
-                            </p>
+                          {day.isToday && (
+                            <p className="text-[10px] mt-0.5">Hôm nay</p>
                           )}
-                          {isPast && !isToday && (
-                            <p className="text-[10px] mt-0.5 text-gray-300">
-                              Đã qua
-                            </p>
+                          {day.isPast && (
+                            <p className="text-[10px] mt-0.5">Đã qua</p>
                           )}
                         </div>
 
-                        {dayData.items.length === 0 ? (
-                          <div className="flex-1 flex flex-col items-center justify-center text-gray-300 py-8">
-                            <span className="text-3xl mb-2">😴</span>
-                            <span className="text-xs">Nghỉ</span>
+                        {day.lessons.length === 0 ? (
+                          <div className="flex-1 flex flex-col items-center justify-center text-gray-500 py-8">
+                            <span className="text-xs">Không có lịch</span>
                           </div>
                         ) : (
                           <div className="flex-1 p-2 space-y-2">
-                            {dayData.items.map((item, idx) => (
+                            {day.lessons.map((lesson) => (
                               <div
-                                key={`${item.classId}-${idx}`}
+                                key={lesson.key}
                                 className="rounded-lg bg-linear-to-br from-amber-50 to-orange-50 border border-amber-100 p-2 space-y-1 hover:shadow-md transition-shadow"
                               >
-                                <div className="text-xs font-bold text-amber-700 truncate">
-                                  {item.className}
+                                <div className="text-xs font-bold text-amber-800 truncate">
+                                  {lesson.className}
                                 </div>
-                                <div className="text-[10px] font-medium text-gray-800">
-                                  ⏰ {item.startTime} - {item.endTime}
-                                </div>
-                                {item.room && (
-                                  <div className="text-[10px] text-gray-500">
-                                    📍 {item.room}
+                                {lesson.kind !== "regular" && (
+                                  <div className="text-[10px] font-semibold text-purple-700">
+                                    {lessonKindText(lesson)}
                                   </div>
                                 )}
-                                <div className="text-[10px] text-amber-600 truncate">
-                                  👨‍🏫 {item.teacherName}
+                                <div className="text-[10px] font-medium text-gray-800">
+                                  ⏰ {lesson.startTime} - {lesson.endTime}
                                 </div>
-                                {/* Attendance / Session Status */}
-                                {item.attendanceStatus === "cancelled" ? (
-                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-gray-100 text-gray-600 border border-gray-200">
-                                    🚫 Nghỉ
+                                <div className="text-[10px] text-gray-600">
+                                  📍 {lesson.room || "Chưa xếp phòng"}
+                                </div>
+                                {lesson.teacherName && (
+                                  <div className="text-[10px] text-amber-800 truncate">
+                                    👨‍🏫 {lesson.teacherName}
                                   </div>
-                                ) : item.sessionStatus === "in-progress" ? (
-                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-green-100 text-green-700 border border-green-200 animate-pulse">
+                                )}
+                                {/* Attendance / Session Status */}
+                                {lesson.attendance === "cancelled" ? (
+                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-gray-100 text-gray-700 border border-gray-200">
+                                    🚫 {cancelledSlotLabel(lesson.cancelReason)}
+                                  </div>
+                                ) : lesson.phase === "in-progress" ? (
+                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-green-100 text-green-800 border border-green-200">
                                     🟢 Đang học
                                   </div>
-                                ) : item.attendanceStatus ? (
+                                ) : lesson.attendance ? (
                                   <div
-                                    className={`w-full text-[10px] rounded-md py-1 px-1 font-medium text-center ${item.attendanceStatus === "present"
-                                        ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
-                                        : item.attendanceStatus === "absent"
-                                          ? "bg-red-100 text-red-700 border border-red-200"
-                                          : item.attendanceStatus === "late"
-                                            ? "bg-amber-100 text-amber-700 border border-amber-200"
-                                            : "bg-blue-100 text-blue-700 border border-blue-200"
+                                    className={`w-full text-[10px] rounded-md py-1 px-1 font-medium text-center ${lesson.attendance === "present"
+                                        ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                        : lesson.attendance === "absent"
+                                          ? "bg-red-100 text-red-800 border border-red-200"
+                                          : lesson.attendance === "late"
+                                            ? "bg-amber-100 text-amber-800 border border-amber-200"
+                                            : "bg-blue-100 text-blue-800 border border-blue-200"
                                       }`}
                                   >
-                                    {item.attendanceStatus === "present" &&
+                                    {lesson.attendance === "present" &&
                                       "✅ Có mặt"}
-                                    {item.attendanceStatus === "absent" &&
-                                      "❌ Vắng"}
-                                    {item.attendanceStatus === "late" &&
+                                    {lesson.attendance === "absent" && "❌ Vắng"}
+                                    {lesson.attendance === "late" &&
                                       "⏰ Đi muộn"}
-                                    {item.attendanceStatus === "excused" &&
+                                    {lesson.attendance === "excused" &&
                                       "📝 Nghỉ phép"}
                                   </div>
-                                ) : item.sessionStatus === "upcoming" ? (
-                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-gray-100 text-gray-600 border border-gray-200">
-                                    ⏭ Tiếp theo
+                                ) : (
+                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-gray-100 text-gray-700 border border-gray-200">
+                                    {LESSON_PHASE_LABEL[lesson.phase]}
                                   </div>
-                                ) : null}
+                                )}
                               </div>
                             ))}
                           </div>
@@ -1965,7 +1718,7 @@ export default function ParentDashboard({
                     </p>
                   </div>
                   <div className="p-4 rounded-xl bg-linear-to-r from-amber-50 to-orange-50 border border-amber-100">
-                    <p className="text-xs text-amber-600 font-medium">
+                    <p className="text-xs text-amber-800 font-medium">
                       Xếp hạng trong lớp
                     </p>
                     <p className="text-2xl font-bold text-amber-700">
@@ -2001,7 +1754,7 @@ export default function ParentDashboard({
                             {subject.name}
                           </p>
                           {subject.rank && (
-                            <p className="text-xs text-amber-600 font-medium">
+                            <p className="text-xs text-amber-800 font-medium">
                               🏆 Xếp hạng: #{subject.rank}/
                               {subject.totalStudents}
                             </p>
@@ -2026,7 +1779,7 @@ export default function ParentDashboard({
                             title={`${item.label} - ${item.date}`}
                           >
                             <span className="font-bold">{item.score}</span>
-                            <span className="text-xs ml-1 opacity-75">
+                            <span className="text-xs ml-1">
                               {item.label.length > 10
                                 ? item.label.substring(0, 10) + "..."
                                 : item.label}
