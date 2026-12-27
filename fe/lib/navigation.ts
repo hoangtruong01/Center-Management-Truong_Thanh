@@ -10,8 +10,11 @@ import {
   CalendarDays,
   ChartColumn,
   ClipboardCheck,
+  ClipboardPen,
+  FolderOpen,
   House,
   Inbox,
+  MessageCircle,
   Star,
   TriangleAlert,
   Trophy,
@@ -19,7 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type NavRole = "admin";
+export type NavRole = "admin" | "teacher";
 
 export interface NavItem {
   /** Đoạn cuối của đường dẫn; HOME là trang đầu của vai trò. */
@@ -88,6 +91,30 @@ export const NAV: Record<NavRole, RoleNav> = {
       },
     ],
     bottom: [HOME, "requests", "schedule", "payments"],
+  },
+  teacher: {
+    groups: [
+      { items: [{ section: HOME, label: "Tổng quan", icon: House }] },
+      {
+        title: "Giảng dạy",
+        items: [
+          { section: "schedule", label: "Lịch dạy", icon: CalendarDays },
+          { section: "classes", label: "Lớp học", icon: BookOpen },
+          { section: "grading", label: "Chấm bài", icon: ClipboardPen },
+          { section: "documents", label: "Tài liệu", icon: FolderOpen },
+          { section: "leaderboard", label: "Xếp hạng", icon: Trophy },
+        ],
+      },
+      {
+        title: "Trao đổi",
+        items: [
+          { section: "contacts", label: "Liên hệ", icon: MessageCircle },
+          { section: "ratings", label: "Đánh giá nhận được", icon: Star },
+          { section: "incidents", label: "Báo sự cố", icon: TriangleAlert },
+        ],
+      },
+    ],
+    bottom: [HOME, "schedule", "classes", "grading"],
   },
 };
 
