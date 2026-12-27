@@ -131,41 +131,42 @@ export default function ChatSelector({
                 </div>
               ) : (
                 filteredConversations.map((conversation) => (
-                  <div
+                  <button
+                    type="button"
                     key={conversation._id}
                     onClick={() =>
                       handleSelectConversation(conversation as ConversationItem)
                     }
-                    className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 cursor-pointer"
+                    className="flex w-full items-center gap-3 p-3 rounded-lg text-left hover:bg-gray-50 cursor-pointer"
                   >
-                    <div className="relative">
-                      <div className="w-10 h-10 rounded-full bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white">
+                    <span className="relative">
+                      <span className="w-10 h-10 rounded-full bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white">
                         <User className="w-5 h-5" />
-                      </div>
+                      </span>
                       {onlineUsers.includes(conversation.otherUser._id) && (
-                        <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-white"></div>
+                        <span className="absolute -bottom-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-white"></span>
                       )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between">
-                        <p className="font-medium text-gray-900 truncate">
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="flex items-center justify-between">
+                        <span className="block font-medium text-gray-900 truncate">
                           {conversation.otherUser.name}
-                        </p>
+                        </span>
                         {conversation.unreadCount > 0 && (
                           <span className="bg-red-500 text-white text-xs rounded-full px-2 py-1 min-w-5 text-center">
                             {conversation.unreadCount}
                           </span>
                         )}
-                      </div>
-                      <p className="text-sm text-gray-500 capitalize">
+                      </span>
+                      <span className="block text-sm text-gray-500 capitalize">
                         {conversation.otherUser.role}
-                      </p>
-                      <p className="text-xs text-gray-500 truncate">
+                      </span>
+                      <span className="block text-xs text-gray-500 truncate">
                         {conversation.lastMessage?.content ||
                           "Không có tin nhắn"}
-                      </p>
-                    </div>
-                  </div>
+                      </span>
+                    </span>
+                  </button>
                 ))
               )}
             </div>
@@ -178,31 +179,32 @@ export default function ChatSelector({
                 </div>
               ) : (
                 filteredUsers.map((user) => (
-                  <div
+                  <button
+                    type="button"
                     key={user._id}
                     onClick={() => handleSelectUser(user as ChatTargetUser)}
-                    className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 cursor-pointer"
+                    className="flex w-full items-center gap-3 p-3 rounded-lg text-left hover:bg-gray-50 cursor-pointer"
                   >
-                    <div className="relative">
-                      <div className="w-10 h-10 rounded-full bg-linear-to-br from-green-500 to-emerald-600 flex items-center justify-center text-white">
+                    <span className="relative">
+                      <span className="w-10 h-10 rounded-full bg-linear-to-br from-green-500 to-emerald-600 flex items-center justify-center text-white">
                         <User className="w-5 h-5" />
-                      </div>
+                      </span>
                       {onlineUsers.includes(user._id) && (
-                        <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-white"></div>
+                        <span className="absolute -bottom-1 -right-1 w-3 h-3 bg-green-500 rounded-full border-2 border-white"></span>
                       )}
-                    </div>
-                    <div className="flex-1">
-                      <p className="font-medium text-gray-900">{user.name}</p>
-                      <p className="text-sm text-gray-500 capitalize flex items-center gap-2">
+                    </span>
+                    <span className="flex-1">
+                      <span className="block font-medium text-gray-900">{user.name}</span>
+                      <span className="text-sm text-gray-500 capitalize flex items-center gap-2">
                         {user.role}
                         {onlineUsers.includes(user._id) && (
                           <span className="text-green-500 text-xs">
                             ● Online
                           </span>
                         )}
-                      </p>
-                    </div>
-                  </div>
+                      </span>
+                    </span>
+                  </button>
                 ))
               )}
             </div>

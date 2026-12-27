@@ -1,6 +1,9 @@
 import { create } from "zustand";
 import { AxiosError } from "axios";
 import { api } from "../api";
+import { logError } from "@/lib/log";
+import { addOlder, joinNewest, PAGE_SIZE, type CursorPage } from "@/lib/paging/cursor-page";
+import { translateErrorMessage } from "./auth-store";
 import socketService, {
   CHAT_ERROR_TEXT,
   CHAT_WS_ERROR,
@@ -42,9 +45,22 @@ interface ChatUser {
   isOnline?: boolean;
 }
 
+/** Các tin cũ hơn phần đã tải của một hội thoại. */
+interface OlderMessages {
+  /** Đã có trang mới nhất. */
+  loaded: boolean;
+  /** Con trỏ của trang kế tiếp, null = đã tới tin đầu tiên. Chỉ có nghĩa khi `loaded`. */
+  cursor: string | null;
+  loading: boolean;
+  error: string | null;
+}
+
 interface ChatState {
   conversations: Conversation[];
+  /** Các trang đã tải, tin cũ trước. */
   messages: { [conversationId: string]: Message[] };
+  /** Không có khoá = NOT_LOADED. */
+  older: { [conversationId: string]: OlderMessages };
   currentConversation: string | null;
   availableUsers: ChatUser[];
   onlineUsers: string[];
@@ -54,7 +70,10 @@ interface ChatState {
 
   // Actions
   fetchConversations: () => Promise<void>;
+  /** Các tin mới nhất. Đã có sẵn hội thoại thì ghép vào, không bỏ các trang cũ. */
   fetchMessages: (otherUserId: string) => Promise<void>;
+  /** Trang tin cũ hơn (trang mới nhất, nếu chưa tải được). */
+  loadOlderMessages: (otherUserId: string) => Promise<void>;
   sendMessage: (receiverId: string, content: string) => Promise<void>;
   setCurrentConversation: (conversationId: string | null) => void;
   fetchAvailableUsers: () => Promise<void>;
@@ -98,9 +117,58 @@ const isMessagePayload = (value: unknown): value is Message => {
   );
 };
 
+export const NOT_LOADED: OlderMessages = {
+  loaded: false,
+  cursor: null,
+  loading: false,
+  error: null,
+};
+
+const olderOf = (state: ChatState, otherUserId: string) =>
+  state.older[otherUserId] ?? NOT_LOADED;
+
+const loadError = (error: unknown) => translateErrorMessage(error, "Không thể tải tin nhắn");
+
+/** BE xếp tin cũ trước trong mỗi trang; đổi sang mới nhất trước để ghép trang. */
+async function getMessages(otherUserId: string, before?: string): Promise<CursorPage<Message>> {
+  const { data } = await api.get<CursorPage<Message>>("/chat/messages", {
+    params: { with: otherUserId, limit: PAGE_SIZE, before },
+  });
+  return { items: [...data.items].reverse(), nextCursor: data.nextCursor };
+}
+
+/** Phần state thay đổi khi có trang mới nhất của một hội thoại. */
+function withNewest(state: ChatState, otherUserId: string, page: CursorPage<Message>) {
+  const before = olderOf(state, otherUserId);
+  const current = [...(state.messages[otherUserId] ?? [])].reverse();
+  const { items, nextCursor } = joinNewest(
+    // Chưa có trang mới nhất thì những gì đang có chỉ là tin vừa nhận qua socket.
+    before.loaded ? { items: current, nextCursor: before.cursor } : { items: [], nextCursor: null },
+    page,
+  );
+  // Tin tới qua socket trong lúc chờ trang này.
+  const ids = new Set(items.map((m) => m._id));
+  const newest = page.items[0]?.createdAt ?? "";
+  const live = current.filter((m) => m.createdAt >= newest && !ids.has(m._id));
+  return {
+    messages: { ...state.messages, [otherUserId]: [...live, ...items].reverse() },
+    older: {
+      ...state.older,
+      [otherUserId]: {
+        loaded: true,
+        cursor: nextCursor,
+        // Trang cũ đang tải dở vẫn nối tiếp được thì chờ nó.
+        loading: before.loaded && before.loading && before.cursor === nextCursor,
+        error: null,
+      },
+    },
+  };
+}
+
 export const useChatStore = create<ChatState>((set, get) => ({
   conversations: [],
   messages: {},
+  older: {},
   currentConversation: null,
   availableUsers: [],
   onlineUsers: [],
@@ -121,22 +189,53 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   fetchMessages: async (otherUserId: string) => {
+    const isFirst = !olderOf(get(), otherUserId).loaded;
+    set((state) => ({
+      error: null,
+      ...(isFirst
+        ? { older: { ...state.older, [otherUserId]: { ...NOT_LOADED, loading: true } } }
+        : {}),
+    }));
     try {
-      set({ isLoading: true, error: null });
-      const response = await api.get(`/chat/messages?with=${otherUserId}`);
-      const messages = response.data;
+      const page = await getMessages(otherUserId);
+      set((state) => withNewest(state, otherUserId, page));
+    } catch (error: unknown) {
+      logError("Không tải được tin nhắn:", error);
+      const message = loadError(error);
+      set((state) =>
+        olderOf(state, otherUserId).loaded
+          ? { error: message }
+          : { older: { ...state.older, [otherUserId]: { ...NOT_LOADED, error: message } } },
+      );
+    }
+  },
 
+  loadOlderMessages: async (otherUserId: string) => {
+    const before = olderOf(get(), otherUserId);
+    if (before.loading) return;
+    if (!before.loaded) return get().fetchMessages(otherUserId);
+    if (!before.cursor) return;
+
+    const put = (older: OlderMessages) =>
+      set((state) => ({ older: { ...state.older, [otherUserId]: older } }));
+    put({ ...before, loading: true, error: null });
+    // Hội thoại vừa được thay bằng trang mới hơn: trang này không còn nối tiếp nữa.
+    const follows = () => olderOf(get(), otherUserId).cursor === before.cursor;
+    try {
+      const page = await getMessages(otherUserId, before.cursor);
+      if (!follows()) return;
+      const newestFirst = [...(get().messages[otherUserId] ?? [])].reverse();
+      const { items, nextCursor } = addOlder(newestFirst, page);
       set((state) => ({
-        messages: {
-          ...state.messages,
-          [otherUserId]: messages,
+        messages: { ...state.messages, [otherUserId]: items.reverse() },
+        older: {
+          ...state.older,
+          [otherUserId]: { loaded: true, cursor: nextCursor, loading: false, error: null },
         },
-        isLoading: false,
       }));
     } catch (error: unknown) {
-      const message =
-        (error as ApiErrorShape).message || "Không thể tải tin nhắn";
-      set({ error: message, isLoading: false });
+      logError("Không tải được tin nhắn cũ hơn:", error);
+      if (follows()) put({ ...before, loading: false, error: loadError(error) });
     }
   },
 

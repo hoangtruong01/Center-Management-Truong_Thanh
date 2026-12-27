@@ -1,8 +1,9 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Bell, CheckCircle, AlertCircle, Info } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import LoadMore from "@/components/load-more";
 import { useNotificationsStore, type Notification } from "@/lib/stores/notifications-store";
 import socketService, {
   NOTIFICATION_NEW_EVENT,
@@ -12,22 +13,41 @@ import { logError } from "@/lib/log";
 
 export default function NotificationCenter({ userRole }: { userRole: string }) {
   const [isOpen, setIsOpen] = useState(false);
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const {
     notifications,
+    nextCursor,
+    loaded,
     unreadCount,
+    isLoading,
+    error,
     fetchNotifications,
+    loadMore,
     markAsRead,
     markAllAsRead,
     deleteNotification,
     clearAll,
     addIncoming,
-    isLoading
   } = useNotificationsStore();
+  /** Còn thông báo chưa tải về. */
+  const hasMore = !loaded || nextCursor !== null;
 
   useEffect(() => {
-    fetchNotifications().catch(logError);
+    void fetchNotifications();
   }, [fetchNotifications]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const closeOnEscape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setIsOpen(false);
+      bellRef.current?.focus();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [isOpen]);
 
   // Thông báo thời gian thực: thêm ngay vào danh sách và số đếm.
   // Mất kết nối rồi nối lại thì tải lại danh sách để không sót thông báo trong lúc mất mạng.
@@ -39,7 +59,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
       (payload: NotificationRealtimePayload) => addIncoming(payload),
     );
     const offConnect = socketService.subscribe("connect", () => {
-      if (connectedOnce) fetchNotifications().catch(logError);
+      if (connectedOnce) void fetchNotifications();
       connectedOnce = true;
     });
     return () => {
@@ -101,6 +121,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
   return (
     <div className="relative">
       <button
+        ref={bellRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-label={unreadCount > 0 ? `Thông báo, ${unreadCount} chưa đọc` : "Thông báo"}
@@ -119,7 +140,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
       </button>
 
       {isOpen && (
-        <Card className="absolute right-0 top-12 w-80 shadow-2xl z-50 overflow-hidden">
+        <Card className="absolute right-0 top-12 w-80 max-w-[calc(100vw-5.5rem)] shadow-2xl z-50 overflow-hidden">
           <div className="p-4 border-b flex justify-between items-center bg-white sticky top-0">
             <div>
               <p className="font-semibold text-gray-900">Thông báo</p>
@@ -134,7 +155,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                   Đọc hết
                 </button>
               )}
-              {notifications.some((n) => n.userId) && (
+              {(nextCursor || notifications.some((n) => n.userId)) && (
                 <button
                   onClick={handleDeleteAll}
                   className="text-xs text-red-600 hover:text-red-800 font-medium transition-colors pl-2"
@@ -145,13 +166,8 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
             </div>
           </div>
 
-          <div className="max-h-80 overflow-y-auto divide-y bg-white">
-            {isLoading && notifications.length === 0 ? (
-              <div className="p-8 text-center flex flex-col items-center justify-center gap-2">
-                <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                <p className="text-sm text-gray-500">Đang tải...</p>
-              </div>
-            ) : notifications.length === 0 ? (
+          <div ref={listRef} className="max-h-80 overflow-y-auto divide-y bg-white">
+            {!hasMore && notifications.length === 0 ? (
               <div className="p-8 text-center flex flex-col items-center justify-center gap-2">
                 <Bell className="text-gray-300" size={32} />
                 <p className="text-sm text-gray-500 font-medium">Không có thông báo</p>
@@ -199,6 +215,14 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                   </div>
                 </div>
               ))
+            )}
+            {hasMore && (
+              <LoadMore
+                scrollRef={listRef}
+                loading={isLoading}
+                error={error}
+                onLoad={loadMore}
+              />
             )}
           </div>
         </Card>

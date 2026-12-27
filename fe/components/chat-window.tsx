@@ -1,11 +1,13 @@
 "use client";
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useCallback, useEffect, useLayoutEffect, useMemo } from "react";
+import LoadMore from "@/components/load-more";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { X, Send, User } from "lucide-react";
 import {
   CHAT_MESSAGE_MAX_LENGTH,
+  NOT_LOADED,
   useChatStore,
 } from "@/lib/stores/chat-store";
 import { useAuthStore } from "@/lib/stores/auth-store";
@@ -31,16 +33,29 @@ export default function ChatWindow({
 }: ChatWindowProps) {
   const [text, setText] = useState("");
   const [isSending, setIsSending] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  /** Khung tin nhắn ở lần vẽ trước, để giữ nguyên chỗ đang đọc khi danh sách đổi. */
+  const view = useRef({
+    recipientId: "",
+    lastMessageId: "",
+    /** Tin đầu tiên và vị trí của nó: trang cũ hơn chèn lên trên thì tin này bị đẩy xuống. */
+    first: null as HTMLElement | null,
+    firstTop: 0,
+    scrollTop: 0,
+    /** Đang xem các tin cuối: có tin mới thì cuộn theo. */
+    atEnd: true,
+  });
   const typingTimeoutRef = useRef<NodeJS.Timeout>(undefined);
 
   const { user: currentUser } = useAuthStore();
   const {
     messages,
+    older,
     typingUsers,
     onlineUsers,
     error: chatError,
     fetchMessages,
+    loadOlderMessages,
     sendMessage,
     setCurrentConversation,
     clearError,
@@ -56,6 +71,23 @@ export default function ChatWindow({
     () => (recipientId ? messages[recipientId] || [] : []),
     [messages, recipientId],
   );
+  const { loaded, cursor, loading, error: loadError } =
+    older[recipientId ?? ""] ?? NOT_LOADED;
+  /** Còn tin cũ hơn chưa tải về. */
+  const hasOlder = !loaded || cursor !== null;
+  const loadOlder = useCallback(() => {
+    if (recipientId) void loadOlderMessages(recipientId);
+  }, [recipientId, loadOlderMessages]);
+
+  const lastMessage = conversationMessages[conversationMessages.length - 1];
+  const isMine = (msg: (typeof conversationMessages)[number]) => {
+    // Handle both populated senderId object and string ID
+    const senderId = typeof msg.senderId === "object" ? msg.senderId?._id : msg.senderId;
+    return senderId === currentUser?._id;
+  };
+  const lastMessageId = lastMessage?._id ?? "";
+  const isLastMine = !!lastMessage && isMine(lastMessage);
+
   const isRecipientOnline = recipientId
     ? onlineUsers.includes(recipientId)
     : false;
@@ -73,10 +105,52 @@ export default function ChatWindow({
     };
   }, [recipientId, setCurrentConversation, fetchMessages]);
 
-  // Auto scroll to bottom when new message arrives
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [conversationMessages, isRecipientTyping]);
+  // Mở hội thoại, tự gửi tin, hoặc đang xem các tin cuối thì cuộn xuống tin mới. Đang đọc
+  // tin cũ thì giữ nguyên chỗ, kể cả khi trang cũ hơn được chèn lên trên.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const before = view.current;
+    const isOpening = before.recipientId !== recipientId || !before.lastMessageId;
+    const hasNew = before.lastMessageId !== lastMessageId;
+    const atEnd = before.atEnd || isOpening || (hasNew && isLastMine);
+    if (atEnd) {
+      list.scrollTo({
+        top: list.scrollHeight,
+        behavior: hasNew && !isOpening ? "smooth" : "instant",
+      });
+    } else if (before.first?.isConnected) {
+      list.scrollTop += before.first.offsetTop - before.firstTop;
+    }
+    const first = list.querySelector<HTMLElement>("[data-message]");
+    view.current = {
+      recipientId: recipientId ?? "",
+      lastMessageId,
+      first,
+      firstTop: first?.offsetTop ?? 0,
+      scrollTop: list.scrollTop,
+      atEnd,
+    };
+  }, [
+    recipientId,
+    conversationMessages,
+    lastMessageId,
+    isLastMine,
+    isRecipientTyping,
+    hasOlder,
+    loading,
+    loadError,
+  ]);
+
+  const handleScroll = () => {
+    const list = listRef.current;
+    if (!list) return;
+    const now = view.current;
+    // Chỉ coi là rời các tin cuối khi cuộn lên, không phải lúc đang cuộn dần xuống tin mới.
+    if (list.scrollHeight - list.scrollTop - list.clientHeight < 40) now.atEnd = true;
+    else if (list.scrollTop < now.scrollTop) now.atEnd = false;
+    now.scrollTop = list.scrollTop;
+  };
 
   const handleSend = async () => {
     if (!text.trim() || isSending || !recipientId) return;
@@ -130,7 +204,7 @@ export default function ChatWindow({
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 w-full max-w-sm md:max-w-md lg:max-w-lg sm:bottom-0 sm:right-0 sm:max-w-none sm:h-screen sm:rounded-none">
+    <div className="fixed inset-x-4 bottom-4 z-50 ml-auto max-w-sm sm:inset-x-0 sm:bottom-0 sm:h-screen sm:max-w-none md:max-w-md lg:max-w-lg">
       <Card className="p-4 sm:p-5 shadow-2xl sm:h-full sm:flex sm:flex-col">
         {/* Header */}
         <div className="flex items-center justify-between mb-4 pb-3 border-b">
@@ -163,7 +237,22 @@ export default function ChatWindow({
         </div>
 
         {/* Messages */}
-        <div className="min-h-64 max-h-96 sm:flex-1 sm:max-h-none overflow-y-auto mb-4 space-y-3">
+        <div
+          ref={listRef}
+          onScroll={handleScroll}
+          tabIndex={0}
+          role="region"
+          aria-label={`Tin nhắn với ${displayName}`}
+          className="min-h-64 max-h-96 sm:flex-1 sm:max-h-none relative overflow-y-auto [overflow-anchor:none] mb-4 space-y-3"
+        >
+          {recipientId && hasOlder && (
+            <LoadMore
+              scrollRef={listRef}
+              loading={loading}
+              error={loadError}
+              onLoad={loadOlder}
+            />
+          )}
           {!recipientId ? (
             <div className="text-center py-8 text-gray-500">
               <p className="font-medium">Không thể trò chuyện</p>
@@ -171,22 +260,18 @@ export default function ChatWindow({
                 Vui lòng chọn người nhận từ danh sách chat
               </p>
             </div>
-          ) : conversationMessages.length === 0 ? (
+          ) : conversationMessages.length === 0 && !hasOlder ? (
             <div className="text-center py-8 text-gray-500">
               <p className="font-medium">Chưa có tin nhắn nào</p>
               <p className="text-sm">Bắt đầu trò chuyện nhé!</p>
             </div>
           ) : (
             conversationMessages.map((msg) => {
-              // Handle both populated senderId object and string ID
-              const senderId =
-                typeof msg.senderId === "object"
-                  ? msg.senderId?._id
-                  : msg.senderId;
-              const isMe = senderId === currentUser?._id;
+              const isMe = isMine(msg);
               return (
                 <div
                   key={msg._id}
+                  data-message
                   className={`flex items-end gap-2 ${
                     isMe ? "flex-row-reverse" : ""
                   }`}
@@ -251,8 +336,6 @@ export default function ChatWindow({
               </div>
             </div>
           )}
-
-          <div ref={messagesEndRef} />
         </div>
 
         {/* Input */}
