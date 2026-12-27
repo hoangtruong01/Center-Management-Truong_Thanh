@@ -15,6 +15,7 @@ import {
   GradeCategory,
   GradeDocument,
   GradeType,
+  GRADE_SHEET_INDEX_NAME,
 } from '../src/grades/schemas/grade.schema';
 import {
   GradingSheet,
@@ -176,6 +177,9 @@ describe('Reports: bảng điểm Excel (e2e)', () => {
     });
     const sheet15 = { gradingSheetId: s15._id, category: GradeCategory.Test15Minutes };
     const sheet1t = { gradingSheetId: s1t._id, category: GradeCategory.Test30Minutes };
+    // Bên dưới có 2 điểm trùng (dữ liệu cũ, có trước unique index): chờ index tạo nền xong rồi gỡ.
+    await gradeModel.init();
+    await gradeModel.collection.dropIndex(GRADE_SHEET_INDEX_NAME);
     await gradeModel.create([
       g(a, 8, 10, '2026-11-02', sheet15),
       // Dữ liệu cũ có 2 điểm cùng bảng: lấy điểm mới nhất.

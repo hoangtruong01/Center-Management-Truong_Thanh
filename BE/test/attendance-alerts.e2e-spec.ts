@@ -286,6 +286,73 @@ describe('Cảnh báo vắng + tỉ lệ chuyên cần theo lớp (e2e)', () => 
       ]);
     });
 
+    it('HS chưa có SĐT phụ huynh: admin nhận số tài khoản PH đã liên kết, GV vẫn không thấy', async () => {
+      const mkParent = async (key: string, extra: Record<string, unknown>) =>
+        userModel.create({
+          name: key,
+          email: `${key}@alerts.test`,
+          passwordHash: 'x',
+          role: UserRole.Parent,
+          status: UserStatus.Active,
+          ...extra,
+        });
+      const setPhone = (key: string, parentPhone: string) =>
+        userModel.updateOne({ _id: ids[key] }, { parentPhone });
+      for (const key of ['s1', 's3', 's4']) await setPhone(key, ' ');
+      // s1: PH đã lưu trữ và PH chưa có số bị bỏ qua. s3: liên kết qua email. s4: không có PH.
+      await mkParent('ph0', { childrenIds: [ids.s1], phone: '0999', archivedAt: new Date() });
+      await mkParent('ph1', { childrenIds: [ids.s1] });
+      await mkParent('ph2', { childrenIds: [ids.s1, ids.s7], phone: '0912' });
+      await mkParent('ph3', { childrenIds: [ids.s1], phone: '0913' });
+      await mkParent('ph4', { childEmail: 's3@alerts.test', phone: '0914' });
+      const res = await get('admin', '/attendance/alerts');
+      const phones = Object.fromEntries(
+        (res.body as AlertsBody).items.map((i) => [i.studentName, i.parentPhone]),
+      );
+      expect(phones).toEqual({
+        s1: '0912',
+        s3: '0914',
+        s4: null,
+        s5: '090000005',
+        s7: '090000007', // đã có số ghi ở HS thì giữ số đó
+      });
+      const teacher = await get('teacherA', '/attendance/alerts');
+      expect(JSON.stringify(teacher.body)).not.toMatch(/parentPhone|0912|0914/);
+      await userModel.deleteMany({ role: UserRole.Parent });
+      for (const key of ['s1', 's3', 's4']) {
+        await setPhone(key, `09000000${key.slice(1)}`);
+      }
+    });
+
+    it('HS đã lưu trữ: không còn trong cảnh báo, không bị tính vắng từ lúc lưu trữ', async () => {
+      // s1: vắng thật rồi mới lưu trữ. s4: lưu trữ trước mọi buổi, chưa từng điểm danh.
+      const archive = (key: string, archivedAt: Date) =>
+        userModel.updateOne({ _id: ids[key] }, { archivedAt });
+      const names = async () =>
+        ((await get('admin', '/attendance/alerts')).body as AlertsBody).items.map(
+          (i) => i.studentName,
+        );
+      expect(await names()).toEqual(expect.arrayContaining(['s1', 's4', 's5']));
+      await archive('s1', new Date(now));
+      await archive('s4', new Date(now - 365 * DAY));
+      expect(await names()).toContain('s5');
+      expect(await names()).not.toEqual(expect.arrayContaining(['s1']));
+      expect(await names()).not.toEqual(expect.arrayContaining(['s4']));
+      const stats = await get(
+        'admin',
+        `/attendance/class-summary?classId=${ids.A1}&perStudent=1`,
+      );
+      expect(
+        stats.body.items[0].studentStats.find(
+          (s: { studentId: string }) => s.studentId === ids.s4,
+        ),
+      ).toMatchObject({ total: 0, absent: 0, rate: null });
+      await userModel.updateMany(
+        { _id: { $in: [ids.s1, ids.s4] } },
+        { $unset: { archivedAt: 1 } },
+      );
+    });
+
     it('limit=1: chỉ 1 dòng nhưng total và byClass vẫn tính toàn bộ', async () => {
       const res = await get('admin', '/attendance/alerts?limit=1');
       const body = res.body as AlertsBody;

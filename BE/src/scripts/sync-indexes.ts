@@ -2,11 +2,11 @@
  * Tạo index MongoDB theo schema, dùng khi production tắt autoIndex (MONGO_AUTO_INDEX=false).
  *
  *   npm run db:indexes                     # model đổi index ở Đợt 1 (Session, Attendance, Notification, Payment)
- *                                          # và Đợt 3 (ClassPaymentRequest, InviteToken)
+ *                                          # Đợt 3 (ClassPaymentRequest, InviteToken), Đợt 4 (ApprovalRequest, User, ClassEntity, Grade, Submission)
  *   npm run db:indexes -- --all            # MỌI model (dùng cho database mới, còn trống)
  *   npm run db:indexes -- --check [--all]  # chỉ liệt kê index còn thiếu, không tạo
  *
- * Chạy SAU `npm run attendance:dedupe -- --apply ...`. Nếu dữ liệu còn trùng, script dừng
+ * Chạy SAU `npm run attendance:dedupe`, `grades:dedupe`, `submissions:dedupe` (`-- --apply ...`). Nếu dữ liệu còn trùng, script dừng
  * trước khi tạo index và báo rõ collection/khoá nào còn trùng (không tạo lỗi âm thầm).
  * Chỉ tạo index còn thiếu (createIndexes), KHÔNG xoá index đang có trên database.
  */
@@ -15,6 +15,7 @@ import mongoose, { Connection, Model, PipelineStage, Schema } from 'mongoose';
 import { MODEL_REGISTRY } from './model-registry';
 import {
   SessionSchema,
+  MOVED_SLOT_INDEX_NAME,
   SESSION_SLOT_INDEX_NAME,
 } from '../sessions/schemas/session.schema';
 import {
@@ -31,6 +32,21 @@ import {
   CLASS_PAYMENT_PERIOD_INDEX_NAME,
 } from '../payment-requests/schemas/class-payment-request.schema';
 import { InviteTokenSchema } from '../invites/schemas/invite-token.schema';
+import { ClassSchema } from '../classes/schemas/class.schema';
+import { UserSchema } from '../users/schemas/user.schema';
+import {
+  ApprovalRequestSchema,
+  TRANSFER_CLAIM_INDEX_NAME,
+} from '../approvals/schemas/approval-request.schema';
+import {
+  GradeSchema,
+  GRADE_ASSIGNMENT_INDEX_NAME,
+  GRADE_SHEET_INDEX_NAME,
+} from '../grades/schemas/grade.schema';
+import {
+  SubmissionSchema,
+  SUBMISSION_UNIQUE_INDEX_NAME,
+} from '../submissions/schemas/submission.schema';
 
 type Target = {
   modelName: string;
@@ -65,6 +81,13 @@ export const INDEX_TARGETS: Target[] = [
             slotKey: { $exists: true },
           },
           { classId: '$classId', dateKey: '$dateKey', slotKey: '$slotKey' },
+        ),
+      },
+      {
+        indexName: MOVED_SLOT_INDEX_NAME,
+        pipeline: dupPipeline(
+          { oldSlotOf: { $exists: true } },
+          { oldSlotOf: '$oldSlotOf', startTime: '$startTime' },
         ),
       },
     ],
@@ -113,6 +136,57 @@ export const INDEX_TARGETS: Target[] = [
   },
   // Đợt 3 (DAT-01): TTL xoá lời mời hết hạn sau 30 ngày.
   { modelName: 'InviteToken', schema: InviteTokenSchema, uniqueChecks: [] },
+  // Đợt 4 (ACC-02): index cho hàng duyệt của admin.
+  {
+    modelName: 'ApprovalRequest',
+    schema: ApprovalRequestSchema,
+    uniqueChecks: [
+      {
+        indexName: TRANSFER_CLAIM_INDEX_NAME,
+        pipeline: dupPipeline(
+          { type: 'class_transfer', status: 'processing' },
+          { studentId: '$metadata.studentId' },
+        ),
+      },
+    ],
+  },
+  // Đợt 4 (DAT-03): index danh sách đã lưu trữ.
+  { modelName: 'User', schema: UserSchema, uniqueChecks: [] },
+  { modelName: 'ClassEntity', schema: ClassSchema, uniqueChecks: [] },
+  // Đợt 4 (DAT-05): chạy grades:dedupe và submissions:dedupe trước.
+  {
+    modelName: 'Grade',
+    schema: GradeSchema,
+    uniqueChecks: [
+      {
+        indexName: GRADE_ASSIGNMENT_INDEX_NAME,
+        pipeline: dupPipeline(
+          { assignmentId: { $type: 'objectId' } },
+          { assignmentId: '$assignmentId', studentId: '$studentId' },
+        ),
+      },
+      {
+        indexName: GRADE_SHEET_INDEX_NAME,
+        pipeline: dupPipeline(
+          { gradingSheetId: { $type: 'objectId' } },
+          { gradingSheetId: '$gradingSheetId', studentId: '$studentId' },
+        ),
+      },
+    ],
+  },
+  {
+    modelName: 'Submission',
+    schema: SubmissionSchema,
+    uniqueChecks: [
+      {
+        indexName: SUBMISSION_UNIQUE_INDEX_NAME,
+        pipeline: dupPipeline(
+          {},
+          { studentId: '$studentId', assignmentId: '$assignmentId' },
+        ),
+      },
+    ],
+  },
 ];
 
 /**
@@ -140,6 +214,17 @@ const ALL_MODE_UNIQUE_CHECKS: Record<string, Target['uniqueChecks']> = {
     },
   ],
 };
+
+/** Việc cần làm khi một model còn dữ liệu trùng. */
+const DUPLICATE_HINTS: Record<string, string> = {
+  Feedback:
+    'Admin xử lý các đánh giá trùng (giữ 1 bản ghi mỗi nhóm) rồi thử lại.',
+  ClassPaymentRequest:
+    'Chạy `npm run payment-requests:backfill-period` (báo nhóm trùng) và xử lý tay rồi thử lại.',
+  Grade: 'Chạy `npm run grades:dedupe` rồi thử lại.',
+  Submission: 'Chạy `npm run submissions:dedupe` rồi thử lại.',
+};
+const DEFAULT_HINT = 'Chạy `npm run attendance:dedupe` rồi thử lại.';
 
 export interface SyncResult {
   modelName: string;
@@ -236,7 +321,7 @@ async function main() {
   const connection = await openIndexConnection(uri);
   try {
     console.log(
-      `Database: ${connection.db?.databaseName} | ${checkOnly ? 'CHỈ KIỂM TRA' : 'TẠO INDEX'} | ${all ? 'mọi model' : 'model Đợt 1 + Đợt 3'}`,
+      `Database: ${connection.db?.databaseName} | ${checkOnly ? 'CHỈ KIỂM TRA' : 'TẠO INDEX'} | ${all ? 'mọi model' : 'model Đợt 1 + 3 + 4'}`,
     );
     const results = await syncIndexes(connection, { checkOnly, all });
     let failed = false;
@@ -250,13 +335,7 @@ async function main() {
             JSON.stringify(d.samples.slice(0, 3)),
           );
         }
-        console.error(
-          r.modelName === 'Feedback'
-            ? '   → Admin xử lý các đánh giá trùng (giữ 1 bản ghi mỗi nhóm) rồi thử lại.'
-            : r.modelName === 'ClassPaymentRequest'
-              ? '   → Chạy `npm run payment-requests:backfill-period` (báo nhóm trùng) và xử lý tay rồi thử lại.'
-              : '   → Chạy `npm run attendance:dedupe` rồi thử lại.',
-        );
+        console.error(`   → ${DUPLICATE_HINTS[r.modelName] ?? DEFAULT_HINT}`);
         continue;
       }
       if (r.error) {

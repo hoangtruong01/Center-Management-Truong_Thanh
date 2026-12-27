@@ -63,7 +63,11 @@ export interface LeaderboardResponse {
   score: ScoreLeaderboardItem[];
   attendance: AttendanceLeaderboardItem[];
   summary: {
+    /** HS có mặt trong ít nhất một bảng. */
     totalStudents: number;
+    /** Số HS được xếp hạng ở từng bảng. */
+    scoreStudents: number;
+    attendanceStudents: number;
     averageScore: number;
     averageAttendanceRate: number;
   };

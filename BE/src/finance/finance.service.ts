@@ -7,6 +7,14 @@ import {
   ClassPaymentRequestDocument,
   ClassPaymentRequestStatus,
 } from '../payment-requests/schemas/class-payment-request.schema';
+import {
+  StudentPaymentRequest,
+  StudentPaymentRequestDocument,
+} from '../payment-requests/schemas/student-payment-request.schema';
+import {
+  overdueDebtByClassRequest,
+  riskWithOverdue,
+} from '../payment-requests/overdue-debt';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
 import {
   TeacherPayout,
@@ -81,6 +89,8 @@ export class FinanceService {
     @InjectModel(Expense.name) private expenseModel: Model<ExpenseDocument>,
     @InjectModel(ClassPaymentRequest.name)
     private classRequestModel: Model<ClassPaymentRequestDocument>,
+    @InjectModel(StudentPaymentRequest.name)
+    private studentRequestModel: Model<StudentPaymentRequestDocument>,
     @InjectModel(ClassEntity.name)
     private classModel: Model<ClassDocument>,
     @InjectModel(TeacherPayout.name)
@@ -299,10 +309,6 @@ export class FinanceService {
       financialSnapshot: { $ne: null },
     };
 
-    if (risk && risk !== 'all') {
-      query['financialSnapshot.riskLevel'] = risk;
-    }
-
     if (branchId !== 'ALL') {
       const classes = await this.classModel
         .find({ branchId: new Types.ObjectId(branchId) })
@@ -316,6 +322,12 @@ export class FinanceService {
       .sort({ createdAt: -1 })
       .lean();
 
+    // FIN-12: nợ quá hạn tính lúc đọc, không dùng số lưu trong snapshot.
+    const overdue = await overdueDebtByClassRequest(
+      this.studentRequestModel,
+      items.map((i) => i._id),
+    );
+
     const riskOrder: Record<'green' | 'yellow' | 'red', number> = {
       green: 1,
       yellow: 2,
@@ -324,6 +336,7 @@ export class FinanceService {
 
     const itemsWithPayout = await Promise.all(
       items.map(async (item) => {
+        const overdueDebtAmount = overdue.get(item._id.toString()) ?? 0;
         const paidRate =
           item.totalStudents > 0 ? item.paidCount / item.totalStudents : 0;
 
@@ -356,19 +369,27 @@ export class FinanceService {
             projectedProfit: item.financialSnapshot?.projectedProfit || 0,
             collectedRevenue: item.financialSnapshot?.collectedRevenue || 0,
             outstandingAmount: item.financialSnapshot?.outstandingAmount || 0,
-            overdueDebtAmount: item.financialSnapshot?.overdueDebtAmount || 0,
+            overdueDebtAmount,
             actualCollectionRate:
               item.financialSnapshot?.actualCollectionRate || 0,
             actualProfit: item.financialSnapshot?.actualProfit || 0,
             minProfitTarget: item.financialSnapshot?.minProfitTarget || 0,
-            riskLevel: item.financialSnapshot?.riskLevel || 'green',
+            riskLevel: riskWithOverdue(
+              item.financialSnapshot?.riskLevel || 'green',
+              overdueDebtAmount,
+            ),
             isCapExceeded: Boolean(item.financialSnapshot?.isCapExceeded),
           },
         };
       }),
     );
 
-    return itemsWithPayout.sort((a, b) => {
+    // Lọc sau khi tính, vì mức rủi ro phụ thuộc nợ quá hạn của hôm nay.
+    const matched =
+      risk && risk !== 'all'
+        ? itemsWithPayout.filter((i) => i.snapshot.riskLevel === risk)
+        : itemsWithPayout;
+    return matched.sort((a, b) => {
       const riskDiff =
         riskOrder[b.snapshot.riskLevel] - riskOrder[a.snapshot.riskLevel];
       if (riskDiff !== 0) return riskDiff;

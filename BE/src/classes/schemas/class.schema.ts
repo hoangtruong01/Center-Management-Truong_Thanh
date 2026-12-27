@@ -105,6 +105,30 @@ export class ClassEntity {
 
   @Prop()
   feeNote?: string;
+
+  // ===== Lưu trữ (DAT-03) =====
+  /** Không có hoặc null = đang hoạt động. */
+  @Prop({ type: Date })
+  archivedAt?: Date | null;
+
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
+  archivedBy?: Types.ObjectId;
+
+  @Prop({ type: String })
+  archiveReason?: string | null;
+
+  /** Trạng thái trước khi lưu trữ, để khôi phục lại đúng. */
+  @Prop({ type: String, select: false })
+  statusBeforeArchive?: string;
 }
 
 export const ClassSchema = SchemaFactory.createForClass(ClassEntity);
+
+// Lớp của một học sinh: kiểm trùng lịch, quyền xem (CLS-03).
+ClassSchema.index({ studentIds: 1 });
+
+// Danh sách đã lưu trữ.
+ClassSchema.index(
+  { archivedAt: 1 },
+  { partialFilterExpression: { archivedAt: { $type: 'date' } } },
+);

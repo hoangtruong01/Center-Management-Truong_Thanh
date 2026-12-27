@@ -1,10 +1,10 @@
 import {
   Body,
   Controller,
-  Delete,
   ForbiddenException,
   Get,
   Header,
+  Logger,
   NotFoundException,
   Param,
   Patch,
@@ -33,6 +33,8 @@ import { toParentChildView } from './parent-child-view';
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class UsersController {
+  private readonly logger = new Logger(UsersController.name);
+
   constructor(private readonly usersService: UsersService) {}
 
   @Post()
@@ -64,7 +66,10 @@ export class UsersController {
   @Post(':id/reset-password')
   @Roles(UserRole.Admin)
   @Header('Cache-Control', 'no-store')
-  async resetPassword(@Param('id') id: string) {
+  async resetPassword(
+    @Param('id') id: string,
+    @CurrentUser() admin: UserDocument,
+  ) {
     if (!isObjectIdString(id)) throw new NotFoundException(NOT_FOUND_MESSAGE);
     const tempPassword = generateTempPassword();
     const updated = await this.usersService.update(id, {
@@ -72,6 +77,12 @@ export class UsersController {
       mustChangePassword: true,
     });
     if (!updated) throw new NotFoundException(NOT_FOUND_MESSAGE);
+    // Mật khẩu đã đổi: đóng yêu cầu lỗi thì vẫn phải trả mật khẩu tạm cho admin.
+    await this.usersService
+      .resolvePasswordResetRequests(id, String(admin._id))
+      .catch((err: unknown) =>
+        this.logger.error(`Không đóng được yêu cầu quên mật khẩu: ${String(err)}`),
+      );
     return { userId: id, tempPassword, mustChangePassword: true };
   }
 
@@ -84,8 +95,17 @@ export class UsersController {
     @Query('status') status?: string,
     @Query('branchId') branchId?: string,
     @Query('subject') subject?: string,
+    @Query('includeArchived') includeArchived?: string,
+    @Query('archivedOnly') archivedOnly?: string,
   ) {
-    return this.usersService.findAll({ role, status, branchId, subject });
+    return this.usersService.findAll({
+      role,
+      status,
+      branchId,
+      subject,
+      includeArchived,
+      archivedOnly,
+    });
   }
 
   // Lấy danh sách môn học có sẵn
@@ -199,11 +219,5 @@ export class UsersController {
       return this.usersService.update(id, { ...dto, mustChangePassword: true });
     }
     return this.usersService.update(id, dto);
-  }
-
-  @Delete(':id')
-  @Roles(UserRole.Admin)
-  remove(@Param('id') id: string) {
-    return this.usersService.remove(id);
   }
 }

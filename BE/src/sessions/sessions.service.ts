@@ -33,8 +33,38 @@ import {
   Attendance,
   AttendanceDocument,
 } from '../attendance/schemas/attendance.schema';
+import {
+  FixedScheduleClass,
+  SlottedSession,
+  TimeRange,
+  classRunsOn,
+  closestSlot,
+  fixedSlotsOf,
+  heldSlotsOf,
+  ownSlotOf,
+  rangesOverlap,
+} from './fixed-schedule';
+import {
+  addMovedSlots,
+  assertNotMoved,
+  movedReason,
+  syncMovedSlots,
+} from './moved-slots';
+import {
+  TeacherConflict,
+  findTeacherConflicts,
+  teacherBusyFilter,
+  teacherConflictError,
+} from './teacher-conflicts';
 import { SkipOccurrenceDto } from './dto/skip-occurrence.dto';
 import { isDuplicateKeyError } from '../utils/mongo-errors';
+import { assertTeacherAccount } from '../users/teacher-account';
+import {
+  ArchiveListQuery,
+  NOT_ARCHIVED,
+  archiveFilter,
+  assertNotArchived,
+} from '../common/archive/archive';
 import { UserRole } from '../common/enums/role.enum';
 import {
   AccessPolicyService,
@@ -84,15 +114,33 @@ export const SESSION_ERROR = {
   NOT_IN_SCHEDULE: 'SESSION_NOT_IN_SCHEDULE',
   /** skip-occurrence: buổi đã bắt đầu hoặc đã có điểm danh. 409 */
   ALREADY_HELD: 'SESSION_ALREADY_HELD',
+  /** cancel-and-makeup: buổi đã nghỉ (kể cả bấm hai lần). 409 */
+  ALREADY_CANCELLED: 'SESSION_ALREADY_CANCELLED',
+  /** Buổi bị nhiều người sửa cùng lúc, thử lại vẫn không ghi được. 409 */
+  BUSY: 'SESSION_BUSY',
+  /** generate: khoảng ngày quá dài. 400 */
+  RANGE_TOO_LARGE: 'SESSION_RANGE_TOO_LARGE',
 } as const;
 
 const ALREADY_HELD_MESSAGE = 'Buổi đã diễn ra, không cho nghỉ được';
+
+/** Buổi vừa bị người khác đổi giữa lúc đọc và ghi thì đọc lại rồi làm lại, tối đa số lần này. */
+const WRITE_MAX_ATTEMPTS = 10;
+const sessionBusy = () =>
+  new ConflictException({
+    statusCode: 409,
+    code: SESSION_ERROR.BUSY,
+    message: 'Buổi học vừa được người khác thay đổi, vui lòng thử lại',
+  });
 
 /** Màn lịch học trên app (HS/PH xem buổi bù). */
 const SCHEDULE_LINK = '/(tabs)/schedule';
 /** Màn "Yêu cầu học bù" của GV trên app. */
 const MAKEUP_REQUESTS_LINK = '/makeup';
 const MY_REQUESTS_LIMIT = 100;
+/** generate: số ngày tối đa mỗi lần. */
+const GENERATE_MAX_DAYS = 180;
+const DAY_MS = 24 * 3600 * 1000;
 /** check-conflict: số buổi trùng tối đa trả về cho mỗi HS (chỉ admin nhận chi tiết). */
 const STUDENT_CONFLICT_SESSIONS_MAX = 5;
 
@@ -115,6 +163,12 @@ type StudentConflictsResult = {
     }>;
   }>;
 };
+
+/** Buổi bị bỏ qua khi tạo hàng loạt với skipConflicts. */
+export interface SkippedSession extends TimeRange {
+  code: 'TEACHER_CONFLICT' | 'SESSION_SLOT_TAKEN';
+  conflicts: TeacherConflict[];
+}
 
 export const sessionNotificationKey = {
   /** Mỗi người nhận 1 lần cho mỗi giờ bắt đầu: dời giờ rồi duyệt lại thì báo lại. */
@@ -191,11 +245,7 @@ type MakeupConflictReport = {
   conflictingStudentCount: number;
   conflictingStudentIds: string[];
   conflictRate: number;
-  teacherConflicts: Array<{
-    sessionId: string;
-    startTime: Date;
-    endTime: Date;
-  }>;
+  teacherConflicts: TeacherConflict[];
   roomConflicts: Array<{
     sessionId: string;
     room: string;
@@ -275,7 +325,10 @@ export class SessionsService {
         code: SESSION_ERROR.INVALID_ORIGINAL,
         message: 'Buổi gốc phải cùng lớp và đã huỷ hoặc đã qua',
       });
-    if (!isObjectIdString(originalSessionId) || sameId(originalSessionId, selfId)) {
+    if (
+      !isObjectIdString(originalSessionId) ||
+      sameId(originalSessionId, selfId)
+    ) {
       throw invalid();
     }
     const original = await this.model
@@ -286,8 +339,10 @@ export class SessionsService {
       throw invalid();
     }
     const started =
-      !!original.startTime && new Date(original.startTime).getTime() <= Date.now();
-    if (original.status !== SessionStatus.Cancelled && !started) throw invalid();
+      !!original.startTime &&
+      new Date(original.startTime).getTime() <= Date.now();
+    if (original.status !== SessionStatus.Cancelled && !started)
+      throw invalid();
     return new Types.ObjectId(originalSessionId);
   }
 
@@ -372,7 +427,7 @@ export class SessionsService {
         policy,
         canCreate: false,
         requiresManualResolution: false,
-        reason: 'Teacher has schedule conflict at selected make-up time',
+        reason: 'Giáo viên đã có lịch khác vào giờ này',
       };
     }
 
@@ -381,7 +436,7 @@ export class SessionsService {
         policy,
         canCreate: false,
         requiresManualResolution: false,
-        reason: 'Room is occupied at selected make-up time',
+        reason: 'Phòng học đã có buổi khác vào giờ này',
       };
     }
 
@@ -392,7 +447,7 @@ export class SessionsService {
         requiresManualResolution: false,
         reason:
           report.conflictingStudentCount > 0
-            ? 'Student conflicts detected in strict mode'
+            ? `Có ${report.conflictingStudentCount} học sinh trùng lịch vào giờ này`
             : undefined,
       };
     }
@@ -405,7 +460,7 @@ export class SessionsService {
         thresholdUsed: maxConflictRate,
         reason:
           report.conflictRate > maxConflictRate
-            ? `Conflict rate ${Math.round(report.conflictRate * 100)}% exceeds threshold ${Math.round(maxConflictRate * 100)}%`
+            ? `Có ${Math.round(report.conflictRate * 100)}% học sinh trùng lịch, vượt ngưỡng ${Math.round(maxConflictRate * 100)}%`
             : undefined,
       };
     }
@@ -416,7 +471,7 @@ export class SessionsService {
       requiresManualResolution: report.conflictingStudentCount > 0,
       reason:
         report.conflictingStudentCount > 0
-          ? 'Students with conflicts require manual follow-up'
+          ? `Có ${report.conflictingStudentCount} học sinh trùng lịch, cần xử lý thủ công`
           : undefined,
     };
   }
@@ -437,31 +492,11 @@ export class SessionsService {
     const classId = classDoc._id.toString();
 
     const teacherId = originalSession.teacherId || classDoc.teacherId;
-    let teacherConflicts: MakeupConflictReport['teacherConflicts'] = [];
-    if (teacherId) {
-      const teacherClassIds = await this.classModel
-        .find({ teacherId })
-        .select('_id')
-        .lean()
-        .exec();
-
-      const teacherOwnedClassIds = teacherClassIds.map((item: any) => item._id);
-
-      const teacherConflictDocs = await this.model
-        .find({
-          ...overlapFilter,
-          $or: [{ teacherId }, { classId: { $in: teacherOwnedClassIds } }],
-        })
-        .select('_id startTime endTime')
-        .lean()
-        .exec();
-
-      teacherConflicts = teacherConflictDocs.map((doc: any) => ({
-        sessionId: doc._id.toString(),
-        startTime: doc.startTime,
-        endTime: doc.endTime,
-      }));
-    }
+    const [teacherConflicts] = await this.conflictsOfTeacher(
+      toIdString(teacherId),
+      [{ startTime: makeupStartTime, endTime: makeupEndTime }],
+      originalSession._id,
+    );
 
     let roomConflicts: MakeupConflictReport['roomConflicts'] = [];
     if (originalSession.room) {
@@ -539,7 +574,7 @@ export class SessionsService {
 
               conflictStudents.push({
                 studentId: sidStr,
-                studentName: studentNameMap.get(sidStr) || 'Unknown',
+                studentName: studentNameMap.get(sidStr) || 'Không rõ tên',
                 conflictingClassId: relatedClass._id.toString(),
                 conflictingClassName: relatedClass.name,
                 conflictingSessionId: conflictSession._id.toString(),
@@ -591,31 +626,40 @@ export class SessionsService {
   ) {
     const originalSession = await this.model.findById(sessionId).exec();
     if (!originalSession) {
-      throw new NotFoundException('Session not found');
+      throw new NotFoundException('Không tìm thấy buổi học');
     }
+
+    assertNotArchived('session', originalSession);
 
     if (!originalSession.classId) {
       throw new BadRequestException(
-        'Only class-based sessions support make-up flow',
+        'Chỉ tạo được buổi bù cho buổi học của lớp',
       );
     }
 
-    if (originalSession.status === 'cancelled') {
-      throw new BadRequestException('Session is already cancelled');
+    const alreadyCancelled = () =>
+      new ConflictException({
+        statusCode: 409,
+        code: SESSION_ERROR.ALREADY_CANCELLED,
+        message:
+          'Buổi này đã nghỉ, không tạo thêm buổi bù. Vui lòng tải lại lịch để xem.',
+      });
+    if (originalSession.status === SessionStatus.Cancelled) {
+      throw alreadyCancelled();
     }
 
     const classDoc = await this.classModel
       .findById(originalSession.classId)
       .exec();
     if (!classDoc) {
-      throw new NotFoundException('Class not found');
+      throw new NotFoundException('Không tìm thấy lớp học');
     }
 
     const makeupStartTime = new Date(dto.makeupStartTime);
     const makeupEndTime = new Date(dto.makeupEndTime);
     if (makeupEndTime <= makeupStartTime) {
       throw new BadRequestException(
-        'makeupEndTime must be after makeupStartTime',
+        'Giờ kết thúc buổi bù phải sau giờ bắt đầu',
       );
     }
 
@@ -642,23 +686,44 @@ export class SessionsService {
       };
     }
 
+    if (report.teacherConflicts.length > 0) {
+      throw teacherConflictError(report.teacherConflicts, { report });
+    }
     if (!report.policyDecision.canCreate) {
       throw new BadRequestException({
-        message:
-          report.policyDecision.reason || 'Cannot create make-up session',
+        message: report.policyDecision.reason || 'Không tạo được buổi bù',
         report,
       });
     }
 
-    await this.model
-      .findByIdAndUpdate(originalSession._id, {
-        status: 'cancelled',
-        cancelledBy: user._id,
-        cancelledAt: new Date(),
-        cancelReason: dto.reason,
-        note: this.appendCancelReason(originalSession.note, dto.reason),
-      })
+    // Có điều kiện: bấm hai lần cùng lúc thì chỉ một lần huỷ được và tạo buổi bù.
+    const cancelled = await this.model
+      .findOneAndUpdate(
+        {
+          _id: originalSession._id,
+          status: { $ne: SessionStatus.Cancelled },
+          startTime: originalSession.startTime,
+          ...NOT_ARCHIVED,
+        },
+        {
+          status: SessionStatus.Cancelled,
+          cancelledBy: user._id,
+          cancelledAt: new Date(),
+          cancelReason: dto.reason,
+          note: this.appendCancelReason(originalSession.note, dto.reason),
+        },
+      )
       .exec();
+    if (!cancelled) {
+      const now = await this.model
+        .findById(originalSession._id, { status: 1 })
+        .lean()
+        .exec();
+      throw now?.status === SessionStatus.Cancelled
+        ? alreadyCancelled()
+        : sessionBusy();
+    }
+    await syncMovedSlots(this.model, originalSession._id);
 
     const createdMakeupSession = await new this.model({
       classId: originalSession.classId,
@@ -672,10 +737,7 @@ export class SessionsService {
       // Admin tạo buổi bù: đã duyệt, trừ khi còn xung đột lịch phải xử lý tay.
       ...(report.policyDecision.requiresManualResolution
         ? { status: SessionStatus.Pending }
-        : initialApproval(
-            user._id.toString(),
-            user.role === UserRole.Admin,
-          )),
+        : initialApproval(user._id.toString(), user.role === UserRole.Admin)),
       note: `Make-up for session ${originalSession._id.toString()}`,
       createdBy: user._id,
       originalSessionId: originalSession._id,
@@ -689,12 +751,174 @@ export class SessionsService {
 
     return {
       previewOnly: false,
-      message: 'Session cancelled and make-up session created',
+      message: 'Đã báo nghỉ và tạo buổi bù',
       originalSessionId: originalSession._id.toString(),
       makeupSessionId: createdMakeupSession._id.toString(),
       report,
       makeupSession: createdMakeupSession,
     };
+  }
+
+  // ---------- Trùng lịch giáo viên (CLS-01) ----------
+
+  private conflictsOfTeacher(
+    teacherId: string | null,
+    ranges: TimeRange[],
+    excludeSessionId?: unknown,
+  ): Promise<TeacherConflict[][]> {
+    return findTeacherConflicts(
+      { session: this.model, class: this.classModel },
+      teacherId,
+      ranges,
+      excludeSessionId,
+    );
+  }
+
+  /** Người dạy của buổi: GV được gán, không có thì GV của lớp. */
+  private async teacherOf(
+    teacherId: unknown,
+    classId: unknown,
+  ): Promise<string | null> {
+    const own = toIdString(teacherId);
+    if (own || !classId) return own;
+    const cls = await this.classModel
+      .findById(classId, { teacherId: 1 })
+      .lean<{ teacherId?: unknown }>()
+      .exec();
+    return toIdString(cls?.teacherId);
+  }
+
+  /**
+   * Chặn buổi trùng giờ với buổi khác của người dạy (409 TEACHER_CONFLICT).
+   * Trùng đúng ô buổi thường của chính lớp đó thì giữ câu báo "Lớp đã có buổi học thường...".
+   */
+  private async assertTeacherFree(
+    actor: Actor,
+    session: TimeRange & {
+      classId?: unknown;
+      teacherId?: unknown;
+      type?: SessionType;
+    },
+    excludeSessionId?: string,
+  ): Promise<void> {
+    const teacherId = await this.teacherOf(session.teacherId, session.classId);
+    const [conflicts] = await this.conflictsOfTeacher(
+      teacherId,
+      [session],
+      excludeSessionId,
+    );
+    if (conflicts.length === 0) return;
+    if ((session.type ?? SessionType.Regular) === SessionType.Regular) {
+      const taken = await this.takenSlots(
+        session.classId,
+        [session],
+        excludeSessionId,
+      );
+      if (taken.size > 0) throw new ConflictException(DUPLICATE_SLOT_MESSAGE);
+    }
+    // GV sửa buổi đã giao người khác dạy thay: không lộ lịch riêng của người đó.
+    throw teacherConflictError(
+      this.authz.isAdmin(actor) || sameId(teacherId, actor.id)
+        ? conflicts
+        : conflicts.map((c) => ({
+            ...c,
+            sessionId: null,
+            classId: null,
+            className: '',
+          })),
+    );
+  }
+
+  /** Giờ bắt đầu (ms) đã có buổi thường đang hoạt động của lớp. */
+  private async takenSlots(
+    classId: unknown,
+    ranges: TimeRange[],
+    excludeSessionId?: string,
+  ): Promise<Set<number>> {
+    const id = toIdString(classId);
+    if (!id) return new Set();
+    const rows = await this.model
+      .find({
+        classId: new Types.ObjectId(id),
+        type: SessionType.Regular,
+        isActive: true,
+        startTime: { $in: ranges.map((r) => r.startTime) },
+        ...(excludeSessionId
+          ? { _id: { $ne: new Types.ObjectId(excludeSessionId) } }
+          : {}),
+      })
+      .select('startTime')
+      .lean()
+      .exec();
+    return new Set(rows.map((r) => r.startTime.getTime()));
+  }
+
+  /**
+   * Kiểm cả lô trước khi ghi. Có buổi trùng thì báo lỗi và không ghi gì, trừ khi skipConflicts:
+   * bỏ các buổi trùng và trả danh sách đã bỏ. Hai buổi trong cùng lô trùng nhau thì giữ buổi trước.
+   */
+  private async planBatch<T extends TimeRange & { type: SessionType }>(
+    classId: string,
+    teacherId: string | null,
+    items: T[],
+    skipConflicts: boolean,
+  ): Promise<{ accepted: T[]; skipped: SkippedSession[] }> {
+    const [taken, busy] = await Promise.all([
+      this.takenSlots(classId, items),
+      this.conflictsOfTeacher(teacherId, items),
+    ]);
+    const accepted: T[] = [];
+    const skipped: SkippedSession[] = [];
+    items.forEach((item, i) => {
+      const { startTime, endTime } = item;
+      const regular = item.type === SessionType.Regular;
+      const skip = (
+        code: SkippedSession['code'],
+        conflicts: TeacherConflict[],
+      ) => skipped.push({ startTime, endTime, code, conflicts });
+      if (regular && taken.has(startTime.getTime())) {
+        return skip('SESSION_SLOT_TAKEN', []);
+      }
+      const conflicts = [...busy[i]];
+      for (const other of accepted) {
+        if (!rangesOverlap(other, item)) continue;
+        if (
+          regular &&
+          other.type === SessionType.Regular &&
+          other.startTime.getTime() === startTime.getTime()
+        ) {
+          return skip('SESSION_SLOT_TAKEN', []);
+        }
+        if (!teacherId) continue;
+        conflicts.push({
+          requestedStart: startTime,
+          requestedEnd: endTime,
+          sessionId: null,
+          classId,
+          className: '',
+          startTime: other.startTime,
+          endTime: other.endTime,
+        });
+      }
+      if (conflicts.length > 0) return skip('TEACHER_CONFLICT', conflicts);
+      accepted.push(item);
+    });
+    if (skipped.length > 0 && !skipConflicts) {
+      if (skipped.some((x) => x.code === 'SESSION_SLOT_TAKEN')) {
+        throw new ConflictException(DUPLICATE_SLOT_MESSAGE);
+      }
+      throw teacherConflictError(skipped.flatMap((x) => x.conflicts));
+    }
+    return { accepted, skipped };
+  }
+
+  private async assertClassNotArchived(classId: string): Promise<void> {
+    if (!isObjectIdString(classId)) return;
+    const cls = await this.classModel
+      .findById(classId, { archivedAt: 1 })
+      .lean()
+      .exec();
+    assertNotArchived('class', cls);
   }
 
   /**
@@ -726,9 +950,25 @@ export class SessionsService {
       teacherId = actor.id;
     }
 
+    if (dto.teacherId && this.authz.isAdmin(actor)) {
+      await assertTeacherAccount(this.userModel, dto.teacherId);
+    }
+    if (dto.classId) await this.assertClassNotArchived(dto.classId);
+
     const originalSessionId = dto.originalSessionId
       ? await this.assertValidOriginal(dto.originalSessionId, dto.classId)
       : undefined;
+
+    const type =
+      dto.type ??
+      (originalSessionId ? SessionType.Makeup : SessionType.Regular);
+    await this.assertTeacherFree(actor, {
+      startTime,
+      endTime,
+      classId: dto.classId,
+      teacherId,
+      type,
+    });
 
     const doc = new this.model({
       ...dto,
@@ -736,9 +976,8 @@ export class SessionsService {
       teacherId: teacherId ? new Types.ObjectId(teacherId) : undefined,
       startTime,
       endTime,
-      ...(originalSessionId
-        ? { originalSessionId, type: dto.type ?? SessionType.Makeup }
-        : {}),
+      type,
+      ...(originalSessionId ? { originalSessionId } : {}),
       ...initialApproval(actor.id, this.authz.isAdmin(actor)),
       createdBy: new Types.ObjectId(actor.id),
     });
@@ -755,6 +994,7 @@ export class SessionsService {
     const filter: Record<string, unknown> = {
       createdBy: { $in: idVariants(actor.id) },
       type: { $in: [SessionType.Makeup, SessionType.Exam] },
+      ...NOT_ARCHIVED,
     };
     if (query.status) filter.status = query.status;
     return this.model
@@ -780,15 +1020,18 @@ export class SessionsService {
    */
   async findForActor(
     actor: Actor,
-    query: { classId?: string; studentId?: string },
+    query: { classId?: string; studentId?: string } & ArchiveListQuery,
   ) {
+    const archived = archiveFilter(
+      this.authz.isAdmin(actor) ? query : undefined,
+    );
     if (query.classId) {
       if (!isObjectIdString(query.classId)) this.notFound();
       if (!(await this.canViewSession(actor, { classId: query.classId }))) {
         this.notFound();
       }
       return this.model
-        .find({ classId: new Types.ObjectId(query.classId) })
+        .find({ classId: new Types.ObjectId(query.classId), ...archived })
         .sort({ startTime: 1 })
         .exec();
     }
@@ -797,13 +1040,13 @@ export class SessionsService {
       const classIds = await this.studentClassIdsFor(actor, query.studentId);
       if (classIds.length === 0) return [];
       return this.model
-        .find({ classId: { $in: this.toObjectIds(classIds) } })
+        .find({ classId: { $in: this.toObjectIds(classIds) }, ...archived })
         .sort({ startTime: 1 })
         .exec();
     }
 
     if (this.authz.isAdmin(actor)) {
-      return this.model.find().sort({ startTime: 1 }).exec();
+      return this.model.find(archived).sort({ startTime: 1 }).exec();
     }
     if (actor.role === UserRole.Teacher) {
       const taught = await this.authz.getTaughtClassIds(actor);
@@ -813,6 +1056,7 @@ export class SessionsService {
             { classId: { $in: this.toObjectIds(taught) } },
             { teacherId: new Types.ObjectId(actor.id) },
           ],
+          ...archived,
         })
         .sort({ startTime: 1 })
         .exec();
@@ -820,7 +1064,7 @@ export class SessionsService {
     const classIds = await this.viewerClassIds(actor);
     if (classIds.size === 0) return [];
     return this.model
-      .find({ classId: { $in: this.toObjectIds(classIds) } })
+      .find({ classId: { $in: this.toObjectIds(classIds) }, ...archived })
       .sort({ startTime: 1 })
       .exec();
   }
@@ -837,8 +1081,10 @@ export class SessionsService {
 
     if (classId && !isObjectIdString(classId)) return [];
     if (teacherId && !isObjectIdString(teacherId)) return [];
+    if (branchId && !isObjectIdString(branchId)) return [];
 
     const filter: any = {
+      ...archiveFilter(this.authz.isAdmin(actor) ? query : undefined),
       startTime: {
         $gte: new Date(startDate),
         $lte: new Date(endDate),
@@ -882,9 +1128,9 @@ export class SessionsService {
       const classIds =
         actor.role === UserRole.Teacher
           ? this.toObjectIds(await this.authz.getTaughtClassIds(actor))
-          : (
-              await this.classModel.find(classFilter).select('_id').exec()
-            ).map((c) => c._id);
+          : (await this.classModel.find(classFilter).select('_id').exec()).map(
+              (c) => c._id,
+            );
 
       if (classId) {
         // Nếu đã có classId filter, kiểm tra xem nó có thuộc về teacher/branch không
@@ -946,10 +1192,17 @@ export class SessionsService {
     }
 
     // Kiểm phạm vi lớp trước: GV gửi lớp ngoài phạm vi thì 404 cho cả request.
-    const classDoc = classId ? await this.conflictScopeClass(actor, classId) : null;
+    const classDoc = classId
+      ? await this.conflictScopeClass(actor, classId)
+      : null;
 
     const teacherPart = teacherId
-      ? await this.teacherConflicts(teacherId, startTime, endTime, excludeSessionId)
+      ? await this.teacherConflicts(
+          teacherId,
+          startTime,
+          endTime,
+          excludeSessionId,
+        )
       : { hasConflict: false, conflicts: [] as SessionDocument[] };
 
     if (!classDoc) return teacherPart;
@@ -989,27 +1242,10 @@ export class SessionsService {
     endTime: string,
     excludeSessionId?: string,
   ) {
-
-    // Lớp của giáo viên (khớp cả teacherId lưu dạng chuỗi)
-    const classes = await this.classModel
-      .find({ teacherId: { $in: idVariants(teacherId) } })
-      .select('_id')
-      .lean()
-      .exec();
-    const classIds = classes.map((c) => c._id);
-
-    // Buổi trùng giờ: buổi GV được gán dạy (kể cả dạy thay ở lớp khác), hoặc buổi của lớp GV dạy
-    // chưa gán người dạy. Buổi lớp mình đã gán GV khác dạy thay thì GV gốc rảnh, không tính.
     const conflictFilter: any = {
-      $or: [
-        { teacherId: { $in: idVariants(teacherId) } },
-        ...(classIds.length > 0
-          ? [{ classId: { $in: classIds }, teacherId: null }]
-          : []),
-      ],
+      ...(await teacherBusyFilter(this.classModel, teacherId)),
       startTime: { $lt: new Date(endTime) },
       endTime: { $gt: new Date(startTime) },
-      status: { $ne: 'cancelled' },
     };
 
     if (excludeSessionId) {
@@ -1133,14 +1369,14 @@ export class SessionsService {
       s.teacherId ?? classById.get(String(s.classId))?.teacherId;
     const nameIds = [
       ...hits.keys(),
-      ...(isAdmin
-        ? [...hits.values()].flat().map((s) => teacherIdOf(s))
-        : []),
+      ...(isAdmin ? [...hits.values()].flat().map((s) => teacherIdOf(s)) : []),
     ]
       .map((id) => (id ? String(id) : ''))
       .filter(isObjectIdString);
     const people = await this.userModel
-      .find({ _id: { $in: [...new Set(nameIds)].map((id) => new Types.ObjectId(id)) } })
+      .find({
+        _id: { $in: [...new Set(nameIds)].map((id) => new Types.ObjectId(id)) },
+      })
       .select('name')
       .lean()
       .exec();
@@ -1170,29 +1406,71 @@ export class SessionsService {
     return { total: items.length, items };
   }
 
-  // Tự động tạo sessions từ schedule của class
-  async generateSessions(user: UserDocument, dto: GenerateSessionsDto) {
+  /**
+   * Tạo buổi từ lịch cố định của lớp, trong khoảng ngày yêu cầu giao với khoảng ngày của lớp.
+   * Ô đã có buổi (kể cả buổi đã huỷ) thì không tạo lại.
+   */
+  async generateSessions(
+    user: UserDocument,
+    dto: GenerateSessionsDto,
+    skipConflicts = false,
+  ) {
     const { classId, startDate, endDate, type = SessionType.Regular } = dto;
+    // Ngày và giờ trong lịch lớp đều hiểu theo giờ VN, không theo múi giờ máy chủ.
+    const startKey = vnDateKey(startDate);
+    const endKey = vnDateKey(endDate);
+    if (
+      (Date.parse(endKey) - Date.parse(startKey)) / DAY_MS >=
+      GENERATE_MAX_DAYS
+    ) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: SESSION_ERROR.RANGE_TOO_LARGE,
+        message: `Mỗi lần chỉ tạo buổi học trong tối đa ${GENERATE_MAX_DAYS} ngày`,
+        maxDays: GENERATE_MAX_DAYS,
+      });
+    }
 
     const classDoc = await this.classModel.findById(classId).exec();
     if (!classDoc) {
       throw new NotFoundException('Class not found');
     }
 
+    assertNotArchived('class', classDoc);
+
     if (!classDoc.schedule || classDoc.schedule.length === 0) {
       throw new BadRequestException('Class has no schedule defined');
     }
 
-    const sessions: Session[] = [];
-    // Ngày và giờ trong lịch lớp đều hiểu theo giờ VN, không theo múi giờ máy chủ.
-    const startKey = vnDateKey(startDate);
-    const endKey = vnDateKey(endDate);
+    const inRange = {
+      $gte: vnDateTime(startKey),
+      $lt: vnDateTime(addDaysToDateKey(endKey, 1)),
+    };
+    const existing = await this.model
+      .find({
+        classId: classDoc._id,
+        $or: [{ startTime: inRange }, { 'movedFrom.startTime': inRange }],
+        ...NOT_ARCHIVED,
+      })
+      .select('startTime endTime fixedStart type status +movedFrom')
+      .lean()
+      .exec();
+    const seen = new Set(existing.map((s) => s.startTime.getTime()));
+    // Buổi thường xê dịch trong ô, hoặc đã dời mà còn chờ duyệt, vẫn giữ ô cố định của nó.
+    const held = existing
+      .flatMap((s): SlottedSession[] => [
+        ...((s.type ?? SessionType.Regular) === SessionType.Regular ? [s] : []),
+        ...(s.status === SessionStatus.Pending ? (s.movedFrom ?? []) : []),
+      ])
+      .flatMap((s) => heldSlotsOf(classDoc, s));
 
+    const items: Array<TimeRange & { type: SessionType; room?: string }> = [];
     for (
       let dateKey = startKey;
       dateKey <= endKey;
       dateKey = addDaysToDateKey(dateKey, 1)
     ) {
+      if (!classRunsOn(classDoc, dateKey)) continue;
       const dayOfWeek = vnDayOfWeek(dateKey);
 
       for (const schedule of classDoc.schedule) {
@@ -1202,85 +1480,129 @@ export class SessionsService {
         const endSlot = normalizeTimeKey(schedule.endTime);
         if (!startSlot || !endSlot) continue;
 
-        const sessionStart = vnDateTime(dateKey, startSlot);
-        const sessionEnd = vnDateTime(dateKey, endSlot);
-
-        // Đã có buổi đúng giờ này (kể cả buổi đã huỷ) thì không tạo lại.
-        const existing = await this.model
-          .findOne({
-            classId: new Types.ObjectId(classId),
-            startTime: sessionStart,
-          })
-          .exec();
-        if (existing) continue;
-
-        const session = new this.model({
-          classId: new Types.ObjectId(classId),
-          startTime: sessionStart,
-          endTime: sessionEnd,
-          type,
-          ...initialApproval(
-            user._id.toString(),
-            user.role === UserRole.Admin,
-          ),
-          createdBy: user._id,
-          room: schedule.room,
-          note: schedule.room ? `Phòng: ${schedule.room}` : undefined,
-        });
-        try {
-          sessions.push(await session.save());
-        } catch (error) {
-          // Request khác vừa tạo đúng buổi này: bỏ qua thay vì báo lỗi.
-          if (!isDuplicateKeyError(error)) throw error;
+        const startTime = vnDateTime(dateKey, startSlot);
+        const endTime = vnDateTime(dateKey, endSlot);
+        if (seen.has(startTime.getTime())) continue;
+        if (
+          type === SessionType.Regular &&
+          held.some((s) => rangesOverlap(s, { startTime, endTime }))
+        ) {
+          continue;
         }
+        seen.add(startTime.getTime());
+        items.push({
+          startTime,
+          endTime,
+          type,
+          room: schedule.room,
+        });
       }
+    }
+
+    const { accepted, skipped } = await this.planBatch(
+      classId,
+      toIdString(classDoc.teacherId),
+      items,
+      skipConflicts,
+    );
+    const docs = accepted.map(
+      ({ room, ...item }) =>
+        new this.model({
+          ...item,
+          classId: classDoc._id,
+          ...initialApproval(user._id.toString(), user.role === UserRole.Admin),
+          createdBy: user._id,
+          room,
+          note: room ? `Phòng: ${room}` : undefined,
+        }),
+    );
+    let sessions: SessionDocument[] = docs;
+    try {
+      if (docs.length > 0)
+        await this.model.insertMany(docs, { ordered: false });
+    } catch (error) {
+      // Request khác vừa tạo đúng buổi này: bỏ qua thay vì báo lỗi.
+      if (!isDuplicateKeyError(error)) throw error;
+      sessions = await this.model
+        .find({ _id: { $in: docs.map((d) => d._id) } })
+        .sort({ startTime: 1 })
+        .exec();
     }
 
     return {
       message: `Generated ${sessions.length} sessions`,
       sessions,
+      skipped,
     };
   }
 
-  // Tạo nhiều sessions cùng lúc
-  async bulkCreate(actor: Actor, dto: BulkCreateSessionsDto) {
+  /**
+   * Tạo nhiều buổi cùng lúc: ghi hết hoặc không ghi gì.
+   * skipConflicts: bỏ buổi trùng, trả { created, skipped } thay cho mảng buổi.
+   */
+  async bulkCreate(
+    actor: Actor,
+    dto: BulkCreateSessionsDto,
+    skipConflicts = false,
+  ) {
     const { classId, sessions: sessionData } = dto;
 
     if (actor.role === UserRole.Teacher) {
       await this.authz.assertCanTeachClass(actor, classId);
-    } else {
-      const classDoc = await this.classModel.findById(classId).exec();
-      if (!classDoc) {
-        throw new NotFoundException('Class not found');
+    }
+    const classDoc = await this.classModel
+      .findById(classId, { teacherId: 1, archivedAt: 1 })
+      .lean()
+      .exec();
+    if (!classDoc) {
+      throw new NotFoundException('Class not found');
+    }
+    assertNotArchived('class', classDoc);
+
+    // Kiểm hết trước khi ghi, để không tạo dở một nửa
+    const items = sessionData.map((item) => {
+      const startTime = new Date(item.startTime);
+      const endTime = new Date(item.endTime);
+      this.assertRange(startTime, endTime);
+      this.assertNotPastForTeacher(actor, startTime);
+      return {
+        startTime,
+        endTime,
+        type: item.type || SessionType.Regular,
+        note: item.note,
+      };
+    });
+    const isTeacher = actor.role === UserRole.Teacher;
+    const { accepted, skipped } = await this.planBatch(
+      classId,
+      isTeacher ? actor.id : toIdString(classDoc.teacherId),
+      items,
+      skipConflicts,
+    );
+
+    const created = accepted.map(
+      (item) =>
+        new this.model({
+          ...item,
+          classId: new Types.ObjectId(classId),
+          ...(isTeacher ? { teacherId: new Types.ObjectId(actor.id) } : {}),
+          ...initialApproval(actor.id, this.authz.isAdmin(actor)),
+          createdBy: new Types.ObjectId(actor.id),
+        }),
+    );
+    if (created.length > 0) {
+      try {
+        await withSlotConflict(() => this.model.insertMany(created));
+      } catch (error) {
+        // Request khác vừa chiếm một ô: gỡ các buổi của lô này đã kịp ghi.
+        await this.model
+          .deleteMany({ _id: { $in: created.map((d) => d._id) } })
+          .exec();
+        throw error;
       }
     }
 
-    // Kiểm hết trước khi ghi, để không tạo dở một nửa
-    for (const item of sessionData) {
-      const start = new Date(item.startTime);
-      this.assertRange(start, new Date(item.endTime));
-      this.assertNotPastForTeacher(actor, start);
-    }
-
-    const created: Session[] = [];
-    for (const item of sessionData) {
-      const session = new this.model({
-        classId: new Types.ObjectId(classId),
-        ...(actor.role === UserRole.Teacher
-          ? { teacherId: new Types.ObjectId(actor.id) }
-          : {}),
-        startTime: new Date(item.startTime),
-        endTime: new Date(item.endTime),
-        type: item.type || SessionType.Regular,
-        ...initialApproval(actor.id, this.authz.isAdmin(actor)),
-        createdBy: new Types.ObjectId(actor.id),
-        note: item.note,
-      });
-      const saved = await withSlotConflict(() => session.save());
-      created.push(saved);
-    }
-
-    return created;
+    return skipConflicts ? { created, skipped } : created;
   }
 
   /** GET /sessions/teacher/:teacherId: admin, hoặc chính giáo viên đó. */
@@ -1358,7 +1680,9 @@ export class SessionsService {
 
     // Phụ huynh: lịch của các con (childrenIds + childEmail, chính sách SEC-04)
     const childIds =
-      role === UserRole.Parent ? [...(await this.authz.getChildIds(actor))] : [];
+      role === UserRole.Parent
+        ? [...(await this.authz.getChildIds(actor))]
+        : [];
     if (childIds.length) {
       const allSessions: SessionDocument[] = [];
       for (const childId of childIds) {
@@ -1433,8 +1757,11 @@ export class SessionsService {
   // Thống kê sessions
   async getStatistics(startDate: string, endDate: string, branchId?: string) {
     const matchStage: any = {
+      ...NOT_ARCHIVED,
       startTime: { $gte: new Date(startDate) },
       endTime: { $lte: new Date(endDate) },
+      // Ô cũ của buổi đã dời: buổi học đó đã được đếm ở giờ mới.
+      oldSlotOf: { $exists: false },
     };
 
     const stats = await this.model.aggregate([
@@ -1469,9 +1796,27 @@ export class SessionsService {
    *   trừ { status: "cancelled", cancelReason? } cho buổi đang chờ duyệt do chính GV tạo.
    *   Không dời vào quá khứ (400 SESSION_IN_PAST). Dời giờ một buổi đã duyệt
    *   thì buổi quay về "chờ duyệt" để admin duyệt lại.
+   * - Khôi phục ô cũ của buổi đã dời mà buổi đó còn mở: 409 SESSION_MOVED.
    * - Báo GV kết quả duyệt chỉ khi admin duyệt / không duyệt (GV tự huỷ thì không báo).
    */
-  async update(actor: Actor, id: string, dto: UpdateSessionDto) {
+  async update(
+    actor: Actor,
+    id: string,
+    dto: UpdateSessionDto,
+  ): Promise<SessionDocument> {
+    for (let attempt = 0; attempt < WRITE_MAX_ATTEMPTS; attempt++) {
+      const updated = await this.tryUpdate(actor, id, dto);
+      if (updated) return updated;
+    }
+    throw sessionBusy();
+  }
+
+  /** Trả null khi buổi vừa bị người khác đổi giờ, trạng thái hoặc lưu trữ: đọc lại rồi làm lại. */
+  private async tryUpdate(
+    actor: Actor,
+    id: string,
+    dto: UpdateSessionDto,
+  ): Promise<SessionDocument | null> {
     if (!isObjectIdString(id)) this.notFound();
     const current = await this.model
       .findById(id, {
@@ -1482,8 +1827,14 @@ export class SessionsService {
         endTime: 1,
         createdBy: 1,
         type: 1,
+        archivedAt: 1,
+        cancelReason: 1,
+        movedFrom: 1,
+        oldSlotOf: 1,
+        fixedStart: 1,
       })
       .lean<{
+        _id: Types.ObjectId;
         classId?: unknown;
         teacherId?: unknown;
         status?: SessionStatus;
@@ -1491,6 +1842,11 @@ export class SessionsService {
         startTime: Date;
         endTime: Date;
         createdBy?: unknown;
+        archivedAt?: Date;
+        cancelReason?: string;
+        movedFrom?: TimeRange[];
+        oldSlotOf?: Types.ObjectId;
+        fixedStart?: Date | null;
       }>()
       .exec();
     if (!current) this.notFound();
@@ -1515,7 +1871,10 @@ export class SessionsService {
       const locked = ADMIN_ONLY_SESSION_FIELDS.filter(
         (field) =>
           dto[field] !== undefined &&
-          !(cancelsOwnPending && (field === 'status' || field === 'cancelReason')),
+          !(
+            cancelsOwnPending &&
+            (field === 'status' || field === 'cancelReason')
+          ),
       );
       if (locked.length > 0) {
         throw new ForbiddenException({
@@ -1538,6 +1897,17 @@ export class SessionsService {
       if (dto.status === SessionStatus.Approved) {
         updatePayload.approvedAt = new Date();
       }
+    }
+
+    assertNotArchived('session', current);
+    // Lớp đã lưu trữ: không mở lại hay chuyển buổi vào lớp đó.
+    const targetClass = dto.classId ?? toIdString(current.classId);
+    if (targetClass && dto.status !== SessionStatus.Cancelled) {
+      await this.assertClassNotArchived(targetClass);
+    }
+
+    if (dto.teacherId && !sameId(dto.teacherId, current.teacherId)) {
+      await assertTeacherAccount(this.userModel, dto.teacherId);
     }
 
     if (dto.cancelReason !== undefined) {
@@ -1577,10 +1947,98 @@ export class SessionsService {
       );
     }
 
-    const updated = await withSlotConflict(() =>
-      this.model.findByIdAndUpdate(id, updatePayload, { new: true }).exec(),
-    );
-    if (!updated) throw new NotFoundException('Session not found');
+    // Dời giờ, đổi người dạy, hoặc mở lại buổi đã huỷ. Sửa ghi chú hay duyệt thì không kiểm lại.
+    const next = {
+      startTime: new Date(start),
+      endTime: new Date(end),
+      classId: dto.classId || current.classId,
+      teacherId: dto.teacherId || current.teacherId,
+      type: dto.type ?? current.type,
+    };
+    const nextStatus: SessionStatus | undefined =
+      updatePayload.status ?? current.status;
+    const reopened =
+      current.status === SessionStatus.Cancelled &&
+      nextStatus !== SessionStatus.Cancelled;
+    const moved =
+      next.startTime.getTime() !== new Date(current.startTime).getTime() ||
+      next.endTime.getTime() !== new Date(current.endTime).getTime();
+    const classChanged = !sameId(next.classId, current.classId);
+    // Ô cũ của buổi đã dời còn mở: không khôi phục, cũng không dời chính buổi nghỉ này đi.
+    if (reopened || moved || classChanged) {
+      await assertNotMoved(this.model, current);
+    }
+    if (
+      nextStatus !== SessionStatus.Cancelled &&
+      (reopened ||
+        moved ||
+        (!!dto.teacherId && !sameId(dto.teacherId, current.teacherId)) ||
+        classChanged)
+    ) {
+      await this.assertTeacherFree(actor, next, id);
+    }
+
+    // Buổi nghỉ được mở lại (kể cả buổi nghỉ do dời lịch) thành buổi thật, không còn đi theo buổi khác.
+    if (reopened) {
+      updatePayload.movedToSessionId = null;
+      updatePayload.$unset = { oldSlotOf: 1 };
+    }
+    const slotsTouched =
+      moved ||
+      nextStatus !== current.status ||
+      classChanged ||
+      updatePayload.cancelReason !== undefined;
+    let keepOldSlots = async () => {};
+    if (slotsTouched) {
+      const { cls, leave, wait, fixedStart } = await this.slotsLeftBy(
+        current,
+        next,
+        nextStatus,
+      );
+      if (wait.length > 0 || current.movedFrom?.length) {
+        updatePayload.movedFrom = wait;
+      }
+      if (moved || classChanged) updatePayload.fixedStart = fixedStart;
+      keepOldSlots = () =>
+        addMovedSlots(this.model, cls, leave, {
+          sessionId: current._id,
+          classId: current.classId,
+          teacherId: current.teacherId,
+          reason: movedReason({
+            startTime: next.startTime,
+            status: nextStatus!,
+            cancelReason: updatePayload.cancelReason ?? current.cancelReason,
+          }),
+          by: actor.id,
+        });
+      // Ghi buổi nghỉ ở ô cũ TRƯỚC khi dời: dừng giữa chừng thì buổi thật vẫn nằm ở ô cũ và được
+      // ưu tiên hiện, HS không bao giờ mất cả hai.
+      await keepOldSlots();
+    }
+
+    let updated: SessionDocument | null;
+    try {
+      updated = await withSlotConflict(() =>
+        this.model
+          .findOneAndUpdate(
+            {
+              _id: current._id,
+              status: current.status ?? null,
+              startTime: current.startTime,
+              endTime: current.endTime,
+              ...NOT_ARCHIVED,
+            },
+            updatePayload,
+            { new: true },
+          )
+          .exec(),
+      );
+      // Yêu cầu khác có thể vừa gỡ buổi nghỉ này vì còn thấy buổi ở ô cũ.
+      if (updated) await keepOldSlots();
+    } finally {
+      if (slotsTouched) await syncMovedSlots(this.model, id);
+    }
+    if (!updated) return null;
 
     // Buổi bù vừa được duyệt, hoặc admin dời giờ / đổi sang buổi bù: báo HS/PH.
     // Khoá có giờ bắt đầu nên duyệt lại cùng giờ không báo trùng.
@@ -1615,8 +2073,92 @@ export class SessionsService {
   }
 
   /**
+   * Ô cố định bị bỏ trống khi buổi thường đổi giờ, và ô đã rời từ trước còn chờ duyệt giờ mới.
+   * - leave: ghi buổi nghỉ ngay.
+   * - wait: giờ mới còn chờ duyệt (hoặc không được duyệt), lớp vẫn học theo ô cũ.
+   */
+  private async slotsLeftBy(
+    current: SlottedSession & {
+      _id: Types.ObjectId;
+      classId?: unknown;
+      type?: SessionType;
+      status?: SessionStatus;
+      movedFrom?: TimeRange[];
+    },
+    next: TimeRange & { classId?: unknown; type?: SessionType },
+    nextStatus?: SessionStatus,
+  ): Promise<{
+    cls: FixedScheduleClass;
+    leave: TimeRange[];
+    wait: TimeRange[];
+    /** Giờ của ô gốc nếu buổi vẫn còn trong ô mà lệch giờ. */
+    fixedStart: Date | null;
+  }> {
+    const cls =
+      current.classId && sameId(current.classId, next.classId)
+        ? await this.classModel
+            .findById(current.classId, {
+              schedule: 1,
+              startDate: 1,
+              endDate: 1,
+            })
+            .lean<FixedScheduleClass>()
+            .exec()
+        : null;
+    if (!cls) return { cls: {}, leave: [], wait: [], fixedStart: null };
+    const isRegular = (type?: SessionType) =>
+      (type ?? SessionType.Regular) === SessionType.Regular;
+    const isLeft = (slot: TimeRange) => !rangesOverlap(slot, next);
+    // Lịch lớp có thể đã đổi trong lúc chờ duyệt.
+    const waiting = (current.movedFrom ?? []).filter(
+      (slot) => isLeft(slot) && fixedSlotsOf(cls, slot).length > 0,
+    );
+    const left = isRegular(current.type)
+      ? heldSlotsOf(cls, current).filter(isLeft)
+      : [];
+
+    let home: TimeRange | null = null;
+    if (isRegular(next.type) && fixedSlotsOf(cls, next).length > 0) {
+      const own = isRegular(current.type) ? ownSlotOf(cls, current) : null;
+      home =
+        own && !isLeft(own)
+          ? own
+          : // Dời về lại ô đã rời đi.
+            closestSlot(
+              [
+                ...(current.movedFrom ?? []),
+                ...(await this.model
+                  .find({ oldSlotOf: current._id, classId: current.classId })
+                  .select('startTime endTime')
+                  .lean<TimeRange[]>()
+                  .exec()),
+              ],
+              next,
+            );
+    }
+    const fixedStart =
+      home && home.startTime.getTime() !== next.startTime.getTime()
+        ? home.startTime
+        : null;
+
+    const plan = { cls, fixedStart };
+    if (nextStatus === SessionStatus.Approved) {
+      return { ...plan, leave: [...waiting, ...left], wait: [] };
+    }
+    // Buổi đã duyệt hoặc đã nghỉ mà bị huỷ cùng lúc dời: ô cũ cũng nghỉ.
+    if (
+      nextStatus === SessionStatus.Cancelled &&
+      current.status !== SessionStatus.Pending
+    ) {
+      return { ...plan, leave: left, wait: waiting };
+    }
+    return { ...plan, leave: [], wait: [...waiting, ...left] };
+  }
+
+  /**
    * POST /sessions/skip-occurrence (chỉ admin): cho lớp nghỉ 1 buổi trong lịch cố định.
-   * - Ô (lớp, ngày, giờ bắt đầu) đã có buổi thường đang hoạt động → chuyển sang cancelled.
+   * - Ô (lớp, ngày, giờ bắt đầu) đã có buổi thường đang hoạt động → chuyển sang cancelled (kể cả
+   *   buổi đã xê dịch trong ô). Buổi đã bắt đầu hoặc đã điểm danh → 409.
    * - Chưa có → tạo buổi thường rồi huỷ ngay, để HS/PH/GV và lượt quét điểm danh thấy buổi nghỉ.
    * - Gọi lại khi ô đã nghỉ → trả buổi đã huỷ, không tạo thêm, không báo lại.
    * Nguyên tử nhờ unique index buổi thường đang hoạt động (uniq_active_regular_session_slot):
@@ -1626,10 +2168,19 @@ export class SessionsService {
   async skipOccurrence(actor: Actor, dto: SkipOccurrenceDto) {
     const classId = new Types.ObjectId(dto.classId);
     const cls = await this.classModel
-      .findById(classId, { schedule: 1 })
-      .lean<{ schedule?: ClassEntity['schedule'] }>()
+      .findById(classId, {
+        schedule: 1,
+        startDate: 1,
+        endDate: 1,
+        archivedAt: 1,
+      })
+      .lean<Pick<
+        ClassEntity,
+        'schedule' | 'startDate' | 'endDate' | 'archivedAt'
+      > | null>()
       .exec();
     if (!cls) this.notFound();
+    assertNotArchived('class', cls);
 
     const slot = normalizeTimeKey(dto.startTime);
     let start: Date | null = null;
@@ -1648,93 +2199,144 @@ export class SessionsService {
         )
       : undefined;
     const endSlot = sched ? normalizeTimeKey(sched.endTime) : null;
-    if (!start || !slot || !sched || !endSlot) {
-      throw new BadRequestException({
+    const notInSchedule = () =>
+      new BadRequestException({
         statusCode: 400,
         code: SESSION_ERROR.NOT_IN_SCHEDULE,
         message: 'Ngày giờ này không có trong lịch cố định của lớp.',
       });
+    if (!start || !slot || !realDate || (sched && !endSlot)) {
+      throw notInSchedule();
     }
-
-    const filter = {
-      classId,
-      dateKey: dto.date,
-      slotKey: slot,
-      type: SessionType.Regular,
-    };
     const alreadyHeld = () =>
       new ConflictException({
         statusCode: 409,
         code: SESSION_ERROR.ALREADY_HELD,
         message: ALREADY_HELD_MESSAGE,
       });
-    if (start.getTime() <= Date.now()) throw alreadyHeld();
-    const existingIds = await this.model.find(filter).distinct('_id').exec();
-    if (
-      existingIds.length > 0 &&
-      (await this.attendanceModel.exists({ sessionId: { $in: existingIds } }))
-    ) {
-      throw alreadyHeld();
-    }
+    const now = new Date();
+    if (sched && start <= now) throw alreadyHeld();
 
-    const cancelFields = {
-      status: SessionStatus.Cancelled,
-      cancelReason: dto.reason,
-      cancelledBy: new Types.ObjectId(actor.id),
-      cancelledAt: new Date(),
+    const slotEnd = endSlot ? vnDateTime(dto.date, endSlot) : start;
+    const isStart = (time?: Date) => time?.getTime() === start.getTime();
+    /**
+     * Buổi thường của ô, buổi đúng giờ trước. Buổi đã xê dịch (ô 18:00, buổi 18:30) vẫn là của ô đó,
+     * nhưng buổi của ca kế bên lấn sang vài phút thì không. Gửi giờ của buổi đã xê dịch cũng được.
+     */
+    const sessionsInSlot = async () => {
+      const rows = await this.model
+        .find({
+          classId,
+          type: SessionType.Regular,
+          // Ô có giờ kết thúc không sau giờ bắt đầu (qua nửa đêm, gõ nhầm) thì chỉ khớp đúng giờ.
+          $or: [
+            { startTime: start },
+            { startTime: { $lt: slotEnd }, endTime: { $gt: start } },
+          ],
+          ...NOT_ARCHIVED,
+        })
+        .select('startTime endTime fixedStart status')
+        .lean<
+          Array<
+            SlottedSession & { _id: Types.ObjectId; status?: SessionStatus }
+          >
+        >()
+        .exec();
+      const own = rows.filter((s) =>
+        sched
+          ? isStart(s.startTime) || isStart(ownSlotOf(cls, s)?.startTime)
+          : isStart(s.startTime) && ownSlotOf(cls, s) !== null,
+      );
+      return [
+        ...own.filter((s) => isStart(s.startTime)),
+        ...own.filter((s) => !isStart(s.startTime)),
+      ];
     };
 
-    // 1) Buổi đang hoạt động ở ô này (approved hoặc pending) → huỷ.
-    const before = await this.model
-      .findOneAndUpdate({ ...filter, isActive: true }, { $set: cancelFields })
-      .exec();
-    if (before) {
-      const cancelled = await this.model.findById(before._id).exec();
-      if (cancelled && before.status === SessionStatus.Approved) {
-        await this.notifySessionCancelled(cancelled);
+    for (let attempt = 0; attempt < WRITE_MAX_ATTEMPTS; attempt++) {
+      const own = await sessionsInSlot();
+      if (!sched && own.length === 0) throw notInSchedule();
+      const active = own.filter((s) => s.status !== SessionStatus.Cancelled);
+      if (
+        active.some((s) => s.startTime <= now) ||
+        (own.length > 0 &&
+          (await this.attendanceModel.exists({
+            sessionId: { $in: own.map((s) => s._id) },
+          })))
+      ) {
+        throw alreadyHeld();
       }
-      return cancelled;
-    }
 
-    // 2) Chưa có buổi hoạt động: lấy buổi đã huỷ sẵn (gọi lại), hoặc chèn buổi mới
-    //    ở trạng thái đã duyệt (unique index chặn chèn trùng), rồi huỷ ngay ở bước 3.
-    let doc: SessionDocument | null = null;
-    for (let attempt = 0; attempt < 2 && !doc; attempt++) {
-      try {
-        doc = await this.model
+      // Ô đã nghỉ từ trước (gọi lại): không tạo thêm, không báo lại.
+      if (active.length === 0 && own.length > 0) {
+        return this.model.findById(own[0]._id).exec();
+      }
+      // Chưa có buổi nào: chèn buổi đã duyệt (unique index chặn chèn trùng), vòng sau huỷ như buổi thật.
+      if (active.length === 0) {
+        try {
+          await this.model
+            .updateOne(
+              {
+                classId,
+                dateKey: dto.date,
+                slotKey: slot,
+                type: SessionType.Regular,
+                ...NOT_ARCHIVED,
+              },
+              {
+                $setOnInsert: {
+                  startTime: start,
+                  endTime: slotEnd,
+                  ...initialApproval(actor.id, true),
+                  createdBy: new Types.ObjectId(actor.id),
+                  ...(sched?.room ? { room: sched.room } : {}),
+                },
+              },
+              { upsert: true },
+            )
+            .exec();
+        } catch (error) {
+          // Request song song vừa chèn buổi cho ô này: vòng sau sẽ thấy buổi đó.
+          if (!isDuplicateKeyError(error)) throw error;
+        }
+        continue;
+      }
+
+      let result: SessionDocument | null = null;
+      for (const s of active) {
+        const before = await this.model
           .findOneAndUpdate(
-            filter,
             {
-              $setOnInsert: {
-                startTime: start,
-                endTime: vnDateTime(dto.date, endSlot),
-                ...initialApproval(actor.id, true),
-                createdBy: new Types.ObjectId(actor.id),
-                ...(sched.room ? { room: sched.room } : {}),
+              _id: s._id,
+              startTime: s.startTime,
+              status: { $ne: SessionStatus.Cancelled },
+              ...NOT_ARCHIVED,
+            },
+            {
+              $set: {
+                status: SessionStatus.Cancelled,
+                cancelReason: dto.reason,
+                cancelledBy: new Types.ObjectId(actor.id),
+                cancelledAt: new Date(),
               },
             },
-            { upsert: true, new: true },
           )
           .exec();
-      } catch (error) {
-        // Request song song vừa chèn buổi cho ô này: thử lại sẽ khớp buổi đó.
-        if (!isDuplicateKeyError(error) || attempt > 0) throw error;
+        // Vừa bị dời hoặc đã nghỉ bởi yêu cầu khác: bên đó đã báo.
+        if (!before) continue;
+        await syncMovedSlots(this.model, before._id);
+        const cancelled = await this.model.findById(before._id).exec();
+        // Buổi chờ duyệt không hiện cho HS, PH: họ đang thấy ô lịch cố định, nên báo theo giờ của ô.
+        if (cancelled) {
+          const seen =
+            before.status === SessionStatus.Approved ? null : ownSlotOf(cls, s);
+          await this.notifySessionCancelled(cancelled, seen ?? cancelled);
+        }
+        result ??= cancelled;
       }
+      if (result) return result;
     }
-    if (!doc) this.notFound();
-    if (doc.status === SessionStatus.Cancelled) return doc;
-
-    // 3) Huỷ buổi vừa chèn. Request song song đã huỷ trước thì thôi (bên đó đã báo).
-    const cancelled = await this.model
-      .findOneAndUpdate(
-        { _id: doc._id, isActive: true },
-        { $set: cancelFields },
-        { new: true },
-      )
-      .exec();
-    if (!cancelled) return this.model.findById(doc._id).exec();
-    await this.notifySessionCancelled(cancelled);
-    return cancelled;
+    throw sessionBusy();
   }
 
   /**
@@ -1742,10 +2344,13 @@ export class SessionsService {
    * Chỉ báo buổi chưa bắt đầu. Khoá: session:cancelled:<sessionId>:<studentId | teacherId>.
    * Lỗi chỉ ghi log, không làm hỏng thao tác huỷ.
    */
-  private async notifySessionCancelled(session: SessionDocument): Promise<number> {
+  private async notifySessionCancelled(
+    session: SessionDocument,
+    time: TimeRange = session,
+  ): Promise<number> {
     if (
       session.status !== SessionStatus.Cancelled ||
-      new Date(session.startTime).getTime() <= Date.now()
+      new Date(time.startTime).getTime() <= Date.now()
     ) {
       return 0;
     }
@@ -1754,7 +2359,7 @@ export class SessionsService {
     let created = 0;
     try {
       const sessionId = session._id.toString();
-      const start = new Date(session.startTime);
+      const start = new Date(time.startTime);
       const cls = await this.classModel
         .findById(classId, { name: 1, teacherId: 1 })
         .lean<{ name?: string; teacherId?: unknown }>()
@@ -1762,7 +2367,7 @@ export class SessionsService {
       const reason = session.cancelReason?.trim();
       const body =
         `${cls?.name ? `Lớp ${cls.name} ` : 'Lớp '}nghỉ buổi ` +
-        `${vnTimeKey(start)}–${vnTimeKey(session.endTime)} ngày ${formatVnDate(start)}.` +
+        `${vnTimeKey(start)}–${vnTimeKey(time.endTime)} ngày ${formatVnDate(start)}.` +
         `${reason ? ` Lý do: ${reason}` : ''}`;
       const content = {
         title: 'Lớp nghỉ học',
@@ -1771,7 +2376,11 @@ export class SessionsService {
         link: SCHEDULE_LINK,
       };
 
-      const targets: Array<{ userId: string; studentId?: string; key: string }> = (
+      const targets: Array<{
+        userId: string;
+        studentId?: string;
+        key: string;
+      }> = (
         await findClassRecipients(this.classModel, this.userModel, classId)
       ).map((r) => ({ ...r, key: r.studentId }));
       const teacherId =
@@ -1782,7 +2391,11 @@ export class SessionsService {
         const key = sessionNotificationKey.cancelled(sessionId, t.key);
         try {
           const ok = await this.notifications.createOnce(
-            { ...content, userId: t.userId, ...(t.studentId ? { studentId: t.studentId } : {}) },
+            {
+              ...content,
+              userId: t.userId,
+              ...(t.studentId ? { studentId: t.studentId } : {}),
+            },
             key,
           );
           if (ok) created++;
@@ -1829,14 +2442,17 @@ export class SessionsService {
       await this.notifications.createOnce(
         {
           userId: teacherId,
-          title: approved ? 'Buổi học đã được duyệt' : 'Buổi học không được duyệt',
+          title: approved
+            ? 'Buổi học đã được duyệt'
+            : 'Buổi học không được duyệt',
           body: approved
             ? `${label} đã được duyệt.`
             : `${label} không được duyệt.${reason ? ` Lý do: ${reason}` : ''}`,
           type: approved ? 'success' : 'warning',
           // Buổi bù / kiểm tra mở màn "Yêu cầu học bù" của GV; buổi thường mở lịch.
           link:
-            session.type === SessionType.Makeup || session.type === SessionType.Exam
+            session.type === SessionType.Makeup ||
+            session.type === SessionType.Exam
               ? MAKEUP_REQUESTS_LINK
               : SCHEDULE_LINK,
         },
@@ -1855,7 +2471,9 @@ export class SessionsService {
    * Khoá: session:makeup:<sessionId>:<startTime ISO>:<studentId | teacherId>.
    * Lỗi chỉ ghi log, không làm hỏng thao tác lưu buổi.
    */
-  private async notifyMakeupApproved(session: SessionDocument): Promise<number> {
+  private async notifyMakeupApproved(
+    session: SessionDocument,
+  ): Promise<number> {
     if (
       session.type !== SessionType.Makeup ||
       session.status !== SessionStatus.Approved ||
@@ -1878,9 +2496,18 @@ export class SessionsService {
         `${cls?.name ? `Lớp ${cls.name}: ` : ''}học bù ` +
         `${vnTimeKey(start)}–${vnTimeKey(session.endTime)} ngày ${formatVnDate(start)}` +
         `${room ? `, phòng ${room}` : ''}.`;
-      const content = { title: 'Lịch học bù', body, type: 'info', link: SCHEDULE_LINK };
+      const content = {
+        title: 'Lịch học bù',
+        body,
+        type: 'info',
+        link: SCHEDULE_LINK,
+      };
 
-      const targets: Array<{ userId: string; studentId?: string; key: string }> = (
+      const targets: Array<{
+        userId: string;
+        studentId?: string;
+        key: string;
+      }> = (
         await findClassRecipients(this.classModel, this.userModel, classId)
       ).map((r) => ({ ...r, key: r.studentId }));
       const teacherId =
@@ -1890,10 +2517,18 @@ export class SessionsService {
       }
 
       for (const t of targets) {
-        const key = sessionNotificationKey.makeupApproved(sessionId, start, t.key);
+        const key = sessionNotificationKey.makeupApproved(
+          sessionId,
+          start,
+          t.key,
+        );
         try {
           const ok = await this.notifications.createOnce(
-            { ...content, userId: t.userId, ...(t.studentId ? { studentId: t.studentId } : {}) },
+            {
+              ...content,
+              userId: t.userId,
+              ...(t.studentId ? { studentId: t.studentId } : {}),
+            },
             key,
           );
           if (ok) created++;
@@ -1911,11 +2546,6 @@ export class SessionsService {
     return created;
   }
 
-  async remove(id: string) {
-    const res = await this.model.findByIdAndDelete(id).exec();
-    if (!res) throw new NotFoundException('Session not found');
-  }
-
   /** GET /sessions/:id: admin, GV của lớp/GV dạy thay, HS/PH thuộc lớp (HS/PH chỉ thấy tên). */
   async findByIdForActor(actor: Actor, id: string) {
     if (!isObjectIdString(id)) this.notFound();
@@ -1924,13 +2554,19 @@ export class SessionsService {
       .lean()
       .exec();
     if (!raw || !(await this.canViewSession(actor, raw))) this.notFound();
-    if (this.isStaff(actor)) return this.findById(id);
+    if (this.isStaff(actor)) {
+      const doc = await this.findById(id);
+      if (this.authz.isAdmin(actor)) return doc;
+      // Lý do và người lưu trữ là ghi chú nội bộ của admin.
+      doc.set({ archivedBy: undefined, archiveReason: undefined });
+      return doc;
+    }
 
     const session = await this.model
       .findById(id)
       .populate(LIMITED_CLASS_POPULATE)
       .populate('teacherId', 'name')
-      .select('-createdBy -approvedBy -cancelledBy')
+      .select('-createdBy -approvedBy -cancelledBy -archivedBy -archiveReason')
       .exec();
     if (!session) this.notFound();
     return session;

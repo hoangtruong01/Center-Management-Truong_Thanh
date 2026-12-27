@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { UserRole } from '../../common/enums/role.enum';
 import { UserStatus } from '../../common/enums/user-status.enum';
 
@@ -93,10 +93,6 @@ export class User {
   @Prop({ type: [String], default: [] })
   childrenIds?: string[];
 
-  // Ngày hết hạn tài khoản (5 năm sau ngày tạo)
-  @Prop()
-  expiresAt?: Date;
-
   // ===== Thông tin phụ huynh (của học sinh) =====
   @Prop()
   parentName?: string;
@@ -132,6 +128,45 @@ export class User {
   // Phần trăm học bổng (0-100)
   @Prop({ min: 0, max: 100 })
   scholarshipPercent?: number;
+
+  // ===== Lưu trữ (DAT-03) =====
+  /** Không có hoặc null = đang hoạt động. */
+  @Prop({ type: Date })
+  archivedAt?: Date | null;
+
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
+  archivedBy?: Types.ObjectId;
+
+  @Prop({ type: String })
+  archiveReason?: string | null;
+
+  /** Các lần lưu trữ đã khôi phục: buổi học trong các khoảng này không tính vắng. */
+  @Prop({
+    type: [{ _id: false, from: Date, to: Date }],
+    default: undefined,
+    select: false,
+  })
+  archivedPeriods?: Array<{ from: Date; to: Date }>;
+
+  /** Trạng thái trước khi lưu trữ, để khôi phục lại đúng. */
+  @Prop({ type: String, select: false })
+  statusBeforeArchive?: string;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
+
+// Tìm phụ huynh của học sinh (ACC-01).
+UserSchema.index(
+  { childrenIds: 1 },
+  { partialFilterExpression: { role: UserRole.Parent } },
+);
+UserSchema.index(
+  { childEmail: 1 },
+  { partialFilterExpression: { role: UserRole.Parent } },
+);
+
+// Danh sách đã lưu trữ.
+UserSchema.index(
+  { archivedAt: 1 },
+  { partialFilterExpression: { archivedAt: { $type: 'date' } } },
+);

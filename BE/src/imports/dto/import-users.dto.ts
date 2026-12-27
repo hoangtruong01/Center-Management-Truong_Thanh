@@ -72,4 +72,8 @@ export interface ImportResponse {
   failed: number;
   results: ImportResult[];
   classId?: string; // ID lớp học đã thêm học sinh vào
+  /** Số học sinh đã vào lớp (chỉ khi import học sinh kèm lớp). */
+  enrolled?: number;
+  /** Tài khoản đã tạo nhưng chưa vào được lớp: lý do. */
+  classError?: string;
 }

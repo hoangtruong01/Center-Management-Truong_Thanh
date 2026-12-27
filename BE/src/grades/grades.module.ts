@@ -9,6 +9,7 @@ import { Assignment, AssignmentSchema } from '../assignments/schemas/assignment.
 import { ClassEntity, ClassSchema } from '../classes/schemas/class.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { Attendance, AttendanceSchema } from '../attendance/schemas/attendance.schema';
+import { Session, SessionSchema } from '../sessions/schemas/session.schema';
 import { AssignmentsModule } from '../assignments/assignments.module';
 
 @Module({
@@ -21,6 +22,7 @@ import { AssignmentsModule } from '../assignments/assignments.module';
       { name: ClassEntity.name, schema: ClassSchema },
       { name: User.name, schema: UserSchema },
       { name: Attendance.name, schema: AttendanceSchema },
+      { name: Session.name, schema: SessionSchema },
     ]),
     // AssignmentNotificationsService: báo "bài đã được chấm"
     AssignmentsModule,

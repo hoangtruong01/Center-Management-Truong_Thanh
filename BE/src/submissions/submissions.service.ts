@@ -44,6 +44,7 @@ export type SubmissionView = Record<string, unknown> & {
 };
 import { Assignment, AssignmentDocument } from '../assignments/schemas/assignment.schema';
 import { UserRole } from '../common/enums/role.enum';
+import { isDuplicateKeyError } from '../common/mongo/duplicate-key';
 import {
   AccessPolicyService,
   Actor,
@@ -171,19 +172,21 @@ export class SubmissionsService {
     return !!found;
   }
 
+  private alreadySubmitted(): never {
+    throw new BadRequestException({
+      statusCode: 400,
+      code: SUBMISSION_ERROR.ALREADY_SUBMITTED,
+      message: 'Bạn đã nộp bài tập này rồi',
+    });
+  }
+
   async create(actor: Actor, dto: CreateSubmissionDto) {
     // 1. Lấy bài tập và kiểm học sinh thuộc lớp của bài tập
     const assignment = await this.loadSubmittableAssignment(actor, dto.assignmentId);
     const studentId = new Types.ObjectId(actor.id);
 
     // 2. Check xem học sinh đã nộp bài này chưa
-    if (await this.hasSubmitted(actor.id, assignment._id)) {
-      throw new BadRequestException({
-        statusCode: 400,
-        code: SUBMISSION_ERROR.ALREADY_SUBMITTED,
-        message: 'Bạn đã nộp bài tập này rồi',
-      });
-    }
+    if (await this.hasSubmitted(actor.id, assignment._id)) this.alreadySubmitted();
 
     // 3. Bài làm: chữ và/hoặc file (fileUrl cũ gộp vào fileUrls, bỏ trùng)
     const content = dto.content?.trim() || undefined;
@@ -247,7 +250,13 @@ export class SubmissionsService {
       status,
     });
 
-    await submission.save();
+    try {
+      await submission.save();
+    } catch (err) {
+      // Bấm nộp 2 lần cùng lúc: cả hai cùng qua bước 2, unique index chặn lần sau.
+      if (isDuplicateKeyError(err)) this.alreadySubmitted();
+      throw err;
+    }
 
     if (uploadedIds.length > 0) {
       await this.fileModel

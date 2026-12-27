@@ -96,6 +96,13 @@ export function pushTextFor(n: PushableNotification): { title: string; body: str
       body: 'Có thay đổi về lớp học. Mở ứng dụng để xem chi tiết.',
     };
   }
+  // Liên kết con: không hiện tên học sinh trên màn hình khoá.
+  if (n.type === 'child_linked') {
+    return {
+      title: 'Đã liên kết với con',
+      body: 'Tài khoản của bạn vừa được liên kết với học sinh. Mở ứng dụng để xem chi tiết.',
+    };
+  }
   if (key.startsWith(INCIDENT_KEY_PREFIX)) {
     return {
       title: 'Sự cố mới',

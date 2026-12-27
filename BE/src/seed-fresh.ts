@@ -283,7 +283,6 @@ export async function seedFresh(argv: string[] = process.argv.slice(2)) {
   const branchId = branches[0]._id.toString();
   const passwordHash = await bcrypt.hash(seedPassword.password, 10);
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + 5 * 365 * 24 * 60 * 60 * 1000); // 5 năm
 
   // ===== 2. TẠO USERS THEO TỪNG ROLE =====
   console.log('👥 Creating users with role-based permissions...\n');
@@ -327,7 +326,6 @@ export async function seedFresh(argv: string[] = process.argv.slice(2)) {
       teacherNote: 'Giáo viên có 10 năm kinh nghiệm dạy luyện thi đại học',
       createdAt: now,
       updatedAt: now,
-      expiresAt,
     },
     {
       name: 'Nguyễn Văn Cường (GV Văn)',
@@ -343,7 +341,6 @@ export async function seedFresh(argv: string[] = process.argv.slice(2)) {
       teacherNote: 'Chuyên gia nghị luận văn học',
       createdAt: now,
       updatedAt: now,
-      expiresAt,
     },
     {
       name: 'Lê Thị Dung (GV Anh)',
@@ -359,7 +356,6 @@ export async function seedFresh(argv: string[] = process.argv.slice(2)) {
       teacherNote: 'IELTS 8.0, có kinh nghiệm giảng dạy tại nước ngoài',
       createdAt: now,
       updatedAt: now,
-      expiresAt,
     },
   ];
 
@@ -391,7 +387,6 @@ export async function seedFresh(argv: string[] = process.argv.slice(2)) {
       parentPhone: '0904000001',
       createdAt: now,
       updatedAt: now,
-      expiresAt,
     },
     {
       name: 'Trần Thị Bích',
@@ -408,7 +403,6 @@ export async function seedFresh(argv: string[] = process.argv.slice(2)) {
       parentPhone: '0904000002',
       createdAt: now,
       updatedAt: now,
-      expiresAt,
     },
     {
       name: 'Lê Hoàng Công',
@@ -425,7 +419,6 @@ export async function seedFresh(argv: string[] = process.argv.slice(2)) {
       parentPhone: '0904000003',
       createdAt: now,
       updatedAt: now,
-      expiresAt,
     },
     {
       name: 'Phạm Thị Duyên',
@@ -442,7 +435,6 @@ export async function seedFresh(argv: string[] = process.argv.slice(2)) {
       parentPhone: '0904000004',
       createdAt: now,
       updatedAt: now,
-      expiresAt,
     },
   ];
 
@@ -469,7 +461,6 @@ export async function seedFresh(argv: string[] = process.argv.slice(2)) {
       childEmail: 'student.an@truongthanh.edu.vn', // Con của phụ huynh này
       createdAt: now,
       updatedAt: now,
-      expiresAt,
     },
     {
       name: 'Trần Văn Minh (PH)',
@@ -483,7 +474,6 @@ export async function seedFresh(argv: string[] = process.argv.slice(2)) {
       childEmail: 'student.bich@truongthanh.edu.vn',
       createdAt: now,
       updatedAt: now,
-      expiresAt,
     },
   ];
 

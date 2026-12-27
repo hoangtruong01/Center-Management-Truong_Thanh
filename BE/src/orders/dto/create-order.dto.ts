@@ -1,8 +1,17 @@
-import { IsArray, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  IsArray,
+  IsMongoId,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 
 export class CreateOrderDto {
   @IsArray()
-  @IsNotEmpty()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(200, { message: 'Tối đa 200 lớp mỗi lần' })
+  @IsMongoId({ each: true, message: 'Lớp không hợp lệ' })
   classIds: string[];
 
   @IsOptional()

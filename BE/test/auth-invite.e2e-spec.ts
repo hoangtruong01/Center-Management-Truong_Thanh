@@ -85,7 +85,7 @@ describe('Auth invite flow (e2e)', () => {
       .set('Authorization', `Bearer ${adminAccess}`)
       .expect(200);
 
-    const pending = approvalsRes.body.find((r: any) => r.type === 'register');
+    const pending = approvalsRes.body.items.find((r: any) => r.type === 'register');
     expect(pending).toBeDefined();
 
     // Admin approves user

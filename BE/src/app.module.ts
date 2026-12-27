@@ -20,6 +20,8 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { ChatModule } from './chat/chat.module';
 import { FeedbackModule } from './feedback/feedback.module';
 import { InvitesModule } from './invites/invites.module';
+import { ArchiveModule } from './archive/archive.module';
+import { ChildLinksModule } from './child-links/child-links.module';
 import { ApprovalsModule } from './approvals/approvals.module';
 import { BranchesModule } from './branches/branches.module';
 import { ImportsModule } from './imports/imports.module';
@@ -75,6 +77,8 @@ const isTestEnv = process.env.NODE_ENV === 'test';
       },
     }),
     AuthzModule,
+    ArchiveModule,
+    ChildLinksModule,
     AuthModule,
     UsersModule,
     ClassesModule,

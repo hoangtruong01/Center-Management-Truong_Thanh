@@ -68,4 +68,13 @@ SubmissionSchema.set('toJSON', {
 
 // Index để query nhanh
 SubmissionSchema.index({ assignmentId: 1, studentId: 1 });
+/**
+ * DAT-05: mỗi HS 1 bài nộp cho một bài tập. Thứ tự khoá ngược với index trên để không đụng
+ * index cũ (không unique) đã có trên database. Chạy `npm run submissions:dedupe` trước khi tạo.
+ */
+export const SUBMISSION_UNIQUE_INDEX_NAME = 'uniq_submission_student_assignment';
+SubmissionSchema.index(
+  { studentId: 1, assignmentId: 1 },
+  { name: SUBMISSION_UNIQUE_INDEX_NAME, unique: true },
+);
 SubmissionSchema.index({ studentId: 1, submittedAt: -1 });

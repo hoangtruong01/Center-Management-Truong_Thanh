@@ -8,6 +8,7 @@ import { ClassEntity, ClassSchema } from '../classes/schemas/class.schema';
 import { Payment, PaymentSchema } from '../payments/schemas/payment.schema';
 import { Attendance, AttendanceSchema } from '../attendance/schemas/attendance.schema';
 import { Grade, GradeSchema } from '../grades/schemas/grade.schema';
+import { Session, SessionSchema } from '../sessions/schemas/session.schema';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { Grade, GradeSchema } from '../grades/schemas/grade.schema';
       { name: Payment.name, schema: PaymentSchema },
       { name: Attendance.name, schema: AttendanceSchema },
       { name: Grade.name, schema: GradeSchema },
+      { name: Session.name, schema: SessionSchema },
     ]),
   ],
   controllers: [AdminStatsController],

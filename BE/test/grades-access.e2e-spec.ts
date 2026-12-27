@@ -80,7 +80,7 @@ describe('Grades access (e2e)', () => {
     for (const u of created) ids[u.name] = u._id.toString();
     const [p1] = await users.create([mk('parent1', UserRole.Parent, { childrenIds: [ids.student1] })]);
     ids.parent1 = p1._id.toString();
-    await users.create(
+    const fillers = await users.create(
       Array.from({ length: 22 }, (_, i) => mk(`filler${i}`, UserRole.Student)),
     );
 
@@ -108,6 +108,17 @@ describe('Grades access (e2e)', () => {
       g('student2', 'class2', 10),
       g('student3', 'class3', 9),
     ]);
+
+    await grades.create(
+      fillers.map((f) => ({ ...g('student1', 'class1', 1), studentId: f._id })),
+    );
+    await grades.db.collection('attendances').insertMany(
+      [oid('student1'), ...fillers.map((f) => f._id)].map((studentId) => ({
+        sessionId: new Types.ObjectId(),
+        studentId,
+        status: 'present',
+      })),
+    );
 
     // Bài tập lớp 1 (ghi thẳng vào collection, chỉ cần classId cho kiểm quyền).
     ids.assignment1 = new Types.ObjectId().toString();
@@ -387,6 +398,102 @@ describe('Grades access (e2e)', () => {
       const res = await http().get('/grades/leaderboard/my-rank').set(as('student1')).expect(200);
       expect(res.body.totalStudents).toBe(24);
       expect(typeof res.body.scoreRank).toBe('number');
+    });
+
+    describe('chỉ xếp hạng HS đã có dữ liệu (LRN-10)', () => {
+      const B3 = new Types.ObjectId();
+      const people: Record<string, string> = {};
+      const board = async (who = 'admin') =>
+        (await http().get(`/grades/leaderboard?branchId=${B3.toString()}`).set(as(who)).expect(200)).body;
+
+      beforeAll(async () => {
+        const users = app.get<Model<UserDocument>>(getModelToken(User.name));
+        const classes = app.get<Model<ClassDocument>>(getModelToken(ClassEntity.name));
+        const [owner] = await users.find({ email: 'student1@grd-test.com' });
+        for (const key of ['moi', 'diem0', 'vang', 'huy']) {
+          const [u] = await users.create([
+            {
+              name: key,
+              email: `${key}@grd-test.com`,
+              passwordHash: owner.passwordHash,
+              role: UserRole.Student,
+              status: UserStatus.Active,
+              branchId: B3,
+            },
+          ]);
+          people[key] = u._id.toString();
+          const res = await http().post('/auth/login').send({ email: u.email, password: PASSWORD }).expect(201);
+          tokens[key] = res.body.accessToken;
+        }
+        const [cls] = await classes.create([
+          {
+            name: 'Lớp 0',
+            teacherId: oid('teacherB'),
+            studentIds: Object.values(people).map((id) => new Types.ObjectId(id)),
+          },
+        ]);
+        ids.class0 = cls._id.toString();
+      });
+
+      it('chưa ai có dữ liệu: danh sách rỗng, my-rank null', async () => {
+        const res = await board();
+        expect(res).toEqual({
+          score: [],
+          attendance: [],
+          summary: {
+            totalStudents: 0,
+            scoreStudents: 0,
+            attendanceStudents: 0,
+            averageScore: 0,
+            averageAttendanceRate: 0,
+          },
+        });
+        const mine = await http().get('/grades/leaderboard/my-rank').set(as('moi')).expect(200);
+        expect(mine.body).toEqual({
+          scoreRank: null,
+          attendanceRank: null,
+          totalStudents: 0,
+          scoreStudents: 0,
+          attendanceStudents: 0,
+        });
+      });
+
+      it('HS điểm 0, chuyên cần 0% có hạng; HS chưa có bài hoặc chỉ có buổi đã huỷ thì không', async () => {
+        const id = (k: string) => new Types.ObjectId(people[k]);
+        await grades.create([
+          { studentId: id('diem0'), classId: oid('class0'), score: 0, maxScore: 10, type: 'manual', gradedBy: oid('admin'), gradedAt: new Date() },
+        ] as never);
+        const cancelled = new Types.ObjectId();
+        await grades.db.collection('sessions').insertOne({ _id: cancelled, status: 'cancelled', classId: oid('class0') });
+        await grades.db.collection('attendances').insertMany([
+          { sessionId: new Types.ObjectId(), studentId: id('vang'), status: 'absent' },
+          { sessionId: cancelled, studentId: id('huy'), status: 'present' },
+        ]);
+
+        const res = await board();
+        expect(res.score.map((r: Row) => [r.studentName, r.rank, r.averageScore])).toEqual([['diem0', 1, 0]]);
+        expect(res.attendance.map((r: Row) => [r.studentName, r.rank, r.attendanceRate])).toEqual([['vang', 1, 0]]);
+        expect(res.summary).toMatchObject({ totalStudents: 2, scoreStudents: 1, attendanceStudents: 1 });
+
+        const teacher = await http()
+          .get(`/grades/leaderboard/teacher?classId=${ids.class0}`)
+          .set(as('teacherB'))
+          .expect(200);
+        expect(teacher.body.score.map((r: Row) => r.studentName)).toEqual(['diem0']);
+        expect(teacher.body.attendance.map((r: Row) => r.studentName)).toEqual(['vang']);
+
+        // HS thấy bảng nhưng không thấy số bài của bạn.
+        const pub = await board('moi');
+        expect(Object.keys(pub.score[0]).sort()).toEqual(['averageScore', 'isMe', 'rank', 'studentName']);
+        const ranks = async (k: string) => {
+          const { body } = await http().get('/grades/leaderboard/my-rank').set(as(k)).expect(200);
+          return [body.scoreRank, body.attendanceRank];
+        };
+        expect(await ranks('diem0')).toEqual([1, null]);
+        expect(await ranks('vang')).toEqual([null, 1]);
+        expect(await ranks('moi')).toEqual([null, null]);
+        expect(await ranks('huy')).toEqual([null, null]);
+      });
     });
   });
 });

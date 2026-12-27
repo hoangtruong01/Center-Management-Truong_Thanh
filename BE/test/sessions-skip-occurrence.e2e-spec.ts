@@ -227,13 +227,255 @@ describe('Sessions: nghỉ buổi trong lịch cố định (e2e)', () => {
       expect(await cancelNotes(res.body._id)).toHaveLength(3);
     });
 
-    it('ô có buổi pending → huỷ nhưng không báo (buổi chưa được duyệt)', async () => {
+    it('ô có buổi pending → huỷ và vẫn báo, vì HS đang thấy ô lịch cố định', async () => {
       const date = day(5);
       const seeded = await seedSession(date, 'pending');
       const res = await skip(valid(date)).expect(201);
       expect(res.body._id).toBe(seeded._id.toString());
       expect(res.body.status).toBe('cancelled');
-      expect(await cancelNotes(res.body._id)).toHaveLength(0);
+      expect(await cancelNotes(res.body._id)).toHaveLength(3);
+    });
+
+    it.each([
+      ['giờ của ô', 40, SLOT],
+      ['giờ của buổi', 41, '18:30'],
+    ])(
+      'buổi đã xê dịch trong ô (18:30-20:00), gửi %s → huỷ đúng buổi đó, không tạo thêm',
+      async (_, n, startTime) => {
+        const date = day(n);
+        const seeded = await sessions.create({
+          classId: new Types.ObjectId(ids.class1),
+          startTime: vnDateTime(date, '18:30'),
+          endTime: vnDateTime(date, '20:00'),
+          status: 'approved',
+          type: 'regular',
+        });
+        // Gọi 2 lần: lần sau trả lại buổi đã nghỉ.
+        for (const res of [
+          await skip({ ...valid(date), startTime }),
+          await skip({ ...valid(date), startTime }),
+        ]) {
+          expect([res.status, res.body._id, res.body.status]).toEqual([
+            201,
+            String(seeded._id),
+            'cancelled',
+          ]);
+        }
+        expect(
+          await sessions.countDocuments({ classId: ids.class1, dateKey: date }),
+        ).toBe(1);
+        const notes = await cancelNotes(String(seeded._id));
+        expect(notes).toHaveLength(3);
+        expect(notes[0].body).toContain('18:30–20:00');
+      },
+    );
+
+    it('GV đang xin dời trong ô (18:00 sang 18:30) → huỷ, báo HS, PH, GV theo giờ của ô', async () => {
+      const date = day(43);
+      const seeded = await seedSession(date, 'approved');
+      const asked = await http()
+        .patch(`/sessions/${String(seeded._id)}`)
+        .set(as('teacher'))
+        .send({
+          startTime: vnDateTime(date, '18:30').toISOString(),
+          endTime: vnDateTime(date, '20:00').toISOString(),
+        })
+        .expect(200);
+      expect(asked.body.status).toBe('pending');
+      const res = await skip(valid(date)).expect(201);
+      expect(res.body).toMatchObject({ _id: String(seeded._id), status: 'cancelled' });
+      const notes = await cancelNotes(res.body._id);
+      expect(notes.map((n) => String(n.userId)).sort()).toEqual(
+        [ids.student, ids.parent, ids.teacher].sort(),
+      );
+      for (const n of notes) expect(n.body).toContain('nghỉ buổi 18:00–19:30');
+    });
+
+    it.each([
+      ['qua nửa đêm', '22:00', '00:30'],
+      ['gõ nhầm giờ kết thúc', '18:00', '08:00'],
+    ])(
+      'ô %s (%s-%s): vẫn cho nghỉ được, gọi lại không tạo thêm',
+      async (_, startTime, endTime) => {
+        const c = await app.get<Model<ClassDocument>>(getModelToken(ClassEntity.name)).create({
+          name: 'Lớp đêm',
+          teacherId: new Types.ObjectId(ids.teacher),
+          studentIds: [new Types.ObjectId(ids.student)],
+          schedule: [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({ dayOfWeek, startTime, endTime })),
+        });
+        const classId = String(c._id);
+        const body = { ...valid(day(3)), classId, startTime };
+        const first = await skip(body).expect(201);
+        expect(first.body.status).toBe('cancelled');
+        expect((await skip(body).expect(201)).body._id).toBe(first.body._id);
+        expect(await sessions.countDocuments({ classId })).toBe(1);
+        expect(await cancelNotes(first.body._id)).toHaveLength(3);
+      },
+    );
+
+    describe('lớp có 2 ca liền nhau (18:00-19:30, 19:30-21:00)', () => {
+      let lop: string;
+      const add = async (n: number, from: string, to: string, status = 'approved') =>
+        String(
+          (
+            await sessions.create({
+              classId: new Types.ObjectId(lop),
+              startTime: vnDateTime(day(n), from),
+              endTime: vnDateTime(day(n), to),
+              status,
+              type: 'regular',
+            })
+          )._id,
+        );
+      const statusOf = async (id: string) => (await sessions.findById(id).lean())!.status;
+      const skipAt = (n: number, startTime: string) =>
+        skip({ ...valid(day(n)), classId: lop, startTime });
+      const countOn = (n: number) => sessions.countDocuments({ classId: lop, dateKey: day(n) });
+
+      beforeAll(async () => {
+        const c = await app.get<Model<ClassDocument>>(getModelToken(ClassEntity.name)).create({
+          name: 'Lý 9',
+          teacherId: new Types.ObjectId(ids.teacher),
+          studentIds: [new Types.ObjectId(ids.student)],
+          schedule: [0, 1, 2, 3, 4, 5, 6].flatMap((dayOfWeek) => [
+            { dayOfWeek, startTime: '18:00', endTime: '19:30' },
+            { dayOfWeek, startTime: '19:30', endTime: '21:00' },
+          ]),
+        });
+        lop = c._id.toString();
+      });
+
+      it('ca sau lấn sang ca đầu vài phút: cho nghỉ ca đầu không động tới ca sau', async () => {
+        const late = await add(2, '19:20', '20:50');
+        const res = await skipAt(2, '18:00').expect(201);
+        expect(res.body._id).not.toBe(late);
+        expect(res.body.startTime).toBe(vnDateTime(day(2), '18:00').toISOString());
+        expect(await statusOf(late)).toBe('approved');
+        // Rồi cho nghỉ ca sau: đúng buổi đã xê dịch, không tạo thêm.
+        expect((await skipAt(2, '19:30').expect(201)).body._id).toBe(late);
+        expect(await countOn(2)).toBe(2);
+      });
+
+      it('ca đầu dời muộn 10 phút: cho nghỉ ca sau không động tới ca đầu; gọi lại ca đầu trả đúng buổi', async () => {
+        const first = await add(3, '18:10', '19:40');
+        const second = await add(3, '19:40', '21:00');
+        expect((await skipAt(3, '19:30').expect(201)).body._id).toBe(second);
+        expect(await statusOf(first)).toBe('approved');
+        expect((await skipAt(3, '18:00').expect(201)).body._id).toBe(first);
+        expect((await skipAt(3, '18:00').expect(201)).body._id).toBe(first);
+        expect(await countOn(3)).toBe(2);
+      });
+
+      describe('ca đầu dời lấn ca sau hơn nửa (18:50-20:20)', () => {
+        const shift = async (n: number) => {
+          const id = await add(n, '18:00', '19:30');
+          const res = await http()
+            .patch(`/sessions/${id}`)
+            .set(as('admin'))
+            .send({
+              startTime: vnDateTime(day(n), '18:50').toISOString(),
+              endTime: vnDateTime(day(n), '20:20').toISOString(),
+            })
+            .expect(200);
+          expect(res.body.fixedStart).toBe(vnDateTime(day(n), '18:00').toISOString());
+          return id;
+        };
+
+        it('cho nghỉ ca sau: ca đầu vẫn học, ca sau có buổi nghỉ riêng; cho nghỉ ca đầu thì đúng buổi đó', async () => {
+          const first = await shift(9);
+          const res = await skipAt(9, '19:30').expect(201);
+          expect(res.body._id).not.toBe(first);
+          expect(res.body.startTime).toBe(vnDateTime(day(9), '19:30').toISOString());
+          expect(await statusOf(first)).toBe('approved');
+          expect((await skipAt(9, '19:30').expect(201)).body._id).toBe(res.body._id);
+          expect((await skipAt(9, '18:00').expect(201)).body._id).toBe(first);
+          expect(await countOn(9)).toBe(2);
+        });
+
+        it('ca đầu đã nghỉ từ trước: cho nghỉ ca sau vẫn ghi buổi nghỉ và báo', async () => {
+          const first = await shift(10);
+          await skipAt(10, '18:00').expect(201);
+          const res = await skipAt(10, '19:30').expect(201);
+          expect(res.body._id).not.toBe(first);
+          expect(await cancelNotes(res.body._id)).toHaveLength(3);
+        });
+      });
+
+      it('buổi cũ chưa ghi ô gốc: tính theo ca giao giờ nhiều nhất như trước', async () => {
+        const id = await add(11, '18:50', '20:20');
+        await sessions.collection.updateOne(
+          { _id: new Types.ObjectId(id) },
+          { $unset: { fixedStart: 1 } },
+        );
+        expect((await skipAt(11, '19:30').expect(201)).body._id).toBe(id);
+      });
+
+      it('ô có cả buổi đúng giờ và buổi xê dịch đang mở: nghỉ cả hai, mỗi buổi báo một lần', async () => {
+        const exact = await add(4, '18:00', '18:40');
+        const shifted = await add(4, '18:45', '19:25');
+        const next = await add(4, '19:30', '21:00');
+        expect((await skipAt(4, '18:00').expect(201)).body._id).toBe(exact);
+        expect([await statusOf(exact), await statusOf(shifted), await statusOf(next)]).toEqual([
+          'cancelled',
+          'cancelled',
+          'approved',
+        ]);
+        expect(await cancelNotes(exact)).toHaveLength(3);
+        expect(await cancelNotes(shifted)).toHaveLength(3);
+      });
+
+      it('buổi đúng giờ đã nghỉ, buổi xê dịch còn mở: nghỉ nốt buổi còn mở', async () => {
+        await add(5, '18:00', '19:30', 'cancelled');
+        const shifted = await add(5, '18:20', '19:30');
+        expect((await skipAt(5, '18:00').expect(201)).body._id).toBe(shifted);
+        expect(await statusOf(shifted)).toBe('cancelled');
+        expect(await countOn(5)).toBe(2);
+      });
+
+      it('buổi xê dịch đã điểm danh → 409, không tạo buổi nghỉ', async () => {
+        const shifted = await add(6, '18:20', '19:30');
+        await attendance.create({
+          sessionId: new Types.ObjectId(shifted),
+          studentId: new Types.ObjectId(ids.student),
+          status: 'present',
+        });
+        const res = await skipAt(6, '18:00').expect(409);
+        expect(res.body.code).toBe('SESSION_ALREADY_HELD');
+        expect(await countOn(6)).toBe(1);
+      });
+
+      it('buổi vừa bị dời khỏi ô đúng lúc cho nghỉ: buổi đã dời vẫn học, ô cũ nghỉ', async () => {
+        const id = await add(7, '18:00', '19:30');
+        const real = sessions.findOneAndUpdate.bind(sessions);
+        jest.spyOn(sessions, 'findOneAndUpdate').mockImplementationOnce(((...args: any[]) => ({
+          exec: async () => {
+            await sessions.updateOne(
+              { _id: id },
+              { startTime: vnDateTime(day(8), '08:00'), endTime: vnDateTime(day(8), '09:30') },
+            );
+            return (real as any)(...args).exec();
+          },
+        })) as never);
+        const res = await skipAt(7, '18:00').expect(201);
+        jest.restoreAllMocks();
+        expect(res.body).toMatchObject({ status: 'cancelled' });
+        expect(res.body._id).not.toBe(id);
+        expect(await statusOf(id)).toBe('approved');
+      });
+    });
+
+    it('buổi thường ngoài ô cố định → 400, buổi giữ nguyên', async () => {
+      const date = day(42);
+      const extra = await sessions.create({
+        classId: new Types.ObjectId(ids.class1),
+        startTime: vnDateTime(date, '08:00'),
+        endTime: vnDateTime(date, '09:30'),
+        status: 'approved',
+        type: 'regular',
+      });
+      const res = await skip({ ...valid(date), startTime: '08:00' }).expect(400);
+      expect(res.body.code).toBe('SESSION_NOT_IN_SCHEDULE');
+      expect((await sessions.findById(extra._id).lean())!.status).toBe('approved');
     });
 
     it('buổi đã bắt đầu → 409 "Buổi đã diễn ra, không cho nghỉ được"', async () => {
@@ -243,6 +485,55 @@ describe('Sessions: nghỉ buổi trong lịch cố định (e2e)', () => {
         message: 'Buổi đã diễn ra, không cho nghỉ được',
       });
       expect(await slotSessions(day(-1))).toHaveLength(0);
+    });
+
+    it('buổi đã xê dịch và đã bắt đầu → 409, buổi giữ nguyên', async () => {
+      const date = day(-1);
+      const past = await sessions.create({
+        classId: new Types.ObjectId(ids.class1),
+        startTime: vnDateTime(date, '18:30'),
+        endTime: vnDateTime(date, '20:00'),
+        status: 'approved',
+        type: 'regular',
+      });
+      const res = await skip({ ...valid(date), startTime: '18:30' }).expect(409);
+      expect(res.body.code).toBe('SESSION_ALREADY_HELD');
+      expect((await sessions.findById(past._id).lean())!.status).toBe('approved');
+      await past.deleteOne();
+    });
+
+    it('admin khác vừa cho nghỉ xong: giữ lý do của họ, không báo lại', async () => {
+      const date = day(12);
+      const seeded = await seedSession(date, 'approved');
+      const real = sessions.findOneAndUpdate.bind(sessions);
+      jest.spyOn(sessions, 'findOneAndUpdate').mockImplementationOnce(((...args: any[]) => ({
+        exec: async () => {
+          await sessions.updateOne(
+            { _id: seeded._id },
+            { status: 'cancelled', cancelReason: 'Mất điện' },
+          );
+          return (real as any)(...args).exec();
+        },
+      })) as never);
+      const res = await skip(valid(date)).expect(201);
+      jest.restoreAllMocks();
+      expect(res.body).toMatchObject({ _id: String(seeded._id), cancelReason: 'Mất điện' });
+      expect(await cancelNotes(res.body._id)).toHaveLength(0);
+    });
+
+    it('ô vừa có buổi đúng lúc đang ghi: cho nghỉ chính buổi đó', async () => {
+      const date = day(13);
+      let seeded = '';
+      jest.spyOn(sessions, 'updateOne').mockImplementationOnce((() => ({
+        exec: async () => {
+          seeded = String((await seedSession(date, 'approved'))._id);
+          throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
+        },
+      })) as never);
+      const res = await skip(valid(date)).expect(201);
+      jest.restoreAllMocks();
+      expect(res.body).toMatchObject({ _id: seeded, status: 'cancelled' });
+      expect(await slotSessions(date)).toHaveLength(1);
     });
 
     it('buổi đã có bản ghi điểm danh → 409, buổi giữ nguyên', async () => {

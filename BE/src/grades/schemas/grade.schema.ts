@@ -59,5 +59,27 @@ export const GradeSchema = SchemaFactory.createForClass(Grade);
 
 // Indexes
 GradeSchema.index({ studentId: 1, assignmentId: 1 });
+/**
+ * DAT-05: mỗi HS 1 điểm cho một bài tập, 1 điểm cho một bảng điểm. Dữ liệu cũ phải chạy
+ * `npm run grades:dedupe` trước khi tạo index. Điểm nhập tay lẻ (không có 2 id này) không bị giới hạn.
+ */
+export const GRADE_ASSIGNMENT_INDEX_NAME = 'uniq_grade_assignment_student';
+export const GRADE_SHEET_INDEX_NAME = 'uniq_grade_sheet_student';
+GradeSchema.index(
+  { assignmentId: 1, studentId: 1 },
+  {
+    name: GRADE_ASSIGNMENT_INDEX_NAME,
+    unique: true,
+    partialFilterExpression: { assignmentId: { $type: 'objectId' } },
+  },
+);
+GradeSchema.index(
+  { gradingSheetId: 1, studentId: 1 },
+  {
+    name: GRADE_SHEET_INDEX_NAME,
+    unique: true,
+    partialFilterExpression: { gradingSheetId: { $type: 'objectId' } },
+  },
+);
 GradeSchema.index({ assignmentId: 1 });
 GradeSchema.index({ studentId: 1, gradedAt: -1 });
