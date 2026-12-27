@@ -1487,6 +1487,7 @@ export class PaymentsService {
     return paginate(
       this.allPaymentsQuery(query).and([
         await this.paymentBranch(query.branchId),
+        query.status ? { status: { $in: query.status } } : {},
         await this.paymentSearch(query.q),
       ]),
       query,

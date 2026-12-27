@@ -5,10 +5,11 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Model, Types } from 'mongoose';
 import request from 'supertest';
 import * as bcrypt from 'bcrypt';
+import * as ExcelJS from 'exceljs';
 import { AppModule } from '../src/app.module';
 import { AppValidationPipe } from '../src/common/validation';
 import { RevenueService } from '../src/finance/revenue.service';
-import { vnDateTime } from '../src/utils/vn-time';
+import { addDaysToDateKey, vnDateKey, vnDateTime } from '../src/utils/vn-time';
 
 /**
  * CLS-08, trang học phí của admin.
@@ -187,6 +188,46 @@ describe('Trang học phí của admin (CLS-08, e2e)', () => {
       status: 'active',
     });
 
+    // Nợ quá hạn: đã qua hết ngày đến hạn theo giờ Việt Nam. Không khoản nào có financialSnapshot.
+    const today = vnDateKey(new Date());
+    const yesterday = vnDateTime(addDaysToDateKey(today, -1), '23:59');
+    const debt = (
+      n: number,
+      requestId: number,
+      classId: number,
+      finalAmount: number,
+      extra: Record<string, unknown> = {},
+    ) => ({
+      _id: oid(n),
+      classPaymentRequestId: oid(requestId),
+      classId: oid(classId),
+      studentId: oid(USER.inQ1),
+      studentName: 'Nguyễn Thị Em',
+      className: 'Toán 9A',
+      title: 'Học phí',
+      baseAmount: 500_000,
+      finalAmount,
+      dueDate: yesterday,
+      status: 'pending',
+      ...extra,
+    });
+    await insert('StudentPaymentRequest', [
+      debt(0x501, 0x401, CLASS.q1, 1),
+      debt(0x502, 0x401, CLASS.q1, 10, { status: 'overdue' }),
+      debt(0x503, 0x402, CLASS.q1, 7, { status: 'paid' }),
+      debt(0x504, 0x402, CLASS.q1, 7, { status: 'cancelled' }),
+      debt(0x505, 0x402, CLASS.q1, 7, { dueDate: vnDateTime(today, '00:00') }),
+      debt(0x506, 0x402, CLASS.q1, 7, { dueDate: undefined }),
+      // Khoản đã huỷ mà còn sót dòng của học sinh.
+      debt(0x507, 0x403, CLASS.q1, 7),
+      debt(0x508, 0x404, CLASS.q1Archived, 100),
+      debt(0x509, 0x405, CLASS.dongDa, 1_000),
+      debt(0x50a, 0x406, CLASS.noBranch, 10_000),
+      debt(0x50b, 0x407, CLASS.deleted, 100_000),
+      // Miễn phí hoàn toàn: không phải khoản còn nợ.
+      debt(0x50c, 0x408, CLASS.q1Legacy, 0),
+    ]);
+
     const pay = (
       n: number,
       student: number,
@@ -254,7 +295,7 @@ describe('Trang học phí của admin (CLS-08, e2e)', () => {
 
   describe('GET /payment-requests/class/summary', () => {
     const summary = (params: Params = {}) =>
-      read('/payment-requests/class/summary', params);
+      read<Record<string, number>>('/payment-requests/class/summary', params);
 
     /** Cách fe/app/admin/payments/page.tsx tính bốn thẻ từ danh sách không chia trang. */
     const webCards = async (keep: (r: Row) => boolean = () => true) => {
@@ -275,6 +316,16 @@ describe('Trang học phí của admin (CLS-08, e2e)', () => {
         classCount: classes.length,
       };
     };
+    /** Phần web đang tự cộng. */
+    const cards = async (params: Params = {}) => {
+      const { requestCount, totalCollected, unpaidCount, classCount } =
+        await summary(params);
+      return { requestCount, totalCollected, unpaidCount, classCount };
+    };
+    const overdue = async (params: Params = {}) => {
+      const { overdueRequestCount, overdueAmount } = await summary(params);
+      return [overdueRequestCount, overdueAmount];
+    };
     const webSearch = (typed: string) => (r: Row) => {
       const q = typed.toLowerCase();
       return (
@@ -285,7 +336,7 @@ describe('Trang học phí của admin (CLS-08, e2e)', () => {
     };
 
     it('Không lọc: bốn số bằng cách web đang tính', async () => {
-      const result = await summary();
+      const result = await cards();
       expect(result).toEqual(await webCards());
       expect(result).toEqual({
         requestCount: 7,
@@ -295,19 +346,19 @@ describe('Trang học phí của admin (CLS-08, e2e)', () => {
       });
       // Bộ lọc để trống coi như không gửi.
       const blank = { q: '', classId: '', branchId: '' };
-      expect(await summary(blank)).toEqual(result);
+      expect(await summary(blank)).toEqual(await summary());
     });
 
     it.each(['tháng 1', 'VĂN', 'Toán 9', 'sách', 'không có'])(
       'Tìm "%s": bằng cách web đang tính',
       async (q) => {
-        expect(await summary({ q })).toEqual(await webCards(webSearch(q)));
+        expect(await cards({ q })).toEqual(await webCards(webSearch(q)));
       },
     );
 
     it('Lọc theo lớp: bằng cách web đang tính', async () => {
       const classId = id(CLASS.q1);
-      expect(await summary({ classId })).toEqual(
+      expect(await cards({ classId })).toEqual(
         await webCards((r) => r.classId?._id === classId),
       );
     });
@@ -318,17 +369,50 @@ describe('Trang học phí của admin (CLS-08, e2e)', () => {
         totalCollected: 0,
         unpaidCount: 0,
         classCount: 4,
+        overdueRequestCount: 0,
+        overdueAmount: 0,
       });
     });
 
+    it('Nợ quá hạn: không lọc thì bằng báo cáo công nợ, kể cả khoản không có snapshot', async () => {
+      const report = await get('admin', '/reports/tuition-debt.xlsx')
+        .buffer(true)
+        .parse((res, cb) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => cb(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(report.body as unknown as ArrayBuffer);
+      const cells: string[] = [];
+      wb.eachSheet((ws) =>
+        ws.eachRow((row) => row.eachCell((c) => cells.push(c.text))),
+      );
+      const [, total] = cells
+        .map((t) => /Tổng nợ quá hạn: ([\d.]+)đ/.exec(t))
+        .find((m) => m)!;
+      expect(await overdue()).toEqual([5, 111_111]);
+      expect(Number(total.replace(/\./g, ''))).toBe(111_111);
+    });
+
+    it('Nợ quá hạn theo cùng bộ lọc với các số khác', async () => {
+      expect(await overdue({ branchId: id(BRANCH.q1) })).toEqual([2, 111]);
+      expect(await overdue({ branchId: id(BRANCH.dongDa) })).toEqual([
+        1, 1_000,
+      ]);
+      expect(await overdue({ classId: id(CLASS.q1) })).toEqual([1, 11]);
+      expect(await overdue({ q: 'tháng 1' })).toEqual([4, 101_111]);
+    });
+
     it('Lọc cơ sở: theo cơ sở hiện tại của lớp, gồm cả lớp đã lưu trữ', async () => {
-      expect(await summary({ branchId: id(BRANCH.q1) })).toEqual({
+      expect(await cards({ branchId: id(BRANCH.q1) })).toEqual({
         requestCount: 4,
         totalCollected: 4_500_101,
         unpaidCount: 16,
         classCount: 4,
       });
-      expect(await summary({ branchId: id(BRANCH.dongDa) })).toEqual({
+      expect(await cards({ branchId: id(BRANCH.dongDa) })).toEqual({
         requestCount: 1,
         totalCollected: 401_000,
         unpaidCount: 7,
@@ -510,6 +594,20 @@ describe('Trang học phí của admin (CLS-08, e2e)', () => {
       ]);
     });
 
+    it('Lọc theo một hoặc nhiều trạng thái', async () => {
+      const other = [0x309].map(id);
+      expect(await found({ status: 'failed' })).toEqual(other);
+      expect(await found({ status: 'failed,pending' })).toEqual(other);
+      expect(await found({ status: 'pending,init' })).toEqual([]);
+      expect(await found({ status: 'success,failed' })).toHaveLength(16);
+      expect(await found({ status: '' })).toHaveLength(16);
+      expect(
+        await found({ status: 'success', branchId: id(BRANCH.dongDa) }),
+      ).toEqual([0x302, 0x306].map(id));
+      // Cách gọi cũ vẫn không nhận tham số này.
+      await get('admin', PATH, { status: 'success' }).expect(400);
+    });
+
     it('Tham số sai: 400; không phải admin: 403', async () => {
       const wrong: Params[] = [
         { sort: 'amount' },
@@ -517,7 +615,9 @@ describe('Trang học phí của admin (CLS-08, e2e)', () => {
         { from: '2026-02-30' },
         { from: '2026-03-11', to: '2026-03-10' },
         { limit: 201 },
-        { status: 'success' },
+        { status: 'linh-tinh' },
+        { status: 'success,' },
+        { trangThai: 'success' },
       ];
       for (const params of wrong) {
         await get('admin', PATH, { page: 1, ...params }).expect(400);

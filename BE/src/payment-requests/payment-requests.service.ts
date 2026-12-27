@@ -62,6 +62,9 @@ export interface ClassPaymentSummary {
   unpaidCount: number;
   /** Mọi lớp chưa lưu trữ, không theo bộ lọc. */
   classCount: number;
+  /** Số khoản thu còn học sinh nợ quá hạn. */
+  overdueRequestCount: number;
+  overdueAmount: number;
 }
 
 /** FIN-03: cùng Idempotency-Key trong khoảng này thì trả lại khoản đã tạo. */
@@ -420,9 +423,14 @@ export class PaymentRequestsService {
     query: ClassPaymentSummaryDto,
   ): Promise<ClassPaymentSummary> {
     const filter = await this.classRequestSearch(query);
-    const [[totals], classCount] = await Promise.all([
+    const [[totals], classCount, overdue] = await Promise.all([
       this.classRequestModel
-        .aggregate<Omit<ClassPaymentSummary, 'classCount'>>([
+        .aggregate<
+          Pick<
+            ClassPaymentSummary,
+            'requestCount' | 'totalCollected' | 'unpaidCount'
+          >
+        >([
           { $match: filter },
           {
             $group: {
@@ -444,10 +452,17 @@ export class PaymentRequestsService {
         ])
         .exec(),
       this.classModel.countDocuments(NOT_ARCHIVED).exec(),
+      this.classRequestModel
+        .distinct('_id', filter)
+        .exec()
+        .then((ids) => overdueDebtByClassRequest(this.studentRequestModel, ids)),
     ]);
+    const debts = [...overdue.values()].filter((amount) => amount > 0);
     return {
       ...(totals ?? { requestCount: 0, totalCollected: 0, unpaidCount: 0 }),
       classCount,
+      overdueRequestCount: debts.length,
+      overdueAmount: debts.reduce((sum, amount) => sum + amount, 0),
     };
   }
 

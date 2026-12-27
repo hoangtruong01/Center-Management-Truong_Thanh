@@ -1,6 +1,6 @@
 # Triển khai Đợt 6
 
-> Trạng thái: **đã deploy 27/12/2026** (`93e7963`). Riêng phần trang học phí của admin (`/payments/admin/all?page`, `/payment-requests/class/summary`) **chưa deploy**; chủ dự án cho phép riêng thì mới deploy.
+> Trạng thái: **đã deploy 27/12/2026** (`93e7963`). Riêng phần trang học phí của admin (`/payments/admin/all?page`, `/payment-requests/class/summary`) và `ungradedCount` trong `GET /assignments` **chưa deploy**; chủ dự án cho phép riêng thì mới deploy.
 >
 > Task trong đợt (BE): PLT-07 (chỉ `GET /health`), CLS-08 (danh sách lớn chia trang). Làm sau khi xong [Đợt 5](deploy-dot-5.md).
 
@@ -38,7 +38,8 @@ Backend trước, web và mobile sau. Bản web và mobile đang chạy vẫn d�
 ## Ghi chú nội bộ (cho dev)
 
 - Các danh sách có thêm cách gọi theo trang (`?page&limit&q&sort`): `/users`, `/classes`, `/sessions`, `/branches`, `/incidents`, `/payments/my`, `/payment-requests/class`, `/payments/admin/all`. Không gửi `page` thì trả như trước, thêm header `X-Deprecated-Unpaged: true`. Khi mọi client đã gửi `page` mới bỏ cách gọi cũ.
-- `GET /payment-requests/class/summary` (Admin) trả bốn con số ở đầu trang học phí, tính ở server. Khoản đã huỷ không được cộng.
+- `GET /payment-requests/class/summary` (Admin) trả bốn con số ở đầu trang học phí, số khoản thu và số tiền quá hạn, tính ở server. Khoản đã huỷ không được cộng.
+- `GET /assignments` có thêm `ungradedCount` ở từng bài: số bài đã nộp mà chưa chấm.
 - `/sessions` có `page`: admin xem cả trung tâm mà không gửi `from`, `to` thì chỉ nhận 30 ngày kể từ hôm nay.
 - Quay về bản backend cũ: không cần dọn gì trên database, nhưng bản web, app đã gọi theo trang sẽ không đọc được danh sách.
 - `GET /health` công khai. Database không trả lời trong 2 giây thì trả 503 `{"status":"unavailable","commit":...}`.
