@@ -16,6 +16,7 @@ import { PaymentRequestsService } from './payment-requests.service';
 import { CreateClassPaymentRequestDto } from './dto/create-class-payment-request.dto';
 import { RejectExceptionDto } from './dto/reject-exception.dto';
 import { ListClassPaymentRequestsDto } from './dto/list-class-payment-requests.dto';
+import { ClassPaymentSummaryDto } from './dto/class-payment-summary.dto';
 import { PagedQuery } from '../common/pagination/page-query';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -60,6 +61,12 @@ export class PaymentRequestsController {
       classId,
       includeCancelled === 'true',
     );
+  }
+
+  @Get('class/summary')
+  @Roles(UserRole.Admin)
+  getClassPaymentSummary(@Query() query: ClassPaymentSummaryDto) {
+    return this.service.getClassPaymentSummary(query);
   }
 
   @Get('class/:classRequestId/students')

@@ -25,7 +25,8 @@ import {
   AdminPaymentsQueryDto,
 } from './dto/payment.dto';
 import { ListMyPaymentsDto } from './dto/list-my-payments.dto';
-import { PagedQuery } from '../common/pagination/page-query';
+import { ListAllPaymentsDto } from './dto/list-all-payments.dto';
+import { PagedQuery, UnpagedQuery } from '../common/pagination/page-query';
 import type { PayosWebhook } from './gateways/payos.gateway';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -147,7 +148,11 @@ export class PaymentsController {
   @Get('admin/all')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.Admin)
-  async getAllPayments(@Query() query: AdminPaymentsQueryDto) {
+  async getAllPayments(
+    @PagedQuery(ListAllPaymentsDto) paged: ListAllPaymentsDto | undefined,
+    @UnpagedQuery(AdminPaymentsQueryDto) query: AdminPaymentsQueryDto,
+  ) {
+    if (paged) return this.paymentsService.getAllPaymentsPage(paged);
     return this.paymentsService.getAllPayments(query);
   }
 

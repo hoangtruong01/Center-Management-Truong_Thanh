@@ -1,6 +1,6 @@
 # Triển khai Đợt 5 (Sprint 2, phần làm sau Đợt 4)
 
-> Trạng thái: **đã deploy 27/12/2026** (`219ddfa`). Riêng `studentId` của `PATCH /notifications/read-all` và `DELETE /notifications` (`e5ef416`) lên ở lượt sau.
+> Trạng thái: **đã deploy 27/12/2026** (`219ddfa`). Riêng `studentId` của `PATCH /notifications/read-all` và `DELETE /notifications` (`e5ef416`) lên ở lượt sau cùng ngày (`7cd748c`).
 >
 > **Bắt buộc làm đủ các bước trên database ở mục 1 trước khi nhập dữ liệu thật.**
 >

@@ -17,6 +17,11 @@ export function branchIdVariants(
     : [asString];
 }
 
+/** Điều kiện `branchId` thuộc cơ sở này cho find(), khớp cả 2 dạng lưu. Không dùng được index. */
+export const inBranch = (branchId: string) => ({
+  $expr: { $eq: [{ $toString: '$branchId' }, branchId.toLowerCase()] },
+});
+
 /**
  * So sánh 2 mã bất kể dạng chuỗi, ObjectId hay document đã populate.
  * Dùng bản chung của bộ kiểm quyền: bản cũ ở đây dùng String(object) nên 2 document

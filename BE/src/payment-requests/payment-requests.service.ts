@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { NOT_ARCHIVED, assertNotArchived } from '../common/archive/archive';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { FilterQuery, Model, Types } from 'mongoose';
 import {
   ClassPaymentRequest,
   ClassPaymentRequestDocument,
@@ -25,8 +25,10 @@ import {
   MIN_PAYMENT_AMOUNT,
 } from './dto/create-class-payment-request.dto';
 import { ListClassPaymentRequestsDto } from './dto/list-class-payment-requests.dto';
+import { ClassPaymentSummaryDto } from './dto/class-payment-summary.dto';
 import { Page, paginate } from '../common/pagination/page-query';
 import { searchIn } from '../common/pagination/search';
+import { inBranch } from '../utils/branch-id';
 import { vnMonthKey } from '../utils/vn-time';
 import {
   isOverdueDebt,
@@ -51,6 +53,16 @@ const CANCELLABLE_STUDENT_STATUSES = [
   StudentPaymentRequestStatus.PENDING,
   StudentPaymentRequestStatus.OVERDUE,
 ];
+
+/** Các con số ở đầu trang học phí của admin. */
+export interface ClassPaymentSummary {
+  requestCount: number;
+  totalCollected: number;
+  /** Số lượt học sinh chưa trả, không phải số tiền. */
+  unpaidCount: number;
+  /** Mọi lớp chưa lưu trữ, không theo bộ lọc. */
+  classCount: number;
+}
 
 /** FIN-03: cùng Idempotency-Key trong khoảng này thì trả lại khoản đã tạo. */
 const IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000;
@@ -340,18 +352,41 @@ export class PaymentRequestsService {
     return { classRequest, studentCount: studentRequests.length };
   }
 
-  private classRequestQuery(classId?: string, includeCancelled = false) {
+  private classRequestFilter(
+    classId?: string,
+    includeCancelled = false,
+  ): FilterQuery<ClassPaymentRequestDocument> {
     const statuses = [
       ClassPaymentRequestStatus.ACTIVE,
       ClassPaymentRequestStatus.PENDING_EXCEPTION,
       ...(includeCancelled ? [ClassPaymentRequestStatus.CANCELLED] : []),
     ];
-    const query: any = { status: { $in: statuses } };
-    if (classId) {
-      query.classId = new Types.ObjectId(classId);
-    }
+    return {
+      status: { $in: statuses },
+      ...(classId ? { classId: new Types.ObjectId(classId) } : {}),
+    };
+  }
+
+  /** Bộ lọc chung của danh sách theo trang và các con số tổng. Tính cả lớp đã lưu trữ. */
+  private async classRequestSearch(
+    { classId, branchId, q }: ClassPaymentSummaryDto,
+    includeCancelled = false,
+  ): Promise<FilterQuery<ClassPaymentRequestDocument>> {
+    const classesInBranch = branchId
+      ? await this.classModel.distinct('_id', inBranch(branchId)).exec()
+      : undefined;
+    return {
+      $and: [
+        this.classRequestFilter(classId, includeCancelled),
+        searchIn(q, ['title', 'className', 'classSubject']),
+        classesInBranch ? { classId: { $in: classesInBranch } } : {},
+      ],
+    };
+  }
+
+  private classRequestQuery(filter: FilterQuery<ClassPaymentRequestDocument>) {
     return this.classRequestModel
-      .find(query)
+      .find(filter)
       .populate('classId', 'name subject')
       .populate('createdBy', 'name email')
       .populate('cancelledBy', 'name');
@@ -362,8 +397,7 @@ export class PaymentRequestsService {
     includeCancelled = false,
   ): Promise<ClassPaymentRequest[]> {
     const requests = await this.classRequestQuery(
-      classId,
-      includeCancelled,
+      this.classRequestFilter(classId, includeCancelled),
     ).sort({ createdAt: -1 });
     await this.applyLiveOverdue(requests);
     return requests;
@@ -374,13 +408,47 @@ export class PaymentRequestsService {
   ): Promise<Page<ClassPaymentRequest>> {
     const page = await paginate(
       this.classRequestQuery(
-        query.classId,
-        query.includeCancelled === 'true',
-      ).and([searchIn(query.q, ['title', 'className', 'classSubject'])]),
+        await this.classRequestSearch(query, query.includeCancelled === 'true'),
+      ),
       query,
     );
     await this.applyLiveOverdue(page.items);
     return page;
+  }
+
+  async getClassPaymentSummary(
+    query: ClassPaymentSummaryDto,
+  ): Promise<ClassPaymentSummary> {
+    const filter = await this.classRequestSearch(query);
+    const [[totals], classCount] = await Promise.all([
+      this.classRequestModel
+        .aggregate<Omit<ClassPaymentSummary, 'classCount'>>([
+          { $match: filter },
+          {
+            $group: {
+              _id: null,
+              requestCount: { $sum: 1 },
+              totalCollected: { $sum: '$totalCollected' },
+              totalStudents: { $sum: '$totalStudents' },
+              paidCount: { $sum: '$paidCount' },
+            },
+          },
+          {
+            $project: {
+              _id: 0,
+              requestCount: 1,
+              totalCollected: 1,
+              unpaidCount: { $subtract: ['$totalStudents', '$paidCount'] },
+            },
+          },
+        ])
+        .exec(),
+      this.classModel.countDocuments(NOT_ARCHIVED).exec(),
+    ]);
+    return {
+      ...(totals ?? { requestCount: 0, totalCollected: 0, unpaidCount: 0 }),
+      classCount,
+    };
   }
 
   /** FIN-12: thay số nợ quá hạn đã lưu bằng số tính lúc đọc (chỉ trong bộ nhớ, không ghi DB). */
