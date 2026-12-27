@@ -9,7 +9,7 @@ import { resetSessionStores } from "./session-reset";
 import socketService from "@/lib/socket";
 import { router } from "expo-router";
 import { serverText } from "@/lib/errors";
-import { unregisterPushToken } from "@/lib/push/push";
+import { forgetPushRegistration, unregisterPushToken } from "@/lib/push/push";
 import {
   loginErrorMessage,
   loginRetryAfter,
@@ -300,6 +300,7 @@ setSessionListeners({
   },
   onSessionExpired: (message?: string) => {
     if (!useAuthStore.getState().isAuthenticated) return;
+    void forgetPushRegistration();
     resetSessionStores();
     useAuthStore.setState({
       user: null,

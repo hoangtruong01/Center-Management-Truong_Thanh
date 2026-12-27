@@ -196,6 +196,14 @@ export async function unregisterPushToken(): Promise<void> {
   await AsyncStorage.removeItem(REGISTERED_KEY).catch(() => {});
 }
 
+/**
+ * The server ended the session (password reset, account locked…) and dropped
+ * the account's push tokens with it. Forget that this phone was registered, or
+ * the next sign-in of the same person would not send the token again.
+ */
+export const forgetPushRegistration = (): Promise<void> =>
+  AsyncStorage.removeItem(REGISTERED_KEY).catch(() => {});
+
 export async function isRegisteredFor(userId: string): Promise<boolean> {
   try {
     const saved = await AsyncStorage.getItem(REGISTERED_KEY);
