@@ -26,7 +26,12 @@ import { CreateClassTransferRequestDto } from './dto/create-class-transfer-reque
 import { isObjectIdString, toIdString } from '../common/authz';
 import { isDuplicateKeyError } from '../common/mongo/duplicate-key';
 import { escapeRegex } from '../common/email-match';
-import { ListApprovalsDto, QUEUE_TYPES, QueueType } from './dto/list-approvals.dto';
+import {
+  CLOSED_STATUSES,
+  ListApprovalsDto,
+  QUEUE_TYPES,
+  QueueType,
+} from './dto/list-approvals.dto';
 
 /**
  * Yêu cầu ở trạng thái "đang duyệt" quá lâu là do máy chủ dừng giữa chừng: cho duyệt lại.
@@ -49,6 +54,20 @@ const studentBusy = () =>
       'Học sinh này đang được chuyển lớp ở một yêu cầu khác. Vui lòng duyệt xong yêu cầu đó rồi thử lại',
   });
 
+const transferDone = () =>
+  new ConflictException({
+    statusCode: 409,
+    code: 'TRANSFER_ALREADY_DONE',
+    message:
+      'Học sinh đã được chuyển sang lớp mới. Hãy bấm duyệt để hoàn tất yêu cầu này',
+  });
+
+/**
+ * Yêu cầu này đang hoặc sắp thêm HS vào lớp mới mà chưa duyệt xong. Còn cờ này khi yêu cầu về lại
+ * chờ duyệt nghĩa là lần duyệt trước dừng giữa chừng, HS có thể đang ở cả hai lớp.
+ */
+const ADDED_TO_NEW_CLASS = 'metadata.addedToNewClass';
+
 /** Chờ duyệt, hoặc đang duyệt dở nhưng đã quá hạn giữ chỗ. */
 const claimable = (): FilterQuery<ApprovalRequestDocument> => ({
   $or: [
@@ -58,6 +77,21 @@ const claimable = (): FilterQuery<ApprovalRequestDocument> => ({
       processingAt: { $lt: new Date(Date.now() - TRANSFER_CLAIM_MS) },
     },
   ],
+});
+
+const transferOf = (req: ApprovalRequest) => ({
+  studentId: req.metadata?.studentId as string,
+  fromClassId: req.metadata?.fromClassId as string,
+  toClassId: req.metadata?.toClassId as string,
+});
+
+/** Yêu cầu còn do chính lần gọi này giữ. */
+const claimOf = (
+  req: ApprovalRequestDocument,
+): FilterQuery<ApprovalRequestDocument> => ({
+  _id: req._id,
+  status: ApprovalStatus.Processing,
+  processingAt: req.processingAt,
 });
 
 type QueueRow = ApprovalRequest & {
@@ -163,7 +197,9 @@ export class ApprovalsService {
     const status = query.status ?? ApprovalStatus.Pending;
     const filter: FilterQuery<ApprovalRequestDocument> = {
       type: { $in: query.type ?? QUEUE_TYPES },
-      ...(status === 'all' ? {} : { status }),
+      ...(status === 'all'
+        ? {}
+        : { status: status === 'closed' ? { $in: CLOSED_STATUSES } : status }),
     };
     const q = query.q?.trim();
     if (q) {
@@ -396,28 +432,30 @@ export class ApprovalsService {
    * 3. processing -> approved, rồi mới gửi thông báo (gửi lỗi không làm hỏng việc duyệt).
    */
   async approveClassTransferRequest(requestId: string, adminId: string) {
-    const req = await this.claimTransfer(requestId);
-    const processingAt = req.processingAt!;
-    const claimFilter = {
-      _id: req._id,
-      status: ApprovalStatus.Processing,
-      processingAt,
-    };
-
-    const studentId = req.metadata?.studentId as string;
-    const fromClassId = req.metadata?.fromClassId as string;
-    const toClassId = req.metadata?.toClassId as string;
+    const req = await this.claimTransfer(requestId, claimable());
+    const claimFilter = claimOf(req);
+    const { studentId, fromClassId, toClassId } = transferOf(req);
 
     let result: Awaited<ReturnType<typeof this.executeTransfer>>;
     try {
-      result = await this.executeTransfer(studentId, fromClassId, toClassId);
+      result = await this.executeTransfer(
+        studentId,
+        fromClassId,
+        toClassId,
+        async () => {
+          const marked = await this.approvalModel
+            .updateOne(claimFilter, { $set: { [ADDED_TO_NEW_CLASS]: true } })
+            .exec();
+          if (marked.matchedCount === 0) throw alreadyProcessed();
+        },
+      );
     } catch (error) {
-      await this.approvalModel
-        .updateOne(claimFilter, {
-          $set: { status: ApprovalStatus.Pending },
-          $unset: { processingAt: 1 },
-        })
-        .exec();
+      // Không đọc được lớp thì coi như HS còn ở lớp mới: giữ cờ để lúc từ chối kiểm lại.
+      const leftBehind = await this.classesService
+        .transferPlaces(fromClassId, toClassId, studentId)
+        .then((places) => places.inTo)
+        .catch(() => true);
+      await this.releaseTransfer(req, !leftBehind);
       throw error;
     }
 
@@ -440,7 +478,7 @@ export class ApprovalsService {
           'metadata.conflictAtApproval': conflictCheck,
           'metadata.notifiedUsers': messages.map((m) => m.userId),
         },
-        $unset: { processingAt: 1 },
+        $unset: { processingAt: 1, [ADDED_TO_NEW_CLASS]: 1 },
         $push: {
           'metadata.auditLogs': {
             $each: [
@@ -489,12 +527,13 @@ export class ApprovalsService {
    */
   private async claimTransfer(
     requestId: string,
+    when: FilterQuery<ApprovalRequestDocument>,
   ): Promise<ApprovalRequestDocument> {
     const base = { _id: requestId, type: ApprovalType.ClassTransfer };
     const claimed = isObjectIdString(requestId)
       ? await this.approvalModel
           .findOneAndUpdate(
-            { ...base, ...claimable() },
+            { ...base, ...when },
             {
               $set: {
                 status: ApprovalStatus.Processing,
@@ -511,6 +550,22 @@ export class ApprovalsService {
     return claimed ?? this.throwNotClaimed(requestId);
   }
 
+  /** Trả yêu cầu đang giữ về chờ duyệt. */
+  private async releaseTransfer(
+    req: ApprovalRequestDocument,
+    clean: boolean,
+  ): Promise<void> {
+    await this.approvalModel
+      .updateOne(claimOf(req), {
+        $set: { status: ApprovalStatus.Pending },
+        $unset: {
+          processingAt: 1,
+          ...(clean ? { [ADDED_TO_NEW_CLASS]: 1 } : {}),
+        },
+      })
+      .exec();
+  }
+
   private async throwNotClaimed(requestId: string): Promise<never> {
     const exists =
       isObjectIdString(requestId) &&
@@ -525,6 +580,7 @@ export class ApprovalsService {
     studentId: string,
     fromClassId: string,
     toClassId: string,
+    beforeEnroll: () => Promise<void>,
   ) {
     if (!studentId || !fromClassId || !toClassId) {
       throw new BadRequestException('Dữ liệu yêu cầu chuyển lớp không hợp lệ');
@@ -555,6 +611,7 @@ export class ApprovalsService {
         fromClassId,
         toClassId,
         studentId,
+        beforeEnroll,
       );
     return { student, fromClass, updatedClass, conflictCheck };
   }
@@ -600,37 +657,65 @@ export class ApprovalsService {
     reason?: string,
   ) {
     const now = new Date();
+    const markRejected = async (
+      filter: FilterQuery<ApprovalRequestDocument>,
+    ) => {
+      const res = await this.approvalModel
+        .updateOne(filter, {
+          $set: {
+            status: ApprovalStatus.Rejected,
+            approvedBy: adminId,
+            'metadata.rejectedAt': now,
+            ...(reason ? { 'metadata.rejectReason': reason } : {}),
+          },
+          $unset: { processingAt: 1, [ADDED_TO_NEW_CLASS]: 1 },
+          $push: {
+            'metadata.auditLogs': {
+              action: 'rejected',
+              by: adminId,
+              at: now,
+              note: reason,
+            } satisfies TransferAuditLog,
+          },
+        })
+        .exec();
+      return res.modifiedCount > 0;
+    };
+
+    if (!isObjectIdString(requestId)) await this.throwNotClaimed(requestId);
     // Chỉ từ chối yêu cầu đang chờ. Yêu cầu duyệt dở có thể đã chuyển lớp rồi: phải duyệt lại.
-    const rejected = isObjectIdString(requestId)
-      ? await this.approvalModel
-          .updateOne(
-            {
-              _id: requestId,
-              type: ApprovalType.ClassTransfer,
-              status: ApprovalStatus.Pending,
-            },
-            {
-              $set: {
-                status: ApprovalStatus.Rejected,
-                approvedBy: adminId,
-                'metadata.rejectedAt': now,
-                ...(reason ? { 'metadata.rejectReason': reason } : {}),
-              },
-              $push: {
-                'metadata.auditLogs': {
-                  action: 'rejected',
-                  by: adminId,
-                  at: now,
-                  note: reason,
-                } satisfies TransferAuditLog,
-              },
-            },
-          )
-          .exec()
-      : null;
-    if (!rejected?.modifiedCount) await this.throwNotClaimed(requestId);
+    const waiting = { status: ApprovalStatus.Pending };
+    const rejected = await markRejected({
+      _id: requestId,
+      type: ApprovalType.ClassTransfer,
+      ...waiting,
+      [ADDED_TO_NEW_CLASS]: { $ne: true },
+    });
+    if (!rejected) {
+      // Lần duyệt trước dừng giữa chừng: gỡ HS khỏi lớp mới rồi mới từ chối.
+      const req = await this.claimTransfer(requestId, waiting);
+      try {
+        await this.undoTransfer(req);
+      } catch (error) {
+        await this.releaseTransfer(req, false);
+        throw error;
+      }
+      if (!(await markRejected(claimOf(req)))) throw alreadyProcessed();
+    }
 
     return { requestId, status: ApprovalStatus.Rejected };
+  }
+
+  private async undoTransfer(req: ApprovalRequestDocument): Promise<void> {
+    const { studentId, fromClassId, toClassId } = transferOf(req);
+    const { inFrom, inTo } = await this.classesService.transferPlaces(
+      fromClassId,
+      toClassId,
+      studentId,
+    );
+    if (!inTo) return;
+    if (!inFrom) throw transferDone();
+    await this.classesService.undoTransferEnrollment(toClassId, studentId);
   }
 
   async bulkApproveClassTransferRequests(

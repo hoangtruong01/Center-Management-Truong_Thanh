@@ -120,6 +120,22 @@ describe('ACC-02: hàng duyệt (e2e)', () => {
     }
   });
 
+  it('status=closed: mọi yêu cầu đã xử lý, không có yêu cầu đang chờ và chuyển lớp', async () => {
+    const mk = (type: string, status: string) =>
+      approvals.create({ type, status, metadata: { name: `${type} ${status}` } });
+    await mk('contact', 'resolved');
+    await mk('register', 'approved');
+    await mk('register', 'rejected');
+    await mk('contact', 'pending');
+    await mk('class_transfer', 'approved');
+    const { status, body } = await list('?status=closed');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ total: 3, pendingCounts: { total: 1 } });
+    expect(body.items.map((i: any) => i.status)).toEqual(['rejected', 'approved', 'resolved']);
+    expect((await list('?status=closed&type=contact')).body.total).toBe(1);
+    expect((await list('?status=closed&q=approved')).body.total).toBe(1);
+  });
+
   it('đóng yêu cầu liên hệ: resolved kèm ghi chú, lần 2 => 409', async () => {
     const c = await service.createContactRequest({
       name: 'A', phone: '09', message: 'm', type: 'other',

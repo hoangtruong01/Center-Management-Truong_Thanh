@@ -294,10 +294,7 @@ export class ClassesService {
     await this.assertAllStudents(dto.studentIds ?? []);
     if (dto.teacherId)
       await assertTeacherAccount(this.userModel, dto.teacherId);
-    await this.assertUsersNotArchived([
-      ...(dto.studentIds ?? []),
-      ...(dto.teacherId ? [dto.teacherId] : []),
-    ]);
+    await this.assertUsersNotArchived(dto.studentIds ?? []);
     // Convert string IDs to ObjectId
     const data: any = { ...dto };
     if (dto.teacherId) {
@@ -374,10 +371,9 @@ export class ClassesService {
         ? dto.teacherId
         : undefined;
     if (newTeacherId) await assertTeacherAccount(this.userModel, newTeacherId);
-    await this.assertUsersNotArchived([
-      ...(dto.studentIds ?? []).filter((sid) => !members.has(sid)),
-      ...(newTeacherId ? [newTeacherId] : []),
-    ]);
+    await this.assertUsersNotArchived(
+      (dto.studentIds ?? []).filter((sid) => !members.has(sid)),
+    );
     if (dto.studentIds) {
       const wanted = [...new Set(dto.studentIds)];
       const staying = wanted.filter((sid) => members.has(sid));
@@ -790,11 +786,13 @@ export class ClassesService {
    * không bao giờ mất khỏi cả hai, và gọi lại sẽ làm nốt. Bước gỡ là bước quyết định: 2 yêu cầu
    * khác nhau cùng chuyển HS ra khỏi một lớp thì chỉ một bên thắng, bên kia hoàn tác.
    * Hai lần gọi cho cùng một HS không được chạy song song (xem ApprovalsService.claimTransfer).
+   * `beforeEnroll` chạy ngay trước khi thêm HS vào lớp mới, không chạy khi HS đã ở đó sẵn.
    */
   async transferStudentBetweenClasses(
     fromClassId: string,
     toClassId: string,
     studentId: string,
+    beforeEnroll?: () => Promise<void>,
   ): Promise<ClassEntity> {
     const fromClass = await this.classModel.findById(fromClassId).exec();
     if (!fromClass) throw new NotFoundException('Lớp hiện tại không tồn tại');
@@ -818,6 +816,7 @@ export class ClassesService {
     await this.assertNoScheduleConflict(toClass, [studentId], fromClassId);
 
     // Chỉ hoàn tác phần do chính lần gọi này thêm vào.
+    if (!inToClass) await beforeEnroll?.();
     const added = !inToClass && (await this.enrollOne(toClassId, studentId));
 
     let pulled: boolean;
@@ -843,5 +842,31 @@ export class ClassesService {
     }
 
     return this.findOne(toClassId);
+  }
+
+  /** Các lớp trong hai lớp này mà HS đang ở. */
+  async transferPlaces(
+    fromClassId: string,
+    toClassId: string,
+    studentId: string,
+  ): Promise<{ inFrom: boolean; inTo: boolean }> {
+    const rows = await this.classModel
+      .find({ _id: { $in: [fromClassId, toClassId] } })
+      .select('studentIds')
+      .lean()
+      .exec();
+    const isIn = (classId: string) =>
+      rows.some(
+        (c) => sameId(c._id, classId) && this.memberIds(c).has(studentId),
+      );
+    return { inFrom: isIn(fromClassId), inTo: isIn(toClassId) };
+  }
+
+  /** Gỡ HS khỏi lớp mới khi lần chuyển dở dang bị từ chối. HS vẫn ở lớp cũ. */
+  async undoTransferEnrollment(
+    toClassId: string,
+    studentId: string,
+  ): Promise<void> {
+    await this.pullStudent(toClassId, studentId);
   }
 }

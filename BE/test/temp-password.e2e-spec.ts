@@ -16,6 +16,7 @@ import * as bcrypt from 'bcrypt';
 import * as ExcelJS from 'exceljs';
 import { AppModule } from '../src/app.module';
 import { User, UserDocument } from '../src/users/schemas/user.schema';
+import { PASSWORD_JUST_RESET_MS } from '../src/users/users.service';
 import { UserRole } from '../src/common/enums/role.enum';
 import { UserStatus } from '../src/common/enums/user-status.enum';
 import {
@@ -220,6 +221,88 @@ describe('SEC-03 3.1: mật khẩu tạm ngẫu nhiên (e2e)', () => {
       .set(asAdmin)
       .expect(201);
     expect(res2.body.tempPassword).not.toBe(temp);
+  });
+
+  describe('admin khác vừa cấp mật khẩu tạm', () => {
+    const asOther = { Authorization: '' };
+    let id: string;
+    const reset = (as: typeof asAdmin, body?: object) =>
+      http().post(`/users/${id}/reset-password`).set(as).send(body);
+
+    beforeAll(async () => {
+      await users.create({
+        name: 'Chị Lan',
+        email: 'admin2@temp-pw.test',
+        passwordHash: await bcrypt.hash('Test123!', 4),
+        role: UserRole.Admin,
+        status: UserStatus.Active,
+      });
+      asOther.Authorization = `Bearer ${(await login('admin2@temp-pw.test', 'Test123!')).body.accessToken}`;
+    });
+    beforeEach(async () => {
+      await users.deleteOne({ email: 'quen@temp-pw.test' });
+      id = String(
+        (
+          await users.create({
+            name: 'HS quên',
+            email: 'quen@temp-pw.test',
+            passwordHash: 'x',
+            role: UserRole.Student,
+            status: UserStatus.Active,
+          })
+        )._id,
+      );
+    });
+
+    it('409 kèm tên và giờ, mật khẩu đã cấp vẫn dùng được; force thì cấp lại', async () => {
+      const first = (await reset(asOther).expect(201)).body.tempPassword;
+      const res = await reset(asAdmin).expect(409);
+      expect(res.body).toEqual({
+        statusCode: 409,
+        code: 'PASSWORD_JUST_RESET',
+        message: expect.stringMatching(
+          /^Admin Chị Lan vừa cấp mật khẩu tạm cho tài khoản này lúc \d\d:\d\d\. Nếu cấp lại, mật khẩu đó sẽ hết dùng được\.$/,
+        ),
+        resetAt: expect.any(String),
+        resetByName: 'Chị Lan',
+      });
+      await login('quen@temp-pw.test', first).expect(201);
+
+      const second = (await reset(asAdmin, { force: true }).expect(201)).body
+        .tempPassword;
+      await login('quen@temp-pw.test', first).expect(401);
+      await login('quen@temp-pw.test', second).expect(201);
+      // Giờ người cấp gần nhất là admin kia: chị Lan lại là người phải xác nhận.
+      expect((await reset(asOther).expect(409)).body.resetByName).toBe('Admin');
+    });
+
+    it('cùng một admin cấp lại, hoặc đã quá 10 phút: không hỏi', async () => {
+      await reset(asOther).expect(201);
+      await reset(asOther).expect(201);
+      await users.updateOne(
+        { _id: id },
+        {
+          passwordResetAt: new Date(Date.now() - PASSWORD_JUST_RESET_MS - 1000),
+        },
+      );
+      await reset(asAdmin).expect(201);
+    });
+
+    it('hai admin bấm cùng lúc: chỉ một mật khẩu được cấp và dùng được', async () => {
+      const results = await Promise.all([reset(asAdmin), reset(asOther)]);
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      const ok = results.find((r) => r.status === 201)!;
+      await login('quen@temp-pw.test', ok.body.tempPassword).expect(201);
+    });
+
+    it('không lộ người cấp và giờ cấp ở các API khác; force sai kiểu => 400', async () => {
+      await reset(asOther).expect(201);
+      const one = await http().get(`/users/${id}`).set(asAdmin).expect(200);
+      const all = await http().get('/users').set(asAdmin).expect(200);
+      for (const body of [one.body, all.body])
+        expect(JSON.stringify(body)).not.toContain('passwordReset');
+      await reset(asOther, { force: 'có' }).expect(400);
+    });
   });
 
   it('reset-password: id sai / không có => 404; giáo viên => 403', async () => {

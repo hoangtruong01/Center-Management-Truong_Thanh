@@ -5,7 +5,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { FilterQuery, Model, Types } from 'mongoose';
 import * as bcrypt from 'bcrypt';
 import { User, UserDocument } from './schemas/user.schema';
 import {
@@ -33,6 +33,7 @@ import {
 } from '../common/archive/archive';
 import type { ChildLinkSource } from './parent-child-view';
 import { emailMatcher, normalizeEmail } from '../common/email-match';
+import { vnTimeKey } from '../utils/vn-time';
 import { LoginAttemptsService } from '../auth/login-attempts/login-attempts.service';
 import {
   AccessPolicyService,
@@ -40,6 +41,9 @@ import {
   isObjectIdString,
   toActor,
 } from '../common/authz';
+
+/** Admin khác cấp mật khẩu tạm trong khoảng này thì phải xác nhận mới cấp lại được. */
+export const PASSWORD_JUST_RESET_MS = 10 * 60_000;
 
 /** Mã HS/GV/PH bị trùng trong lỗi E11000 (undefined nếu lỗi khác, vd. trùng email/SĐT). */
 function duplicateUserCodeField(err: unknown): UserCodeField | undefined {
@@ -238,7 +242,13 @@ export class UsersService {
   async update(
     id: string,
     dto: UpdateUserDto,
-    opts: { keepSessions?: boolean } = {},
+    opts: {
+      keepSessions?: boolean;
+      /** Điều kiện kèm thêm khi ghi; không khớp thì báo như không tìm thấy. */
+      when?: FilterQuery<UserDocument>;
+      /** Trường do server đặt, không có trong DTO. */
+      set?: Partial<User>;
+    } = {},
   ): Promise<User> {
     const current = await this.userModel
       .findById(id)
@@ -262,9 +272,13 @@ export class UsersService {
       delete (dto as any).password;
     }
     const updated = await this.userModel
-      .findByIdAndUpdate(
-        id,
-        revoke ? { ...dto, $inc: { tokenVersion: 1 } } : dto,
+      .findOneAndUpdate(
+        { ...opts.when, _id: id },
+        {
+          ...dto,
+          ...opts.set,
+          ...(revoke ? { $inc: { tokenVersion: 1 } } : {}),
+        },
         { new: true },
       )
       .select('-passwordHash')
@@ -277,6 +291,53 @@ export class UsersService {
       await this.loginAttempts.clear(updated.email);
     }
     return updated;
+  }
+
+  /**
+   * Admin cấp mật khẩu tạm. Admin khác vừa cấp xong thì báo 409 PASSWORD_JUST_RESET, vì cấp lại
+   * làm mật khẩu họ vừa đưa cho người dùng hết dùng được; `force` để vẫn cấp.
+   */
+  async setTempPassword(
+    id: string,
+    password: string,
+    adminId: string,
+    force = false,
+  ): Promise<void> {
+    const now = Date.now();
+    const justReset = {
+      passwordResetAt: { $gt: new Date(now - PASSWORD_JUST_RESET_MS) },
+      passwordResetBy: { $ne: adminId },
+    };
+    try {
+      await this.update(
+        id,
+        { password, mustChangePassword: true },
+        {
+          when: force ? {} : { $nor: [justReset] },
+          set: { passwordResetAt: new Date(now), passwordResetBy: adminId },
+        },
+      );
+    } catch (err) {
+      const last =
+        err instanceof NotFoundException
+          ? await this.userModel
+              .findOne({ ...justReset, _id: id })
+              .select('+passwordResetAt +passwordResetBy')
+              .lean()
+              .exec()
+          : null;
+      if (!last?.passwordResetAt || !last.passwordResetBy) throw err;
+      const admin = (await this.findBriefByIds([last.passwordResetBy])).get(
+        last.passwordResetBy,
+      );
+      throw new ConflictException({
+        statusCode: 409,
+        code: 'PASSWORD_JUST_RESET',
+        message: `Admin ${admin?.name ?? 'khác'} vừa cấp mật khẩu tạm cho tài khoản này lúc ${vnTimeKey(last.passwordResetAt)}. Nếu cấp lại, mật khẩu đó sẽ hết dùng được.`,
+        resetAt: last.passwordResetAt,
+        resetByName: admin?.name ?? null,
+      });
+    }
   }
 
   /** Admin vừa đặt lại mật khẩu: đóng yêu cầu quên mật khẩu đang chờ của người đó. */

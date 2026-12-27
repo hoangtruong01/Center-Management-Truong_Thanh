@@ -39,6 +39,28 @@ describe('DAT-04: duyệt chuyển lớp (e2e)', () => {
     return res.body._id as string;
   };
   const approve = (id: string) => post(`${BASE}/${id}/approve`);
+  const reject = (id: string) => post(`${BASE}/${id}/reject`, { reason: 'Lớp đầy' });
+  /** Duyệt mà mất kết nối database ngay sau khi thêm vào lớp mới: HS ở cả hai lớp. */
+  const approveHalfway = async (id: string) => {
+    const pull = jest
+      .spyOn(app.get(ClassesService) as any, 'pullStudent')
+      .mockRejectedValueOnce(new Error('mất kết nối'));
+    const find = classes.findById.bind(classes);
+    let reads = 0;
+    const spy = jest.spyOn(classes, 'findById').mockImplementation(((...args: [any]) => {
+      // Lần đọc lại lớp cũ để quyết định hoàn tác cũng lỗi.
+      if (String(args[0]) === from && pull.mock.calls.length && !reads++) {
+        throw new Error('mất kết nối');
+      }
+      return find(...args);
+    }) as any);
+    expect((await approve(id)).status).toBe(500);
+    spy.mockRestore();
+    pull.mockRestore();
+    expect(reads).toBe(1);
+    expect(await classesOfStudent()).toEqual([from, to].sort());
+    expect(await statusOf(id)).toBe('pending');
+  };
   const statusOf = async (id: string) => ((await approvals.findById(id).lean()) as any).status;
   const classesOfStudent = async () =>
     ((await classes.find({ studentIds: new Types.ObjectId(ids.hs) }).lean()) as any[])
@@ -242,6 +264,125 @@ describe('DAT-04: duyệt chuyển lớp (e2e)', () => {
     expect(res.body.message).toContain('trùng lịch');
     expect(await statusOf(id)).toBe('pending');
     expect(await classesOfStudent()).toEqual([from, other].sort());
+  });
+
+  it('duyệt quá chậm, admin khác đã giữ yêu cầu: 409, không thêm HS vào lớp mới', async () => {
+    const id = await createRequest();
+    const service = app.get(ClassesService);
+    const check = service.checkStudentScheduleConflict.bind(service);
+    jest.spyOn(service, 'checkStudentScheduleConflict').mockImplementationOnce(async (...args) => {
+      await approvals.updateOne({ _id: id }, { processingAt: new Date(Date.now() + 1000) });
+      return check(...args);
+    });
+    expect((await approve(id)).status).toBe(409);
+    expect(await classesOfStudent()).toEqual([from]);
+    expect(await statusOf(id)).toBe('processing');
+  });
+
+  it('duyệt dừng giữa chừng rồi từ chối: HS chỉ còn ở lớp cũ', async () => {
+    const id = await createRequest();
+    await approveHalfway(id);
+    expect((await reject(id)).status).toBe(201);
+    expect(await classesOfStudent()).toEqual([from]);
+    const saved: any = await approvals.findById(id).lean();
+    expect(saved).toMatchObject({ status: 'rejected', metadata: { rejectReason: 'Lớp đầy' } });
+    expect(saved.processingAt).toBeUndefined();
+    expect(saved.metadata.addedToNewClass).toBeUndefined();
+    expect((await reject(id)).body.code).toBe('REQUEST_ALREADY_PROCESSED');
+  });
+
+  it('duyệt dừng giữa chừng rồi duyệt lại: xong như thường', async () => {
+    const id = await createRequest();
+    await approveHalfway(id);
+    expect((await approve(id)).status).toBe(201);
+    expect(await classesOfStudent()).toEqual([to]);
+    expect(((await approvals.findById(id).lean()) as any).metadata.addedToNewClass).toBeUndefined();
+  });
+
+  it('máy chủ dừng giữa chừng, duyệt lại bị trùng lịch, rồi từ chối: HS chỉ còn ở lớp cũ và lớp khác', async () => {
+    const id = await createRequest();
+    // Máy chủ dừng ngay sau khi thêm vào lớp mới: yêu cầu còn "đang duyệt".
+    const service = app.get(ClassesService) as any;
+    jest.spyOn(service, 'pullStudent').mockImplementationOnce(() => new Promise(() => undefined));
+    const stuck = approve(id).timeout(500).catch(() => undefined);
+    await stuck;
+    expect(await classesOfStudent()).toEqual([from, to].sort());
+    expect((await reject(id)).status).toBe(409);
+    await approvals.updateOne({ _id: id }, { processingAt: new Date(Date.now() - TRANSFER_CLAIM_MS - 1000) });
+    // Quá hạn giữ chỗ cũng phải duyệt lại trước, vì lần duyệt kia có thể vẫn đang chạy.
+    expect((await reject(id)).status).toBe(409);
+
+    const schedule = [{ dayOfWeek: 2, startTime: '18:00', endTime: '19:30' }];
+    await classes.updateOne({ _id: to }, { schedule });
+    await classes.updateOne(
+      { _id: other },
+      { schedule, $addToSet: { studentIds: new Types.ObjectId(ids.hs) } },
+    );
+    expect((await approve(id)).status).toBe(400);
+    expect((await reject(id)).status).toBe(201);
+    expect(await classesOfStudent()).toEqual([from, other].sort());
+  });
+
+  it('HS đã ở lớp mới từ trước, hoặc admin tự thêm sau khi duyệt lỗi: từ chối không gỡ', async () => {
+    const add = () => classes.updateOne({ _id: to }, { $addToSet: { studentIds: new Types.ObjectId(ids.hs) } });
+    const fail = () =>
+      jest.spyOn(app.get(ClassesService) as any, 'pullStudent').mockRejectedValueOnce(new Error('x'));
+    const a = await createRequest();
+    await add();
+    fail();
+    expect((await approve(a)).status).toBe(500);
+    expect((await reject(a)).status).toBe(201);
+    expect(await classesOfStudent()).toEqual([from, to].sort());
+
+    await classes.updateOne({ _id: to }, { studentIds: [] });
+    const b = await createRequest();
+    fail(); // lỗi rồi hoàn tác được: HS không còn ở lớp mới
+    expect((await approve(b)).status).toBe(500);
+    expect(await classesOfStudent()).toEqual([from]);
+    await add();
+    expect((await reject(b)).status).toBe(201);
+    expect(await classesOfStudent()).toEqual([from, to].sort());
+  });
+
+  it('đã chuyển xong mà báo lỗi: từ chối => 409 TRANSFER_ALREADY_DONE, duyệt lại thì xong', async () => {
+    const id = await createRequest();
+    const service = app.get(ClassesService) as any;
+    const pull = service.pullStudent.bind(service);
+    jest.spyOn(service, 'pullStudent').mockImplementationOnce(async (...args: unknown[]) => {
+      await pull(...args);
+      throw new Error('mất phản hồi');
+    });
+    expect((await approve(id)).status).toBe(500);
+    const res = await reject(id);
+    expect([res.status, res.body.code]).toEqual([409, 'TRANSFER_ALREADY_DONE']);
+    expect(await classesOfStudent()).toEqual([to]);
+    expect(await statusOf(id)).toBe('pending');
+    expect((await approve(id)).status).toBe(201);
+  });
+
+  it('gỡ khỏi lớp mới bị lỗi lúc từ chối: yêu cầu vẫn chờ duyệt, từ chối lại được', async () => {
+    const id = await createRequest();
+    await approveHalfway(id);
+    jest
+      .spyOn(app.get(ClassesService) as any, 'pullStudent')
+      .mockRejectedValueOnce(new Error('mất kết nối'));
+    expect((await reject(id)).status).toBe(500);
+    expect(await statusOf(id)).toBe('pending');
+    expect((await reject(id)).status).toBe(201);
+    expect(await classesOfStudent()).toEqual([from]);
+  });
+
+  it('duyệt dừng giữa chừng, rồi duyệt và từ chối cùng lúc: chỉ một bên thắng', async () => {
+    for (let round = 0; round < 5; round++) {
+      await classes.updateOne({ _id: from }, { studentIds: [new Types.ObjectId(ids.hs)] });
+      await classes.updateOne({ _id: to }, { studentIds: [] });
+      const id = await createRequest();
+      await approveHalfway(id);
+      const [a, r] = await Promise.all([approve(id), reject(id)]);
+      expect([a.status, r.status].sort()).toEqual([201, 409]);
+      expect(await classesOfStudent()).toEqual([a.status === 201 ? to : from]);
+      expect(await statusOf(id)).toBe(a.status === 201 ? 'approved' : 'rejected');
+    }
   });
 
   it('từ chối và duyệt song song: chỉ một bên thắng', async () => {

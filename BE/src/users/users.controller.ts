@@ -17,6 +17,7 @@ import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -62,21 +63,24 @@ export class UsersController {
   /**
    * SEC-03 (3.1): admin đặt lại mật khẩu bằng mật khẩu tạm ngẫu nhiên (trả 1 lần).
    * Người dùng phải đổi mật khẩu ở lần đăng nhập kế tiếp. id sai / không có => 404.
+   * Admin khác vừa cấp => 409 PASSWORD_JUST_RESET, gửi `force: true` để vẫn cấp lại.
    */
   @Post(':id/reset-password')
   @Roles(UserRole.Admin)
   @Header('Cache-Control', 'no-store')
   async resetPassword(
     @Param('id') id: string,
+    @Body() dto: ResetPasswordDto,
     @CurrentUser() admin: UserDocument,
   ) {
     if (!isObjectIdString(id)) throw new NotFoundException(NOT_FOUND_MESSAGE);
     const tempPassword = generateTempPassword();
-    const updated = await this.usersService.update(id, {
-      password: tempPassword,
-      mustChangePassword: true,
-    });
-    if (!updated) throw new NotFoundException(NOT_FOUND_MESSAGE);
+    await this.usersService.setTempPassword(
+      id,
+      tempPassword,
+      String(admin._id),
+      dto.force,
+    );
     // Mật khẩu đã đổi: đóng yêu cầu lỗi thì vẫn phải trả mật khẩu tạm cho admin.
     await this.usersService
       .resolvePasswordResetRequests(id, String(admin._id))

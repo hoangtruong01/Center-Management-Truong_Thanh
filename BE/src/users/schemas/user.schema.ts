@@ -129,6 +129,13 @@ export class User {
   @Prop({ min: 0, max: 100 })
   scholarshipPercent?: number;
 
+  /** Lần admin cấp mật khẩu tạm gần nhất, để báo cho admin khác cấp ngay sau đó. */
+  @Prop({ type: Date, select: false })
+  passwordResetAt?: Date;
+
+  @Prop({ type: String, select: false })
+  passwordResetBy?: string;
+
   // ===== Lưu trữ (DAT-03) =====
   /** Không có hoặc null = đang hoạt động. */
   @Prop({ type: Date })
