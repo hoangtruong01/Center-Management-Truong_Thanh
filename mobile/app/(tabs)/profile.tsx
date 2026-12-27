@@ -230,7 +230,7 @@ export default function ProfileScreen() {
             unregisterPush: unregisterPushToken,
             registerPush: registerPushToken,
             postLogoutAll: () => api.post("/auth/logout-all"),
-            logout,
+            logout: () => logout({ endedOnServer: true }),
           });
           setIsLoggingOutAll(false);
           if (result.ok) {

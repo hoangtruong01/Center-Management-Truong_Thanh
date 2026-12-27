@@ -176,10 +176,10 @@ export async function registerPushToken(
 /**
  * Removes this phone from the account on the server. Called before the
  * session is cleared (logout) so the old account's notifications stop.
- * Best effort: never throws.
+ * Best effort: never throws. Returns the token this phone was registered with.
  */
-export async function unregisterPushToken(): Promise<void> {
-  if (!PUSH_ENABLED) return;
+export async function unregisterPushToken(): Promise<string | undefined> {
+  if (!PUSH_ENABLED) return undefined;
   let token: string | undefined;
   try {
     const saved = await AsyncStorage.getItem(REGISTERED_KEY);
@@ -187,13 +187,14 @@ export async function unregisterPushToken(): Promise<void> {
   } catch {
     token = undefined;
   }
-  if (!token) return;
+  if (!token) return undefined;
   try {
     await api.delete("/push/tokens", { data: { token }, timeout: 8000 });
   } catch (error) {
     if (!isNotFound(error)) console.warn("[push] unregister failed", (error as any)?.message);
   }
   await AsyncStorage.removeItem(REGISTERED_KEY).catch(() => {});
+  return token;
 }
 
 /**

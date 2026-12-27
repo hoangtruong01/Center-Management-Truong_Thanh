@@ -43,6 +43,37 @@ export const setAuthData = async (data: any) => {
   }
 };
 
+/**
+ * Changes some fields of the stored session without touching the others.
+ * False when there is no session, or when `onlyIfRefreshToken` is no longer the
+ * stored one. A failed write is not a lost session: true.
+ */
+const patchAuthData = async (
+  fields: { accessToken?: string; refreshToken?: string; mustChangePassword?: boolean },
+  onlyIfRefreshToken?: string,
+): Promise<boolean> => {
+  try {
+    return await authStorage.patch(fields, onlyIfRefreshToken);
+  } catch (e) {
+    console.error("Error saving auth data:", e);
+    return true;
+  }
+};
+
+export const saveTokens = (accessToken: string, refreshToken: string) =>
+  patchAuthData({ accessToken, refreshToken });
+
+export const savePasswordChanged = () => patchAuthData({ mustChangePassword: false });
+
+/** Profile only: a token refresh may be saving new tokens at the same time. */
+export const saveAuthUser = async (user: unknown) => {
+  try {
+    await authStorage.setUser(user);
+  } catch (e) {
+    console.error("Error saving profile:", e);
+  }
+};
+
 export const clearAuthData = async () => {
   await authStorage.clear();
 };
@@ -121,9 +152,10 @@ export const setSessionListeners = (listeners: SessionListeners) => {
 };
 
 // Requests that must never trigger a refresh (avoid loops / wrong-password 401s)
-const AUTH_ENDPOINTS = ["/auth/login", "/auth/refresh"];
+// "/auth/logout-all" is not one of them: it needs a valid access token.
+const AUTH_ENDPOINTS = ["/auth/login", "/auth/refresh", "/auth/logout"];
 const isAuthEndpoint = (url?: string) =>
-  !!url && AUTH_ENDPOINTS.some((p) => url.includes(p));
+  !!url && AUTH_ENDPOINTS.some((p) => url.split("?")[0].endsWith(p));
 
 /**
  * 403 sent for accounts still on a default password (imported / created by
@@ -166,32 +198,75 @@ const refreshAccessToken = (): Promise<string> => {
       const currentRefresh = authData?.state?.refreshToken;
       if (!currentRefresh) throw new Error(NO_REFRESH_TOKEN);
 
-      const response = await axios.post(
-        `${API_BASE_URL}/auth/refresh`,
-        { refreshToken: currentRefresh },
-        { timeout: 30000 },
-      );
-      const { accessToken, refreshToken: newRefreshToken } = response.data;
+      let response;
+      try {
+        response = await axios.post(
+          `${API_BASE_URL}/auth/refresh`,
+          { refreshToken: currentRefresh },
+          { timeout: 30000 },
+        );
+      } catch (error) {
+        // Refused because the user logged out meanwhile (the server ended that
+        // session): it says nothing about the session now on the phone.
+        if ((await getAuthData())?.state?.refreshToken !== currentRefresh) {
+          throw new Error(SESSION_CHANGED);
+        }
+        throw error;
+      }
+      const { accessToken } = response.data;
+      const refreshToken = response.data.refreshToken ?? currentRefresh;
 
       // The user may have logged out (or another account logged in) while the
       // refresh was in flight: never write the old session back.
-      const latest = await getAuthData();
-      if (latest?.state?.refreshToken !== currentRefresh) {
+      if (!(await patchAuthData({ accessToken, refreshToken }, currentRefresh))) {
         throw new Error(SESSION_CHANGED);
       }
-      latest.state.accessToken = accessToken;
-      latest.state.refreshToken = newRefreshToken ?? currentRefresh;
-      await setAuthData(latest);
-      sessionListeners.onTokensRefreshed?.(
-        accessToken,
-        latest.state.refreshToken,
-      );
+      sessionListeners.onTokensRefreshed?.(accessToken, refreshToken);
       return accessToken as string;
     })().finally(() => {
       refreshPromise = null;
     });
   }
   return refreshPromise;
+};
+
+/** How long signing out may wait for the server; the request itself goes on. */
+const LOGOUT_WAIT_MS = 3000;
+
+/**
+ * Signing out: tells the server to end this phone's session (DAT-08), before
+ * the tokens are deleted here. Best effort, never throws: offline, an error or
+ * an older server without the route (404) must not keep anyone signed in.
+ * Sent outside `api`, so clearing the session does not cancel it.
+ */
+export const endSessionOnServer = async (pushToken?: string): Promise<void> => {
+  const session = sessionGeneration;
+  const storedRefresh = async (): Promise<string | undefined> =>
+    (await getAuthData())?.state?.refreshToken;
+
+  const send = async () => {
+    let refreshToken = await storedRefresh();
+    if (refreshPromise) {
+      // About to be replaced: send the new one. If this takes so long that the
+      // phone is signed out by then, the old one still ends the same session.
+      await refreshPromise.catch(() => {});
+      const newer = await storedRefresh();
+      if (newer && session === sessionGeneration) refreshToken = newer;
+    }
+    if (!refreshToken) return;
+    await axios.post(
+      `${API_BASE_URL}/auth/logout`,
+      { refreshToken, ...(pushToken ? { pushToken } : {}) },
+      { timeout: 8000 },
+    );
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    send().catch(() => {}),
+    new Promise<void>((resolve) => { timer = setTimeout(resolve, LOGOUT_WAIT_MS); }),
+  ]);
+  clearTimeout(timer);
 };
 
 /** Access token of the current session (null when logged out). */
