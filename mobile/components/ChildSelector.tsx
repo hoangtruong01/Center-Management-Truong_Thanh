@@ -6,9 +6,9 @@ import {
   ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useChildrenStore, ChildInfo } from "@/lib/stores/children-store";
 import { useEnsureChildren } from "@/lib/children/use-ensure-children";
+import { colors } from "@/lib/theme/colors";
 
 interface ChildSelectorProps {
   onChildChange?: (child: ChildInfo) => void;
@@ -20,7 +20,7 @@ export default function ChildSelector({ onChildChange }: ChildSelectorProps) {
 
   const archivedNote = selectedChild?.archivedAt ? (
     <View style={styles.archivedNote}>
-      <Ionicons name="archive-outline" size={16} color="#4B5563" />
+      <Ionicons name="archive-outline" size={16} color={colors.muted} />
       <Text style={styles.archivedText}>
         Hồ sơ của {selectedChild.name} đã được lưu trữ, chỉ xem lại dữ liệu cũ.
       </Text>
@@ -54,16 +54,13 @@ export default function ChildSelector({ onChildChange }: ChildSelectorProps) {
               activeOpacity={0.7}
             >
               {isSelected ? (
-                <LinearGradient
-                  colors={["#F59E0B", "#D97706"]}
-                  style={styles.chipGradient}
-                >
-                  <Ionicons name="person" size={14} color="#FFFFFF" />
+                <View style={styles.chipOn}>
+                  <Ionicons name="person" size={14} color={colors.white} />
                   <Text style={styles.chipTextSelected}>{label}</Text>
-                </LinearGradient>
+                </View>
               ) : (
                 <View style={styles.chipInner}>
-                  <Ionicons name="person-outline" size={14} color="#6B7280" />
+                  <Ionicons name="person-outline" size={14} color={colors.muted} />
                   <Text style={styles.chipText}>{label}</Text>
                 </View>
               )}
@@ -84,18 +81,18 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 12,
     marginHorizontal: 16,
     marginBottom: 8,
   },
-  archivedText: { flex: 1, fontSize: 13, lineHeight: 18, color: "#374151" },
+  archivedText: { flex: 1, fontSize: 13, lineHeight: 18, color: colors.ink },
   container: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 8,
-    backgroundColor: "#FFF7ED",
+    backgroundColor: colors.white,
     borderRadius: 12,
     marginHorizontal: 16,
     marginBottom: 8,
@@ -103,7 +100,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#92400E",
+    color: colors.ink,
     marginRight: 8,
   },
   scroll: {
@@ -115,7 +112,8 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   chipSelected: {},
-  chipGradient: {
+  chipOn: {
+    backgroundColor: colors.brand,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 12,
@@ -129,19 +127,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     gap: 4,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
   chipText: {
     fontSize: 13,
     fontWeight: "500",
-    color: "#6B7280",
+    color: colors.muted,
   },
   chipTextSelected: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
 });

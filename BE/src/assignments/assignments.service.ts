@@ -40,6 +40,11 @@ type AssignmentLite = {
   maxScore?: number;
 };
 
+/** Số bài nộp của một bài tập trong GET /assignments. */
+type SubmissionCounts = { submissionCount: number; ungradedCount: number };
+
+const NO_SUBMISSIONS: SubmissionCounts = { submissionCount: 0, ungradedCount: 0 };
+
 /**
  * Quyền với bài tập (SEC-04):
  * - Xem (theo lớp hoặc theo id): người thuộc lớp, tức admin, giáo viên của lớp,
@@ -103,22 +108,33 @@ export class AssignmentsService {
     return this.submissionModel.countDocuments({ assignmentId }).exec();
   }
 
-  /** Số bài đã nộp mà chưa chấm của từng bài tập, như "Chưa chấm" ở màn chấm bài. */
-  private async countUngraded(
+  /**
+   * Số bài đã nộp và số bài đã nộp mà chưa chấm của từng bài tập, đếm trong một lần
+   * đọc nên hai số luôn khớp nhau. "Chưa chấm" như ở màn chấm bài.
+   */
+  private async countSubmitted(
     assignmentIds: Types.ObjectId[],
-  ): Promise<Map<string, number>> {
+  ): Promise<Map<string, SubmissionCounts>> {
     const rows = await this.submissionModel
-      .aggregate<{ _id: Types.ObjectId; count: number }>([
+      .aggregate<{ _id: Types.ObjectId } & SubmissionCounts>([
+        { $match: { assignmentId: { $in: assignmentIds } } },
         {
-          $match: {
-            assignmentId: { $in: assignmentIds },
-            graded: { $ne: true },
+          $group: {
+            _id: '$assignmentId',
+            submissionCount: { $sum: 1 },
+            ungradedCount: {
+              $sum: { $cond: [{ $eq: ['$graded', true] }, 0, 1] },
+            },
           },
         },
-        { $group: { _id: '$assignmentId', count: { $sum: 1 } } },
       ])
       .exec();
-    return new Map(rows.map((r) => [String(r._id), r.count]));
+    return new Map(
+      rows.map(({ _id, submissionCount, ungradedCount }) => [
+        String(_id),
+        { submissionCount, ungradedCount },
+      ]),
+    );
   }
 
   /** Số học sinh đã có điểm của bài. */
@@ -173,7 +189,7 @@ export class AssignmentsService {
    */
   async findForManager(
     actor: Actor,
-  ): Promise<Array<Assignment & { ungradedCount: number }>> {
+  ): Promise<Array<Assignment & SubmissionCounts>> {
     let filter: Record<string, unknown>;
     if (actor.role === UserRole.Teacher) {
       const classIds = [...(await this.authz.getTaughtClassIds(actor))];
@@ -189,10 +205,10 @@ export class AssignmentsService {
       .populate('createdBy', 'name email')
       .sort({ createdAt: -1 })
       .exec();
-    const ungraded = await this.countUngraded(assignments.map((a) => a._id));
+    const counts = await this.countSubmitted(assignments.map((a) => a._id));
     return assignments.map((a) => ({
       ...a.toJSON(),
-      ungradedCount: ungraded.get(String(a._id)) ?? 0,
+      ...(counts.get(String(a._id)) ?? NO_SUBMISSIONS),
     }));
   }
 

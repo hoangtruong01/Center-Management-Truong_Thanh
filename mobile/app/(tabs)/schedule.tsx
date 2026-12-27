@@ -32,7 +32,7 @@ import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
 import { Platform } from "react-native";
-import { getSubjectLabel } from "@/lib/constants/subjects";
+import { getSubjectLabel, getSubjectStyle } from "@/lib/constants/subjects";
 import { classSheetRows, keepSheets, sessionSheetRows, sheetErrorMessage, type SheetRow } from "@/lib/attendance/sheet-rows";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
@@ -47,7 +47,7 @@ import BranchPickerModal from "@/components/schedule/BranchPickerModal";
 import ClassDetailModal from "@/components/schedule/ClassDetailModal";
 import CreateSessionModal from "@/components/schedule/CreateSessionModal";
 import SessionStatusBadge from "@/components/schedule/SessionStatusBadge";
-import { extraKind, hasExtraSessionOn, hasStaffLessonOn, isExtraSession } from "@/lib/schedule/week-marks";
+import { extraKind, extraTone, hasExtraSessionOn, hasStaffLessonOn, isExtraSession } from "@/lib/schedule/week-marks";
 import { extraFields, matchDay, slotFields, toHHMM } from "@/lib/schedule/match-slots";
 import { isSubstitute, substituteRows, substituteSessionIds } from "@/lib/schedule/substitute";
 import { confirmRemoveSession } from "@/lib/archive/confirm-remove-session";
@@ -65,8 +65,6 @@ import {
   daysOfWeek,
   fullDaysOfWeek,
   getWeekRange,
-  getStatusConfig,
-  CLASS_COLORS,
   TIME_SLOTS,
   type TimetableItem,
 } from "@/lib/schedule/constants";
@@ -86,6 +84,7 @@ import {
   attendanceIndex,
   studentSlotStatus,
 } from "@/lib/schedule/student-slot-status";
+import { colors, tones } from "@/lib/theme/colors";
 
 
 export default function ScheduleScreen() {
@@ -456,7 +455,7 @@ export default function ScheduleScreen() {
       );
     }
 
-    filteredClasses.forEach((cls, classIndex) => {
+    filteredClasses.forEach((cls) => {
       const teacherName =
         typeof cls.teacherId === "object" && cls.teacherId?.name
           ? cls.teacherId.name
@@ -477,7 +476,6 @@ export default function ScheduleScreen() {
           subject: cls.subject || "Chưa xác định",
           teacherName,
           branchName,
-          colorIndex: classIndex % CLASS_COLORS.length,
           ...slotFields(match),
         });
       });
@@ -518,7 +516,6 @@ export default function ScheduleScreen() {
           room: session.room,
           teacherName,
           branchName,
-          colorIndex: timetable.length % CLASS_COLORS.length,
           sessionId: session._id,
           sessionTitle: session.title,
           sessionType: session.type,
@@ -587,7 +584,6 @@ export default function ScheduleScreen() {
         ...cls,
         teacherName,
         branchName,
-        colorIndex: index % CLASS_COLORS.length,
       };
     });
   }, [
@@ -630,7 +626,7 @@ export default function ScheduleScreen() {
       hidePending: true,
     });
 
-    studentClasses.forEach((cls, classIndex) => {
+    studentClasses.forEach((cls) => {
       const teacherName =
         typeof cls.teacherId === "object" && cls.teacherId
           ? (cls.teacherId as any).fullName ||
@@ -658,7 +654,6 @@ export default function ScheduleScreen() {
           className: cls.name,
           subject: cls.subject || "Chưa xác định",
           teacherName,
-          colorIndex: classIndex % CLASS_COLORS.length,
           ...fields,
           isCancelledSlot: attendanceStatus === "cancelled",
           attendanceStatus,
@@ -699,7 +694,6 @@ export default function ScheduleScreen() {
         isIrregular: true,
         sessionId: session._id,
         sessionType: session.type,
-        colorIndex: timetable.length % CLASS_COLORS.length,
         attendanceStatus: studentSlotStatus(
           {
             classId: classId || "",
@@ -1061,7 +1055,7 @@ export default function ScheduleScreen() {
 
   // Render admin class card (list view)
   const renderAdminClassCard = (cls: any) => {
-    const colors = CLASS_COLORS[cls.colorIndex || 0];
+    const subject = getSubjectStyle(cls.subject || "");
     return (
       <TouchableOpacity
         key={cls._id}
@@ -1069,7 +1063,9 @@ export default function ScheduleScreen() {
         onPress={() => handleClassPress(cls)}
         activeOpacity={0.7}
       >
-        <LinearGradient colors={colors} style={styles.adminClassIndicator} />
+        <View
+          style={[styles.adminClassIndicator, { backgroundColor: subject.color }]}
+        />
         <View style={styles.adminClassContent}>
           <View style={styles.adminClassHeader}>
             <Text style={styles.adminClassName} numberOfLines={1}>
@@ -1078,10 +1074,10 @@ export default function ScheduleScreen() {
             <View
               style={[
                 styles.statusBadge,
-                { backgroundColor: `${colors[0]}20` },
+                { backgroundColor: subject.soft },
               ]}
             >
-              <Text style={[styles.statusText, { color: colors[0] }]}>
+              <Text style={[styles.statusText, { color: subject.color }]}>
                 {cls.schedule?.length || 0} buổi/tuần
               </Text>
             </View>
@@ -1091,14 +1087,14 @@ export default function ScheduleScreen() {
           </Text>
           <View style={styles.adminClassDetails}>
             <View style={styles.detailItem}>
-              <Ionicons name="person-outline" size={12} color="#6B7280" />
+              <Ionicons name="person-outline" size={12} color={colors.muted} />
               <Text style={styles.detailText} numberOfLines={1}>
                 {cls.teacherName}
               </Text>
             </View>
             {cls.branchName && (
               <View style={styles.detailItem}>
-                <Ionicons name="business-outline" size={12} color="#6B7280" />
+                <Ionicons name="business-outline" size={12} color={colors.muted} />
                 <Text style={styles.detailText} numberOfLines={1}>
                   {cls.branchName}
                 </Text>
@@ -1106,18 +1102,19 @@ export default function ScheduleScreen() {
             )}
           </View>
           <Text style={styles.schedulePreview} numberOfLines={1}>
-            <Ionicons name="time-outline" size={11} color="#9CA3AF" />{" "}
+            <Ionicons name="time-outline" size={11} color={colors.muted} />{" "}
             {formatScheduleText(cls.schedule)}
           </Text>
         </View>
-        <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+        <Ionicons name="chevron-forward" size={20} color={colors.muted} />
       </TouchableOpacity>
     );
   };
 
   // Render admin timetable item (day view)
   const renderAdminTimetableItem = (item: TimetableItem, index: number) => {
-    const colors = CLASS_COLORS[item.colorIndex || 0];
+    const subject = getSubjectStyle(item.subject);
+    const tone = item.isIrregular ? tones[extraTone(item.sessionType)] : subject;
     return (
       <TouchableOpacity
         key={`${item.classId}-${index}`}
@@ -1137,7 +1134,9 @@ export default function ScheduleScreen() {
         activeOpacity={0.7}
       >
         <View style={styles.timeColumn}>
-          <LinearGradient colors={colors} style={styles.timeIndicator} />
+          <View
+            style={[styles.timeIndicator, { backgroundColor: subject.color }]}
+          />
           <Text style={styles.startTime}>{item.startTime}</Text>
           <Text style={styles.endTime}>{item.endTime}</Text>
         </View>
@@ -1155,13 +1154,7 @@ export default function ScheduleScreen() {
             <View
               style={[
                 styles.statusBadge,
-                {
-                  backgroundColor: item.isIrregular
-                    ? item.sessionType === "exam"
-                      ? "#FEE2E2"
-                      : "#D1FAE5"
-                    : `${colors[0]}20`,
-                },
+                { backgroundColor: tone.soft },
               ]}
             >
               {item.isIrregular ? (
@@ -1170,21 +1163,15 @@ export default function ScheduleScreen() {
                     item.sessionType === "exam" ? "document-text" : "refresh"
                   }
                   size={10}
-                  color={item.sessionType === "exam" ? "#EF4444" : "#10B981"}
+                  color={tone.color}
                 />
               ) : (
-                <Ionicons name="repeat" size={10} color={colors[0]} />
+                <Ionicons name="repeat" size={10} color={tone.color} />
               )}
               <Text
                 style={[
                   styles.statusText,
-                  {
-                    color: item.isIrregular
-                      ? item.sessionType === "exam"
-                        ? "#EF4444"
-                        : "#10B981"
-                      : colors[0],
-                  },
+                  { color: tone.color },
                 ]}
               >
                 {item.isIrregular ? extraKind(item.sessionType) : "Cố định"}
@@ -1205,14 +1192,14 @@ export default function ScheduleScreen() {
           </Text>
           <View style={styles.scheduleDetails}>
             <View style={styles.detailItem}>
-              <Ionicons name="person-outline" size={12} color="#6B7280" />
+              <Ionicons name="person-outline" size={12} color={colors.muted} />
               <Text style={styles.detailText} numberOfLines={1}>
                 {item.teacherName}
               </Text>
             </View>
             {item.branchName && (
               <View style={styles.detailItem}>
-                <Ionicons name="business-outline" size={12} color="#6B7280" />
+                <Ionicons name="business-outline" size={12} color={colors.muted} />
                 <Text style={styles.detailText} numberOfLines={1}>
                   {item.branchName}
                 </Text>
@@ -1220,7 +1207,7 @@ export default function ScheduleScreen() {
             )}
             {item.room && (
               <View style={styles.detailItem}>
-                <Ionicons name="location-outline" size={12} color="#6B7280" />
+                <Ionicons name="location-outline" size={12} color={colors.muted} />
                 <Text style={styles.detailText} numberOfLines={1}>
                   {item.room}
                 </Text>
@@ -1442,7 +1429,7 @@ export default function ScheduleScreen() {
                 <Ionicons
                   name="calendar"
                   size={16}
-                  color={viewMode === "day" ? "#fff" : "#6B7280"}
+                  color={viewMode === "day" ? colors.white : colors.muted}
                 />
               </TouchableOpacity>
               <TouchableOpacity
@@ -1455,7 +1442,7 @@ export default function ScheduleScreen() {
                 <Ionicons
                   name="list"
                   size={16}
-                  color={viewMode === "list" ? "#fff" : "#6B7280"}
+                  color={viewMode === "list" ? colors.white : colors.muted}
                 />
               </TouchableOpacity>
             </View>
@@ -1468,19 +1455,19 @@ export default function ScheduleScreen() {
             <Ionicons
               name="search"
               size={18}
-              color="#9CA3AF"
+              color={colors.muted}
               style={styles.searchIcon}
             />
             <TextInput
               style={styles.searchInput}
               placeholder="Tìm kiếm lớp học..."
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
               value={searchQuery}
               onChangeText={setSearchQuery}
             />
             {searchQuery ? (
               <TouchableOpacity onPress={() => setSearchQuery("")} accessibilityRole="button" accessibilityLabel="Đóng">
-                <Ionicons name="close-circle" size={18} color="#9CA3AF" />
+                <Ionicons name="close-circle" size={18} color={colors.muted} />
               </TouchableOpacity>
             ) : null}
           </View>
@@ -1490,11 +1477,11 @@ export default function ScheduleScreen() {
             style={styles.filterPicker}
             onPress={() => setShowBranchPicker(true)}
           >
-            <Ionicons name="business-outline" size={16} color="#6B7280" />
+            <Ionicons name="business-outline" size={16} color={colors.muted} />
             <Text style={styles.filterPickerText} numberOfLines={1}>
               {selectedBranchName}
             </Text>
-            <Ionicons name="chevron-down" size={16} color="#6B7280" />
+            <Ionicons name="chevron-down" size={16} color={colors.muted} />
           </TouchableOpacity>
         </View>
 
@@ -1508,7 +1495,7 @@ export default function ScheduleScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Tuần trước"
               >
-                <Ionicons name="chevron-back" size={20} color="#6B7280" />
+                <Ionicons name="chevron-back" size={20} color={colors.muted} />
               </TouchableOpacity>
               <Text style={styles.weekTitle}>
                 Tháng {currentWeekStart.getMonth() + 1},{" "}
@@ -1518,7 +1505,7 @@ export default function ScheduleScreen() {
                 style={styles.weekNavButton}
                 onPress={goToNextWeek} accessibilityRole="button" accessibilityLabel="Tuần sau"
               >
-                <Ionicons name="chevron-forward" size={20} color="#6B7280" />
+                <Ionicons name="chevron-forward" size={20} color={colors.muted} />
               </TouchableOpacity>
             </View>
             <View style={styles.weekRow}>
@@ -1598,34 +1585,31 @@ export default function ScheduleScreen() {
         {viewMode === "list" && (
           <View style={styles.adminStats}>
             <View style={styles.statCard}>
-              <LinearGradient
-                colors={["#3B82F6", "#2563EB"]}
-                style={styles.statIcon}
+              <View
+                style={[styles.statIcon, { backgroundColor: tones.brand.soft }]}
               >
-                <Ionicons name="school" size={18} color="#fff" />
-              </LinearGradient>
+                <Ionicons name="school" size={18} color={tones.brand.color} />
+              </View>
               <Text style={styles.statValue}>{adminClassList.length}</Text>
               <Text style={styles.statLabel}>Lớp học</Text>
             </View>
             <View style={styles.statCard}>
-              <LinearGradient
-                colors={["#10B981", "#059669"]}
-                style={styles.statIcon}
+              <View
+                style={[styles.statIcon, { backgroundColor: tones.green.soft }]}
               >
-                <Ionicons name="person" size={18} color="#fff" />
-              </LinearGradient>
+                <Ionicons name="person" size={18} color={tones.green.color} />
+              </View>
               <Text style={styles.statValue}>
                 {users.filter((u) => u.role === "teacher").length}
               </Text>
               <Text style={styles.statLabel}>Giáo viên</Text>
             </View>
             <View style={styles.statCard}>
-              <LinearGradient
-                colors={["#8B5CF6", "#7C3AED"]}
-                style={styles.statIcon}
+              <View
+                style={[styles.statIcon, { backgroundColor: tones.violet.soft }]}
               >
-                <Ionicons name="business" size={18} color="#fff" />
-              </LinearGradient>
+                <Ionicons name="business" size={18} color={tones.violet.color} />
+              </View>
               <Text style={styles.statValue}>{branches.length}</Text>
               <Text style={styles.statLabel}>Chi nhánh</Text>
             </View>
@@ -1648,12 +1632,9 @@ export default function ScheduleScreen() {
             // Day View - show timetable for selected day
             adminTimetable.length === 0 ? (
               <View style={styles.emptyContainer}>
-                <LinearGradient
-                  colors={["#F3F4F6", "#E5E7EB"]}
-                  style={styles.emptyIconBg}
-                >
-                  <Ionicons name="calendar-outline" size={48} color="#9CA3AF" />
-                </LinearGradient>
+                <View style={styles.emptyIconBg}>
+                  <Ionicons name="calendar-outline" size={48} color={colors.muted} />
+                </View>
                 <Text style={styles.emptyTitle}>Không có lịch dạy</Text>
                 <Text style={styles.emptyText}>
                   Không có lớp học nào trong ngày này
@@ -1664,7 +1645,7 @@ export default function ScheduleScreen() {
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 6,
-                    backgroundColor: "#EEF2FF",
+                    backgroundColor: colors.brandSoft,
                     paddingHorizontal: 16,
                     paddingVertical: 10,
                     borderRadius: 10,
@@ -1678,11 +1659,11 @@ export default function ScheduleScreen() {
                   <Ionicons
                     name="add-circle-outline"
                     size={18}
-                    color="#3B82F6"
+                    color={colors.brandDark}
                   />
                   <Text
                     style={{
-                      color: "#3B82F6",
+                      color: colors.brandDark,
                       fontWeight: "600",
                       fontSize: 14,
                     }}
@@ -1699,12 +1680,9 @@ export default function ScheduleScreen() {
           ) : // List View - show all classes
           adminClassList.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <LinearGradient
-                colors={["#F3F4F6", "#E5E7EB"]}
-                style={styles.emptyIconBg}
-              >
-                <Ionicons name="school-outline" size={48} color="#9CA3AF" />
-              </LinearGradient>
+              <View style={styles.emptyIconBg}>
+                <Ionicons name="school-outline" size={48} color={colors.muted} />
+              </View>
               <Text style={styles.emptyTitle}>Không có lớp học</Text>
               <Text style={styles.emptyText}>
                 Chưa có lớp học nào trong hệ thống
@@ -1751,10 +1729,10 @@ export default function ScheduleScreen() {
           activeOpacity={0.8}
         >
           <LinearGradient
-            colors={["#3B82F6", "#2563EB"]}
+            colors={[colors.brand, colors.brandDark]}
             style={styles.fabGradient}
           >
-            <Ionicons name="add" size={28} color="#fff" />
+            <Ionicons name="add" size={28} color={colors.white} />
           </LinearGradient>
         </TouchableOpacity>
 

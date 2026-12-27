@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import ChildSelector from "@/components/ChildSelector";
 import LeaveReason from "@/components/schedule/LeaveReason";
@@ -15,11 +14,12 @@ import { styles } from "@/components/schedule/styles";
 import {
   daysOfWeek,
   fullDaysOfWeek,
-  CLASS_COLORS,
   type TimetableItem,
 } from "@/lib/schedule/constants";
 import SavedCopyNote from "@/components/SavedCopyNote";
 import { subjectLine } from "@/lib/schedule/week-marks";
+import { getSubjectStyle } from "@/lib/constants/subjects";
+import { colors, tones } from "@/lib/theme/colors";
 
 /**
  * Student / parent view of the schedule screen (week strip + the day's
@@ -77,14 +77,14 @@ export default function StudentScheduleView({
             accessibilityRole="button"
             accessibilityLabel="Tuần trước"
           >
-            <Ionicons name="chevron-back" size={20} color="#6B7280" />
+            <Ionicons name="chevron-back" size={20} color={colors.muted} />
           </TouchableOpacity>
           <Text style={styles.weekTitle}>
             Tháng {weekStart.getMonth() + 1},{" "}
             {weekStart.getFullYear()}
           </Text>
           <TouchableOpacity style={styles.weekNavButton} onPress={onNextWeek} accessibilityRole="button" accessibilityLabel="Tuần sau">
-            <Ionicons name="chevron-forward" size={20} color="#6B7280" />
+            <Ionicons name="chevron-forward" size={20} color={colors.muted} />
           </TouchableOpacity>
         </View>
         <View style={styles.weekRow}>
@@ -167,12 +167,9 @@ export default function StudentScheduleView({
       >
         {timetable.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <LinearGradient
-              colors={["#F3F4F6", "#E5E7EB"]}
-              style={styles.emptyIconBg}
-            >
-              <Ionicons name="calendar-outline" size={48} color="#9CA3AF" />
-            </LinearGradient>
+            <View style={styles.emptyIconBg}>
+              <Ionicons name="calendar-outline" size={48} color={colors.muted} />
+            </View>
             <Text style={styles.emptyTitle}>Không có lịch học</Text>
             <Text style={styles.emptyText}>
               Bạn không có buổi học nào trong ngày này
@@ -180,56 +177,62 @@ export default function StudentScheduleView({
           </View>
         ) : (
           timetable.map((item, index) => {
-            const colors = CLASS_COLORS[item.colorIndex || 0];
             // Determine attendance status display
             const getAttendanceConfig = (status?: string) => {
               switch (status) {
                 case "present":
                   return {
-                    colors: ["#10B981", "#059669"],
+                    tone: tones.green,
                     icon: "checkmark-circle",
                     label: "Có mặt",
                   };
                 case "absent":
                   return {
-                    colors: ["#EF4444", "#DC2626"],
+                    tone: tones.red,
                     icon: "close-circle",
                     label: "Vắng",
                   };
                 case "late":
                   return {
-                    colors: ["#F59E0B", "#D97706"],
+                    tone: tones.amber,
                     icon: "time",
                     label: "Đi trễ",
                   };
                 case "excused":
                   return {
-                    colors: ["#8B5CF6", "#7C3AED"],
+                    tone: tones.violet,
                     icon: "document-text",
                     label: "Có phép",
                   };
                 case "in_progress":
                   return {
-                    colors: ["#06B6D4", "#0891B2"],
+                    tone: tones.brand,
+                    strip: colors.sun,
                     icon: "play-circle",
                     label: "Đang học",
                   };
                 case "no_status":
                   // Ended with no attendance record: no label, never "Vắng".
                   return {
-                    colors: ["#D1D5DB", "#9CA3AF"],
+                    tone: tones.gray,
+                    strip: colors.line,
                     icon: "",
                     label: "",
                   };
                 case "cancelled":
                   // Lesson cancelled by the centre: "Nghỉ", the reason below
                   return {
-                    colors: ["#6B7280", "#4B5563"],
+                    tone: tones.gray,
                     icon: "remove-circle",
                     label: "Nghỉ",
                   };
                 default:
-                  return { colors: colors, icon: "calendar", label: "Sắp tới" };
+                  return {
+                    tone: tones.gray,
+                    strip: getSubjectStyle(item.subject).color,
+                    icon: "calendar",
+                    label: "Sắp tới",
+                  };
               }
             };
             const attendanceConfig = getAttendanceConfig(item.attendanceStatus);
@@ -240,9 +243,14 @@ export default function StudentScheduleView({
                 style={styles.scheduleCard}
               >
                 <View style={styles.timeColumn}>
-                  <LinearGradient
-                    colors={attendanceConfig.colors as [string, string]}
-                    style={styles.timeIndicator}
+                  <View
+                    style={[
+                      styles.timeIndicator,
+                      {
+                        backgroundColor:
+                          attendanceConfig.strip ?? attendanceConfig.tone.color,
+                      },
+                    ]}
                   />
                   <Text style={styles.startTime}>{item.startTime}</Text>
                   <Text style={styles.endTime}>{item.endTime}</Text>
@@ -260,18 +268,18 @@ export default function StudentScheduleView({
                     <View
                       style={[
                         styles.statusBadge,
-                        { backgroundColor: `${attendanceConfig.colors[0]}20` },
+                        { backgroundColor: attendanceConfig.tone.soft },
                       ]}
                     >
                       <Ionicons
                         name={attendanceConfig.icon as any}
                         size={10}
-                        color={attendanceConfig.colors[0]}
+                        color={attendanceConfig.tone.color}
                       />
                       <Text
                         style={[
                           styles.statusText,
-                          { color: attendanceConfig.colors[0] },
+                          { color: attendanceConfig.tone.color },
                         ]}
                       >
                         {attendanceConfig.label}
@@ -292,7 +300,7 @@ export default function StudentScheduleView({
                       <Ionicons
                         name="person-outline"
                         size={12}
-                        color="#6B7280"
+                        color={colors.muted}
                       />
                       <Text
                         style={styles.detailText}
@@ -307,7 +315,7 @@ export default function StudentScheduleView({
                         <Ionicons
                           name="location-outline"
                           size={12}
-                          color="#6B7280"
+                          color={colors.muted}
                         />
                         <Text
                           style={styles.detailText}

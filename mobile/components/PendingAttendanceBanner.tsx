@@ -16,6 +16,7 @@ import {
   useOfflineAttendanceStore,
   PendingAttendance,
 } from "@/lib/offline/attendance-queue";
+import { colors } from "@/lib/theme/colors";
 
 const formatDay = (iso: string) => {
   const d = toDate(iso);
@@ -99,7 +100,7 @@ export default function PendingAttendanceBanner({
                 : "information-circle-outline"
           }
           size={18}
-          color={failed.length > 0 ? "#B91C1C" : "#B45309"}
+          color={failed.length > 0 ? colors.red : colors.amber}
         />
         <Text style={styles.title}>
           {[
@@ -117,7 +118,7 @@ export default function PendingAttendanceBanner({
             disabled={isSyncing}
           >
             {isSyncing ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={colors.white} />
             ) : (
               <Text style={styles.retryText}>Gửi lại</Text>
             )}
@@ -126,7 +127,7 @@ export default function PendingAttendanceBanner({
         <Ionicons
           name={expanded ? "chevron-up" : "chevron-down"}
           size={16}
-          color="#6B7280"
+          color={colors.muted}
         />
       </TouchableOpacity>
 
@@ -156,7 +157,7 @@ export default function PendingAttendanceBanner({
               <Ionicons
                 name={item.sentNotice ? "checkmark" : "trash-outline"}
                 size={18}
-                color="#9CA3AF"
+                color={colors.muted}
               />
             </TouchableOpacity>
           </View>
@@ -173,13 +174,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 12,
-    backgroundColor: "#FFFBEB",
+    backgroundColor: colors.amberSoft,
     borderWidth: 1,
-    borderColor: "#FDE68A",
+    borderColor: colors.amberSoft,
   },
   containerError: {
-    backgroundColor: "#FEF2F2",
-    borderColor: "#FECACA",
+    backgroundColor: colors.redSoft,
+    borderColor: colors.redSoft,
   },
   row: {
     flexDirection: "row",
@@ -190,10 +191,10 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
   },
   retryBtn: {
-    backgroundColor: "#D97706",
+    backgroundColor: colors.amber,
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 5,
@@ -201,7 +202,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   retryText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 12,
     fontWeight: "600",
   },
@@ -212,19 +213,19 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: colors.line,
   },
   itemTitle: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   itemSub: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   itemError: {
-    color: "#B91C1C",
+    color: colors.red,
   },
 });

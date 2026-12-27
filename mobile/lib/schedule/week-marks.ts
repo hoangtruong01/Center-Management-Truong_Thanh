@@ -6,6 +6,7 @@
  */
 import { normalizeHHMM } from "./cancelled-slots";
 import { isRegular } from "./match-slots";
+import type { Tone } from "@/lib/theme/colors";
 
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() &&
@@ -90,6 +91,9 @@ export function isSlotOver(date: Date, endTime: string, now = new Date()): boole
 /** Name of a session outside the weekly timetable. */
 export const extraKind = (type?: string): string =>
   type === "exam" ? "Kiểm tra" : type === "makeup" ? "Học bù" : "Đổi giờ";
+
+/** Its colour: red and green are kept for absent and present. */
+export const extraTone = (type?: string): Tone => (type === "exam" ? "violet" : "brand");
 
 /** Subject line, with "Học bù" / "Kiểm tra" / "Đổi giờ" for sessions outside the weekly timetable. */
 export function subjectLine(item: {

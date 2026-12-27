@@ -2,6 +2,7 @@ import { ActivityIndicator, Alert, StyleSheet, Text, TouchableOpacity, View } fr
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePushStore } from "@/lib/push/use-push";
+import { colors } from "@/lib/theme/colors";
 
 const BENEFIT: Record<string, string> = {
   parent: "Nhận ngay khi con được điểm danh, có lịch học bù, học phí mới hoặc bài tập được chấm.",
@@ -40,7 +41,7 @@ export default function PushPromptCard() {
     <View style={styles.card}>
       <View style={styles.row}>
         <View style={styles.icon}>
-          <Ionicons name="notifications-outline" size={22} color="#2563EB" />
+          <Ionicons name="notifications-outline" size={22} color={colors.brand} />
         </View>
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={styles.title}>Bật thông báo trên điện thoại</Text>
@@ -63,7 +64,7 @@ export default function PushPromptCard() {
           accessibilityRole="button"
         >
           {busy ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={colors.white} />
           ) : (
             <Text style={styles.enableText}>Bật thông báo</Text>
           )}
@@ -79,9 +80,9 @@ const styles = StyleSheet.create({
     marginTop: 12,
     padding: 14,
     borderRadius: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "#BFDBFE",
+    borderColor: colors.brandSoft,
     gap: 12,
   },
   row: { flexDirection: "row", gap: 12 },
@@ -89,12 +90,12 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     alignItems: "center",
     justifyContent: "center",
   },
-  title: { fontSize: 15, fontWeight: "700", color: "#1F2937" },
-  text: { fontSize: 13, color: "#4B5563", lineHeight: 19 },
+  title: { fontSize: 15, fontWeight: "700", color: colors.ink },
+  text: { fontSize: 13, color: colors.muted, lineHeight: 19 },
   actions: { flexDirection: "row", gap: 8, justifyContent: "flex-end" },
   later: {
     minHeight: 44,
@@ -103,15 +104,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  laterText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
+  laterText: { fontSize: 14, fontWeight: "600", color: colors.muted },
   enable: {
     minHeight: 44,
     minWidth: 132,
     paddingHorizontal: 16,
     borderRadius: 10,
-    backgroundColor: "#2563EB",
+    backgroundColor: colors.brand,
     alignItems: "center",
     justifyContent: "center",
   },
-  enableText: { fontSize: 14, fontWeight: "700", color: "#FFFFFF" },
+  enableText: { fontSize: 14, fontWeight: "700", color: colors.white },
 });

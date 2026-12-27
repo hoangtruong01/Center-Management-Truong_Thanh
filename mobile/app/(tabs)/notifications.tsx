@@ -11,7 +11,6 @@ import {
   ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
   useNotificationsStore,
@@ -30,6 +29,7 @@ import {
   openNotificationTarget,
 } from "@/lib/notifications/open-target";
 import { notificationTypeConfig } from "@/lib/notifications/type-config";
+import { colors, tones } from "@/lib/theme/colors";
 import { unreadFor } from "@/lib/notifications/unread";
 
 const { width } = Dimensions.get("window");
@@ -220,7 +220,7 @@ export default function NotificationsScreen() {
         accessibilityRole="button"
         accessibilityLabel="Xóa thông báo"
       >
-        <Ionicons name="trash-outline" size={24} color="#FFFFFF" />
+        <Ionicons name="trash-outline" size={24} color={colors.white} />
         <Text style={styles.deleteActionText}>Xóa</Text>
       </TouchableOpacity>
     );
@@ -228,6 +228,7 @@ export default function NotificationsScreen() {
 
   const renderNotification = ({ item }: { item: Notification }) => {
     const config = getNotificationConfig(item.type);
+    const tone = tones[config.tone];
     const card = (
         <TouchableOpacity
           style={[
@@ -237,12 +238,9 @@ export default function NotificationsScreen() {
           onPress={() => handleNotificationPress(item)}
           activeOpacity={0.7}
         >
-          <LinearGradient
-            colors={config.colors as [string, string]}
-            style={styles.iconContainer}
-          >
-            <Ionicons name={config.icon} size={22} color="#FFFFFF" />
-          </LinearGradient>
+          <View style={[styles.iconContainer, { backgroundColor: tone.soft }]}>
+            <Ionicons name={config.icon} size={22} color={tone.color} />
+          </View>
           <View style={styles.notificationContent}>
             <View style={styles.notificationHeader}>
               <Text
@@ -260,13 +258,13 @@ export default function NotificationsScreen() {
               {item.content}
             </Text>
             <View style={styles.notificationFooter}>
-              <Ionicons name="time-outline" size={12} color="#9CA3AF" />
+              <Ionicons name="time-outline" size={12} color={colors.muted} />
               <Text style={styles.notificationTime}>
                 {formatDate(item.createdAt)}
               </Text>
             </View>
           </View>
-          <Ionicons name="chevron-forward" size={20} color="#D1D5DB" />
+          <Ionicons name="chevron-forward" size={20} color={colors.muted} />
         </TouchableOpacity>
     );
 
@@ -289,12 +287,11 @@ export default function NotificationsScreen() {
       {/* Header Stats */}
       <View style={styles.headerStats}>
         <View style={styles.statCard}>
-          <LinearGradient
-            colors={["#3B82F6", "#2563EB"]}
-            style={styles.statIconBg}
+          <View
+            style={[styles.statIconBg, { backgroundColor: tones.gray.soft }]}
           >
-            <Ionicons name="notifications" size={18} color="#FFFFFF" />
-          </LinearGradient>
+            <Ionicons name="notifications" size={18} color={tones.gray.color} />
+          </View>
           <View style={styles.statInfo}>
             <Text style={styles.statValue}>
               {notifications.length}
@@ -305,12 +302,11 @@ export default function NotificationsScreen() {
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statCard}>
-          <LinearGradient
-            colors={["#EF4444", "#DC2626"]}
-            style={styles.statIconBg}
+          <View
+            style={[styles.statIconBg, { backgroundColor: tones.brand.soft }]}
           >
-            <Ionicons name="mail-unread" size={18} color="#FFFFFF" />
-          </LinearGradient>
+            <Ionicons name="mail-unread" size={18} color={tones.brand.color} />
+          </View>
           <View style={styles.statInfo}>
             <Text style={styles.statValue}>{visibleUnread}</Text>
             <Text style={styles.statLabel}>Chưa đọc</Text>
@@ -355,7 +351,7 @@ export default function NotificationsScreen() {
               style={styles.otherChildBanner}
               accessibilityRole="button"
             >
-              <Ionicons name="people" size={16} color="#1D4ED8" />
+              <Ionicons name="people" size={16} color={colors.brandDark} />
               <Text style={styles.otherChildText}>{otherChildText}</Text>
               <Text style={styles.otherChildAction}>Xem</Text>
             </TouchableOpacity>
@@ -371,7 +367,7 @@ export default function NotificationsScreen() {
               onPress={handleMarkAllRead}
               style={styles.markAllButton}
             >
-              <Ionicons name="checkmark-done" size={18} color="#3B82F6" />
+              <Ionicons name="checkmark-done" size={18} color={colors.brandDark} />
               <Text style={styles.markAllRead}>Đánh dấu đã đọc</Text>
             </TouchableOpacity>
           )}
@@ -379,10 +375,10 @@ export default function NotificationsScreen() {
           {canDeleteAll && (
             <TouchableOpacity
               onPress={handleDeleteAll}
-              style={[styles.markAllButton, { backgroundColor: "#FEE2E2", marginLeft: 8 }]}
+              style={[styles.markAllButton, { backgroundColor: colors.redSoft, marginLeft: 8 }]}
             >
-              <Ionicons name="trash" size={18} color="#EF4444" />
-              <Text style={[styles.markAllRead, { color: "#EF4444" }]}>Xóa hết</Text>
+              <Ionicons name="trash" size={18} color={colors.red} />
+              <Text style={[styles.markAllRead, { color: colors.red }]}>Xóa hết</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -413,16 +409,13 @@ export default function NotificationsScreen() {
         }
         ListEmptyComponent={isLoading || error ? null :
           <View style={styles.emptyContainer}>
-            <LinearGradient
-              colors={["#F3F4F6", "#E5E7EB"]}
-              style={styles.emptyIconBg}
-            >
+            <View style={styles.emptyIconBg}>
               <Ionicons
                 name="notifications-outline"
                 size={48}
-                color="#9CA3AF"
+                color={colors.muted}
               />
-            </LinearGradient>
+            </View>
             <Text style={styles.emptyTitle}>Không có thông báo</Text>
             <Text style={styles.emptyText}>Bạn chưa có thông báo nào</Text>
           </View>
@@ -440,7 +433,7 @@ export default function NotificationsScreen() {
           {/* Modal Header */}
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={closeDetail} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Quay lại">
-              <Ionicons name="arrow-back" size={24} color="#1F2937" />
+              <Ionicons name="arrow-back" size={24} color={colors.ink} />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Chi tiết thông báo</Text>
             <View style={{ width: 40 }} />
@@ -454,24 +447,27 @@ export default function NotificationsScreen() {
               {/* Notification Type Badge */}
               {(() => {
                 const config = getNotificationConfig(selectedNotification.type);
+                const tone = tones[config.tone];
                 return (
                   <View style={styles.detailTypeContainer}>
-                    <LinearGradient
-                      colors={config.colors as [string, string]}
-                      style={styles.detailIconBg}
+                    <View
+                      style={[
+                        styles.detailIconBg,
+                        { backgroundColor: tone.soft },
+                      ]}
                     >
-                      <Ionicons name={config.icon} size={32} color="#FFFFFF" />
-                    </LinearGradient>
+                      <Ionicons name={config.icon} size={32} color={tone.color} />
+                    </View>
                     <View
                       style={[
                         styles.detailTypeBadge,
-                        { backgroundColor: config.bgColor },
+                        { backgroundColor: tone.soft },
                       ]}
                     >
                       <Text
                         style={[
                           styles.detailTypeText,
-                          { color: config.colors[0] },
+                          { color: tone.color },
                         ]}
                       >
                         {config.label}
@@ -488,7 +484,7 @@ export default function NotificationsScreen() {
 
               {/* Time */}
               <View style={styles.detailTimeContainer}>
-                <Ionicons name="time-outline" size={16} color="#6B7280" />
+                <Ionicons name="time-outline" size={16} color={colors.muted} />
                 <Text style={styles.detailTime}>
                   {formatFullDate(selectedNotification.createdAt)}
                 </Text>
@@ -511,8 +507,8 @@ export default function NotificationsScreen() {
                         styles.detailStatusDot,
                         {
                           backgroundColor: selectedNotification.isRead
-                            ? "#10B981"
-                            : "#3B82F6",
+                            ? colors.green
+                            : colors.brand,
                         },
                       ]}
                     />
@@ -533,11 +529,11 @@ export default function NotificationsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   headerStats: {
     flexDirection: "row",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     marginHorizontal: 16,
     marginTop: 16,
     borderRadius: 16,
@@ -567,17 +563,17 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 20,
     fontWeight: "bold",
-    color: "#1F2937",
+    color: colors.ink,
   },
   statLabel: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   statDivider: {
     width: 1,
     height: 40,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.line,
     marginHorizontal: 16,
   },
   childFilter: {
@@ -593,21 +589,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.line,
+    backgroundColor: colors.white,
     justifyContent: "center",
   },
   childChipActive: {
-    backgroundColor: "#2563EB",
-    borderColor: "#2563EB",
+    backgroundColor: colors.brand,
+    borderColor: colors.brand,
   },
   childChipText: {
     fontSize: 14,
-    color: "#374151",
+    color: colors.ink,
     fontWeight: "500",
   },
   childChipTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontWeight: "700",
   },
   otherChildBanner: {
@@ -618,17 +614,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     minHeight: 44,
     borderRadius: 12,
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
   },
   otherChildText: {
     flex: 1,
     fontSize: 13,
-    color: "#1E3A8A",
+    color: colors.brandDark,
   },
   otherChildAction: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#1D4ED8",
+    color: colors.brandDark,
   },
   headerActions: {
     flexDirection: "row",
@@ -640,7 +636,7 @@ const styles = StyleSheet.create({
   markAllButton: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
@@ -649,7 +645,7 @@ const styles = StyleSheet.create({
   markAllRead: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   listContent: {
     padding: 16,
@@ -659,7 +655,7 @@ const styles = StyleSheet.create({
   },
   notificationCard: {
     flexDirection: "row",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 10,
@@ -671,9 +667,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   unreadNotification: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderLeftWidth: 4,
-    borderLeftColor: "#3B82F6",
+    borderLeftColor: colors.brand,
   },
   iconContainer: {
     width: 46,
@@ -694,23 +690,23 @@ const styles = StyleSheet.create({
   notificationTitle: {
     fontSize: 15,
     fontWeight: "500",
-    color: "#374151",
+    color: colors.ink,
     flex: 1,
   },
   unreadTitle: {
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
   },
   unreadDot: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     marginLeft: 8,
   },
   notificationText: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     lineHeight: 20,
     marginBottom: 8,
   },
@@ -721,7 +717,7 @@ const styles = StyleSheet.create({
   },
   notificationTime: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
   },
   emptyContainer: {
     flex: 1,
@@ -730,6 +726,7 @@ const styles = StyleSheet.create({
     paddingVertical: 48,
   },
   emptyIconBg: {
+    backgroundColor: colors.graySoft,
     width: 80,
     height: 80,
     borderRadius: 24,
@@ -740,18 +737,18 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 6,
   },
   emptyText: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     textAlign: "center",
   },
   // Modal Styles
   modalContainer: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   modalHeader: {
     flexDirection: "row",
@@ -760,20 +757,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   backButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     justifyContent: "center",
     alignItems: "center",
   },
   modalTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   modalContent: {
     flex: 1,
@@ -803,7 +800,7 @@ const styles = StyleSheet.create({
   detailTitle: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
     textAlign: "center",
     marginBottom: 12,
   },
@@ -816,10 +813,10 @@ const styles = StyleSheet.create({
   },
   detailTime: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
   },
   detailContentCard: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 16,
     padding: 20,
     marginBottom: 20,
@@ -827,21 +824,21 @@ const styles = StyleSheet.create({
   detailContentLabel: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#6B7280",
+    color: colors.muted,
     textTransform: "uppercase",
     marginBottom: 8,
   },
   detailContent: {
     fontSize: 16,
-    color: "#1F2937",
+    color: colors.ink,
     lineHeight: 26,
   },
   detailStatusContainer: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
   detailStatusRow: {
     flexDirection: "row",
@@ -860,11 +857,11 @@ const styles = StyleSheet.create({
   },
   detailStatusText: {
     fontSize: 14,
-    color: "#374151",
+    color: colors.ink,
     fontWeight: "500",
   },
   deleteAction: {
-    backgroundColor: "#EF4444",
+    backgroundColor: colors.red,
     justifyContent: "center",
     alignItems: "center",
     width: 80,
@@ -875,7 +872,7 @@ const styles = StyleSheet.create({
     marginLeft: 10,
   },
   deleteActionText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 12,
     fontWeight: "bold",
     marginTop: 4,

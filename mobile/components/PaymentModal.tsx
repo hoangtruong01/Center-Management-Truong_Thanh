@@ -24,6 +24,7 @@ import { StudentPaymentRequest } from "@/lib/stores/payment-requests-store";
 import { usePendingPaymentsStore } from "@/lib/payments/pending-payments";
 import { friendlyError } from "@/lib/errors";
 import { resolvePayer } from "@/lib/payments/payer";
+import { colors, tones, type Tone } from "@/lib/theme/colors";
 
 // ==========================================================================
 // Types
@@ -50,16 +51,14 @@ const PAYMENT_METHODS: Array<{
   label: string;
   description: string;
   icon: keyof typeof Ionicons.glyphMap;
-  colors: [string, string];
-  iconBg: string;
+  tone: Tone;
 }> = [
   {
     id: "PAYOS",
     label: "PayOS",
     description: "Thanh toán online – QR Code / Banking App",
     icon: "qr-code-outline",
-    colors: ["#2563EB", "#1D4ED8"],
-    iconBg: "#DBEAFE",
+    tone: "brand",
   },
   ...(ENABLE_FAKE_PAYMENT
     ? [
@@ -68,8 +67,7 @@ const PAYMENT_METHODS: Array<{
           label: "Thanh toán Demo",
           description: "Giả lập thanh toán (dùng để kiểm tra)",
           icon: "laptop-outline" as keyof typeof Ionicons.glyphMap,
-          colors: ["#7C3AED", "#6D28D9"] as [string, string],
-          iconBg: "#EDE9FE",
+          tone: "violet" as Tone,
         },
       ]
     : []),
@@ -78,8 +76,7 @@ const PAYMENT_METHODS: Array<{
     label: "Tiền mặt",
     description: "Thanh toán tại quầy thu ngân trung tâm",
     icon: "cash-outline",
-    colors: ["#059669", "#047857"],
-    iconBg: "#D1FAE5",
+    tone: "green",
   },
 ];
 
@@ -475,13 +472,13 @@ export default function PaymentModal({
                 </Text>
               </View>
               <TouchableOpacity onPress={handleClose} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Đóng">
-                <Ionicons name="close" size={22} color="#6B7280" />
+                <Ionicons name="close" size={22} color={colors.muted} />
               </TouchableOpacity>
             </View>
 
             {/* Amount card */}
             <LinearGradient
-              colors={["#1E40AF", "#2563EB"]}
+              colors={[colors.brandDark, colors.brand]}
               style={styles.amountCard}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
@@ -492,7 +489,7 @@ export default function PaymentModal({
               </Text>
               {request.scholarshipPercent > 0 && (
                 <View style={styles.discountChip}>
-                  <Ionicons name="pricetag" size={12} color="#10B981" />
+                  <Ionicons name="pricetag" size={12} color={colors.green} />
                   <Text style={styles.discountChipText}>
                     Đã giảm {request.scholarshipPercent}% học bổng
                   </Text>
@@ -513,9 +510,12 @@ export default function PaymentModal({
                 activeOpacity={0.75}
               >
                 <View
-                  style={[styles.methodIcon, { backgroundColor: m.iconBg }]}
+                  style={[
+                    styles.methodIcon,
+                    { backgroundColor: tones[m.tone].soft },
+                  ]}
                 >
-                  <Ionicons name={m.icon} size={22} color={m.colors[0]} />
+                  <Ionicons name={m.icon} size={22} color={tones[m.tone].color} />
                 </View>
                 <View style={styles.methodInfo}>
                   <Text style={styles.methodLabel}>{m.label}</Text>
@@ -525,18 +525,11 @@ export default function PaymentModal({
                   style={[
                     styles.radioOuter,
                     selectedMethod === m.id && {
-                      borderColor: m.colors[0],
+                      borderColor: colors.brand,
                     },
                   ]}
                 >
-                  {selectedMethod === m.id && (
-                    <View
-                      style={[
-                        styles.radioInner,
-                        { backgroundColor: m.colors[0] },
-                      ]}
-                    />
-                  )}
+                  {selectedMethod === m.id && <View style={styles.radioInner} />}
                 </View>
               </TouchableOpacity>
             ))}
@@ -550,15 +543,12 @@ export default function PaymentModal({
             >
               {selectedMethod ? (
                 <LinearGradient
-                  colors={
-                    PAYMENT_METHODS.find((m) => m.id === selectedMethod)
-                      ?.colors ?? ["#2563EB", "#1D4ED8"]
-                  }
+                  colors={[colors.brand, colors.brandDark]}
                   style={styles.payBtnGradient}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
                 >
-                  <Ionicons name="wallet" size={20} color="#fff" />
+                  <Ionicons name="wallet" size={20} color={colors.white} />
                   <Text style={styles.payBtnText}>
                     Thanh toán{" "}
                     {selectedMethod === "PAYOS"
@@ -570,7 +560,7 @@ export default function PaymentModal({
                 </LinearGradient>
               ) : (
                 <View style={styles.payBtnInner}>
-                  <Text style={[styles.payBtnText, { color: "#9CA3AF" }]}>
+                  <Text style={[styles.payBtnText, { color: colors.muted }]}>
                     Chọn phương thức để tiếp tục
                   </Text>
                 </View>
@@ -582,7 +572,7 @@ export default function PaymentModal({
         {/* ---- STEP: PROCESSING ---- */}
         {step === "processing" && (
           <View style={styles.processingContainer}>
-            <ActivityIndicator size="large" color="#2563EB" />
+            <ActivityIndicator size="large" color={colors.brand} />
             <Text style={styles.processingTitle}>Đang xử lý...</Text>
             <Text style={styles.processingDesc}>
               Vui lòng không tắt ứng dụng
@@ -598,7 +588,7 @@ export default function PaymentModal({
             </View>
 
             <View style={styles.fakeInfoBox}>
-              <Ionicons name="laptop-outline" size={40} color="#7C3AED" />
+              <Ionicons name="laptop-outline" size={40} color={colors.violet} />
               <Text style={styles.fakeInfoTitle}>
                 Giả lập kết quả thanh toán
               </Text>
@@ -616,12 +606,12 @@ export default function PaymentModal({
               activeOpacity={0.85}
             >
               <LinearGradient
-                colors={["#059669", "#047857"]}
+                colors={[colors.green, colors.green]}
                 style={styles.fakeBtnGradient}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
               >
-                <Ionicons name="checkmark-circle" size={20} color="#fff" />
+                <Ionicons name="checkmark-circle" size={20} color={colors.white} />
                 <Text style={styles.fakeBtnText}>Xác nhận thành công</Text>
               </LinearGradient>
             </TouchableOpacity>
@@ -631,7 +621,7 @@ export default function PaymentModal({
               onPress={() => handleFakeConfirm("CANCELLED")}
               activeOpacity={0.85}
             >
-              <Ionicons name="close-circle-outline" size={20} color="#EF4444" />
+              <Ionicons name="close-circle-outline" size={20} color={colors.red} />
               <Text style={styles.fakeCancelText}>Huỷ giao dịch</Text>
             </TouchableOpacity>
           </>
@@ -646,9 +636,9 @@ export default function PaymentModal({
 
             <View style={styles.fakeInfoBox}>
               {isPolling ? (
-                <ActivityIndicator size="large" color="#2563EB" />
+                <ActivityIndicator size="large" color={colors.brand} />
               ) : (
-                <Ionicons name="qr-code-outline" size={48} color="#2563EB" />
+                <Ionicons name="qr-code-outline" size={48} color={colors.brand} />
               )}
               <Text style={styles.fakeInfoTitle}>
                 {isPolling ? "Đang kiểm tra..." : "Đã mở trang PayOS"}
@@ -670,18 +660,18 @@ export default function PaymentModal({
               activeOpacity={0.85}
             >
               <LinearGradient
-                colors={["#2563EB", "#1D4ED8"]}
+                colors={[colors.brand, colors.brandDark]}
                 style={styles.fakeBtnGradient}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
               >
                 {isPolling ? (
-                  <ActivityIndicator size="small" color="#fff" />
+                  <ActivityIndicator size="small" color={colors.white} />
                 ) : (
                   <Ionicons
                     name="checkmark-done-outline"
                     size={20}
-                    color="#fff"
+                    color={colors.white}
                   />
                 )}
                 <Text style={styles.fakeBtnText}>
@@ -693,12 +683,12 @@ export default function PaymentModal({
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.fakeCancelBtn}
+              style={[styles.fakeCancelBtn, styles.laterBtn]}
               onPress={handleClose}
               activeOpacity={0.85}
             >
-              <Ionicons name="time-outline" size={20} color="#6B7280" />
-              <Text style={[styles.fakeCancelText, { color: "#6B7280" }]}>
+              <Ionicons name="time-outline" size={20} color={colors.muted} />
+              <Text style={[styles.fakeCancelText, { color: colors.muted }]}>
                 Đóng, tải lại sau
               </Text>
             </TouchableOpacity>
@@ -718,7 +708,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.5)",
   },
   sheet: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
@@ -729,7 +719,7 @@ const styles = StyleSheet.create({
   handleBar: {
     width: 40,
     height: 4,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.line,
     borderRadius: 2,
     alignSelf: "center",
     marginBottom: 16,
@@ -744,18 +734,18 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.ink,
   },
   headerSub: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
     maxWidth: 260,
   },
   closeBtn: {
     padding: 6,
     borderRadius: 20,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   // Amount card
   amountCard: {
@@ -765,20 +755,20 @@ const styles = StyleSheet.create({
   },
   amountLabel: {
     fontSize: 13,
-    color: "rgba(255,255,255,0.8)",
+    color: colors.white,
     marginBottom: 4,
   },
   amountValue: {
     fontSize: 30,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   discountChip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
     marginTop: 8,
-    backgroundColor: "rgba(255,255,255,0.15)",
+    backgroundColor: colors.greenSoft,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 20,
@@ -786,14 +776,14 @@ const styles = StyleSheet.create({
   },
   discountChipText: {
     fontSize: 12,
-    color: "#6EE7B7",
+    color: colors.green,
     fontWeight: "500",
   },
   // Section
   sectionTitle: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 10,
   },
   // Method card
@@ -803,13 +793,13 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     marginBottom: 10,
-    backgroundColor: "#FAFAFA",
+    backgroundColor: colors.page,
   },
   methodCardSelected: {
-    borderColor: "#2563EB",
-    backgroundColor: "#EFF6FF",
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
   },
   methodIcon: {
     width: 46,
@@ -825,11 +815,11 @@ const styles = StyleSheet.create({
   methodLabel: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   methodDesc: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   radioOuter: {
@@ -837,11 +827,12 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 11,
     borderWidth: 2,
-    borderColor: "#D1D5DB",
+    borderColor: colors.muted,
     justifyContent: "center",
     alignItems: "center",
   },
   radioInner: {
+    backgroundColor: colors.brand,
     width: 12,
     height: 12,
     borderRadius: 6,
@@ -866,13 +857,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 16,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 14,
   },
   payBtnText: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   // Processing
   processingContainer: {
@@ -885,11 +876,11 @@ const styles = StyleSheet.create({
   processingTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.ink,
   },
   processingDesc: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
   },
   // Fake confirm
   fakeInfoBox: {
@@ -900,17 +891,17 @@ const styles = StyleSheet.create({
   fakeInfoTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#7C3AED",
+    color: colors.ink,
   },
   fakeInfoDesc: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     textAlign: "center",
     paddingHorizontal: 20,
   },
   fakeTxnId: {
     fontSize: 13,
-    color: "#9CA3AF",
+    color: colors.muted,
     fontFamily: "monospace",
     marginTop: 4,
   },
@@ -929,7 +920,7 @@ const styles = StyleSheet.create({
   fakeBtnText: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   fakeCancelBtn: {
     flexDirection: "row",
@@ -939,12 +930,16 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: "#FCA5A5",
-    backgroundColor: "#FEF2F2",
+    borderColor: colors.redSoft,
+    backgroundColor: colors.redSoft,
+  },
+  laterBtn: {
+    borderColor: colors.line,
+    backgroundColor: colors.white,
   },
   fakeCancelText: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#EF4444",
+    color: colors.red,
   },
 });

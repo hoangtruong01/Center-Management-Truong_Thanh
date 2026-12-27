@@ -27,6 +27,7 @@ import {
   familySummary,
   pendingSummary,
 } from "@/lib/payments/children-summary";
+import { colors, tones } from "@/lib/theme/colors";
 
 const { width } = Dimensions.get("window");
 
@@ -35,43 +36,33 @@ const getStatusConfig = (status: string) => {
   switch (status) {
     case "paid":
       return {
-        colors: ["#10B981", "#059669"],
+        tone: tones.green,
         icon: "checkmark-circle" as const,
         label: "Đã thanh toán",
-        bgColor: "#D1FAE5",
-        textColor: "#059669",
       };
     case "pending":
       return {
-        colors: ["#F59E0B", "#D97706"],
+        tone: tones.amber,
         icon: "time" as const,
         label: "Chờ thanh toán",
-        bgColor: "#FEF3C7",
-        textColor: "#D97706",
       };
     case "overdue":
       return {
-        colors: ["#EF4444", "#DC2626"],
+        tone: tones.red,
         icon: "alert-circle" as const,
         label: "Quá hạn",
-        bgColor: "#FEE2E2",
-        textColor: "#DC2626",
       };
     case "cancelled":
       return {
-        colors: ["#6B7280", "#4B5563"],
+        tone: tones.gray,
         icon: "close-circle" as const,
         label: "Đã hủy",
-        bgColor: "#F3F4F6",
-        textColor: "#6B7280",
       };
     default:
       return {
-        colors: ["#6B7280", "#4B5563"],
+        tone: tones.gray,
         icon: "help-circle" as const,
         label: status,
-        bgColor: "#F3F4F6",
-        textColor: "#6B7280",
       };
   }
 };
@@ -112,12 +103,18 @@ function PaymentRequestCard({
     <View style={styles.paymentCard}>
       <View style={styles.cardHeader}>
         <View style={styles.cardTitleRow}>
-          <LinearGradient
-            colors={statusConfig.colors as [string, string]}
-            style={styles.cardIcon}
+          <View
+            style={[
+              styles.cardIcon,
+              { backgroundColor: statusConfig.tone.soft },
+            ]}
           >
-            <Ionicons name="receipt" size={18} color="#FFFFFF" />
-          </LinearGradient>
+            <Ionicons
+              name="receipt"
+              size={18}
+              color={statusConfig.tone.color}
+            />
+          </View>
           <View style={styles.cardTitleInfo}>
             <Text style={styles.cardTitle} numberOfLines={1}>
               {request.title}
@@ -128,15 +125,15 @@ function PaymentRequestCard({
         <View
           style={[
             styles.statusBadge,
-            { backgroundColor: statusConfig.bgColor },
+            { backgroundColor: statusConfig.tone.soft },
           ]}
         >
           <Ionicons
             name={statusConfig.icon}
             size={12}
-            color={statusConfig.textColor}
+            color={statusConfig.tone.color}
           />
-          <Text style={[styles.statusText, { color: statusConfig.textColor }]}>
+          <Text style={[styles.statusText, { color: statusConfig.tone.color }]}>
             {statusConfig.label}
           </Text>
         </View>
@@ -150,7 +147,7 @@ function PaymentRequestCard({
           </Text>
           {request.scholarshipPercent > 0 && (
             <View style={styles.discountInfo}>
-              <Ionicons name="pricetag" size={12} color="#10B981" />
+              <Ionicons name="pricetag" size={12} color={colors.green} />
               <Text style={styles.discountText}>
                 Giảm {request.scholarshipPercent}% học bổng
               </Text>
@@ -160,7 +157,7 @@ function PaymentRequestCard({
 
         <View style={styles.detailsSection}>
           <View style={styles.detailRow}>
-            <Ionicons name="calendar-outline" size={14} color="#6B7280" />
+            <Ionicons name="calendar-outline" size={14} color={colors.muted} />
             <Text style={styles.detailLabel}>Hạn nộp:</Text>
             <Text style={styles.detailValue}>
               {formatDate(request.dueDate)}
@@ -171,10 +168,10 @@ function PaymentRequestCard({
               <Ionicons
                 name="checkmark-circle-outline"
                 size={14}
-                color="#10B981"
+                color={colors.green}
               />
               <Text style={styles.detailLabel}>Đã thanh toán:</Text>
-              <Text style={[styles.detailValue, { color: "#10B981" }]}>
+              <Text style={[styles.detailValue, { color: colors.green }]}>
                 {formatDate(request.paidAt)}
               </Text>
             </View>
@@ -189,12 +186,12 @@ function PaymentRequestCard({
           activeOpacity={0.8}
         >
           <LinearGradient
-            colors={["#3B82F6", "#2563EB"]}
+            colors={[colors.brand, colors.brandDark]}
             style={styles.payButtonGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
           >
-            <Ionicons name="wallet" size={18} color="#FFFFFF" />
+            <Ionicons name="wallet" size={18} color={colors.white} />
             <Text style={styles.payButtonText}>Thanh toán ngay</Text>
           </LinearGradient>
         </TouchableOpacity>
@@ -225,12 +222,9 @@ function ChildPaymentSection({
         activeOpacity={0.7}
       >
         <View style={styles.childInfo}>
-          <LinearGradient
-            colors={["#F59E0B", "#D97706"]}
-            style={styles.childAvatar}
-          >
-            <Ionicons name="person" size={20} color="#FFFFFF" />
-          </LinearGradient>
+          <View style={styles.childAvatar}>
+            <Ionicons name="person" size={20} color={colors.brandDark} />
+          </View>
           <View>
             <Text style={styles.childName}>
               {childData.studentName}
@@ -239,7 +233,7 @@ function ChildPaymentSection({
             <Text style={styles.childMeta}>
               {childData.requests.length} khoản phí
               {pendingCount > 0 && (
-                <Text style={{ color: "#EF4444" }}>
+                <Text style={{ color: colors.red }}>
                   {" "}
                   • {pendingCount} chưa thanh toán ·{" "}
                   {formatCurrency(childPending.amount)}
@@ -251,7 +245,7 @@ function ChildPaymentSection({
         <Ionicons
           name={expanded ? "chevron-up" : "chevron-down"}
           size={20}
-          color="#6B7280"
+          color={colors.muted}
         />
       </TouchableOpacity>
 
@@ -355,6 +349,13 @@ export default function PaymentsScreen() {
   };
 
   const summary = isStudent ? getStudentSummary() : getParentSummary();
+  const summaryTone =
+    summary.overdue > 0
+      ? tones.red
+      : summary.pending > 0
+        ? tones.amber
+        : tones.green;
+  const summaryText = { color: summaryTone.color };
 
   // Filter requests for tabs (student only)
   const displayRequests =
@@ -376,25 +377,18 @@ export default function PaymentsScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Summary Section */}
-        <LinearGradient
-          colors={
-            summary.overdue > 0
-              ? ["#EF4444", "#DC2626"]
-              : summary.pending > 0
-                ? ["#F59E0B", "#D97706"]
-                : ["#10B981", "#059669"]
-          }
-          style={styles.summaryCard}
+        <View
+          style={[styles.summaryCard, { backgroundColor: summaryTone.soft }]}
         >
           <View style={styles.summaryContent}>
             <View style={styles.summaryMain}>
-              <Text style={styles.summaryLabel}>
+              <Text style={[styles.summaryLabel, summaryText]}>
                 {summary.pending > 0 ? "Tổng cần thanh toán" : "Đã hoàn thành"}
               </Text>
-              <Text style={styles.summaryAmount}>
+              <Text style={[styles.summaryAmount, summaryText]}>
                 {formatCurrency(summary.totalPending)}
               </Text>
-              <Text style={styles.summaryNote}>
+              <Text style={[styles.summaryNote, summaryText]}>
                 {summary.pending} khoản chưa thanh toán
                 {summary.overdue > 0 && ` • ${summary.overdue} quá hạn`}
                 {summary.suffix}
@@ -404,11 +398,12 @@ export default function PaymentsScreen() {
               <Ionicons
                 name={summary.pending > 0 ? "wallet" : "checkmark-circle"}
                 size={48}
-                color="rgba(255,255,255,0.3)"
+                color={summaryTone.color}
+                style={styles.summaryDrawing}
               />
             </View>
           </View>
-        </LinearGradient>
+        </View>
 
         {/* Tabs for Student */}
         {isStudent && (
@@ -420,7 +415,7 @@ export default function PaymentsScreen() {
               <Ionicons
                 name="time"
                 size={16}
-                color={activeTab === "pending" ? "#3B82F6" : "#6B7280"}
+                color={activeTab === "pending" ? colors.brandDark : colors.muted}
               />
               <Text
                 style={[
@@ -455,7 +450,7 @@ export default function PaymentsScreen() {
               <Ionicons
                 name="list"
                 size={16}
-                color={activeTab === "all" ? "#3B82F6" : "#6B7280"}
+                color={activeTab === "all" ? colors.brandDark : colors.muted}
               />
               <Text
                 style={[
@@ -475,12 +470,9 @@ export default function PaymentsScreen() {
             // Student view
             displayRequests.length === 0 ? (
               <View style={styles.emptyState}>
-                <LinearGradient
-                  colors={["#F3F4F6", "#E5E7EB"]}
-                  style={styles.emptyIcon}
-                >
-                  <Ionicons name="receipt-outline" size={48} color="#9CA3AF" />
-                </LinearGradient>
+                <View style={styles.emptyIcon}>
+                  <Ionicons name="receipt-outline" size={48} color={colors.muted} />
+                </View>
                 <Text style={styles.emptyTitle}>
                   {activeTab === "pending"
                     ? "Không có khoản nào cần thanh toán"
@@ -503,12 +495,9 @@ export default function PaymentsScreen() {
             // Parent view
             childrenRequests.length === 0 ? (
               <View style={styles.emptyState}>
-                <LinearGradient
-                  colors={["#F3F4F6", "#E5E7EB"]}
-                  style={styles.emptyIcon}
-                >
-                  <Ionicons name="people-outline" size={48} color="#9CA3AF" />
-                </LinearGradient>
+                <View style={styles.emptyIcon}>
+                  <Ionicons name="people-outline" size={48} color={colors.muted} />
+                </View>
                 <Text style={styles.emptyTitle}>Chưa có thông tin</Text>
                 <Text style={styles.emptySubtitle}>
                   Thông tin thanh toán của con sẽ hiển thị tại đây
@@ -527,16 +516,13 @@ export default function PaymentsScreen() {
           ) : (
             // Other roles (teacher, admin) - show message
             <View style={styles.emptyState}>
-              <LinearGradient
-                colors={["#F3F4F6", "#E5E7EB"]}
-                style={styles.emptyIcon}
-              >
+              <View style={styles.emptyIcon}>
                 <Ionicons
                   name="information-circle-outline"
                   size={48}
-                  color="#9CA3AF"
+                  color={colors.muted}
                 />
-              </LinearGradient>
+              </View>
               <Text style={styles.emptyTitle}>Không khả dụng</Text>
               <Text style={styles.emptySubtitle}>
                 Tính năng này dành cho học sinh và phụ huynh
@@ -566,7 +552,7 @@ export default function PaymentsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   scrollView: {
     flex: 1,
@@ -591,28 +577,28 @@ const styles = StyleSheet.create({
   },
   summaryLabel: {
     fontSize: 14,
-    color: "rgba(255,255,255,0.8)",
     marginBottom: 4,
   },
   summaryAmount: {
     fontSize: 28,
     fontWeight: "700",
-    color: "#FFFFFF",
     marginBottom: 4,
   },
   summaryNote: {
     fontSize: 12,
-    color: "rgba(255,255,255,0.7)",
   },
   summaryIcon: {
     marginLeft: 16,
+  },
+  summaryDrawing: {
+    opacity: 0.3,
   },
   // Tabs
   tabsContainer: {
     flexDirection: "row",
     marginHorizontal: 16,
     marginTop: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 4,
     shadowColor: "#000",
@@ -632,18 +618,18 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   activeTab: {
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
   },
   tabText: {
     fontSize: 14,
     fontWeight: "500",
-    color: "#6B7280",
+    color: colors.muted,
   },
   activeTabText: {
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   tabBadge: {
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.graySoft,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 10,
@@ -651,15 +637,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   activeTabBadge: {
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
   },
   tabBadgeText: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#6B7280",
+    color: colors.muted,
   },
   activeTabBadgeText: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   // Content
   content: {
@@ -668,7 +654,7 @@ const styles = StyleSheet.create({
   },
   // Payment Card
   paymentCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     marginBottom: 12,
     shadowColor: "#000",
@@ -684,7 +670,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   cardTitleRow: {
     flexDirection: "row",
@@ -706,12 +692,12 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
     marginBottom: 2,
   },
   cardSubtitle: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   statusBadge: {
     flexDirection: "row",
@@ -734,13 +720,13 @@ const styles = StyleSheet.create({
   },
   amountLabel: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 4,
   },
   amountValue: {
     fontSize: 24,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.ink,
   },
   discountInfo: {
     flexDirection: "row",
@@ -750,7 +736,7 @@ const styles = StyleSheet.create({
   },
   discountText: {
     fontSize: 12,
-    color: "#10B981",
+    color: colors.green,
   },
   detailsSection: {
     gap: 8,
@@ -762,11 +748,11 @@ const styles = StyleSheet.create({
   },
   detailLabel: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   detailValue: {
     fontSize: 13,
-    color: "#111827",
+    color: colors.ink,
     fontWeight: "500",
   },
   // Pay Button
@@ -783,11 +769,11 @@ const styles = StyleSheet.create({
   payButtonText: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   // Child Section (Parent)
   childSection: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     marginBottom: 16,
     shadowColor: "#000",
@@ -803,7 +789,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   childInfo: {
     flexDirection: "row",
@@ -811,6 +797,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   childAvatar: {
+    backgroundColor: colors.brandSoft,
     width: 44,
     height: 44,
     borderRadius: 22,
@@ -820,11 +807,11 @@ const styles = StyleSheet.create({
   childName: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   childMeta: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   childRequests: {
@@ -837,6 +824,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   emptyIcon: {
+    backgroundColor: colors.graySoft,
     width: 96,
     height: 96,
     borderRadius: 48,
@@ -847,13 +835,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
     marginBottom: 8,
     textAlign: "center",
   },
   emptySubtitle: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     textAlign: "center",
     lineHeight: 20,
   },

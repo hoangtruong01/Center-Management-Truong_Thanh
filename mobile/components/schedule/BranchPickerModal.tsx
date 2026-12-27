@@ -7,6 +7,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { styles } from "@/components/schedule/styles";
+import { colors } from "@/lib/theme/colors";
 
 /**
  * Admin branch filter ("Chọn chi nhánh") of the schedule screen. Moved out of
@@ -44,7 +45,7 @@ export default function BranchPickerModal({
           <View style={styles.pickerHeader}>
             <Text style={styles.pickerTitle}>Chọn chi nhánh</Text>
             <TouchableOpacity onPress={() => onClose()} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close" size={24} color="#6B7280" />
+              <Ionicons name="close" size={24} color={colors.muted} />
             </TouchableOpacity>
           </View>
           <ScrollView style={styles.pickerList}>
@@ -67,7 +68,7 @@ export default function BranchPickerModal({
                 Tất cả chi nhánh
               </Text>
               {!selectedBranchId && (
-                <Ionicons name="checkmark" size={20} color="#3B82F6" />
+                <Ionicons name="checkmark" size={20} color={colors.brand} />
               )}
             </TouchableOpacity>
             {branches.map((branch) => (
@@ -92,7 +93,7 @@ export default function BranchPickerModal({
                   {branch.name}
                 </Text>
                 {selectedBranchId === branch._id && (
-                  <Ionicons name="checkmark" size={20} color="#3B82F6" />
+                  <Ionicons name="checkmark" size={20} color={colors.brand} />
                 )}
               </TouchableOpacity>
             ))}

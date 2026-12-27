@@ -47,6 +47,7 @@ import {
   logoutAllDevices,
   reRegisterPushAfterPasswordChange,
 } from "@/lib/auth/logout-all";
+import { colors, dark, roleColors, tones } from "@/lib/theme/colors";
 
 const CLOUDINARY_CLOUD_NAME = "dtwbakrv7";
 const CLOUDINARY_UPLOAD_PRESET = "sdn_upload";
@@ -72,29 +73,29 @@ const getRoleConfig = (role: string) => {
     case "student":
       return {
         label: "Học sinh",
-        colors: ["#3B82F6", "#3B82F6"],
+        color: roleColors.student,
         icon: "school",
       };
     case "teacher":
       return {
         label: "Giáo viên",
-        colors: ["#10B981", "#10B981"],
+        color: roleColors.teacher,
         icon: "person",
       };
     case "parent":
       return {
         label: "Phụ huynh",
-        colors: ["#F59E0B", "#F59E0B"],
+        color: roleColors.parent,
         icon: "people",
       };
     case "admin":
       return {
         label: "Quản trị viên",
-        colors: ["#8B5CF6", "#8B5CF6"],
+        color: roleColors.admin,
         icon: "settings",
       };
     default:
-      return { label: role, colors: ["#6B7280", "#4B5563"], icon: "person" };
+      return { label: role, color: colors.gray, icon: "person" };
   }
 };
 
@@ -303,7 +304,7 @@ export default function ProfileScreen() {
         {
           icon: "person-outline" as const,
           label: "Thông tin cá nhân",
-          color: "#3B82F6",
+          tone: tones.brand,
           onPress: () => {
             setProfileForm({
               fullName: user?.name || "",
@@ -315,7 +316,7 @@ export default function ProfileScreen() {
         {
           icon: "lock-closed-outline" as const,
           label: "Đổi mật khẩu",
-          color: "#8B5CF6",
+          tone: tones.violet,
           onPress: () => setShowPasswordModal(true),
         },
       ],
@@ -326,13 +327,13 @@ export default function ProfileScreen() {
         {
           icon: "moon-outline" as const,
           label: "Giao diện",
-          color: "#6366F1",
+          tone: tones.violet,
           onPress: () => setShowThemeModal(true),
         },
         {
           icon: "phone-portrait-outline" as const,
           label: isLoggingOutAll ? LOGOUT_ALL_BUSY : LOGOUT_ALL_LABEL,
-          color: "#EF4444",
+          tone: tones.red,
           danger: true,
           onPress: handleLogoutAll,
         },
@@ -344,19 +345,19 @@ export default function ProfileScreen() {
         {
           icon: "help-circle-outline" as const,
           label: "Trợ giúp",
-          color: "#10B981",
+          tone: tones.green,
           onPress: () => {},
         },
         {
           icon: "chatbubble-outline" as const,
           label: "Liên hệ hỗ trợ",
-          color: "#EC4899",
+          tone: tones.brand,
           onPress: () => {},
         },
         {
           icon: "information-circle-outline" as const,
           label: "Về ứng dụng",
-          color: "#6B7280",
+          tone: tones.gray,
           onPress: () => {},
         },
       ],
@@ -367,7 +368,7 @@ export default function ProfileScreen() {
     <SafeAreaView
       style={[
         styles.container,
-        { backgroundColor: isDark ? "#0B1220" : "#F3F4F6" },
+        { backgroundColor: isDark ? dark.page : colors.page },
       ]}
       edges={["left", "right"]}
     >
@@ -384,12 +385,12 @@ export default function ProfileScreen() {
             left: 0,
             right: 0,
             height: 1000,
-            backgroundColor: roleConfig.colors[0],
+            backgroundColor: roleConfig.color,
           }}
         />
 
         <LinearGradient
-          colors={[roleConfig.colors[0], roleConfig.colors[0]]}
+          colors={[roleConfig.color, roleConfig.color]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.profileGradient}
@@ -405,12 +406,12 @@ export default function ProfileScreen() {
                 <Ionicons
                   name="person"
                   size={48}
-                  color={roleConfig.colors[0]}
+                  color={roleConfig.color}
                 />
               )}
               {isUploadingAvatar && (
                 <View style={styles.avatarLoading}>
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={colors.white} />
                 </View>
               )}
             </View>
@@ -421,13 +422,13 @@ export default function ProfileScreen() {
               accessibilityRole="button"
               accessibilityLabel="Đổi ảnh đại diện"
             >
-              <Ionicons name="camera" size={14} color="#FFFFFF" />
+              <Ionicons name="camera" size={14} color={colors.white} />
             </TouchableOpacity>
           </View>
           <Text style={styles.userName}>{getUserDisplayName(user)}</Text>
           <Text style={styles.userEmail}>{user?.email || ""}</Text>
           <View style={styles.roleBadge}>
-            <Ionicons name={roleConfig.icon as any} size={12} color="#FFFFFF" />
+            <Ionicons name={roleConfig.icon as any} size={12} color={colors.white} />
             <Text style={styles.roleText}>{roleConfig.label}</Text>
           </View>
         </LinearGradient>
@@ -435,27 +436,27 @@ export default function ProfileScreen() {
         <View
           style={[
             styles.infoCard,
-            { backgroundColor: isDark ? "#111827" : "#FFFFFF" },
+            { backgroundColor: isDark ? dark.card : colors.white },
           ]}
         >
           <Text
             style={[
               styles.cardTitle,
-              { color: isDark ? "#E5E7EB" : "#1F2937" },
+              { color: isDark ? dark.text : colors.ink },
             ]}
           >
             Thông tin liên hệ
           </Text>
           <View style={styles.infoRow}>
-            <View style={[styles.infoIconBg, { backgroundColor: "#EFF6FF" }]}>
-              <Ionicons name="mail-outline" size={18} color="#3B82F6" />
+            <View style={[styles.infoIconBg, { backgroundColor: colors.brandSoft }]}>
+              <Ionicons name="mail-outline" size={18} color={colors.brand} />
             </View>
             <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Email</Text>
+              <Text style={[styles.infoLabel, isDark && darkMuted]}>Email</Text>
               <Text
                 style={[
                   styles.infoText,
-                  { color: isDark ? "#E5E7EB" : "#374151" },
+                  { color: isDark ? dark.text : colors.ink },
                 ]}
               >
                 {user?.email || "Chưa cập nhật"}
@@ -463,15 +464,15 @@ export default function ProfileScreen() {
             </View>
           </View>
           <View style={styles.infoRow}>
-            <View style={[styles.infoIconBg, { backgroundColor: "#D1FAE5" }]}>
-              <Ionicons name="call-outline" size={18} color="#10B981" />
+            <View style={[styles.infoIconBg, { backgroundColor: colors.greenSoft }]}>
+              <Ionicons name="call-outline" size={18} color={colors.green} />
             </View>
             <View style={styles.infoContent}>
-              <Text style={styles.infoLabel}>Số điện thoại</Text>
+              <Text style={[styles.infoLabel, isDark && darkMuted]}>Số điện thoại</Text>
               <Text
                 style={[
                   styles.infoText,
-                  { color: isDark ? "#E5E7EB" : "#374151" },
+                  { color: isDark ? dark.text : colors.ink },
                 ]}
               >
                 {user?.phone || "Chưa cập nhật"}
@@ -482,18 +483,18 @@ export default function ProfileScreen() {
 
         {pushVisible && (
           <View style={styles.menuSection}>
-            <Text style={styles.menuSectionTitle}>Thông báo</Text>
+            <Text style={[styles.menuSectionTitle, isDark && darkMuted]}>Thông báo</Text>
             <PushSettingsRow isDark={isDark} />
           </View>
         )}
 
         {menuSections.map((section, sectionIndex) => (
           <View key={sectionIndex} style={styles.menuSection}>
-            <Text style={styles.menuSectionTitle}>{section.title}</Text>
+            <Text style={[styles.menuSectionTitle, isDark && darkMuted]}>{section.title}</Text>
             <View
               style={[
                 styles.menuCard,
-                { backgroundColor: isDark ? "#111827" : "#FFFFFF" },
+                { backgroundColor: isDark ? dark.card : colors.white },
               ]}
             >
               {section.items.map((item, index) => (
@@ -510,26 +511,30 @@ export default function ProfileScreen() {
                   <View
                     style={[
                       styles.menuIconBg,
-                      { backgroundColor: `${item.color}15` },
+                      { backgroundColor: item.tone.soft },
                     ]}
                   >
-                    <Ionicons name={item.icon} size={20} color={item.color} />
+                    <Ionicons name={item.icon} size={20} color={item.tone.color} />
                   </View>
                   <Text
                     style={[
                       styles.menuItemLabel,
                       {
                         color: "danger" in item
-                          ? "#EF4444"
+                          ? colors.red
                           : isDark
-                            ? "#E5E7EB"
-                            : "#374151",
+                            ? dark.text
+                            : colors.ink,
                       },
                     ]}
                   >
                     {item.label}
                   </Text>
-                  <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
+                  <Ionicons
+                    name="chevron-forward"
+                    size={18}
+                    color={isDark ? dark.muted : colors.muted}
+                  />
                 </TouchableOpacity>
               ))}
             </View>
@@ -541,13 +546,10 @@ export default function ProfileScreen() {
           onPress={handleLogout}
           activeOpacity={0.7}
         >
-          <LinearGradient
-            colors={["#FEE2E2", "#FECACA"]}
-            style={styles.logoutGradient}
-          >
-            <Ionicons name="log-out-outline" size={22} color="#EF4444" />
+          <View style={styles.logoutRow}>
+            <Ionicons name="log-out-outline" size={22} color={colors.red} />
             <Text style={styles.logoutText}>Đăng xuất</Text>
-          </LinearGradient>
+          </View>
         </TouchableOpacity>
       </ScrollView>
 
@@ -560,7 +562,7 @@ export default function ProfileScreen() {
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => setShowProfileModal(false)} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close" size={24} color="#1F2937" />
+              <Ionicons name="close" size={24} color={colors.ink} />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Thông tin cá nhân</Text>
             <View style={{ width: 24 }} />
@@ -569,11 +571,11 @@ export default function ProfileScreen() {
           <ScrollView style={styles.modalContent}>
             <Text style={styles.formLabel}>Họ và tên</Text>
             <View style={styles.inputContainer}>
-              <Ionicons name="person-outline" size={20} color="#6B7280" />
+              <Ionicons name="person-outline" size={20} color={colors.muted} />
               <TextInput
                 style={styles.formInput}
                 placeholder="Nhập họ và tên"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.muted}
                 value={profileForm.fullName}
                 onChangeText={(text) =>
                   setProfileForm((prev) => ({ ...prev, fullName: text }))
@@ -583,7 +585,7 @@ export default function ProfileScreen() {
 
             <Text style={styles.formLabel}>Email</Text>
             <View style={[styles.inputContainer, styles.inputDisabled]}>
-              <Ionicons name="mail-outline" size={20} color="#6B7280" />
+              <Ionicons name="mail-outline" size={20} color={colors.muted} />
               <TextInput
                 style={[styles.formInput, styles.inputTextDisabled]}
                 value={user?.email || ""}
@@ -593,11 +595,11 @@ export default function ProfileScreen() {
 
             <Text style={styles.formLabel}>Số điện thoại</Text>
             <View style={styles.inputContainer}>
-              <Ionicons name="call-outline" size={20} color="#6B7280" />
+              <Ionicons name="call-outline" size={20} color={colors.muted} />
               <TextInput
                 style={styles.formInput}
                 placeholder="Nhập số điện thoại"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.muted}
                 keyboardType="phone-pad"
                 value={profileForm.phone}
                 onChangeText={(text) =>
@@ -615,10 +617,10 @@ export default function ProfileScreen() {
               disabled={isUpdating}
             >
               {isUpdating ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={colors.white} />
               ) : (
                 <>
-                  <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
+                  <Ionicons name="checkmark-circle" size={20} color={colors.white} />
                   <Text style={styles.submitButtonText}>Lưu thay đổi</Text>
                 </>
               )}
@@ -636,7 +638,7 @@ export default function ProfileScreen() {
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => setShowPasswordModal(false)} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close" size={24} color="#1F2937" />
+              <Ionicons name="close" size={24} color={colors.ink} />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Đổi mật khẩu</Text>
             <View style={{ width: 24 }} />
@@ -645,11 +647,11 @@ export default function ProfileScreen() {
           <ScrollView style={styles.modalContent}>
             <Text style={styles.formLabel}>Mật khẩu hiện tại</Text>
             <View style={styles.inputContainer}>
-              <Ionicons name="lock-closed-outline" size={20} color="#6B7280" />
+              <Ionicons name="lock-closed-outline" size={20} color={colors.muted} />
               <TextInput
                 style={styles.formInput}
                 placeholder="Nhập mật khẩu hiện tại"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.muted}
                 secureTextEntry
                 value={passwordForm.currentPassword}
                 onChangeText={(text) =>
@@ -663,11 +665,11 @@ export default function ProfileScreen() {
 
             <Text style={styles.formLabel}>Mật khẩu mới</Text>
             <View style={styles.inputContainer}>
-              <Ionicons name="key-outline" size={20} color="#6B7280" />
+              <Ionicons name="key-outline" size={20} color={colors.muted} />
               <TextInput
                 style={styles.formInput}
                 placeholder="Nhập mật khẩu mới (ít nhất 8 ký tự)"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.muted}
                 secureTextEntry
                 value={passwordForm.newPassword}
                 onChangeText={(text) =>
@@ -681,12 +683,12 @@ export default function ProfileScreen() {
               <Ionicons
                 name="shield-checkmark-outline"
                 size={20}
-                color="#6B7280"
+                color={colors.muted}
               />
               <TextInput
                 style={styles.formInput}
                 placeholder="Nhập lại mật khẩu mới"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.muted}
                 secureTextEntry
                 value={passwordForm.confirmPassword}
                 onChangeText={(text) =>
@@ -701,17 +703,16 @@ export default function ProfileScreen() {
             <TouchableOpacity
               style={[
                 styles.submitButton,
-                { backgroundColor: "#8B5CF6" },
                 isUpdating && styles.submitButtonDisabled,
               ]}
               onPress={handleChangePassword}
               disabled={isUpdating}
             >
               {isUpdating ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={colors.white} />
               ) : (
                 <>
-                  <Ionicons name="key" size={20} color="#FFFFFF" />
+                  <Ionicons name="key" size={20} color={colors.white} />
                   <Text style={styles.submitButtonText}>Đổi mật khẩu</Text>
                 </>
               )}
@@ -729,7 +730,7 @@ export default function ProfileScreen() {
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => setShowThemeModal(false)} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close" size={24} color="#1F2937" />
+              <Ionicons name="close" size={24} color={colors.ink} />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Giao diện</Text>
             <View style={{ width: 24 }} />
@@ -764,7 +765,7 @@ export default function ProfileScreen() {
                   <Ionicons
                     name={opt.icon as any}
                     size={20}
-                    color={active ? "#10B981" : "#6B7280"}
+                    color={active ? colors.brandDark : colors.muted}
                   />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.themeOptionLabel}>{opt.label}</Text>
@@ -780,7 +781,7 @@ export default function ProfileScreen() {
                     <Ionicons
                       name="checkmark-circle"
                       size={22}
-                      color="#10B981"
+                      color={colors.brand}
                     />
                   )}
                 </TouchableOpacity>
@@ -792,6 +793,8 @@ export default function ProfileScreen() {
     </SafeAreaView>
   );
 }
+
+const darkMuted = { color: dark.muted };
 
 const styles = StyleSheet.create({
   container: {
@@ -816,7 +819,7 @@ const styles = StyleSheet.create({
     width: 96,
     height: 96,
     borderRadius: 28,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     justifyContent: "center",
     alignItems: "center",
     shadowColor: "#000",
@@ -849,12 +852,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.white,
   },
   userName: {
     fontSize: 24,
     fontWeight: "bold",
-    color: "#FFFFFF",
+    color: colors.white,
     marginBottom: 4,
     textAlign: "center",
   },
@@ -875,7 +878,7 @@ const styles = StyleSheet.create({
   roleText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   infoCard: {
     marginHorizontal: 16,
@@ -911,13 +914,13 @@ const styles = StyleSheet.create({
   },
   infoLabel: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginBottom: 2,
   },
   infoText: {
     fontSize: 15,
     fontWeight: "500",
-    color: "#374151",
+    color: colors.ink,
   },
   menuSection: {
     marginTop: 20,
@@ -926,7 +929,7 @@ const styles = StyleSheet.create({
   menuSectionTitle: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 10,
     marginLeft: 4,
   },
@@ -947,7 +950,7 @@ const styles = StyleSheet.create({
   },
   menuItemBorder: {
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   menuIconBg: {
     width: 40,
@@ -961,7 +964,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontWeight: "500",
-    color: "#374151",
+    color: colors.ink,
   },
   logoutButton: {
     marginHorizontal: 16,
@@ -969,7 +972,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: "hidden",
   },
-  logoutGradient: {
+  logoutRow: {
+    backgroundColor: colors.redSoft,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -979,11 +983,11 @@ const styles = StyleSheet.create({
   logoutText: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#EF4444",
+    color: colors.red,
   },
   modalContainer: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   modalHeader: {
     flexDirection: "row",
@@ -991,12 +995,12 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
   },
   modalContent: {
     flex: 1,
@@ -1005,49 +1009,49 @@ const styles = StyleSheet.create({
   formLabel: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 8,
     marginTop: 16,
   },
   inputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     paddingHorizontal: 14,
     gap: 10,
   },
   inputDisabled: {
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   formInput: {
     flex: 1,
     height: 48,
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
   inputTextDisabled: {
-    color: "#9CA3AF",
+    color: colors.muted,
   },
   submitButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     borderRadius: 12,
     paddingVertical: 14,
     marginTop: 24,
     gap: 8,
   },
   submitButtonDisabled: {
-    backgroundColor: "#93C5FD",
+    backgroundColor: colors.muted,
   },
   submitButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   themeOptions: {
     padding: 16,
@@ -1056,25 +1060,25 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
   themeOptionActive: {
-    borderColor: "#10B981",
-    backgroundColor: "#ECFDF3",
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
   },
   themeOptionLabel: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   themeOptionHint: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
 });
