@@ -6,13 +6,13 @@ import { Input } from "@/components/ui/input";
 import ArchiveDialog from "@/components/admin/archive-dialog";
 import {
   useClassesStore,
-  type Class,
+  type ClassListItem,
   type ClassSchedule,
 } from "@/lib/stores/classes-store";
 import { SUBJECT_LIST } from "@/lib/constants/subjects";
 
 interface ClassFormModalProps {
-  classData?: Class | null;
+  classData?: ClassListItem | null;
   branches: Array<{ _id: string; name: string }>;
   teachers: Array<{
     _id: string;
@@ -22,7 +22,6 @@ interface ClassFormModalProps {
     subjects?: string[];
   }>;
   onClose: () => void;
-  onSuccess: () => void;
 }
 
 const DAYS_OF_WEEK = [
@@ -50,7 +49,6 @@ export default function ClassFormModal({
   branches,
   teachers,
   onClose,
-  onSuccess,
 }: ClassFormModalProps) {
   const { createClass, updateClass, deleteClass, isLoading } =
     useClassesStore();
@@ -248,7 +246,6 @@ export default function ClassFormModal({
         await createClass(submitData);
       }
 
-      onSuccess();
       onClose();
     } catch (err: any) {
       setError(err.message || "Có lỗi xảy ra");
@@ -726,10 +723,7 @@ export default function ClassFormModal({
             id={classData._id}
             name={classData.name}
             onRemove={deleteClass}
-            onDone={() => {
-              onSuccess();
-              onClose();
-            }}
+            onDone={onClose}
             onClose={() => setShowDeleteConfirm(false)}
           />
         )}

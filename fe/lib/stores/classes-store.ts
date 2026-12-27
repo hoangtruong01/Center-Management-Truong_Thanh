@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import api from "@/lib/api";
 import { parseArchiveError, removeRecord, type RemoveResult } from "@/lib/services/archive.service";
+import { cachedLoad, markListsStale } from "./cached-load";
 
 export interface Class {
   _id: string;
@@ -36,6 +37,9 @@ export interface Class {
     email: string;
   }>;
 }
+
+/** Dòng trong danh sách chia theo trang: BE trả số học sinh thay cho danh sách học sinh. */
+export type ClassListItem = Omit<Class, "studentIds" | "students"> & { studentCount: number };
 
 export interface ClassSchedule {
   dayOfWeek: number; // 0-6 (Sunday-Saturday)
@@ -84,19 +88,22 @@ export interface ClassTransferRequest {
 }
 
 interface ClassesState {
+  /** Tải trọn, cho lịch, điểm danh và ô chọn. Màn Lớp học tải theo trang, không dùng. */
   classes: Class[];
+  /** false: `classes` trống vì chưa tải, không phải vì chưa có lớp. */
+  isLoaded: boolean;
+  /** Tăng khi có lớp được thêm, sửa, lưu trữ, đổi học sinh: danh sách đang mở tải lại. */
+  version: number;
   selectedClass: Class | null;
   isLoading: boolean;
   error: string | null;
-  pagination: {
-    page: number;
-    limit: number;
-    total: number;
-  };
 }
 
 interface ClassesActions {
-  fetchClasses: (params?: FetchClassesParams) => Promise<void>;
+  /** Dùng lại kết quả trong 60 giây. BE tự giới hạn theo tài khoản đăng nhập. */
+  fetchClasses: () => Promise<void>;
+  /** Gọi khi lớp vừa đổi mà không qua store này (khôi phục, nhập từ file). */
+  markChanged: () => void;
   fetchClassById: (id: string) => Promise<Class>;
   createClass: (data: CreateClassData) => Promise<Class>;
   updateClass: (id: string, data: UpdateClassData) => Promise<Class>;
@@ -143,11 +150,6 @@ interface ClassesActions {
   removeStudentFromClass: (classId: string, studentId: string) => Promise<void>;
   setSelectedClass: (classData: Class | null) => void;
   clearError: () => void;
-}
-
-/** GET /classes chỉ đọc studentId; GV/HS/PH được BE tự giới hạn theo tài khoản đăng nhập. */
-interface FetchClassesParams {
-  studentId?: string;
 }
 
 interface CreateClassData {
@@ -210,41 +212,36 @@ export const useClassesStore = create<ClassesState & ClassesActions>(
   (set, get) => ({
     // State
     classes: [],
+    isLoaded: false,
+    version: 0,
     selectedClass: null,
     isLoading: false,
     error: null,
-    pagination: {
-      page: 1,
-      limit: 20,
-      total: 0,
-    },
 
     // Actions
-    fetchClasses: async (params?: FetchClassesParams) => {
-      set({ isLoading: true, error: null });
-      try {
-        const response = await api.get("/classes", { params });
-        const classes = Array.isArray(response.data)
-          ? response.data
-          : response.data.classes || [];
+    fetchClasses: () =>
+      cachedLoad(
+        "classes",
+        async () => {
+          set({ isLoading: true, error: null });
+          try {
+            const { data } = await api.get<unknown[]>("/classes");
+            set({ isLoading: false });
+            return data.map(normalizeClass);
+          } catch (error) {
+            const message =
+              (error as { response?: { data?: { message?: string } } }).response?.data?.message ||
+              "Lỗi khi tải danh sách lớp học";
+            set({ isLoading: false, error: message });
+            throw new Error(message);
+          }
+        },
+        (classes) => set({ classes, isLoaded: true }),
+      ),
 
-        // Normalize class data using helper function
-        const normalizedClasses = classes.map(normalizeClass);
-
-        set({
-          classes: normalizedClasses,
-          isLoading: false,
-          pagination: {
-            ...get().pagination,
-            total: response.data.total || classes.length,
-          },
-        });
-      } catch (error: any) {
-        const message =
-          error.response?.data?.message || "Lỗi khi tải danh sách lớp học";
-        set({ isLoading: false, error: message });
-        throw new Error(message);
-      }
+    markChanged: () => {
+      markListsStale();
+      set((state) => ({ version: state.version + 1 }));
     },
 
     fetchClassById: async (id: string) => {
@@ -268,6 +265,7 @@ export const useClassesStore = create<ClassesState & ClassesActions>(
         const response = await api.post("/classes", data);
         const newClass = normalizeClass(response.data);
 
+        get().markChanged();
         set((state) => ({
           classes: [...state.classes, newClass],
           isLoading: false,
@@ -287,6 +285,7 @@ export const useClassesStore = create<ClassesState & ClassesActions>(
         const response = await api.patch(`/classes/${id}`, data);
         const updatedClass = normalizeClass(response.data);
 
+        get().markChanged();
         set((state) => ({
           classes: state.classes.map((c) => (c._id === id ? updatedClass : c)),
           selectedClass:
@@ -310,6 +309,7 @@ export const useClassesStore = create<ClassesState & ClassesActions>(
       try {
         const result = await removeRecord("classes", id);
 
+        get().markChanged();
         set((state) => ({
           classes: state.classes.filter((c) => c._id !== id),
           selectedClass:
@@ -327,6 +327,7 @@ export const useClassesStore = create<ClassesState & ClassesActions>(
       set({ isLoading: true, error: null });
       try {
         await api.post(`/classes/${classId}/students`, { studentId });
+        get().markChanged();
 
         // Refetch the class to get updated student list
         const response = await api.get(`/classes/${classId}`);
@@ -402,6 +403,7 @@ export const useClassesStore = create<ClassesState & ClassesActions>(
       set({ isLoading: true, error: null });
       try {
         await api.post(`/admin/class-transfer-requests/${requestId}/approve`);
+        get().markChanged();
         set({ isLoading: false });
       } catch (error: any) {
         const message =
@@ -433,6 +435,7 @@ export const useClassesStore = create<ClassesState & ClassesActions>(
           "/admin/class-transfer-requests/bulk-approve",
           { requestIds },
         );
+        get().markChanged();
         set({ isLoading: false });
         return response.data;
       } catch (error: any) {
@@ -472,6 +475,7 @@ export const useClassesStore = create<ClassesState & ClassesActions>(
       set({ isLoading: true, error: null });
       try {
         await api.delete(`/classes/${classId}/students/${studentId}`);
+        get().markChanged();
 
         // Refetch the class to get updated student list
         const response = await api.get(`/classes/${classId}`);
