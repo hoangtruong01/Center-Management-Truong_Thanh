@@ -63,7 +63,7 @@ export class TuitionService {
     const updated = await this.model
       .findByIdAndUpdate(id, dto, { new: true })
       .exec();
-    if (!updated) throw new NotFoundException('Invoice not found');
+    if (!updated) throw new NotFoundException('Không tìm thấy hoá đơn');
     return updated;
   }
 }

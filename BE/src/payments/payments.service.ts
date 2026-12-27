@@ -25,6 +25,8 @@ import {
   PaymentRequestsService,
   alreadyCancelled,
 } from '../payment-requests/payment-requests.service';
+import { DEFAULT_REJECT_REASON } from '../payment-requests/dto/reject-exception.dto';
+import type { ClassPaymentRequest } from '../payment-requests/schemas/class-payment-request.schema';
 import {
   CreatePaymentDto,
   ConfirmCashPaymentDto,
@@ -683,20 +685,69 @@ export class PaymentsService {
         adminId,
         reason,
       );
-    const adminObjectId = new Types.ObjectId(String(adminId));
-    const openPayments = cancelledRequestIds.length
-      ? await this.paymentModel.find({
-          requestIds: {
-            $in: cancelledRequestIds.map((id) => new Types.ObjectId(id)),
-          },
-          status: { $in: OPEN_STATUSES },
-        })
-      : [];
+    const openPayments = await this.findOpenPayments(cancelledRequestIds);
 
     if (wasCancelled && newlyCancelled === 0 && openPayments.length === 0) {
       throw alreadyCancelled();
     }
+    return {
+      success: true,
+      cancelledRequests: newlyCancelled,
+      cancelledPayments: await this.closeOpenPayments(openPayments, {
+        classRequestId,
+        adminId,
+        reason,
+      }),
+    };
+  }
 
+  /**
+   * Từ chối ngoại lệ học bổng: huỷ khoản thu của lớp như cancelClassPaymentRequest. Trả về khoản
+   * thu của lớp.
+   */
+  async rejectException(
+    classRequestId: string,
+    adminId: string,
+    reason?: string,
+  ): Promise<ClassPaymentRequest> {
+    const { request, cancelledRequestIds } =
+      await this.paymentRequestsService.rejectException(
+        classRequestId,
+        adminId,
+        reason,
+      );
+    await this.closeOpenPayments(
+      await this.findOpenPayments(cancelledRequestIds),
+      { classRequestId, adminId, reason: reason ?? DEFAULT_REJECT_REASON },
+    );
+    return request;
+  }
+
+  /** Giao dịch chưa xong của các khoản HS này. */
+  private async findOpenPayments(
+    requestIds: string[],
+  ): Promise<PaymentDocument[]> {
+    if (requestIds.length === 0) return [];
+    return this.paymentModel.find({
+      requestIds: { $in: requestIds.map((id) => new Types.ObjectId(id)) },
+      status: { $in: OPEN_STATUSES },
+    });
+  }
+
+  /** Đóng giao dịch của khoản thu bị huỷ, kèm link PayOS. Trả số giao dịch vừa đóng. */
+  private async closeOpenPayments(
+    openPayments: PaymentDocument[],
+    {
+      classRequestId,
+      adminId,
+      reason,
+    }: {
+      classRequestId: string;
+      adminId: string | Types.ObjectId;
+      reason: string;
+    },
+  ): Promise<number> {
+    const adminObjectId = new Types.ObjectId(String(adminId));
     let cancelledPayments = 0;
     for (const open of openPayments) {
       const orderCode =
@@ -732,11 +783,7 @@ export class PaymentsService {
         );
       }
     }
-    return {
-      success: true,
-      cancelledRequests: newlyCancelled,
-      cancelledPayments,
-    };
+    return cancelledPayments;
   }
 
   // ==================== RECONCILIATION (ADMIN) ====================
@@ -1682,7 +1729,7 @@ export class PaymentsService {
    */
   async findById(id: string, actor: PaymentActor): Promise<PaymentDocument> {
     if (!Types.ObjectId.isValid(id)) {
-      throw new NotFoundException('Payment not found');
+      throw new NotFoundException('Không tìm thấy giao dịch');
     }
     // Email người trả chỉ admin thấy: HS mở giao dịch PH trả hộ, hay PH khác của cùng con,
     // không được thấy email người khác.
@@ -1695,7 +1742,7 @@ export class PaymentsService {
       .exec();
 
     if (!payment || !(await this.canAccessPayment(payment, actor))) {
-      throw new NotFoundException('Payment not found');
+      throw new NotFoundException('Không tìm thấy giao dịch');
     }
     return payment;
   }

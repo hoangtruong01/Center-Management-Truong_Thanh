@@ -30,13 +30,19 @@ interface AddChildProps {
 
 /** Tìm học sinh theo tên hoặc mã rồi gán cho phụ huynh. */
 export default function AddChild({ parentId, linkedIds, classes, busy, inputRef, onAdd }: AddChildProps) {
-  const users = useUsersStore((s) => s.users);
+  const { people, fetchPeople } = useUsersStore();
   const [q, setQ] = useState("");
   const [archived, setArchived] = useState<StudentBrief[]>([]);
+  const [failed, setFailed] = useState(false);
   const asked = useRef(false);
 
-  // Học sinh đã lưu trữ không nằm trong danh sách tài khoản: lấy riêng để nói rõ vì sao không gán được.
-  const loadArchived = () => {
+  const load = () => {
+    setFailed(false);
+    Promise.all([fetchPeople("student"), fetchPeople("parent")]).catch((error) => {
+      setFailed(true);
+      logError("Không tải được học sinh và phụ huynh:", error);
+    });
+    // Học sinh đã lưu trữ không nằm trong danh sách tài khoản: lấy riêng để nói rõ vì sao không gán được.
     if (asked.current) return;
     asked.current = true;
     fetchArchivedStudents()
@@ -48,13 +54,13 @@ export default function AddChild({ parentId, linkedIds, classes, busy, inputRef,
   };
 
   const ready = q.trim().length >= MIN_CHARS;
-  const parents = users.filter((u) => u.role === "parent") as Array<{ _id: string }>;
-  const students = users.filter((u) => u.role === "student") as StudentBrief[];
-  const found = ready ? searchStudents([...students, ...archived], q) : [];
+  // Cần cả hai: phụ huynh để đếm mỗi học sinh đã có mấy người.
+  const students = people.parent && people.student;
+  const found = ready && students ? searchStudents([...students, ...archived], q) : [];
 
   const blockedReason = (student: StudentBrief) => {
     if (student.archivedAt) return "đã lưu trữ";
-    return countOtherParents(parents, parentId, student) >= MAX_PARENTS_PER_CHILD
+    return countOtherParents(people.parent ?? [], parentId, student) >= MAX_PARENTS_PER_CHILD
       ? `đã có ${MAX_PARENTS_PER_CHILD} phụ huynh`
       : null;
   };
@@ -68,7 +74,7 @@ export default function AddChild({ parentId, linkedIds, classes, busy, inputRef,
           type="search"
           value={q}
           maxLength={100}
-          onFocus={loadArchived}
+          onFocus={load}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Tên hoặc mã học sinh"
           className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm font-normal text-gray-900 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -76,7 +82,17 @@ export default function AddChild({ parentId, linkedIds, classes, busy, inputRef,
       </label>
       <div className="mt-2 text-sm">
         {!ready && <p className="text-gray-600">Gõ ít nhất {MIN_CHARS} ký tự.</p>}
-        {ready && (
+        {ready && !students && (
+          <p role="status" className="text-gray-600">
+            {failed ? "Chưa tải được danh sách học sinh. " : "Đang tải danh sách học sinh..."}
+            {failed && (
+              <button type="button" onClick={load} className="font-semibold text-blue-700 underline">
+                Thử lại
+              </button>
+            )}
+          </p>
+        )}
+        {ready && students && (
           <p role="status" className={found.length > 0 ? "sr-only" : "text-gray-600"}>
             {found.length > 0 ? `Tìm thấy ${found.length} học sinh.` : "Không tìm thấy học sinh."}
           </p>

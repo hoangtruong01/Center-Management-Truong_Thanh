@@ -13,6 +13,7 @@ import {
   type RequestFilter,
   type RequestItem,
 } from "@/lib/approvals/requests";
+import { markListsStale } from "./cached-load";
 
 /**
  * "Yêu cầu cần xử lý": danh sách, số việc chờ trên menu và yêu cầu đang xem.
@@ -110,6 +111,7 @@ export const useRequestsStore = create<RequestsState>((set, get) => ({
   open: (item) => set({ current: item, notice: null }),
 
   done: (item, show = false) => {
+    markListsStale(); // duyệt đăng ký thì có thêm tài khoản
     set((s) => ({
       notice: null,
       current: show || s.current?._id === item._id ? item : s.current,

@@ -1,4 +1,12 @@
-import { Body, Controller, Delete, Param, Request, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Param,
+  Patch,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -9,11 +17,13 @@ import {
   CancelClassPaymentRequestDto,
   DEFAULT_CANCEL_REASON,
 } from '../payment-requests/dto/cancel-class-payment-request.dto';
+import { RejectExceptionDto } from '../payment-requests/dto/reject-exception.dto';
 
 /**
- * FIN-01: huỷ khoản thu của lớp phải đóng cả giao dịch/link PayOS đang mở, nên route nằm
- * trong PaymentsModule (PaymentsModule đã import PaymentRequestsModule; đặt ngược lại sẽ
- * tạo vòng phụ thuộc). Đường dẫn giữ nguyên để client không đổi.
+ * FIN-01: huỷ khoản thu của lớp, hoặc từ chối ngoại lệ học bổng (cũng là huỷ), phải đóng cả
+ * giao dịch/link PayOS đang mở, nên route nằm trong PaymentsModule (PaymentsModule đã import
+ * PaymentRequestsModule; đặt ngược lại sẽ tạo vòng phụ thuộc). Đường dẫn giữ nguyên để client
+ * không đổi.
  */
 @ApiTags('Payment Requests')
 @ApiBearerAuth()
@@ -34,5 +44,15 @@ export class ClassPaymentCancelController {
       req.user._id,
       dto?.reason || DEFAULT_CANCEL_REASON,
     );
+  }
+
+  @Patch('class/:id/exception/reject')
+  @Roles(UserRole.Admin)
+  async rejectClassRequestException(
+    @Param('id') id: string,
+    @Request() req,
+    @Body() dto: RejectExceptionDto,
+  ) {
+    return this.paymentsService.rejectException(id, req.user._id, dto.reason);
   }
 }

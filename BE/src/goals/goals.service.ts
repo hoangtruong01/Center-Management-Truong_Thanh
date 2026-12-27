@@ -16,7 +16,7 @@ export class GoalsService {
   async create(user: UserDocument, dto: CreateGoalDto) {
     const studentId = dto.studentId || user._id.toString();
     if (user.role === UserRole.Student && studentId !== user._id.toString()) {
-      throw new NotFoundException('Students can only create their own goals');
+      throw new NotFoundException('Bạn chỉ tạo được mục tiêu của chính mình');
     }
     const doc = new this.model({
       ...dto,
@@ -33,12 +33,12 @@ export class GoalsService {
 
   async update(id: string, dto: UpdateGoalDto, user: UserDocument) {
     const goal = await this.model.findById(id).exec();
-    if (!goal) throw new NotFoundException('Goal not found');
+    if (!goal) throw new NotFoundException('Không tìm thấy mục tiêu');
     if (
       user.role === UserRole.Student &&
       goal.studentId.toString() !== user._id.toString()
     ) {
-      throw new NotFoundException('Goal not found');
+      throw new NotFoundException('Không tìm thấy mục tiêu');
     }
     Object.assign(goal, dto);
     return goal.save();

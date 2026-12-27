@@ -8,6 +8,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AppConfigController } from './app-config/app-config.controller';
 import { HealthController } from './health/health.controller';
+import { JobRunsController } from './job-runs/job-runs.controller';
 import { AuthModule } from './auth/auth.module';
 import { AuthzModule } from './common/authz/authz.module';
 import { UsersModule } from './users/users.module';
@@ -106,7 +107,12 @@ const isTestEnv = process.env.NODE_ENV === 'test';
     ReportsModule,
   ],
 
-  controllers: [AppController, AppConfigController, HealthController],
+  controllers: [
+    AppController,
+    AppConfigController,
+    HealthController,
+    JobRunsController,
+  ],
   providers: [
     AppService,
     {

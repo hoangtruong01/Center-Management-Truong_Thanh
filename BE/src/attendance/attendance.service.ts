@@ -57,6 +57,7 @@ import {
 } from '../utils/vn-time';
 import { isDuplicateKeyError } from '../utils/mongo-errors';
 import { runWithJobLock } from '../utils/job-lock';
+import { recordJobRun } from '../job-runs/job-runs';
 import { NOT_ARCHIVED } from '../common/archive/archive';
 import {
   FixedScheduleClass,
@@ -1511,7 +1512,10 @@ export class AttendanceService {
       this.connection,
       'attendance-scan',
       10 * 60 * 1000,
-      () => this.runAttendanceScan(),
+      () =>
+        recordJobRun(this.connection, 'attendance-scan', () =>
+          this.runAttendanceScan(),
+        ),
     );
   }
 

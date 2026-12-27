@@ -36,7 +36,8 @@ export default function ClassStudentsModal({
     checkStudentScheduleConflicts,
     isLoading,
   } = useClassesStore();
-  const { users, fetchUsers } = useUsersStore();
+  const allStudents = useUsersStore((s) => s.people.student);
+  const fetchPeople = useUsersStore((s) => s.fetchPeople);
   const confirm = useConfirm();
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -82,9 +83,7 @@ export default function ClassStudentsModal({
 
   // Get all students that are not in this class - filter by branchId
   const availableStudents = useMemo(() => {
-    const students = users.filter((u) => {
-      // Only students
-      if (u.role !== "student") return false;
+    const students = (allStudents ?? []).filter((u) => {
       // Only same branch if branchId is provided
       if (normalizedBranchId) {
         const userBranchId =
@@ -99,7 +98,7 @@ export default function ClassStudentsModal({
       return true;
     });
     return students;
-  }, [users, currentStudentIds, normalizedBranchId]);
+  }, [allStudents, currentStudentIds, normalizedBranchId]);
 
   // Filter students by search query - current students list
   const filteredCurrentStudents = useMemo(() => {
@@ -172,7 +171,7 @@ export default function ClassStudentsModal({
     // Fetch students - không filter theo branch để lấy tất cả students
     // Việc filter theo branch sẽ được thực hiện ở frontend
     let cancelled = false;
-    fetchUsers({ role: "student" })
+    fetchPeople("student")
       .then(() => {
         if (!cancelled) setIsLoadingStudents(false);
       })
@@ -188,7 +187,7 @@ export default function ClassStudentsModal({
     return () => {
       cancelled = true;
     };
-  }, [fetchUsers, fetchClasses]);
+  }, [fetchPeople, fetchClasses]);
 
   useEffect(() => {
     if (!showAddStudent || !selectedStudentId) {

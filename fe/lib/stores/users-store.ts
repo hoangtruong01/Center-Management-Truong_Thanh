@@ -3,22 +3,24 @@ import api from "@/lib/api";
 import { parseArchiveError, removeRecord, type RemoveResult } from "@/lib/services/archive.service";
 import type { User, UserRole } from "./auth-store";
 import { translateErrorMessage } from "./auth-store";
+import { cachedLoad, markListsStale } from "./cached-load";
 import { logError } from "@/lib/log";
 
 interface UsersState {
-  users: User[];
+  /** Tải trọn theo vai trò, cho ô chọn và ô tìm. Màn Tài khoản tải theo trang, không dùng. */
+  people: Partial<Record<UserRole, User[]>>;
+  /** Tăng khi có tài khoản được thêm, sửa, lưu trữ hoặc khôi phục: danh sách đang mở tải lại. */
+  version: number;
   selectedUser: User | null;
   isLoading: boolean;
   error: string | null;
-  pagination: {
-    page: number;
-    limit: number;
-    total: number;
-  };
 }
 
 interface UsersActions {
-  fetchUsers: (params?: FetchUsersParams) => Promise<void>;
+  /** Dùng lại kết quả trong 60 giây. */
+  fetchPeople: (role: UserRole) => Promise<void>;
+  /** Gọi khi tài khoản vừa đổi mà không qua store này (khôi phục, nhập từ file). */
+  markChanged: () => void;
   fetchUserById: (id: string) => Promise<User>;
   /** tempPassword: mật khẩu tạm BE sinh khi không gửi password (chỉ có 1 lần). */
   createUser: (
@@ -40,15 +42,6 @@ interface UsersActions {
   fetchTeacherStatsBySubject: () => Promise<
     Array<{ subject: string; count: number }>
   >;
-}
-
-interface FetchUsersParams {
-  page?: number;
-  limit?: number;
-  role?: UserRole;
-  branchId?: string;
-  search?: string;
-  subject?: string; // Lọc giáo viên theo môn
 }
 
 // Loại học bổng
@@ -112,41 +105,30 @@ export interface ImportResponse {
 
 export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
   // State
-  users: [],
+  people: {},
+  version: 0,
   selectedUser: null,
   isLoading: false,
   error: null,
-  pagination: {
-    page: 1,
-    limit: 20,
-    total: 0,
-  },
 
   // Actions
-  fetchUsers: async (params?: FetchUsersParams) => {
-    set({ isLoading: true, error: null });
-    try {
-      const response = await api.get("/users", { params });
-      const users = Array.isArray(response.data)
-        ? response.data
-        : response.data.users || [];
+  fetchPeople: (role) =>
+    cachedLoad(
+      `people:${role}`,
+      async () => {
+        try {
+          const { data } = await api.get<User[]>("/users", { params: { role } });
+          return data.map((u) => ({ ...u, id: u._id }));
+        } catch (error) {
+          throw new Error(translateErrorMessage(error, "Lỗi khi tải danh sách người dùng"));
+        }
+      },
+      (list) => set((state) => ({ people: { ...state.people, [role]: list } })),
+    ),
 
-      set({
-        users: users.map((u: User) => ({ ...u, id: u._id })),
-        isLoading: false,
-        pagination: {
-          ...get().pagination,
-          total: response.data.total || users.length,
-        },
-      });
-    } catch (error: any) {
-      const message = translateErrorMessage(
-        error,
-        "Lỗi khi tải danh sách người dùng",
-      );
-      set({ isLoading: false, error: message });
-      throw new Error(message);
-    }
+  markChanged: () => {
+    markListsStale();
+    set((state) => ({ version: state.version + 1 }));
   },
 
   fetchUserById: async (id: string) => {
@@ -176,10 +158,8 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
       };
       const newUser = { ...created, id: created._id };
 
-      set((state) => ({
-        users: [...state.users, newUser],
-        isLoading: false,
-      }));
+      get().markChanged();
+      set({ isLoading: false });
 
       return { ...newUser, tempPassword };
     } catch (error: any) {
@@ -198,8 +178,8 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
       const response = await api.patch(`/users/${id}`, data);
       const updatedUser = { ...response.data, id: response.data._id };
 
+      get().markChanged();
       set((state) => ({
-        users: state.users.map((u) => (u._id === id ? updatedUser : u)),
         selectedUser:
           state.selectedUser?._id === id ? updatedUser : state.selectedUser,
         isLoading: false,
@@ -221,8 +201,8 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
     try {
       const result = await removeRecord("users", id);
 
+      get().markChanged();
       set((state) => ({
-        users: state.users.filter((u) => u._id !== id),
         selectedUser:
           state.selectedUser?._id === id ? null : state.selectedUser,
         isLoading: false,
@@ -248,9 +228,7 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
         },
       });
 
-      // Refresh users list after import
-      await get().fetchUsers();
-
+      get().markChanged();
       set({ isLoading: false });
       return response.data as ImportResponse;
     } catch (error: unknown) {
