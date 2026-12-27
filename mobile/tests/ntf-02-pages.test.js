@@ -36,13 +36,18 @@ const count = () => {
   for (const n of unread) if (n.studentId) byStudent[n.studentId] = (byStudent[n.studentId] || 0) + 1;
   return { count: unread.length, byStudent };
 };
+// BE e5ef416: an empty studentId is refused
+const inScope = (n, params) => {
+  if ("studentId" in params && !params.studentId) throw { response: { status: 400 } };
+  return !params.studentId || !n.studentId || n.studentId === params.studentId;
+};
 const api = {
   async get(url, { params = {} } = {}) {
     calls.push({ url, params });
     if (fail && fail(url, params)) throw { response: { status: 500 } };
     let data;
     if (url === "/notifications/unread-count") data = count();
-    else if (url === "/notifications") data = page(db.filter((n) => !params.studentId || !n.studentId || n.studentId === params.studentId), params);
+    else if (url === "/notifications") data = page(db.filter((n) => inScope(n, params)), params);
     else if (url === "/chat/messages") {
       data = page(chat, params);
       data.items = [...data.items].reverse();
@@ -51,16 +56,18 @@ const api = {
     if (gate) await gate(url, params);
     return { data };
   },
-  async patch(url) {
-    calls.push({ url });
+  async patch(url, body, { params = {} } = {}) {
+    calls.push({ url, params, body });
+    if (fail && fail(url, params)) throw { response: { status: 500 } };
     const id = /notifications\/(\w+)\/read$/.exec(url)?.[1];
-    db.forEach((n) => { if (!id || n._id === id) n.read = true; });
+    db.forEach((n) => { if (id ? n._id === id : inScope(n, params)) n.read = true; });
     return { data: {} };
   },
-  async delete(url) {
-    calls.push({ url });
+  async delete(url, { params = {} } = {}) {
+    calls.push({ url, params });
+    if (fail && fail(url, params)) throw { response: { status: 500 } };
     const id = /notifications\/(\w+)$/.exec(url)?.[1];
-    db = db.filter((n) => (id ? n._id !== id : !n.userId));
+    db = db.filter((n) => (id ? n._id !== id : !n.userId || !inScope(n, params)));
     return { data: {} };
   },
   post: async () => ({ data: {} }),
@@ -224,7 +231,8 @@ test("read and delete lower the numbers; a push about one not loaded is marked r
   await s.getState().markAsRead(noti(1)._id); // on page 2
   assert.equal(db.find((n) => n._id === noti(1)._id).read, true);
   assert.equal(s.getState().unreadCount, 37);
-  await s.getState().markAllAsRead();
+  await s.getState().markAllAsRead(null);
+  assert.deepEqual(calls.filter((c) => c.url.endsWith("read-all")), [{ url: "/notifications/read-all", params: {}, body: undefined }]);
   assert.equal(s.getState().unreadCount, 0);
   assert.deepEqual(s.getState().unreadByStudent, {});
 });
@@ -232,11 +240,66 @@ test("delete all: general notifications of older pages take their place", async 
   db = Array.from({ length: 80 }, (_, i) => noti(i + 1, i % 2 ? {} : { userId: null }));
   const s = newStore();
   await s.getState().fetchNotifications();
-  await s.getState().deleteAllNotifications();
+  await s.getState().deleteAllNotifications(null);
+  assert.deepEqual(calls.filter((c) => c.url === "/notifications").at(-2).params, {}, "no empty studentId");
   for (let i = 0; i < 3; i++) await s.getState().loadMore();
   assert.equal(s.getState().notifications.length, 40);
   assert.ok(s.getState().notifications.every((n) => n.isBroadcast));
   assert.equal(s.getState().unreadCount, 40);
+});
+const twoChildren = () => {
+  db = [];
+  for (let i = 1; i <= 80; i++) db.push(noti(i, { studentId: i % 2 ? "an" : "binh" }));
+  db.push(noti(81), noti(82, { userId: null })); // the parent's own, a general one
+};
+test("one child: mark all read covers pages not loaded, the other child's stay unread", async () => {
+  twoChildren();
+  const s = newStore();
+  await s.getState().fetchNotifications({ studentId: "an" });
+  await s.getState().markAllAsRead("an");
+  const sent = calls.filter((c) => /read/.test(c.url) && !/unread/.test(c.url));
+  assert.deepEqual(sent, [{ url: "/notifications/read-all", params: { studentId: "an" }, body: undefined }], "one request");
+  assert.equal(calls.at(-1).url, "/notifications/unread-count");
+  assert.ok(s.getState().notifications.every((n) => n.isRead));
+  assert.equal(s.getState().unreadCount, 40);
+  assert.deepEqual(U.unreadFor(s.getState(), "an"), { shown: 0, others: 40, otherIds: ["binh"] });
+  // The number asked again failed: still right
+  twoChildren();
+  await s.getState().fetchNotifications({ studentId: "an" });
+  fail = (u) => u.endsWith("unread-count");
+  await s.getState().markAllAsRead("an");
+  assert.equal(s.getState().unreadCount, 40);
+  assert.deepEqual(s.getState().unreadByStudent, { binh: 40 });
+});
+test("one child: delete all keeps the other child's and the general ones", async () => {
+  twoChildren();
+  const s = newStore();
+  await s.getState().fetchNotifications({ studentId: "an" });
+  await s.getState().deleteAllNotifications("an");
+  assert.equal(db.length, 41);
+  assert.deepEqual(s.getState().notifications.map((n) => n._id), [noti(82)._id]);
+  assert.equal(s.getState().unreadCount, 41);
+  await s.getState().fetchNotifications({ studentId: "binh" });
+  assert.equal(s.getState().notifications.length, 30);
+  // Another child selected while the question was open: only the one named is deleted
+  twoChildren();
+  await s.getState().fetchNotifications({ studentId: "binh" });
+  await s.getState().deleteAllNotifications("an");
+  assert.ok(s.getState().notifications.some((n) => n.studentId === "binh"));
+  assert.equal(db.filter((n) => n.studentId === "binh").length, 40);
+});
+test("mark all / delete all refused: nothing changes, the screen is told", async () => {
+  twoChildren();
+  const s = newStore();
+  await s.getState().fetchNotifications({ studentId: "an" });
+  fail = (u) => u === "/notifications/read-all" || u === "/notifications";
+  await assert.rejects(s.getState().markAllAsRead("an"));
+  await assert.rejects(s.getState().deleteAllNotifications("an"));
+  assert.equal(s.getState().unreadCount, 82);
+  assert.equal(s.getState().notifications.length, 30);
+  const n = read("app/(tabs)/notifications.tsx");
+  assert.ok(n.includes("await markAllAsRead(childFilter);"));
+  assert.ok(n.includes("onPress: () => deleteAll(childFilter),"));
 });
 test("first page failed: message for the screen, number kept", async () => {
   db = [noti(1)];
