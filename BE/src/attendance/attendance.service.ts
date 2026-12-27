@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -56,6 +57,7 @@ import {
 } from '../utils/vn-time';
 import { isDuplicateKeyError } from '../utils/mongo-errors';
 import { runWithJobLock } from '../utils/job-lock';
+import { NOT_ARCHIVED } from '../common/archive/archive';
 import {
   AccessPolicyService,
   Actor,
@@ -88,12 +90,14 @@ type ScheduleSlot = {
   room?: string;
 };
 
-/** Mã lỗi để web/mobile hiển thị đúng thông báo khi lọc theo khoảng ngày. 400 */
+/** Mã lỗi để web/mobile hiển thị đúng thông báo. Lọc theo khoảng ngày: 400. */
 export const ATTENDANCE_ERROR = {
   INVALID_DATE: 'ATTENDANCE_INVALID_DATE',
   INVALID_RANGE: 'ATTENDANCE_INVALID_RANGE',
   RANGE_TOO_LARGE: 'ATTENDANCE_RANGE_TOO_LARGE',
   PER_STUDENT_NEEDS_CLASS: 'ATTENDANCE_PER_STUDENT_NEEDS_CLASS',
+  /** Điểm danh đúng giờ của buổi đã nghỉ. 409 */
+  SESSION_CANCELLED: 'SESSION_CANCELLED',
 } as const;
 
 /** Khoảng ngày tối đa khi lọc điểm danh theo from/to. */
@@ -445,6 +449,8 @@ export class AttendanceService {
    * - exact: có buổi đúng giờ startTime gửi lên (hoặc tạo mới đúng giờ đó).
    * - fallback: không khớp giờ / không gửi giờ, nhưng trong ngày chỉ có 1 lựa chọn hợp lý.
    * - ambiguous: nhiều lựa chọn; vẫn ghi nhận vào buổi đoán được và gắn needsReview.
+   * Giờ gửi lên đúng một buổi đã nghỉ, và không còn buổi nào ở giờ đó: 409 SESSION_CANCELLED, không
+   * đoán sang buổi khác và cũng không tạo lại buổi. Buổi dời sang giờ khác trong ngày thì vào buổi đó.
    * assignedOnly (GV dạy thay): chỉ chọn trong các buổi gán cho GV, không tạo buổi. Giờ gửi lên
    * đúng buổi của GV khác thì 404, không ghi nhầm sang buổi của mình.
    */
@@ -461,20 +467,37 @@ export class AttendanceService {
     reviewReason?: string;
   }> {
     const { start, end } = vnDayRange(dateKey);
-    const sessionsOfDay = await this.sessionModel
+    const allOfDay = await this.sessionModel
       .find({
         classId: classDoc._id,
         startTime: { $gte: start, $lte: end },
-        status: { $ne: SessionStatus.Cancelled },
+        ...NOT_ARCHIVED,
       })
       .sort({ startTime: 1 })
       .exec();
-    const candidates = assignedOnly
-      ? sessionsOfDay.filter((s) => sameId(s.teacherId, actor.id))
-      : sessionsOfDay;
-    if (assignedOnly && candidates.length === 0) this.notFound();
+    const isOff = (s: SessionDocument) => s.status === SessionStatus.Cancelled;
+    const sessionsOfDay = allOfDay.filter((s) => !isOff(s));
+    const canMark = (s: SessionDocument) =>
+      !assignedOnly || sameId(s.teacherId, actor.id);
+    const candidates = sessionsOfDay.filter(canMark);
 
     const scheduleSlots = this.scheduleSlotsFor(classDoc, dateKey);
+    // Buổi bù, buổi kiểm tra bị nghỉ không làm nghỉ ô lịch cố định cùng giờ.
+    const inSchedule = scheduleSlots.some((s) => s.startTime === requestedSlot);
+    const offAtSlot = requestedSlot
+      ? allOfDay.filter(
+          (s) =>
+            isOff(s) &&
+            [s.startTime, s.fixedStart].some(
+              (time) => !!time && vnTimeKey(time) === requestedSlot,
+            ) &&
+            (!inSchedule ||
+              (s.type ?? SessionType.Regular) === SessionType.Regular),
+        )
+      : [];
+    if (assignedOnly && candidates.length === 0 && !offAtSlot.some(canMark)) {
+      this.notFound();
+    }
 
     if (requestedSlot) {
       const atSlot = (s: SessionDocument) =>
@@ -493,6 +516,20 @@ export class AttendanceService {
           needsReview: false,
         };
       }
+    }
+
+    if (requestedSlot && offAtSlot.length > 0) {
+      const movedTo = candidates.find((s) =>
+        offAtSlot.some((off) => sameId(off.movedToSessionId, s._id)),
+      );
+      if (movedTo) {
+        return { session: movedTo, matchedBy: 'fallback', needsReview: false };
+      }
+      throw new ConflictException({
+        statusCode: 409,
+        code: ATTENDANCE_ERROR.SESSION_CANCELLED,
+        message: `Buổi học lúc ${requestedSlot} ngày ${formatVnDate(start).slice(0, 5)} đã được cho nghỉ, không điểm danh được.`,
+      });
     }
 
     if (candidates.length === 1) {
