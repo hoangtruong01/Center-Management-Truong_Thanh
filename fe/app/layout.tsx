@@ -20,23 +20,8 @@ export const metadata: Metadata = {
   title: "Trường Thành Education - Quản lý trung tâm dạy thêm",
   description:
     "Hệ thống quản lý trung tâm dạy thêm hiệu quả với dashboard cho học sinh, giáo viên, phụ huynh và quản trị viên",
-  icons: {
-    icon: [
-      {
-        url: "/icon-light-32x32.png",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        url: "/icon-dark-32x32.png",
-        media: "(prefers-color-scheme: dark)",
-      },
-      {
-        url: "/icon.svg",
-        type: "image/svg+xml",
-      },
-    ],
-    apple: "/apple-icon.png",
-  },
+  // Icon của tab trình duyệt: app/favicon.ico, Next tự thêm.
+  icons: { apple: "/apple-icon.png" },
 };
 
 export default function RootLayout({
