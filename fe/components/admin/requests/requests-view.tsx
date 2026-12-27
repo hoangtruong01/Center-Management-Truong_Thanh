@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import RequestDetail from "@/components/admin/requests/request-detail";
@@ -9,13 +8,6 @@ import type { RequestItem } from "@/lib/approvals/requests";
 import { useRequestsStore } from "@/lib/stores/requests-store";
 import { cn } from "@/lib/utils";
 
-interface RequestsViewProps {
-  /** Có khi là trang riêng: nút quay về trang quản trị. */
-  homeHref?: string;
-  /** Chiều cao trên máy tính, hai cột tự cuộn bên trong. */
-  className?: string;
-}
-
 const BACK =
   "grid h-10 w-10 shrink-0 place-items-center rounded-lg text-gray-900 hover:bg-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500";
 
@@ -23,7 +15,7 @@ const BACK =
  * Yêu cầu cần xử lý (ACC-02). Máy tính: danh sách và chi tiết cạnh nhau. Màn hẹp: danh sách
  * trước, bấm mới mở chi tiết; nút lùi của trình duyệt đưa về danh sách.
  */
-export default function RequestsView({ homeHref, className }: RequestsViewProps) {
+export default function RequestsView() {
   const { current, notice, start, open } = useRequestsStore();
   const [detailOpen, setDetailOpen] = useState(false);
   /** Mật khẩu tạm đã cấp, theo yêu cầu. Chỉ ở đây, rời màn là mất. */
@@ -73,32 +65,21 @@ export default function RequestsView({ homeHref, className }: RequestsViewProps)
   );
 
   return (
-    <div ref={rootRef} className={cn("flex scroll-mt-28 flex-col", className)}>
-      <div className="mb-3 flex min-h-10 items-center gap-2">
-        {detailOpen && (
+    // Máy tính: vừa một màn hình dưới thanh tiêu đề, hai cột tự cuộn bên trong.
+    <div ref={rootRef} className="flex flex-col lg:h-[calc(100dvh-6.75rem)] lg:min-h-[480px]">
+      {detailOpen && (
+        <div className="mb-3 flex min-h-10 items-center gap-2 lg:hidden">
           <button
             type="button"
             onClick={() => window.history.back()}
             aria-label="Quay lại danh sách"
-            className={cn(BACK, "lg:hidden")}
+            className={BACK}
           >
             <ArrowLeft className="h-5 w-5" aria-hidden />
           </button>
-        )}
-        {homeHref && (
-          <Link
-            href={homeHref}
-            aria-label="Về trang quản trị"
-            className={cn(BACK, detailOpen && "max-lg:hidden")}
-          >
-            <ArrowLeft className="h-5 w-5" aria-hidden />
-          </Link>
-        )}
-        <h2 className="text-lg font-bold text-gray-900">
-          <span className={cn(detailOpen && "max-lg:hidden")}>Yêu cầu cần xử lý</span>
-          {detailOpen && <span className="lg:hidden">Chi tiết yêu cầu</span>}
-        </h2>
-      </div>
+          <h2 className="text-base font-bold text-gray-900">Chi tiết yêu cầu</h2>
+        </div>
+      )}
 
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(300px,5fr)_6fr]">
         <section

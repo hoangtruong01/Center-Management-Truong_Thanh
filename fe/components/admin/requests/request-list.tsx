@@ -37,7 +37,7 @@ export default function RequestList({ onOpen }: { onOpen: (item: RequestItem) =>
 
   return (
     <>
-      <div className="-mx-4 mb-2.5 flex gap-1.5 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:pb-0">
+      <div className="-mx-3.5 mb-2.5 flex gap-1.5 overflow-x-auto px-3.5 pb-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0 lg:pb-0">
         {[null, ...REQUEST_TYPES].map((type) => {
           const active = filter.type === type;
           return (

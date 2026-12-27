@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
 import { defaultPaymentsRange, usePaymentsStore } from "@/lib/stores/payments-store";
@@ -10,7 +9,6 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  ArrowLeft,
   Loader2,
   Plus,
   CheckCircle,
@@ -121,8 +119,7 @@ const MIN_AMOUNT = 1_000;
 const MAX_AMOUNT = 1_000_000_000;
 
 export default function AdminPaymentRequestsPage() {
-  const router = useRouter();
-  const { user, isLoading: authLoading } = useAuthStore();
+  const { user } = useAuthStore();
   const {
     classRequests,
     fetchClassRequests,
@@ -190,16 +187,6 @@ export default function AdminPaymentRequestsPage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (!user) {
-        router.push("/");
-        return;
-      }
-
-      if (user.role !== "admin") {
-        router.push("/");
-        return;
-      }
-
       fetchClassRequests(undefined, showCancelled);
       fetchPendingCashPayments();
       fetchClasses();
@@ -208,7 +195,7 @@ export default function AdminPaymentRequestsPage() {
     }, 100);
 
     return () => clearTimeout(timer);
-  }, [user, router]);
+  }, [user]);
 
   const fetchClasses = async () => {
     try {
@@ -664,39 +651,18 @@ export default function AdminPaymentRequestsPage() {
     setSelectedClasses(filteredClasses.map((c) => c._id));
   };
 
-  if (authLoading || !user) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <Loader2 className="w-12 h-12 animate-spin text-blue-600" />
-      </div>
-    );
-  }
+  if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white border-b sticky top-0 z-40">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" onClick={() => router.back()}>
-              <ArrowLeft className="w-5 h-5 mr-2" />
-              Quay lại
-            </Button>
-            <h1 className="text-xl font-bold text-gray-900">
-              💳 Quản lý yêu cầu đóng tiền
-            </h1>
-          </div>
-          <Button
-            onClick={() => setShowCreateForm(true)}
-            className="bg-blue-600 hover:bg-blue-700"
-          >
-            <Plus className="w-4 h-4 mr-2" />
+    <>
+      <div className="space-y-6">
+        <div className="flex justify-end">
+          <Button className="min-h-10" onClick={() => setShowCreateForm(true)}>
+            <Plus className="w-4 h-4" />
             Tạo yêu cầu mới
           </Button>
         </div>
-      </header>
 
-      <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
         {/* Tabs */}
         <div className="flex border-b">
           <button
@@ -1254,7 +1220,7 @@ export default function AdminPaymentRequestsPage() {
             </div>
           </Card>
         )}
-      </main>
+      </div>
 
       {/* Create Form Modal */}
       {showCreateForm && (
@@ -1680,6 +1646,6 @@ export default function AdminPaymentRequestsPage() {
           </Card>
         </div>
       )}
-    </div>
+    </>
   );
 }

@@ -20,14 +20,7 @@ export default function BranchesTab({
   return (
     <div className="mt-6">
       <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="text-2xl">🏢</span>
-            <div>
-              <p className="font-bold text-gray-900 text-lg">Quản lý cơ sở</p>
-              <p className="text-xs text-gray-500">Thêm, sửa, xóa các cơ sở của trung tâm</p>
-            </div>
-          </div>
+        <div className="flex justify-end">
           <Button
             className="bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-lg shadow-blue-200"
             onClick={handleAddBranch}

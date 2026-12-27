@@ -102,6 +102,10 @@
   * {
     @apply border-border;
   }
+  /* Phần được cuộn tới hoặc đang focus không nằm dưới thanh tiêu đề và thanh dưới của khung trang. */
+  html:has(#noi-dung) {
+    scroll-padding-block: 4.5rem 5rem;
+  }
   body {
     @apply bg-background text-foreground;
   }
