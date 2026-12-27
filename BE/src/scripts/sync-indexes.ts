@@ -2,7 +2,8 @@
  * Tạo index MongoDB theo schema, dùng khi production tắt autoIndex (MONGO_AUTO_INDEX=false).
  *
  *   npm run db:indexes                     # model đổi index ở Đợt 1 (Session, Attendance, Notification, Payment)
- *                                          # Đợt 3 (ClassPaymentRequest, InviteToken), Đợt 4 (ApprovalRequest, User, ClassEntity, Grade, Submission)
+ *                                          # Đợt 3 (ClassPaymentRequest, InviteToken), Đợt 4 (ApprovalRequest, User, ClassEntity, Grade, Submission),
+ *                                          # Đợt 5 (Notification: danh sách theo con trỏ)
  *   npm run db:indexes -- --all            # MỌI model (dùng cho database mới, còn trống)
  *   npm run db:indexes -- --check [--all]  # chỉ liệt kê index còn thiếu, không tạo
  *

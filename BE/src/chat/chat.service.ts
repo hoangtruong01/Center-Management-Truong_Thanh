@@ -1,8 +1,20 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Message, MessageDocument } from './schemas/message.schema';
 import { SendMessageDto } from './dto/send-message.dto';
+import { ListMessagesDto } from './dto/list-messages.dto';
+import {
+  NEWEST_FIRST,
+  isPaged,
+  olderThan,
+  pageSizeOf,
+  toPage,
+} from '../common/pagination/cursor';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassDocument, ClassEntity } from '../classes/schemas/class.schema';
 import { NOT_ARCHIVED } from '../common/archive/archive';
@@ -208,26 +220,39 @@ export class ChatService {
     });
   }
 
-  /** Chỉ tin nhắn mà actor là người gửi hoặc người nhận. `with` sai định dạng => 404. */
-  async list(actor: Actor, otherUserId?: string) {
-    const userId = new Types.ObjectId(actor.id);
-    if (otherUserId !== undefined && !isObjectIdString(otherUserId))
-      this.notFound();
-    const query = otherUserId
-      ? {
-          $or: [
-            { senderId: userId, receiverId: new Types.ObjectId(otherUserId) },
-            { senderId: new Types.ObjectId(otherUserId), receiverId: userId },
-          ],
-        }
-      : { $or: [{ senderId: userId }, { receiverId: userId }] };
-
-    return this.model
-      .find(query)
+  /**
+   * Tin nhắn giữa actor và `with`, trong mỗi trang xếp cũ trước. Trang đầu là các tin mới nhất.
+   * Có `limit` hoặc `before` thì trả `{items, nextCursor}`, không thì trả mảng như cũ.
+   * `with` sai định dạng => 404.
+   */
+  async list(actor: Actor, query: ListMessagesDto) {
+    if (!query.with) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'CHAT_WITH_REQUIRED',
+        message: 'Hãy chọn người trò chuyện',
+      });
+    }
+    if (!isObjectIdString(query.with)) this.notFound();
+    const me = new Types.ObjectId(actor.id);
+    const other = new Types.ObjectId(query.with);
+    const older = olderThan(query.before);
+    const size = pageSizeOf(query);
+    const rows = await this.model
+      .find({
+        $or: [
+          { senderId: me, receiverId: other, ...older },
+          { senderId: other, receiverId: me, ...older },
+        ],
+      })
       .populate('senderId', 'name role')
       .populate('receiverId', 'name role')
-      .sort({ createdAt: otherUserId ? 1 : -1 })
+      .sort(NEWEST_FIRST)
+      .limit(size + 1)
       .exec();
+    const { items, nextCursor } = toPage(rows, size);
+    items.reverse();
+    return isPaged(query) ? { items, nextCursor } : items;
   }
 
   async getConversations(actor: Actor) {

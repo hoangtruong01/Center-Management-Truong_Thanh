@@ -16,6 +16,14 @@ import {
   NotificationSchema,
 } from './schemas/notification.schema';
 import { CreateNotificationDto } from './dto/create-notification.dto';
+import { ListNotificationsDto } from './dto/list-notifications.dto';
+import {
+  NEWEST_FIRST,
+  isPaged,
+  olderThan,
+  pageSizeOf,
+  toPage,
+} from '../common/pagination/cursor';
 import { User, UserDocument, UserSchema } from '../users/schemas/user.schema';
 import { NOT_ARCHIVED } from '../common/archive/archive';
 import { UserRole } from '../common/enums/role.enum';
@@ -345,13 +353,52 @@ export class NotificationsService {
     return { ...rest, read };
   }
 
-  async listForUser(user: UserDocument) {
+  /** Có `limit` hoặc `before` thì trả `{items, nextCursor}`, không thì trả mảng như cũ. */
+  async listForUser(user: UserDocument, query: ListNotificationsDto = {}) {
+    const older = olderThan(query.before);
+    const size = pageSizeOf(query);
     const docs = await this.model
-      .find({ $or: [{ userId: user._id }, { userId: null }] })
-      .sort({ createdAt: -1 })
+      .find({
+        $or: [
+          { userId: user._id, ...older },
+          { userId: null, ...older },
+        ],
+        ...(query.studentId
+          ? { studentId: { $in: [new Types.ObjectId(query.studentId), null] } }
+          : {}),
+      })
+      .sort(NEWEST_FIRST)
+      .limit(size + 1)
       .lean()
       .exec();
-    return docs.map((d) => this.viewFor(d, user._id));
+    const { items, nextCursor } = toPage(docs, size);
+    const views = items.map((d) => this.viewFor(d, user._id));
+    return isPaged(query) ? { items: views, nextCursor } : views;
+  }
+
+  /** Số chưa đọc, kể cả thông báo chung. `byStudent`: phần gắn với từng HS (app PH có nhiều con). */
+  async unreadCount(
+    user: UserDocument,
+  ): Promise<{ count: number; byStudent: Record<string, number> }> {
+    const rows = await this.model
+      .aggregate<{ _id: Types.ObjectId | null; count: number }>([
+        {
+          $match: {
+            $or: [
+              { userId: user._id, read: { $ne: true } },
+              { userId: null, readBy: { $ne: user._id } },
+            ],
+          },
+        },
+        { $group: { _id: '$studentId', count: { $sum: 1 } } },
+      ])
+      .exec();
+    return {
+      count: rows.reduce((sum, r) => sum + r.count, 0),
+      byStudent: Object.fromEntries(
+        rows.filter((r) => r._id).map((r) => [String(r._id), r.count]),
+      ),
+    };
   }
 
   /**
@@ -396,7 +443,7 @@ export class NotificationsService {
     // Thông báo riêng của người gọi + đánh dấu riêng người gọi đã đọc mọi thông báo chung.
     await Promise.all([
       this.model
-        .updateMany({ userId: user._id, read: false }, { read: true })
+        .updateMany({ userId: user._id, read: { $ne: true } }, { read: true })
         .exec(),
       this.model
         .updateMany(

@@ -149,13 +149,13 @@ describe('Chat API (e2e)', () => {
   });
 
   describe('GET /chat/messages', () => {
-    it('should get messages for user', async () => {
+    it('thiếu người trò chuyện => 400 CHAT_WITH_REQUIRED', async () => {
       const res = await request(app.getHttpServer())
         .get('/chat/messages')
         .set('Authorization', `Bearer ${studentToken}`)
-        .expect(200);
+        .expect(400);
 
-      expect(Array.isArray(res.body)).toBe(true);
+      expect(res.body.code).toBe('CHAT_WITH_REQUIRED');
     });
 
     it('should get conversation between two users', async () => {
