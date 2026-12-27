@@ -17,7 +17,10 @@ const load = (rel, stubs = {}) => {
 };
 const C = load("lib/schedule/cancelled-slots.ts");
 const M = load("lib/schedule/match-slots.ts", { "./cancelled-slots": C });
-const S = load("lib/schedule/substitute.ts", { "./match-slots": M });
+const S = load("lib/schedule/substitute.ts", {
+  "./match-slots": M,
+  "@/lib/constants/subjects": load("lib/constants/subjects.ts"),
+});
 
 const calls = [];
 let answer = async () => ({ data: {} });

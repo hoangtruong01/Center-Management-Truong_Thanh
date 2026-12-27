@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { getSubjectLabel } from "@/lib/constants/subjects";
 import { translateErrorMessage } from "./auth-store";
 
 export interface ClassSchedule {
@@ -156,6 +157,7 @@ export const normalizeClass = (c: any): Class => {
 
   // Compute isActive from the status field returned by the backend
   normalized.isActive = c.status === "active";
+  if (c.subject) normalized.subject = getSubjectLabel(c.subject);
 
   if (c.teacherId && typeof c.teacherId === "object" && c.teacherId._id) {
     normalized.teacher = c.teacherId;

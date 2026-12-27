@@ -68,6 +68,7 @@ const paging = { "@/lib/api": { default: api, __esModule: true }, "@/lib/paging/
 const A = load("lib/accounts/account-list.ts", paging);
 const store = load("lib/stores/classes-store.ts", {
   "@/lib/api": paging["@/lib/api"],
+  "@/lib/constants/subjects": load("lib/constants/subjects.ts"),
   "./auth-store": { translateErrorMessage: (_e, text) => text },
 });
 const C = load("lib/classes/admin-class-list.ts", { ...paging, "@/lib/stores/classes-store": store });

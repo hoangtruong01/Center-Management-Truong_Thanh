@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
 import { moneyText } from "@/lib/format/numbers";
+import { getSubjectLabel } from "@/lib/constants/subjects";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/lib/api";
@@ -175,7 +176,7 @@ export default function AdminPaymentsScreen() {
             </Text>
             <Text style={styles.paymentType}>
               {payment.method || "Thanh toán học phí"}
-              {payment.subjectName ? ` - ${payment.subjectName}` : ""}
+              {payment.subjectName ? ` - ${getSubjectLabel(payment.subjectName)}` : ""}
             </Text>
           </View>
           <View style={[styles.statusBadge, { backgroundColor: status.bg }]}>
@@ -376,7 +377,7 @@ export default function AdminPaymentsScreen() {
                     <Ionicons name="book-outline" size={20} color="#6B7280" />
                     <View style={styles.infoContent}>
                       <Text style={styles.infoLabel}>Môn học</Text>
-                      <Text style={styles.infoValue}>{selectedPayment.subjectName}</Text>
+                      <Text style={styles.infoValue}>{getSubjectLabel(selectedPayment.subjectName)}</Text>
                     </View>
                   </View>
                 )}

@@ -36,10 +36,7 @@ import {
   useUsersStore,
   useChildrenStore,
 } from "@/lib/stores";
-import {
-  getSubjectLabel,
-  subjects as SUBJECTS,
-} from "@/lib/constants/subjects";
+import { getSubjectColors, getSubjectLabel, SUBJECTS } from "@/lib/constants/subjects";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
 import LoadMoreFooter from "@/components/LoadMoreFooter";
@@ -70,21 +67,6 @@ const GRADE_LEVELS = [
   { value: "7", label: "Lớp 7" },
   { value: "6", label: "Lớp 6" },
 ];
-
-// Subject color mapping
-const getSubjectColors = (subject: string): [string, string] => {
-  const colorMap: Record<string, [string, string]> = {
-    math: ["#3B82F6", "#2563EB"],
-    english: ["#10B981", "#059669"],
-    physics: ["#8B5CF6", "#7C3AED"],
-    chemistry: ["#F59E0B", "#D97706"],
-    biology: ["#EC4899", "#DB2777"],
-    literature: ["#6366F1", "#4F46E5"],
-    history: ["#F97316", "#EA580C"],
-    geography: ["#14B8A6", "#0D9488"],
-  };
-  return colorMap[subject] || ["#6B7280", "#4B5563"];
-};
 
 export default function ClassesScreen() {
   const { classes, isLoading, fetchClasses, createClass } =
@@ -262,12 +244,9 @@ export default function ClassesScreen() {
   // Auto-generate name when subject and grade change
   useEffect(() => {
     if (createForm.subject && createForm.grade) {
-      const subjectLabel =
-        SUBJECTS.find((s) => s.value === createForm.subject)?.label ||
-        createForm.subject;
       setCreateForm((prev) => ({
         ...prev,
-        name: `${subjectLabel} - Lớp ${createForm.grade}`,
+        name: `${createForm.subject} - Lớp ${createForm.grade}`,
       }));
     }
   }, [createForm.subject, createForm.grade]);
@@ -1570,10 +1549,7 @@ export default function ClassesScreen() {
                         : styles.formPickerPlaceholder
                     }
                   >
-                    {createForm.subject
-                      ? SUBJECTS.find((s) => s.value === createForm.subject)
-                          ?.label
-                      : "Chọn môn học"}
+                    {createForm.subject || "Chọn môn học"}
                   </Text>
                   <Ionicons
                     name={
@@ -1593,16 +1569,16 @@ export default function ClassesScreen() {
                   >
                     {SUBJECTS.map((item) => (
                       <TouchableOpacity
-                        key={item.value}
+                        key={item}
                         style={[
                           styles.inlineDropdownItem,
-                          createForm.subject === item.value &&
+                          createForm.subject === item &&
                             styles.inlineDropdownItemActive,
                         ]}
                         onPress={() => {
                           setCreateForm((prev) => ({
                             ...prev,
-                            subject: item.value,
+                            subject: item,
                           }));
                           setActiveCreatePicker(null);
                         }}
@@ -1610,13 +1586,13 @@ export default function ClassesScreen() {
                         <Text
                           style={[
                             styles.inlineDropdownText,
-                            createForm.subject === item.value &&
+                            createForm.subject === item &&
                               styles.inlineDropdownTextActive,
                           ]}
                         >
-                          {item.label}
+                          {item}
                         </Text>
-                        {createForm.subject === item.value && (
+                        {createForm.subject === item && (
                           <Ionicons
                             name="checkmark"
                             size={18}

@@ -32,7 +32,7 @@ import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
 import { Platform } from "react-native";
-import { subjects } from "@/lib/constants/subjects";
+import { getSubjectLabel } from "@/lib/constants/subjects";
 import { classSheetRows, keepSheets, sessionSheetRows, sheetErrorMessage, type SheetRow } from "@/lib/attendance/sheet-rows";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
@@ -413,7 +413,7 @@ export default function ScheduleScreen() {
       timetable.push({
         classId,
         className: session.classId?.name || classObj?.name || "Buổi học bất thường",
-        subject: session.classId?.subject || classObj?.subject || "Chưa xác định",
+        subject: getSubjectLabel(session.classId?.subject || classObj?.subject || "Chưa xác định"),
         ...extraFields(session),
       });
     });
@@ -508,10 +508,11 @@ export default function ScheduleScreen() {
             typeof session.classId === "object"
               ? session.classId.name || "Buổi học bất thường"
               : classObj?.name || "Buổi học bất thường",
-          subject:
-            typeof session.classId === "object"
-              ? session.classId.subject || session.subject || "Chưa xác định"
-              : classObj?.subject || session.subject || "Chưa xác định",
+          subject: getSubjectLabel(
+            (typeof session.classId === "object"
+              ? session.classId.subject
+              : classObj?.subject) || session.subject || "Chưa xác định",
+          ),
           startTime: toHHMM(session.startTime),
           endTime: toHHMM(session.endTime),
           room: session.room,
@@ -686,10 +687,11 @@ export default function ScheduleScreen() {
           (typeof session.classId === "object"
             ? (session.classId as any).name
             : cls?.name) || "Buổi học bất thường",
-        subject:
+        subject: getSubjectLabel(
           (typeof session.classId === "object"
             ? (session.classId as any).subject
             : cls?.subject) || "",
+        ),
         startTime: toHHMM(session.startTime),
         endTime: toHHMM(session.endTime),
         room: session.room,
