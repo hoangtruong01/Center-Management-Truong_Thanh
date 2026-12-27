@@ -16,6 +16,7 @@ import {
 import { Camera, FileSpreadsheet } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import AppShell from "@/components/shell/app-shell";
 import { Section } from "@/components/shell/section";
 import ChatWindow from "@/components/chat-window";
@@ -25,7 +26,7 @@ import { useScheduleStore } from "@/lib/stores/schedule-store";
 import { useDocumentsStore, UploadDocumentDto } from "@/lib/stores/documents-store";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useLeaderboardStore } from "@/lib/stores/leaderboard-store";
-import { useFinanceStore } from "@/lib/stores/finance-store";
+import { useFinanceStore, type TeacherPayout } from "@/lib/stores/finance-store";
 import api from "@/lib/api";
 import TeacherWeekGrid, {
   type OpenLesson,
@@ -895,6 +896,7 @@ export default function TeacherDashboard({
     confirmPayout,
     isLoading: financeLoading,
   } = useFinanceStore();
+  const confirm = useConfirm();
 
   const [rankingView, setRankingView] = useState<RankingCategory>("score");
 
@@ -1017,13 +1019,18 @@ export default function TeacherDashboard({
     }));
   }, [weekDays, classes]);
 
-  const handleConfirmPayout = async (payoutId: string) => {
+  const handleConfirmPayout = async (payout: TeacherPayout) => {
+    const confirmed = await confirm({
+      title: `Thầy/cô đã nhận được ${payout.amount.toLocaleString("vi-VN")} đ?`,
+      description: `${payout.classId?.name || "Lớp học ẩn"}, block ${payout.blockNumber}. Xác nhận rồi thì không hủy được nữa.`,
+      confirmLabel: "Xác nhận đã nhận tiền",
+    });
+    if (!confirmed) return;
+
     try {
-      if (confirm("Thầy/cô xác nhận đã nhận được khoản tiền này?")) {
-        await confirmPayout(payoutId);
-        toast.success("Xác nhận đã nhận tiền thành công!");
-        fetchMyPayouts();
-      }
+      await confirmPayout(payout._id);
+      toast.success("Xác nhận đã nhận tiền thành công!");
+      fetchMyPayouts();
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
       toast.error(error.response?.data?.message || "Lỗi khi xác nhận nhận tiền");
@@ -1476,17 +1483,19 @@ export default function TeacherDashboard({
                             variant="outline"
                             size="sm"
                             className="text-red-600 hover:bg-red-50"
-                            onClick={() => {
-                              if (
-                                confirm(
-                                  "Bạn có chắc muốn xoá tài liệu này?",
-                                )
-                              ) {
-                                runDocumentAction(
-                                  () => deleteDocument(doc._id),
-                                  "Đã xoá tài liệu!",
-                                );
-                              }
+                            onClick={async () => {
+                              const confirmed = await confirm({
+                                title: `Xóa tài liệu "${doc.title}"?`,
+                                description:
+                                  "Học sinh sẽ không xem và tải được tài liệu này nữa. Xóa rồi không khôi phục được.",
+                                confirmLabel: "Xóa tài liệu",
+                                danger: true,
+                              });
+                              if (!confirmed) return;
+                              runDocumentAction(
+                                () => deleteDocument(doc._id),
+                                "Đã xoá tài liệu!",
+                              );
                             }}
                           >
                             Xoá
@@ -1817,7 +1826,7 @@ export default function TeacherDashboard({
                           <Button 
                             size="sm" 
                             className="bg-emerald-600 hover:bg-emerald-700 text-xs h-8"
-                            onClick={() => handleConfirmPayout(payout._id)}
+                            onClick={() => handleConfirmPayout(payout)}
                             disabled={financeLoading}
                           >
                             Xác nhận đã nhận tiền
@@ -1927,10 +1936,7 @@ function UploadDocumentModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleSubmit = async () => {
-    if (!title || !selectedFile) {
-      alert("Vui lòng nhập tiêu đề và chọn file");
-      return;
-    }
+    if (!title || !selectedFile) return; // nút "Tải lên" đã khoá khi còn thiếu
 
     setIsLoading(true);
     try {
