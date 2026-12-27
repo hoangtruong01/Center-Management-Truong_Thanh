@@ -220,7 +220,8 @@ describe('Attendance idempotency (BE-08a) + VN time (BE-05) (e2e)', () => {
   });
 
   it('buổi 06:30 sáng và 18:00 tối lưu đúng ngày VN khi server chạy UTC; tạo trùng khung giờ → 409', async () => {
-    await sessionModel.deleteMany({}); // GV chung không được bận sẵn khung 18:00
+    // GV chung không được bận sẵn khung 18:00, kể cả lịch cố định của các lớp ở test trước.
+    await Promise.all([sessionModel.deleteMany({}), classModel.deleteMany({})]);
     const classId = await createClass('Lớp sáng sớm');
     const create = (startIso: string, endIso: string) =>
       http()

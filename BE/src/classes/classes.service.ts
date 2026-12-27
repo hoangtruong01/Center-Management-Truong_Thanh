@@ -49,6 +49,12 @@ import { UserRole } from '../common/enums/role.enum';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { Session, SessionDocument } from '../sessions/schemas/session.schema';
 import {
+  TaughtClass,
+  findClassTeacherConflicts,
+  sessionsOfClassTeacher,
+  teacherConflictError,
+} from '../sessions/teacher-conflicts';
+import {
   AccessPolicyService,
   Actor,
   NOT_FOUND_MESSAGE,
@@ -382,6 +388,7 @@ export class ClassesService {
     await this.assertNoScheduleConflict(doc, [
       ...new Set(dto.studentIds ?? []),
     ]);
+    await this.assertTeacherFree(null, doc.toObject());
     await doc.save();
     await doc.populate([
       { path: 'teacherId', select: 'name email' },
@@ -447,15 +454,21 @@ export class ClassesService {
         wanted.length - staying.length,
       );
     }
+    const next = {
+      ...existing,
+      schedule: dto.schedule ?? existing.schedule,
+      startDate: dto.startDate ?? existing.startDate,
+      endDate: dto.endDate ?? existing.endDate,
+    };
     await this.assertNoScheduleConflict(
-      {
-        ...existing,
-        schedule: dto.schedule ?? existing.schedule,
-        startDate: dto.startDate ?? existing.startDate,
-        endDate: dto.endDate ?? existing.endDate,
-      },
+      next,
       [...new Set(dto.studentIds ?? [])].filter((sid) => !members.has(sid)),
     );
+    await this.assertTeacherFree(existing, {
+      ...next,
+      teacherId: dto.teacherId ?? existing.teacherId,
+      status: dto.status ?? existing.status,
+    });
     // Trường undefined (vd. "" ở ô chọn để trống) = không đổi, không được ghi thành null.
     const data: any = Object.fromEntries(
       Object.entries(dto).filter(([, value]) => value !== undefined),
@@ -490,6 +503,21 @@ export class ClassesService {
         else if (rowOf.has(sid)) enrollments.push(rowOf.get(sid)!);
       }
       data.enrollments = enrollments;
+    }
+
+    // Chuyển buổi TRƯỚC khi đổi GV của lớp: dừng giữa chừng thì lớp vẫn là GV cũ, nên gửi lại đúng
+    // yêu cầu này sẽ chuyển nốt các buổi còn lại.
+    if (newTeacherId) {
+      await this.sessionModel
+        .updateMany(
+          {
+            ...sessionsOfClassTeacher(existing),
+            // Buổi chưa gắn ai tự đi theo GV của lớp, không cần ghi.
+            teacherId: { $in: idVariants(existing.teacherId) },
+          },
+          { teacherId: new Types.ObjectId(newTeacherId) },
+        )
+        .exec();
     }
 
     const updated = await this.classModel
@@ -595,6 +623,19 @@ export class ClassesService {
           : rejected.map((r) => `${r.studentName}: ${r.message}`).join('\n'),
       rejected,
     });
+  }
+
+  /** Chặn lịch hoặc GV mới của lớp làm GV trùng giờ với lớp, buổi khác (409 TEACHER_CONFLICT). */
+  private async assertTeacherFree(
+    before: TaughtClass | null,
+    after: TaughtClass,
+  ): Promise<void> {
+    const conflicts = await findClassTeacherConflicts(
+      { session: this.sessionModel, class: this.classModel },
+      before,
+      after,
+    );
+    if (conflicts.length > 0) throw teacherConflictError(conflicts);
   }
 
   /** Kiểm trùng lịch khi định thêm học sinh vào lớp, không ghi gì. */

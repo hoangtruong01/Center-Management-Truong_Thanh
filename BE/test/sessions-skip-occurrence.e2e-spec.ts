@@ -335,7 +335,8 @@ describe('Sessions: nghỉ buổi trong lịch cố định (e2e)', () => {
       beforeAll(async () => {
         const c = await app.get<Model<ClassDocument>>(getModelToken(ClassEntity.name)).create({
           name: 'Lý 9',
-          teacherId: new Types.ObjectId(ids.teacher),
+          // GV riêng: GV chung đã bận 18:00 hằng ngày với lớp Toán 9A.
+          teacherId: new Types.ObjectId(),
           studentIds: [new Types.ObjectId(ids.student)],
           schedule: [0, 1, 2, 3, 4, 5, 6].flatMap((dayOfWeek) => [
             { dayOfWeek, startTime: '18:00', endTime: '19:30' },

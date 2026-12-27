@@ -6,6 +6,7 @@
  * sang tab "Chấm Bài" của giáo viên.
  */
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { logError } from '@/lib/log';
 import { notify } from '@/lib/notify';
 import {
@@ -64,6 +65,16 @@ export default function TeacherAssignments() {
             }
         }
     };
+
+    // Mở từ "Bài chờ chấm" ở Tổng quan (?bai=...): hiện luôn bài nộp của bài đó, một lần.
+    const wantedId = useSearchParams().get('bai');
+    const openedWanted = useRef(false);
+    useEffect(() => {
+        const wanted = assignments.find((a) => a._id === wantedId);
+        if (!wanted || openedWanted.current) return;
+        openedWanted.current = true;
+        void handleViewSubmissions(wanted);
+    }, [assignments, wantedId]);
 
     const handleGrade = (submission: Submission) => {
         setSelectedSubmission(submission);

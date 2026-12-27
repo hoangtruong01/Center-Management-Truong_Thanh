@@ -134,14 +134,12 @@ export default function PendingAttendanceBanner({
         items.map((item) => (
           <View key={item.key} style={styles.item}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.itemTitle} numberOfLines={1}>
+              {/* Never cut: a long class name would hide the day and time, a long refusal its reason */}
+              <Text style={styles.itemTitle}>
                 {item.className} · {formatDay(item.date)}
                 {item.startTime ? ` · ${item.startTime}` : ""}
               </Text>
-              <Text
-                style={[styles.itemSub, item.failedMessage && styles.itemError]}
-                numberOfLines={2}
-              >
+              <Text style={[styles.itemSub, item.failedMessage && styles.itemError]}>
                 {item.failedMessage
                   ? `Bị từ chối: ${item.failedMessage}`
                   : item.sentNotice

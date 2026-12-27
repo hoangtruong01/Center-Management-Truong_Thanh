@@ -1,4 +1,5 @@
 import {
+  addDaysToDateKey,
   normalizeTimeKey,
   vnDateKey,
   vnDateTime,
@@ -11,7 +12,12 @@ export interface TimeRange {
 }
 
 export interface FixedScheduleClass {
-  schedule?: Array<{ dayOfWeek: number; startTime: string; endTime: string }>;
+  schedule?: Array<{
+    dayOfWeek: number;
+    startTime: string;
+    endTime: string;
+    room?: string;
+  }>;
   startDate?: Date | string | null;
   endDate?: Date | string | null;
 }
@@ -95,22 +101,45 @@ export const staysInSlot = (
     startsAt(slot, session.fixedStart) ||
     covers(session, slot));
 
-/** Các ô lịch cố định của lớp giao giờ với buổi, trong ngày buổi bắt đầu (giờ VN). */
-export function fixedSlotsOf(
+/** Các ô lịch cố định của lớp trong một ngày (giờ VN), trong khoảng ngày của lớp. */
+function slotsOn(
   cls: FixedScheduleClass,
-  session: TimeRange,
-): TimeRange[] {
-  const dateKey = vnDateKey(session.startTime);
+  dateKey: string,
+): Array<TimeRange & { room?: string }> {
   if (!classRunsOn(cls, dateKey)) return [];
+  const dayOfWeek = vnDayOfWeek(dateKey);
   return (cls.schedule ?? []).flatMap((s) => {
     const start = normalizeTimeKey(s.startTime);
     const end = normalizeTimeKey(s.endTime);
-    if (Number(s.dayOfWeek) !== vnDayOfWeek(dateKey) || !start || !end)
-      return [];
-    const slot = {
-      startTime: vnDateTime(dateKey, start),
-      endTime: vnDateTime(dateKey, end),
-    };
-    return rangesOverlap(slot, session) ? [slot] : [];
+    if (Number(s.dayOfWeek) !== dayOfWeek || !start || !end) return [];
+    return [
+      {
+        startTime: vnDateTime(dateKey, start),
+        endTime: vnDateTime(dateKey, end),
+        room: s.room,
+      },
+    ];
   });
 }
+
+/** Như slotsOn, cho mọi ngày từ `from` đến hết `to`. */
+export function slotsBetween(
+  cls: FixedScheduleClass,
+  from: string,
+  to: string,
+): Array<TimeRange & { room?: string }> {
+  const slots: Array<TimeRange & { room?: string }> = [];
+  for (let day = from; day <= to; day = addDaysToDateKey(day, 1)) {
+    slots.push(...slotsOn(cls, day));
+  }
+  return slots;
+}
+
+/** Các ô lịch cố định của lớp giao giờ với buổi, trong ngày buổi bắt đầu (giờ VN). */
+export const fixedSlotsOf = (
+  cls: FixedScheduleClass,
+  session: TimeRange,
+): TimeRange[] =>
+  slotsOn(cls, vnDateKey(session.startTime)).filter((slot) =>
+    rangesOverlap(slot, session),
+  );

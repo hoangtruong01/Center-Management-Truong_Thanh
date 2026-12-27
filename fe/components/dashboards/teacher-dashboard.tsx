@@ -1,8 +1,7 @@
 "use client";
 import AccountSecuritySection from "@/components/account/account-security-section";
 import { useEffect, useMemo, useState, useRef } from "react";
-import { Bounce, ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { Bounce, toast } from "react-toastify";
 import {
   BarChart,
   Bar,
@@ -41,6 +40,7 @@ import {
   type DownloadableDocument,
 } from "@/lib/services/document-files";
 import { uploadToCloudinary } from "@/lib/cloudinary";
+import TeacherOverview from "@/components/overview/teacher-overview";
 import TeacherGradingTab from "@/components/teacher-grading-tab";
 import TeacherAssignments from "@/components/teacher/assignments/teacher-assignments";
 import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
@@ -1431,17 +1431,6 @@ export default function TeacherDashboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultClass]);
 
-  // Count total weekly sessions from timetable
-  const totalWeeklySchedules = useMemo(() => {
-    // Không đếm ô đang nghỉ.
-    return weekDays.reduce(
-      (sum, day) =>
-        sum + day.lessons.filter((l) => l.attendance !== "cancelled").length,
-      0,
-    );
-  }, [weekDays]);
-
-  // Overview statistics
   const handleLogout = () => {
     toast.info("Đang đăng xuất...", {
       position: "top-right",
@@ -1457,45 +1446,6 @@ export default function TeacherDashboard({
       onLogout();
     }, 500);
   };
-
-  // Overview statistics
-  const overviewCards = useMemo(() => {
-    const totalStudents = classes.reduce(
-      (sum, c) => sum + (c.studentIds?.length || 0),
-      0,
-    );
-
-    return [
-      {
-        label: "Lớp dạy",
-        value: classes.length,
-        note: "Khóa học",
-        icon: "📚",
-        color: "from-blue-500 to-blue-600",
-      },
-      {
-        label: "Tổng học sinh",
-        value: totalStudents,
-        note: "Đang theo học",
-        icon: "👨‍🎓",
-        color: "from-emerald-500 to-emerald-600",
-      },
-      {
-        label: "Buổi dạy tuần",
-        value: totalWeeklySchedules,
-        note: "Tiết học",
-        icon: "📅",
-        color: "from-amber-500 to-orange-500",
-      },
-      {
-        label: "Trạng thái",
-        value: classes.filter((c) => c.status === "active").length,
-        note: "Lớp đang hoạt động",
-        icon: "⭐",
-        color: "from-purple-500 to-purple-600",
-      },
-    ];
-  }, [classes, totalWeeklySchedules]);
 
   // Bar data for chart
   const barData = useMemo(() => {
@@ -1618,7 +1568,6 @@ export default function TeacherDashboard({
       onOpenProfile={() => setShowSettings(true)}
       onLogout={handleLogout}
     >
-      <ToastContainer />
 
       <Section name="overview" className="space-y-4">
         {classesLoading || scheduleLoading ? (
@@ -1627,36 +1576,11 @@ export default function TeacherDashboard({
           </div>
         ) : (
           <>
-            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-              {overviewCards.map((item) => (
-                <Card
-                  key={item.label}
-                  className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1"
-                >
-                  <div
-                    className={`absolute inset-0 bg-linear-to-br ${item.color} opacity-90`}
-                  />
-                  <div className="relative p-5 text-white">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <p className="text-white/80 text-sm font-medium">
-                          {item.label}
-                        </p>
-                        <p className="text-3xl font-bold mt-2">
-                          {item.value}
-                        </p>
-                        <p className="text-white/70 text-xs mt-1">
-                          {item.note}
-                        </p>
-                      </div>
-                      <span className="text-4xl opacity-80">
-                        {item.icon}
-                      </span>
-                    </div>
-                  </div>
-                </Card>
-              ))}
-            </div>
+            <TeacherOverview
+              classes={classes}
+              teacherName={user.name}
+              onAttend={setTimetableAttendance}
+            />
 
             <Card className="p-4">
               <p className="font-semibold text-gray-900 mb-3">

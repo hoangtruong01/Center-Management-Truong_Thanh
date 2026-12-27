@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { 
   Table, 
   TableBody, 
@@ -49,6 +50,7 @@ export default function PayrollTab({
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [expandedClasses, setExpandedClasses] = useState<string[]>([]);
   const { payTeacher, isLoading: isPaying } = useFinanceStore();
+  const confirm = useConfirm();
 
   useEffect(() => {
     fetchPayroll(selectedBranch, selectedMonth, selectedYear);
@@ -303,18 +305,22 @@ export default function PayrollTab({
                                         className="bg-emerald-600 hover:bg-emerald-700 text-xs h-8"
                                         disabled={isPaying || block.teacherShare <= 0}
                                         onClick={async () => {
+                                          const confirmed = await confirm({
+                                            title: `Gửi thông báo lương cho ${summary.teacherName}?`,
+                                            description: `Số tiền ${localFormatCurrency(block.teacherShare)}, lớp ${summary.className}, buổi ${block.sessionRange}.`,
+                                            confirmLabel: "Gửi thông báo lương",
+                                          });
+                                          if (!confirmed) return;
                                           try {
-                                            if (confirm(`Gửi thông báo lương ${localFormatCurrency(block.teacherShare)} cho GV ${summary.teacherName}?`)) {
-                                              await payTeacher({
-                                                teacherId: summary.teacherId,
-                                                classId: summary.classId,
-                                                blockNumber: block.blockNumber,
-                                                amount: block.teacherShare,
-                                                paymentDate: new Date().toISOString()
-                                              });
-                                              toast.success("Đã gửi thông báo cho giáo viên!");
-                                              fetchPayroll(selectedBranch, selectedMonth, selectedYear);
-                                            }
+                                            await payTeacher({
+                                              teacherId: summary.teacherId,
+                                              classId: summary.classId,
+                                              blockNumber: block.blockNumber,
+                                              amount: block.teacherShare,
+                                              paymentDate: new Date().toISOString()
+                                            });
+                                            toast.success("Đã gửi thông báo cho giáo viên!");
+                                            fetchPayroll(selectedBranch, selectedMonth, selectedYear);
                                           } catch (err: any) {
                                             toast.error(err.response?.data?.message || "Lỗi khi gửi thông báo");
                                           }

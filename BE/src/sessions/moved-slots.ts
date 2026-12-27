@@ -9,6 +9,7 @@ import {
   FixedScheduleClass,
   SlottedSession,
   TimeRange,
+  heldSlotsOf,
   holdsSlot,
   staysInSlot,
 } from './fixed-schedule';
@@ -35,6 +36,27 @@ type MovedSession = SlottedSession &
     | 'archivedAt'
     | 'moveRequest'
   >;
+
+export const isRegular = (session: { type?: SessionType | null }): boolean =>
+  (session.type ?? SessionType.Regular) === SessionType.Regular;
+
+/**
+ * Các ô cố định không cần dựng lại vì đã có buổi thường này (kể cả buổi đã nghỉ, buổi xê dịch
+ * trong ô). GV xin dời mà chưa duyệt thì giữ cả ô của giờ đã duyệt.
+ */
+export const slotsTakenBy = (
+  cls: FixedScheduleClass,
+  session: SlottedSession &
+    Partial<Pick<Session, 'type' | 'status' | 'moveRequest'>>,
+): TimeRange[] =>
+  [
+    session,
+    ...(session.status === SessionStatus.Pending && session.moveRequest
+      ? [session.moveRequest]
+      : []),
+  ]
+    .filter(isRegular)
+    .flatMap((place) => heldSlotsOf(cls, place));
 
 const whenOf = (startTime: Date) =>
   `${vnTimeKey(startTime)} ngày ${formatVnDate(startTime)}`;

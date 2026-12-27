@@ -26,6 +26,8 @@ export interface Assignment {
   /** Chỉ có ở GET /assignments/:id cho GV/admin. */
   submissionCount?: number;
   gradedCount?: number;
+  /** Số bài đã nộp mà chưa chấm, ở danh sách GET /assignments. Bản API cũ không có. */
+  ungradedCount?: number;
 }
 
 /** Mã lỗi khi giao/sửa/xoá bài (BE: src/assignments/assignment-errors.ts). */

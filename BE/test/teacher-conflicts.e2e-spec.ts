@@ -175,7 +175,7 @@ describe('CLS-01: trùng lịch giáo viên (e2e)', () => {
     expect(res.body.message).toContain('Lớp đã có buổi học thường');
   });
 
-  it('PATCH: chặn khi dời giờ, đổi GV, đổi lớp, mở lại; không chặn khi duyệt hay sửa ghi chú', async () => {
+  it('PATCH: chặn khi dời giờ, đổi GV, đổi lớp, mở lại, duyệt; không chặn khi sửa ghi chú, huỷ', async () => {
     const busy = await session(toan, at(3, '18:00', '19:00'));
     const other = await session(ly, at(3, '20:00', '21:00'));
     const patch = (id: string, body: object) =>
@@ -188,16 +188,19 @@ describe('CLS-01: trùng lịch giáo viên (e2e)', () => {
       status: 'cancelled',
     });
     expectConflict(await patch(off, { status: 'approved' }), [busy]);
-    // Dữ liệu cũ đã trùng sẵn: vẫn duyệt, sửa ghi chú, huỷ được; gửi lại đúng giờ cũ cũng không sao.
+    // Dữ liệu cũ đã trùng sẵn: không duyệt được, nhưng vẫn sửa ghi chú, huỷ được; gửi lại đúng giờ
+    // cũ cũng không sao. Buổi đã duyệt mà trùng sẵn thì gửi lại trạng thái cũ không bị kiểm.
     const pending = await session(ly, at(3, '18:00', '19:00'), {
       status: 'pending',
     });
-    await patch(pending, {
-      status: 'approved',
-      note: 'ok',
-      classId: ly,
-      ...at(3, '18:00', '19:00'),
-    }).expect(200);
+    expectConflict(await patch(pending, { status: 'approved' }), [busy]);
+    expect((await m('Session').findById(pending).lean<any>()).status).toBe(
+      'pending',
+    );
+    const same = { note: 'ok', classId: ly, ...at(3, '18:00', '19:00') };
+    await patch(pending, same).expect(200);
+    await m('Session').updateOne({ _id: pending }, { status: 'approved' });
+    await patch(pending, { ...same, status: 'approved' }).expect(200);
     await patch(pending, { status: 'cancelled' }).expect(200);
     // Dời chính nó chồng lên giờ cũ của nó.
     await patch(busy, at(3, '18:30', '19:30')).expect(200);

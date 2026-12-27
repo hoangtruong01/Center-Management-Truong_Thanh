@@ -24,7 +24,6 @@ import { SessionStatus, SessionType } from '../sessions/dto/create-session.dto';
 import {
   FixedScheduleClass,
   SlottedSession,
-  TimeRange,
   heldSlotsOf,
   holdsSlot,
 } from '../sessions/fixed-schedule';
@@ -36,6 +35,9 @@ import {
 } from '../sessions/moved-slots';
 import { Session } from '../sessions/schemas/session.schema';
 import {
+  PlannedSession,
+  TaughtClass,
+  findClassTeacherConflicts,
   findTeacherConflicts,
   teacherConflictError,
 } from '../sessions/teacher-conflicts';
@@ -245,8 +247,18 @@ export class ArchiveService {
       throw conflict('NOT_ARCHIVED', 'Bản ghi không ở trạng thái lưu trữ');
     }
     if (kind === 'session') await this.assertSessionRestorable(doc);
-    if (kind === 'class' && (doc.statusBeforeArchive ?? 'active') === 'active')
+    if (
+      kind === 'class' &&
+      (doc.statusBeforeArchive ?? 'active') === 'active'
+    ) {
       await assertClassTeacherUsable(this.model(User.name), doc.teacherId);
+      const busy = await findClassTeacherConflicts(this.teaching(), null, {
+        ...(doc as unknown as TaughtClass),
+        status: 'active',
+        archivedAt: null,
+      });
+      if (busy.length > 0) throw teacherConflictError(busy);
+    }
     try {
       if (!(await this.unarchive(kind, doc))) {
         throw conflict('NOT_ARCHIVED', 'Bản ghi không ở trạng thái lưu trữ');
@@ -264,6 +276,13 @@ export class ArchiveService {
 
   private model(name: string): Model<any> {
     return this.connection.model(name);
+  }
+
+  private teaching() {
+    return {
+      session: this.model(Session.name),
+      class: this.model(ClassEntity.name),
+    };
   }
 
   /** Collection gốc: cập nhật bằng biểu thức, không qua hook tự tính của schema. */
@@ -548,13 +567,10 @@ export class ArchiveService {
     });
     if (other) throw this.slotTaken();
     const [busy] = await findTeacherConflicts(
-      {
-        session: this.model(Session.name),
-        class: this.model(ClassEntity.name),
-      },
+      this.teaching(),
       toIdString(doc.teacherId) ?? toIdString(cls?.teacherId),
-      [doc as unknown as TimeRange],
-      doc._id,
+      [doc as unknown as PlannedSession],
+      { exceptSession: doc._id },
     );
     if (busy.length > 0) throw teacherConflictError(busy);
   }

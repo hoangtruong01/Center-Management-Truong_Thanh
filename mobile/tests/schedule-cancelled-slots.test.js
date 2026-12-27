@@ -98,6 +98,48 @@ const atest = async (name, fn) => {
     assert.equal(C.cancelledCacheKey("p1", "2026-12-21T00:00"), "p1|2026-12-21T00:00");
   });
 
+  await atest("saving attendance of a lesson cancelled meanwhile: the sheet closes and the schedule reloads once the reason is read", async () => {
+    // The screen's own saveAttendance, run with stand-ins for what it uses
+    const src = read("app/(tabs)/schedule.tsx").replace(/\r\n/g, "\n");
+    const from = src.indexOf("const saveAttendance = async");
+    const body = src.slice(from, src.indexOf("\n  };\n", from) + 5);
+    assert.ok(from > 0 && body.length > 500);
+    const E = load("lib/errors.ts");
+    const save = async (status, code) => {
+      const log = [], alerts = [];
+      const error = { response: { status, data: { code, message: "Buổi học đã được cho nghỉ." } } };
+      const env = {
+        attendanceClassId: "c1", selectedScheduleItem: { className: "Toán 9A", startTime: "18:00" },
+        attendanceDate: new Date(), attendanceNote: "", toLocalNoonISO: String, skippedMessage: String,
+        submitOfflineAttendance: async () => { if (status) throw error; return { result: "sent", skippedStudentIds: [] }; },
+        setIsSavingAttendance: (v) => log.push(`saving ${v}`),
+        setShowAttendanceModal: (v) => log.push(`sheet ${v}`),
+        loadSchedule: async (force) => log.push(`reload ${force}`),
+        Alert: { alert: (...args) => alerts.push(args) },
+        attendanceErrorMessage: E.firstServerText, errorCode: E.errorCode, console: { error() {} },
+      };
+      const js = ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+      await new Function(...Object.keys(env), `${js}; return saveAttendance;`)(...Object.values(env))([{ studentId: "a", status: "present" }]);
+      return { log, alerts };
+    };
+
+    const off = await save(409, "SESSION_CANCELLED");
+    assert.deepEqual(off.log, ["saving true", "saving false"], "still open while the reason is shown");
+    const [[title, message, buttons]] = off.alerts;
+    assert.deepEqual([title, message], ["Chưa lưu được điểm danh", "Buổi học đã được cho nghỉ."]);
+    assert.deepEqual(buttons.map((b) => b.text), ["Tải lại lịch"]);
+    buttons[0].onPress();
+    assert.deepEqual(off.log.slice(2), ["sheet false", "reload true"]);
+
+    // Any other refusal keeps the sheet and what was marked
+    for (const [status, code] of [[400, undefined], [404, "NOT_FOUND"], [409, "OTHER"]]) {
+      const other = await save(status, code);
+      assert.deepEqual(other.log, ["saving true", "saving false"]);
+      assert.equal(other.alerts[0][2], undefined);
+    }
+    assert.deepEqual((await save(0)).log, ["saving true", "sheet false", "saving false"], "saved: closed, no reload");
+  });
+
   await atest("first load fetches and caches; next load reuses without calling", async () => {
     const cache = new Map();
     let calls = 0;

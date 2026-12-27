@@ -278,6 +278,7 @@ function CreateGradingSheetModal({
     onSuccess: () => void;
 }) {
     const [loading, setLoading] = useState(false);
+    const [formError, setFormError] = useState('');
     const [classes, setClasses] = useState<any[]>([]);
     const [formData, setFormData] = useState({
         title: '',
@@ -302,15 +303,16 @@ function CreateGradingSheetModal({
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        setFormError('');
 
         if (!formData.title || !formData.classId) {
-            alert('Vui lòng điền đầy đủ thông tin bắt buộc');
+            setFormError('Vui lòng điền đầy đủ thông tin bắt buộc');
             return;
         }
 
         // BE: CreateGradingSheetDto.maxScore có @Max(100)
         if (!Number.isFinite(formData.maxScore) || formData.maxScore < 1 || formData.maxScore > 100) {
-            alert('Điểm tối đa từ 1 đến 100');
+            setFormError('Điểm tối đa từ 1 đến 100');
             return;
         }
 
@@ -320,7 +322,7 @@ function CreateGradingSheetModal({
             onSuccess();
         } catch (error: any) {
             logError('Failed to create grading sheet:', error);
-            alert(`Không thể tạo bài chấm: ${error.message}`);
+            notify.error(`Không thể tạo bài chấm: ${error.message}`);
         } finally {
             setLoading(false);
         }
@@ -420,6 +422,10 @@ function CreateGradingSheetModal({
                             />
                         </div>
 
+                        {formError && (
+                            <p role="alert" className="text-sm text-red-600">{formError}</p>
+                        )}
+
                         {/* Buttons */}
                         <div className="flex gap-3 pt-4">
                             <Button
@@ -461,6 +467,7 @@ function GradingModal({
     // Giữ nguyên chuỗi người dùng gõ (có thể là "8,5"), chỉ đổi sang số khi lưu.
     const [grades, setGrades] = useState<{ [key: string]: { scoreText: string; feedback: string } }>({});
     const [loading, setLoading] = useState(false);
+    const [formError, setFormError] = useState('');
     const maxScore = gradingSheet.maxScore;
 
     // Initialize grades from students data
@@ -476,6 +483,7 @@ function GradingModal({
     }, [students]);
 
     const updateGrade = (studentId: string, field: 'scoreText' | 'feedback', value: string) => {
+        setFormError('');
         setGrades((prev) => ({
             ...prev,
             [studentId]: {
@@ -491,10 +499,11 @@ function GradingModal({
     const handleSubmit = async () => {
         const invalid = students.filter((s) => errorFor(s._id));
         if (invalid.length > 0) {
-            alert(
-                `Điểm chưa hợp lệ (0 đến ${maxScore}, có thể dùng dấu phẩy, vd 8,5):\n` +
-                invalid.map((s) => `- ${s.name}: ${errorFor(s._id)}`).join('\n'),
+            // Lỗi của từng em đã hiện ngay dưới ô điểm: nêu tên và đưa tới ô đầu tiên cần sửa.
+            setFormError(
+                `Điểm chưa hợp lệ (0 đến ${maxScore}, có thể dùng dấu phẩy, vd 8,5): ${invalid.map((s) => s.name).join(', ')}`,
             );
+            document.getElementById(`score-${invalid[0]._id}`)?.focus();
             return;
         }
 
@@ -508,18 +517,18 @@ function GradingModal({
             .filter((g): g is { studentId: string; score: number; feedback: string | undefined } => g.score !== null);
 
         if (gradesToSubmit.length === 0) {
-            alert('Vui lòng nhập điểm cho ít nhất một học sinh');
+            setFormError('Vui lòng nhập điểm cho ít nhất một học sinh');
             return;
         }
 
         try {
             setLoading(true);
             await teacherGradingService.bulkGradeStudents(gradingSheet._id, { grades: gradesToSubmit });
-            alert(`✅ Đã cập nhật điểm cho ${gradesToSubmit.length} học sinh`);
+            notify.success(`Đã cập nhật điểm cho ${gradesToSubmit.length} học sinh`);
             onSuccess();
         } catch (error: any) {
             logError('Failed to submit grades:', error);
-            alert(`Không thể cập nhật điểm: ${error.message}`);
+            notify.error(`Không thể cập nhật điểm: ${error.message}`);
         } finally {
             setLoading(false);
         }
@@ -600,6 +609,10 @@ function GradingModal({
                                 </div>
                             ))}
                         </div>
+                    )}
+
+                    {formError && (
+                        <p role="alert" className="mb-3 text-sm text-red-600">{formError}</p>
                     )}
 
                     <div className="flex gap-3 pt-4 border-t">

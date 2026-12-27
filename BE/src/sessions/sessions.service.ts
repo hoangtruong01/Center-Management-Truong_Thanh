@@ -42,24 +42,29 @@ import {
   FixedScheduleClass,
   SlottedSession,
   TimeRange,
-  classRunsOn,
   closestSlot,
   fixedSlotsOf,
   heldSlotsOf,
   holdsSlot,
   ownSlotOf,
   rangesOverlap,
+  slotsBetween,
 } from './fixed-schedule';
 import {
   addMovedSlots,
   assertNotMoved,
   assertOldSlotNotRestored,
+  isRegular,
   movedReason,
+  slotsTakenBy,
   syncMovedSlots,
 } from './moved-slots';
 import {
+  PlannedSession,
   TeacherConflict,
+  busyFixedSlots,
   findTeacherConflicts,
+  taughtClasses,
   teacherBusyFilter,
   teacherConflictError,
 } from './teacher-conflicts';
@@ -550,8 +555,15 @@ export class SessionsService {
     const teacherId = originalSession.teacherId || classDoc.teacherId;
     const [teacherConflicts] = await this.conflictsOfTeacher(
       toIdString(teacherId),
-      [{ startTime: makeupStartTime, endTime: makeupEndTime }],
-      originalSession._id,
+      [
+        {
+          startTime: makeupStartTime,
+          endTime: makeupEndTime,
+          classId: classDoc._id,
+          type: SessionType.Makeup,
+        },
+      ],
+      { exceptSession: originalSession._id },
     );
 
     let roomConflicts: MakeupConflictReport['roomConflicts'] = [];
@@ -819,18 +831,18 @@ export class SessionsService {
     };
   }
 
-  // ---------- Trùng lịch giáo viên (CLS-01) ----------
+  // ---------- Trùng lịch giáo viên (CLS-01, CLS-09) ----------
 
   private conflictsOfTeacher(
     teacherId: string | null,
-    ranges: TimeRange[],
-    excludeSessionId?: unknown,
+    planned: PlannedSession[],
+    options?: Parameters<typeof findTeacherConflicts>[3],
   ): Promise<TeacherConflict[][]> {
     return findTeacherConflicts(
       { session: this.model, class: this.classModel },
       teacherId,
-      ranges,
-      excludeSessionId,
+      planned,
+      options,
     );
   }
 
@@ -849,26 +861,20 @@ export class SessionsService {
   }
 
   /**
-   * Chặn buổi trùng giờ với buổi khác của người dạy (409 TEACHER_CONFLICT).
+   * Chặn buổi trùng giờ với buổi khác, hoặc ô lịch cố định, của người dạy (409 TEACHER_CONFLICT).
    * Trùng đúng ô buổi thường của chính lớp đó thì giữ câu báo "Lớp đã có buổi học thường...".
    */
   private async assertTeacherFree(
     actor: Actor,
-    session: TimeRange & {
-      classId?: unknown;
-      teacherId?: unknown;
-      type?: SessionType;
-    },
+    session: PlannedSession & { teacherId?: unknown },
     excludeSessionId?: string,
   ): Promise<void> {
     const teacherId = await this.teacherOf(session.teacherId, session.classId);
-    const [conflicts] = await this.conflictsOfTeacher(
-      teacherId,
-      [session],
-      excludeSessionId,
-    );
+    const [conflicts] = await this.conflictsOfTeacher(teacherId, [session], {
+      exceptSession: excludeSessionId,
+    });
     if (conflicts.length === 0) return;
-    if ((session.type ?? SessionType.Regular) === SessionType.Regular) {
+    if (isRegular(session)) {
       const taken = await this.takenSlots(
         session.classId,
         [session],
@@ -925,7 +931,15 @@ export class SessionsService {
   ): Promise<{ accepted: T[]; skipped: SkippedSession[] }> {
     const [taken, busy] = await Promise.all([
       this.takenSlots(classId, items),
-      this.conflictsOfTeacher(teacherId, items),
+      this.conflictsOfTeacher(
+        teacherId,
+        items.map(({ startTime, endTime, type }) => ({
+          startTime,
+          endTime,
+          type,
+          classId,
+        })),
+      ),
     ]);
     const accepted: T[] = [];
     const skipped: SkippedSession[] = [];
@@ -1266,7 +1280,9 @@ export class SessionsService {
 
   /**
    * Kiểm tra xung đột lịch. GV chỉ kiểm lịch của chính mình (G2-12).
-   * - hasConflict / conflicts: CHỈ lịch giáo viên (giữ nguyên nghĩa cho app cũ).
+   * - hasConflict / conflicts: CHỈ lịch giáo viên (giữ nguyên nghĩa cho app cũ). Ô lịch cố định
+   *   chưa tạo buổi nằm cuối danh sách, không có _id; ô của chính lớp đang xếp thì không báo, vì
+   *   ở đây không biết buổi sắp tạo có thay cho ô đó không.
    * - studentConflicts: chỉ có khi gửi classId; HS của lớp đó trùng lịch lớp khác.
    *   Chỉ để cảnh báo, không chặn tạo/duyệt buổi.
    * Admin gửi classId mà không có teacherId (lớp chưa gán GV) thì bỏ qua phần GV.
@@ -1290,8 +1306,9 @@ export class SessionsService {
           startTime,
           endTime,
           excludeSessionId,
+          classId,
         )
-      : { hasConflict: false, conflicts: [] as SessionDocument[] };
+      : { hasConflict: false, conflicts: [] };
 
     if (!classDoc) return teacherPart;
     return {
@@ -1329,9 +1346,11 @@ export class SessionsService {
     startTime: string,
     endTime: string,
     excludeSessionId?: string,
+    classId?: string,
   ) {
+    const classes = await taughtClasses(this.classModel, teacherId);
     const conflictFilter: any = {
-      ...(await teacherBusyFilter(this.classModel, teacherId)),
+      ...teacherBusyFilter(teacherId, classes),
       startTime: { $lt: new Date(endTime) },
       endTime: { $gt: new Date(startTime) },
     };
@@ -1340,10 +1359,42 @@ export class SessionsService {
       conflictFilter._id = { $ne: new Types.ObjectId(excludeSessionId) };
     }
 
-    const conflicts = await this.model
-      .find(conflictFilter)
-      .populate('classId', 'name subject')
-      .exec();
+    const own =
+      classId ??
+      (excludeSessionId
+        ? (
+            await this.model
+              .findById(excludeSessionId, { classId: 1 })
+              .lean()
+              .exec()
+          )?.classId
+        : undefined);
+    const [sessions, [slots]] = await Promise.all([
+      this.model
+        .find(conflictFilter)
+        .populate('classId', 'name subject')
+        .exec(),
+      busyFixedSlots(
+        this.model,
+        classes,
+        [
+          {
+            startTime: new Date(startTime),
+            endTime: new Date(endTime),
+            classId: own,
+          },
+        ],
+        excludeSessionId,
+      ),
+    ]);
+    const conflicts = [
+      ...sessions,
+      ...slots.map(({ cls, startTime, endTime }) => ({
+        classId: { _id: cls._id, name: cls.name, subject: cls.subject },
+        startTime,
+        endTime,
+      })),
+    ];
 
     return {
       hasConflict: conflicts.length > 0,
@@ -1545,49 +1596,19 @@ export class SessionsService {
       .exec();
     const seen = new Set(existing.map((s) => s.startTime.getTime()));
     // Buổi thường xê dịch trong ô, hoặc GV xin dời mà còn chờ duyệt, vẫn giữ ô cố định của nó.
-    const held = existing
-      .flatMap((s) => [
-        s,
-        ...(s.status === SessionStatus.Pending && s.moveRequest
-          ? [s.moveRequest]
-          : []),
-      ])
-      .filter((s) => (s.type ?? SessionType.Regular) === SessionType.Regular)
-      .flatMap((s) => heldSlotsOf(classDoc, s));
+    const held = existing.flatMap((s) => slotsTakenBy(classDoc, s));
 
     const items: Array<TimeRange & { type: SessionType; room?: string }> = [];
-    for (
-      let dateKey = startKey;
-      dateKey <= endKey;
-      dateKey = addDaysToDateKey(dateKey, 1)
-    ) {
-      if (!classRunsOn(classDoc, dateKey)) continue;
-      const dayOfWeek = vnDayOfWeek(dateKey);
-
-      for (const schedule of classDoc.schedule) {
-        if (Number(schedule.dayOfWeek) !== dayOfWeek) continue;
-
-        const startSlot = normalizeTimeKey(schedule.startTime);
-        const endSlot = normalizeTimeKey(schedule.endTime);
-        if (!startSlot || !endSlot) continue;
-
-        const startTime = vnDateTime(dateKey, startSlot);
-        const endTime = vnDateTime(dateKey, endSlot);
-        if (seen.has(startTime.getTime())) continue;
-        if (
-          type === SessionType.Regular &&
-          held.some((s) => rangesOverlap(s, { startTime, endTime }))
-        ) {
-          continue;
-        }
-        seen.add(startTime.getTime());
-        items.push({
-          startTime,
-          endTime,
-          type,
-          room: schedule.room,
-        });
+    for (const slot of slotsBetween(classDoc, startKey, endKey)) {
+      if (seen.has(slot.startTime.getTime())) continue;
+      if (
+        type === SessionType.Regular &&
+        held.some((s) => rangesOverlap(s, slot))
+      ) {
+        continue;
       }
+      seen.add(slot.startTime.getTime());
+      items.push({ ...slot, type });
     }
 
     const { accepted, skipped } = await this.planBatch(
@@ -2077,7 +2098,6 @@ export class SessionsService {
       );
     }
 
-    // Dời giờ, đổi người dạy, hoặc mở lại buổi đã huỷ. Sửa ghi chú hay duyệt thì không kiểm lại.
     const next = {
       startTime: new Date(start),
       endTime: new Date(end),
@@ -2141,10 +2161,15 @@ export class SessionsService {
         classId: next.classId,
       });
     }
+    const approving =
+      current.status === SessionStatus.Pending &&
+      nextStatus === SessionStatus.Approved;
+    // Dời giờ, đổi người dạy hoặc lớp, duyệt, mở lại buổi đã nghỉ. Sửa ghi chú thì không kiểm lại.
     if (
       nextStatus !== SessionStatus.Cancelled &&
       !undone &&
       (reopened ||
+        approving ||
         moved ||
         (!!dto.teacherId && !sameId(dto.teacherId, current.teacherId)) ||
         classChanged)
@@ -2269,7 +2294,7 @@ export class SessionsService {
    * Yêu cầu dời không được duyệt (hoặc GV rút lại): buổi về giờ đã duyệt. Về dưới dạng nghỉ khi:
    * - taken: ô cũ đã có buổi khác của lớp, hoặc admin đã cho nghỉ ô đó.
    * - past: giờ cũ đã tới mà chưa ai điểm danh. Để là đã duyệt thì cron ghi vắng cả lớp.
-   * - busy: GV đã có lịch khác vào giờ cũ.
+   * - busy: GV đã có buổi khác vào giờ cũ (không tính ô lịch cố định chưa tạo buổi).
    * Buổi đã điểm danh thì giữ nguyên là buổi đã học.
    */
   private async undoMove(
@@ -2292,7 +2317,8 @@ export class SessionsService {
     const [busy] = await this.conflictsOfTeacher(
       await this.teacherOf(teacherId, current.classId),
       [request],
-      current._id,
+      // Về lại giờ đã duyệt: lớp đang trùng lịch cố định từ trước thì không vì thế mà mất buổi.
+      { exceptSession: current._id, sessionsOnly: true },
     );
     return busy.length > 0
       ? cancelled('busy')
@@ -2305,8 +2331,7 @@ export class SessionsService {
     place: MoveRequest,
   ): Promise<{ sameStart: boolean; any: boolean }> {
     const none = { sameStart: false, any: false };
-    if ((place.type ?? SessionType.Regular) !== SessionType.Regular)
-      return none;
+    if (!isRegular(place)) return none;
     const cls = await this.fixedScheduleOf(current.classId);
     if (!cls) return none;
     const others = await this.model
@@ -2371,13 +2396,11 @@ export class SessionsService {
         ? await this.fixedScheduleOf(current.classId)
         : null;
     if (!cls) return { cls: {}, leave: [], fixedStart: null };
-    const isRegular = (type?: SessionType) =>
-      (type ?? SessionType.Regular) === SessionType.Regular;
     const isLeft = (slot: TimeRange) => !rangesOverlap(slot, next);
     const place = current.moveRequest ?? current;
     let home: TimeRange | null = null;
-    if (isRegular(next.type) && fixedSlotsOf(cls, next).length > 0) {
-      const own = isRegular(place.type) ? ownSlotOf(cls, place) : null;
+    if (isRegular(next) && fixedSlotsOf(cls, next).length > 0) {
+      const own = isRegular(place) ? ownSlotOf(cls, place) : null;
       home =
         own && !isLeft(own)
           ? own
@@ -2405,7 +2428,7 @@ export class SessionsService {
     const official =
       !!current.moveRequest || current.status !== SessionStatus.Pending;
     const leave =
-      settled && official && isRegular(place.type)
+      settled && official && isRegular(place)
         ? heldSlotsOf(cls, place).filter(isLeft)
         : [];
     return { cls, leave, fixedStart };

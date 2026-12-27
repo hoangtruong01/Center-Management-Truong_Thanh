@@ -1,5 +1,8 @@
 "use client";
+import AdminOverview from "@/components/overview/admin-overview";
 import { Card } from "@/components/ui/card";
+import type { DashboardOverviewResponse } from "@/lib/stores/admin-stats-store";
+import type { Class } from "@/lib/stores/classes-store";
 import {
   AreaChart,
   Area,
@@ -15,8 +18,8 @@ import {
 
 interface OverviewTabProps {
   statsLoading: boolean;
-  dashboardData: any;
-  classes: any[];
+  dashboardData: DashboardOverviewResponse | null;
+  classes: Class[];
   pieColors: string[];
 }
 
@@ -26,100 +29,29 @@ export default function OverviewTab({
   classes,
   pieColors,
 }: OverviewTabProps) {
-  if (statsLoading) {
-    return (
-      <div className="flex justify-center items-center py-12">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
-        <span className="ml-3 text-gray-600">Đang tải dữ liệu...</span>
-      </div>
-    );
-  }
-
   return (
-    <div className="mt-6 space-y-6">
-      {/* Overview Cards với gradient */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {/* Học sinh */}
-        <Card className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
-          <div className="absolute inset-0 bg-linear-to-br from-blue-500 to-blue-600 opacity-90" />
-          <div className="relative p-5 text-white">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-white/80 text-sm font-medium">Học sinh</p>
-                <p className="text-3xl font-bold mt-2">
-                  {dashboardData?.overview?.students?.total || 0}
-                </p>
-                <p className="text-white/70 text-xs mt-1">
-                  {dashboardData?.overview?.students?.trend || "Đang tải..."}
-                </p>
-              </div>
-              <span className="text-4xl opacity-80">👨‍🎓</span>
-            </div>
-          </div>
-        </Card>
+    <div className="space-y-6">
+      <AdminOverview stats={dashboardData?.overview ?? null} classes={classes} />
+      {statsLoading && !dashboardData ? (
+        <div role="status" className="flex justify-center items-center py-12">
+          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
+          <span className="ml-3 text-gray-600">Đang tải dữ liệu...</span>
+        </div>
+      ) : (
+        <OverviewCharts dashboardData={dashboardData} pieColors={pieColors} />
+      )}
+    </div>
+  );
+}
 
-        {/* Giáo viên */}
-        <Card className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
-          <div className="absolute inset-0 bg-linear-to-br from-emerald-500 to-emerald-600 opacity-90" />
-          <div className="relative p-5 text-white">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-white/80 text-sm font-medium">Giáo viên</p>
-                <p className="text-3xl font-bold mt-2">
-                  {dashboardData?.overview?.teachers?.total || 0}
-                </p>
-                <p className="text-white/70 text-xs mt-1">
-                  {dashboardData?.overview?.teachers?.active || 0} đang hoạt động
-                </p>
-              </div>
-              <span className="text-4xl opacity-80">👨‍🏫</span>
-            </div>
-          </div>
-        </Card>
-
-        {/* Doanh thu tháng */}
-        <Card className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
-          <div className="absolute inset-0 bg-linear-to-br from-amber-500 to-orange-500 opacity-90" />
-          <div className="relative p-5 text-white">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-white/80 text-sm font-medium">Doanh thu tháng</p>
-                <p className="text-3xl font-bold mt-2">
-                  {dashboardData?.overview?.revenue?.thisMonth
-                    ? `${Math.round(dashboardData.overview.revenue.thisMonth / 1000000)} Tr`
-                    : "0 Tr"}
-                </p>
-                <p className="text-white/70 text-xs mt-1">
-                  {dashboardData?.overview?.revenue?.trend || "Đang tải..."}
-                </p>
-              </div>
-              <span className="text-4xl opacity-80">💰</span>
-            </div>
-          </div>
-        </Card>
-
-        {/* Khóa học */}
-        <Card className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
-          <div className="absolute inset-0 bg-linear-to-br from-purple-500 to-purple-600 opacity-90" />
-          <div className="relative p-5 text-white">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-white/80 text-sm font-medium">Khóa học</p>
-                <p className="text-3xl font-bold mt-2">
-                  {dashboardData?.overview?.classes?.total || classes.length || 0}
-                </p>
-                <p className="text-white/70 text-xs mt-1">
-                  {dashboardData?.overview?.classes?.active || 0} đang mở
-                </p>
-              </div>
-              <span className="text-4xl opacity-80">📚</span>
-            </div>
-          </div>
-        </Card>
-      </div>
-
+function OverviewCharts({
+  dashboardData,
+  pieColors,
+}: Pick<OverviewTabProps, "dashboardData" | "pieColors">) {
+  return (
+    <div className="space-y-6">
       {/* Charts Section */}
-      <div className="grid gap-6 lg:grid-cols-2 mt-6">
+      <div className="grid gap-6 lg:grid-cols-2">
         <Card className="p-6 bg-white border-0 shadow-lg">
           <div className="flex items-center gap-3 mb-4">
             <span className="text-2xl">📈</span>
@@ -176,7 +108,7 @@ export default function OverviewTab({
               className="h-full"
               role="img"
               aria-label={(dashboardData?.studentsBySubject || [])
-                .map((item: any) => `${item.name}: ${item.value} học sinh`)
+                .map((item) => `${item.name}: ${item.value} học sinh`)
                 .join(", ")}
             >
               <div className="h-full" aria-hidden="true">
@@ -193,7 +125,7 @@ export default function OverviewTab({
                       innerRadius={60}
                       label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
                     >
-                      {(dashboardData?.studentsBySubject || []).map((_: any, idx: number) => (
+                      {(dashboardData?.studentsBySubject || []).map((_, idx) => (
                         <Cell key={idx} fill={pieColors[idx % pieColors.length]} />
                       ))}
                     </Pie>
@@ -207,7 +139,7 @@ export default function OverviewTab({
       </div>
 
       {/* Quick Stats */}
-      <div className="grid gap-4 md:grid-cols-3 mt-6">
+      <div className="grid gap-4 md:grid-cols-3">
         <Card className="p-5 bg-linear-to-br from-emerald-50 to-green-50 border-2 border-emerald-200">
           <div className="flex items-center gap-3">
             <span className="text-3xl">✅</span>

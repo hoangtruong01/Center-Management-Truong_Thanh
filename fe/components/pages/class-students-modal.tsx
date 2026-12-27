@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { useClassesStore, type Class } from "@/lib/stores/classes-store";
 import { useUsersStore } from "@/lib/stores/users-store";
@@ -36,6 +37,7 @@ export default function ClassStudentsModal({
     isLoading,
   } = useClassesStore();
   const { users, fetchUsers } = useUsersStore();
+  const confirm = useConfirm();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [addSearchQuery, setAddSearchQuery] = useState("");
@@ -437,13 +439,13 @@ export default function ClassStudentsModal({
     studentId: string,
     studentName: string,
   ) => {
-    if (
-      !confirm(
-        `Bạn có chắc muốn xóa "${studentName}" khỏi lớp này?\n\nHọc sinh sẽ không còn xem được lịch học của lớp này.`,
-      )
-    ) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: `Xóa ${studentName} khỏi lớp?`,
+      description: "Học sinh sẽ không còn xem được lịch học của lớp này.",
+      confirmLabel: "Xóa khỏi lớp",
+      danger: true,
+    });
+    if (!confirmed) return;
 
     setError(null);
     try {
