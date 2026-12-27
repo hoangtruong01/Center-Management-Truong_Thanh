@@ -7,7 +7,7 @@ import TempPasswordSheet, { type TempPasswordInfo } from "@/components/accounts/
 import { ActionSheet, type SheetAction } from "@/components/approvals/ActionSheet";
 import { TypePill } from "@/components/approvals/TypePill";
 import { Button } from "@/components/ui";
-import { MSG_USER_GONE } from "@/lib/accounts/temp-password";
+import { isJustReset, MSG_USER_GONE } from "@/lib/accounts/temp-password";
 import {
   accountGone,
   actionError,
@@ -55,6 +55,8 @@ function RequestDetail({ item }: { item: RequestItem }) {
   const [error, setError] = useState<string | null>(null);
   /** The server will not set a password (archived account…): it can still be closed. */
   const [refused, setRefused] = useState(false);
+  /** Another admin has just given a password: the next press replaces it. */
+  const [again, setAgain] = useState(false);
   // The password stays here only while its box is open.
   const [temp, setTemp] = useState<TempPasswordInfo | null>(null);
 
@@ -68,7 +70,7 @@ function RequestDetail({ item }: { item: RequestItem }) {
     setError(null);
     try {
       if (action === "reset") {
-        const { request, password } = await issuePassword(item);
+        const { request, password } = await issuePassword(item, again);
         const info = { title: `Mật khẩu tạm của ${name}`, name, email: item.email ?? "", password };
         // iOS cannot present a modal while another one is closing: wait for it.
         if (Platform.OS === "ios") setTimeout(() => setTemp(info), 450);
@@ -85,7 +87,8 @@ function RequestDetail({ item }: { item: RequestItem }) {
         return;
       }
       setError(actionError(e, action));
-      if (action === "reset" && isRefused(e)) {
+      if (isJustReset(e)) setAgain(true);
+      else if (action === "reset" && isRefused(e)) {
         setRefused(true);
         setSheet(null);
       }
@@ -96,6 +99,7 @@ function RequestDetail({ item }: { item: RequestItem }) {
 
   const show = (action: SheetAction | null) => {
     setError(null);
+    setAgain(false);
     setSheet(action);
   };
 
@@ -178,6 +182,7 @@ function RequestDetail({ item }: { item: RequestItem }) {
 
       <ActionSheet
         action={sheet}
+        again={again}
         name={name}
         busy={busy}
         disabled={offline}

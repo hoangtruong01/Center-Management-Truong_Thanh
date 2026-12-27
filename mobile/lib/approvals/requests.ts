@@ -152,14 +152,6 @@ export function searchText(q: string): string {
   return /^[\d\s.+-]+$/.test(text) ? text.replace(/[\s.-]/g, "") : text;
 }
 
-/**
- * Query for "Đang chờ" / "Đã đóng". The API has no "closed" status yet: ask for
- * all and leave out the waiting ones. Once it has, change this line only:
- * { status: closed ? "closed" : "pending", limit: PAGE_SIZE }.
- */
-const statusQuery = (closed: boolean) =>
-  closed ? { status: "all", limit: 50 } : { status: "pending", limit: PAGE_SIZE };
-
 export interface Batch {
   items: RequestItem[];
   /** Last page read; the next batch starts after it. */
@@ -170,11 +162,11 @@ export interface Batch {
 
 /**
  * The next requests after `page`, without those already on screen (new requests
- * move the pages). Keeps reading while a page brings next to nothing, so
- * "Đã đóng" is never shown as empty just because the newest ones are waiting.
+ * move the pages). Keeps reading while a page brings next to nothing.
  */
 export async function fetchBatch(filter: RequestFilter, page = 0, known: RequestItem[] = []): Promise<Batch> {
-  const { status, limit } = statusQuery(filter.closed);
+  const status = filter.closed ? "closed" : "pending";
+  const limit = PAGE_SIZE;
   const q = searchText(filter.q);
   const seen = new Set(known.map((r) => r._id));
   const items: RequestItem[] = [];
@@ -221,17 +213,22 @@ export async function rejectRegister(r: RequestItem, reason: string): Promise<Re
 const TAKEN = new Error(MSG_TAKEN);
 
 /**
- * New temporary password for the person who asked. The reset itself never says
- * "already done", and a second one would break the password another admin has
- * just read out: check first that the request is still waiting.
+ * New temporary password for the person who asked. The reset itself does not say
+ * that this request is already closed: check first that it is still waiting.
+ * `force`: the admin has read that someone else just gave one, and still wants it.
  */
-export async function issuePassword(r: RequestItem): Promise<{ request: RequestItem; password: string | null }> {
-  const { data } = await api.get("/admin/approvals", {
-    params: { type: r.type, status: "pending", limit: 100, ...(r.email ? { q: r.email } : {}) },
-  });
-  if (!data?.items?.some((x: RequestItem) => x._id === r._id)) throw TAKEN;
+export async function issuePassword(
+  r: RequestItem,
+  force = false,
+): Promise<{ request: RequestItem; password: string | null }> {
+  if (!force) {
+    const { data } = await api.get("/admin/approvals", {
+      params: { type: r.type, status: "pending", limit: 100, ...(r.email ? { q: r.email } : {}) },
+    });
+    if (!data?.items?.some((x: RequestItem) => x._id === r._id)) throw TAKEN;
+  }
   try {
-    const password = await resetPassword(r.userId as string);
+    const password = await resetPassword(r.userId as string, force);
     return { request: { ...r, status: "resolved", note: RESET_NOTE }, password };
   } catch (error: any) {
     // Sent, but no answer: the old password may be gone already.

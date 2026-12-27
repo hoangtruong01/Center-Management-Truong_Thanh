@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Input } from "@/components/ui";
+import { RESET_AGAIN } from "@/lib/accounts/temp-password";
 import { reasonError, TEXT_MAX, type RequestAction } from "@/lib/approvals/requests";
 
 export type SheetAction = Exclude<RequestAction, "approve">;
@@ -18,6 +19,7 @@ export type SheetAction = Exclude<RequestAction, "approve">;
 /** Asks for the note, the reason or a confirmation before a request is handled. */
 export function ActionSheet({
   action,
+  again,
   name,
   busy,
   disabled,
@@ -26,6 +28,8 @@ export function ActionSheet({
   onClose,
 }: {
   action: SheetAction | null;
+  /** Another admin has just given a password (said in `error`). */
+  again: boolean;
   name: string;
   busy: boolean;
   /** Offline: nothing can be sent. */
@@ -58,7 +62,7 @@ export function ActionSheet({
     reset: {
       title: `Cấp mật khẩu tạm cho ${name}?`,
       text: "Mật khẩu hiện tại hết hiệu lực ngay. Hãy chắc chắn đúng người yêu cầu.",
-      button: "Cấp mật khẩu tạm",
+      button: again ? RESET_AGAIN : "Cấp mật khẩu tạm",
     },
     reject: {
       title: "Từ chối đăng ký",

@@ -35,6 +35,8 @@ import {
   MSG_DISABLED_NOTE,
   MSG_USER_GONE,
   resetConfirmText,
+  isJustReset,
+  RESET_AGAIN,
   resetErrorMessage,
   resetPassword,
 } from "@/lib/accounts/temp-password";
@@ -295,36 +297,41 @@ export default function AccountsManagementScreen() {
     );
   }, [branches, isCreateModalVisible]);
 
+  const giveTempPassword = async (user: User, force = false) => {
+    setIsResetting(true);
+    try {
+      const password = await resetPassword(user._id, force);
+      setIsDetailVisible(false);
+      showTempPassword({
+        title: "Đã cấp mật khẩu tạm mới",
+        name: getDisplayName(user),
+        email: user.email,
+        password,
+      });
+    } catch (error) {
+      const message = resetErrorMessage(error);
+      if (isJustReset(error)) {
+        Alert.alert("Vừa cấp mật khẩu tạm", message, [
+          { text: "Huỷ", style: "cancel" },
+          { text: RESET_AGAIN, style: "destructive", onPress: () => giveTempPassword(user, true) },
+        ]);
+        return;
+      }
+      Alert.alert("Lỗi", message);
+      if (message === MSG_USER_GONE) {
+        setIsDetailVisible(false);
+        fetchUsers();
+      }
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
   const handleResetPassword = (user: User) => {
     if (isResetting) return;
-    const name = getDisplayName(user);
-    Alert.alert("Cấp lại mật khẩu", resetConfirmText(name), [
+    Alert.alert("Cấp lại mật khẩu", resetConfirmText(getDisplayName(user)), [
       { text: "Huỷ", style: "cancel" },
-      {
-        text: "Cấp lại",
-        onPress: async () => {
-          setIsResetting(true);
-          try {
-            const password = await resetPassword(user._id);
-            setIsDetailVisible(false);
-            showTempPassword({
-              title: "Đã cấp mật khẩu tạm mới",
-              name,
-              email: user.email,
-              password,
-            });
-          } catch (error) {
-            const message = resetErrorMessage(error);
-            Alert.alert("Lỗi", message);
-            if (message === MSG_USER_GONE) {
-              setIsDetailVisible(false);
-              fetchUsers();
-            }
-          } finally {
-            setIsResetting(false);
-          }
-        },
-      },
+      { text: "Cấp lại", onPress: () => giveTempPassword(user) },
     ]);
   };
 
