@@ -92,7 +92,7 @@ describe('ACC-02: hàng duyệt (e2e)', () => {
     expect(body.items[2]).toEqual({
       _id: expect.any(String), createdAt: expect.any(String), type: 'contact', status: 'pending',
       userId: null, name: 'Chị Lan', email: null, phone: '0900000001', role: null,
-      contactType: 'support', message: 'Hỏi học phí', resolvedAt: null, resolvedByName: null, note: null,
+      branchId: null, branchName: null, contactType: 'support', message: 'Hỏi học phí', resolvedAt: null, resolvedByName: null, note: null,
     });
     expect((await call('get', '/admin/approvals/pending-count')).body).toEqual(body.pendingCounts);
   });
@@ -118,6 +118,37 @@ describe('ACC-02: hàng duyệt (e2e)', () => {
     for (const bad of ['?type=class_transfer', '?status=x', '?limit=101', '?page=0', '?type=']) {
       expect((await list(bad)).status).toBe(400);
     }
+  });
+
+  it('cơ sở của tài khoản: có tên; chưa gán, đã xoá hoặc id cũ sai dạng thì null, không lỗi', async () => {
+    const branches: Model<any> = app.get(getModelToken('Branch'));
+    const [a, gone] = await branches.create([{ name: 'Cơ sở A' }, { name: 'Cơ sở đã xoá' }]);
+    await branches.deleteOne({ _id: gone._id });
+    const [A, GONE] = [String(a._id), String(gone._id)];
+    for (const [key, branchId] of Object.entries({ co: A, cung: A, xoa: GONE, sai: 'co-so-1', trong: '', chua: undefined })) {
+      await users.updateOne({ _id: await pendingStudent(key) }, { $set: { branchId } });
+    }
+    const quen = await makeUser('quen', 'parent');
+    await users.updateOne({ _id: quen }, { branchId: A });
+    await service.createPasswordResetRequest(quen, 'quen@acc.test');
+
+    const { status, body } = await list();
+    expect(status).toBe(200);
+    expect(
+      Object.fromEntries(body.items.map((i: any) => [i.name, [i.branchId, i.branchName]])),
+    ).toEqual({
+      'Tên co': [A, 'Cơ sở A'],
+      'Tên cung': [A, 'Cơ sở A'],
+      'Tên quen': [A, 'Cơ sở A'],
+      'Tên xoa': [GONE, null],
+      'Tên sai': ['co-so-1', null],
+      'Tên trong': [null, null],
+      'Tên chua': [null, null],
+    });
+    // Phản hồi khi đóng yêu cầu cũng có cơ sở.
+    const req = body.items.find((i: any) => i.name === 'Tên quen');
+    const done = await call('patch', `/admin/approvals/${req._id}/resolve`, {});
+    expect(done.body).toMatchObject({ status: 'resolved', branchId: A, branchName: 'Cơ sở A' });
   });
 
   it('status=closed: mọi yêu cầu đã xử lý, không có yêu cầu đang chờ và chuyển lớp', async () => {

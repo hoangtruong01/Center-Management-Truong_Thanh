@@ -377,12 +377,14 @@ export class UsersService {
   /** Thông tin tối thiểu theo id; id trống, sai dạng hoặc không còn thì không có trong Map. */
   async findBriefByIds(
     ids: Array<string | undefined>,
-  ): Promise<Map<string, Pick<User, 'name' | 'email' | 'phone' | 'role'>>> {
+  ): Promise<
+    Map<string, Pick<User, 'name' | 'email' | 'phone' | 'role' | 'branchId'>>
+  > {
     const valid = [...new Set(ids.filter(isObjectIdString))];
     if (!valid.length) return new Map();
     const rows = await this.userModel
       .find({ _id: { $in: valid } })
-      .select('name email phone role')
+      .select('name email phone role branchId')
       .lean()
       .exec();
     return new Map(rows.map((u) => [String(u._id), u]));

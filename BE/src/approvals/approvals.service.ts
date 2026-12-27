@@ -21,6 +21,7 @@ import {
 } from '../classes/classes.service';
 import { conflictList } from '../classes/schedule-conflicts';
 import { ClassEntity } from '../classes/schemas/class.schema';
+import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateClassTransferRequestDto } from './dto/create-class-transfer-request.dto';
 import { isObjectIdString, toIdString } from '../common/authz';
@@ -111,6 +112,9 @@ export interface ApprovalQueueItem {
   email: string | null;
   phone: string | null;
   role: string | null;
+  /** Cơ sở của tài khoản. Tên null khi cơ sở đã bị xoá. */
+  branchId: string | null;
+  branchName: string | null;
   contactType: string | null;
   message: string | null;
   resolvedAt: Date | null;
@@ -140,6 +144,8 @@ export class ApprovalsService {
   constructor(
     @InjectModel(ApprovalRequest.name)
     private readonly approvalModel: Model<ApprovalRequestDocument>,
+    @InjectModel(Branch.name)
+    private readonly branchModel: Model<BranchDocument>,
     private readonly usersService: UsersService,
     private readonly classesService: ClassesService,
     private readonly notificationsService: NotificationsService,
@@ -299,9 +305,14 @@ export class ApprovalsService {
     const users = await this.usersService.findBriefByIds(
       rows.flatMap((r) => [r.userId, r.approvedBy]),
     );
+    const userOf = (r: QueueRow) => (r.userId ? users.get(r.userId) : undefined);
+    const branchNames = await this.branchNamesOf(
+      rows.map((r) => userOf(r)?.branchId),
+    );
     return rows.map((r) => {
       const meta = r.metadata ?? {};
-      const user = r.userId ? users.get(r.userId) : undefined;
+      const user = userOf(r);
+      const branchId = toIdString(user?.branchId) || null;
       const text = (v: unknown) => (typeof v === 'string' && v ? v : null);
       return {
         _id: String(r._id),
@@ -313,6 +324,8 @@ export class ApprovalsService {
         email: user?.email ?? text(meta.email),
         phone: user?.phone ?? text(meta.phone),
         role: user?.role ?? null,
+        branchId,
+        branchName: (branchId && branchNames.get(branchId)) || null,
         contactType: text(meta.type),
         message: text(meta.message),
         // Yêu cầu xử lý trước khi có resolvedAt: lấy lần sửa cuối.
@@ -324,6 +337,17 @@ export class ApprovalsService {
         note: r.note ?? null,
       };
     });
+  }
+
+  private async branchNamesOf(ids: unknown[]): Promise<Map<string, string>> {
+    const valid = [...new Set(ids.map(toIdString))].filter(isObjectIdString);
+    if (!valid.length) return new Map();
+    const branches = await this.branchModel
+      .find({ _id: { $in: valid } })
+      .select('name')
+      .lean()
+      .exec();
+    return new Map(branches.map((b) => [String(b._id), b.name]));
   }
 
   async createClassTransferRequest(

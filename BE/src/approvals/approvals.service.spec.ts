@@ -4,12 +4,14 @@ import { ApprovalsService } from './approvals.service';
 
 describe('ApprovalsService bulk moderation', () => {
   const approvalModel: any = {};
+  const branchModel: any = {};
   const usersService: any = {};
   const classesService: any = {};
   const notificationsService: any = {};
 
   const service = new ApprovalsService(
     approvalModel,
+    branchModel,
     usersService,
     classesService,
     notificationsService,
