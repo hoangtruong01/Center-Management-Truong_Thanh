@@ -76,3 +76,30 @@ jobs:
           NEXT_PUBLIC_API_URL: http://localhost:3000
           NEXT_PUBLIC_ENABLE_QUICK_LOGIN: "false"
         run: npm run build
+
+  mobile-ci:
+    name: Mobile Typecheck + Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typescript
+
+      - name: Unit tests
+        run: npm run test:unit
