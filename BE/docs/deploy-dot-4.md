@@ -1,6 +1,11 @@
 # Triển khai Đợt 4 (Sprint 2)
 
-> Trạng thái: **chưa deploy**. Chủ dự án cho phép riêng thì mới deploy.
+> Trạng thái: **đã deploy 27/12/2026** (`219ddfa`).
+>
+> **Bắt buộc làm đủ các bước trên database ở mục 1 trước khi nhập dữ liệu thật.**
+>
+> Thứ tự cho cả Đợt 3, 4, 5: sao lưu, gán kỳ thu cho khoản cũ ([Đợt 3](deploy-dot-3.md), mục 1.2), gộp điểm và bài nộp trùng ([Đợt 4](deploy-dot-4.md), mục 1.1), rồi chạy `db:indexes` một lần. Lệnh này tạo index của cả ba đợt.
+>
 > Task trong đợt (BE): FIN-12, DAT-03, DAT-04, DAT-05, DAT-06, DAT-11, DAT-12, PLT-03, ACC-01, ACC-02, CLS-01, CLS-02, CLS-03, LRN-10, ATT-03. Làm sau khi xong [Đợt 3](deploy-dot-3.md).
 
 Không có biến môi trường mới.

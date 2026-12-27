@@ -1,6 +1,11 @@
 # Triển khai Đợt 5 (Sprint 2, phần làm sau Đợt 4)
 
-> Trạng thái: **chưa deploy**. Chủ dự án cho phép riêng thì mới deploy.
+> Trạng thái: **đã deploy 27/12/2026** (`219ddfa`). Riêng `studentId` của `PATCH /notifications/read-all` và `DELETE /notifications` (`e5ef416`) lên ở lượt sau.
+>
+> **Bắt buộc làm đủ các bước trên database ở mục 1 trước khi nhập dữ liệu thật.**
+>
+> Thứ tự cho cả Đợt 3, 4, 5: sao lưu, gán kỳ thu cho khoản cũ ([Đợt 3](deploy-dot-3.md), mục 1.2), gộp điểm và bài nộp trùng ([Đợt 4](deploy-dot-4.md), mục 1.1), rồi chạy `db:indexes` một lần. Lệnh này tạo index của cả ba đợt.
+>
 > Task trong đợt (BE): ATT-05, CLS-10, NTF-02, lỗi còn lại của Đợt 4. Làm sau khi xong [Đợt 4](deploy-dot-4.md). Có thể deploy cùng lúc với Đợt 4, khi đó làm các bước của Đợt 4 trước.
 
 Không có biến môi trường mới. Không có script dữ liệu.

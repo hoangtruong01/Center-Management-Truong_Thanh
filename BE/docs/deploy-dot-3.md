@@ -1,6 +1,11 @@
 # Triển khai Đợt 3 (Sprint 1 · Phase 1)
 
-> Trạng thái: **chưa deploy**. Chủ dự án cho phép riêng thì mới deploy.
+> Trạng thái: **đã deploy 27/12/2026** (`f418ac3`).
+>
+> **Bắt buộc làm đủ các bước trên database ở mục 1 trước khi nhập dữ liệu thật.**
+>
+> Thứ tự cho cả Đợt 3, 4, 5: sao lưu, gán kỳ thu cho khoản cũ ([Đợt 3](deploy-dot-3.md), mục 1.2), gộp điểm và bài nộp trùng ([Đợt 4](deploy-dot-4.md), mục 1.1), rồi chạy `db:indexes` một lần. Lệnh này tạo index của cả ba đợt.
+>
 > Task trong đợt: DAT-02, DAT-01, FIN-01, FIN-03, PLT-04, FIN-02 (BE) và phần web đi kèm. Chi tiết: `docs/backlog/tasks-be.md`.
 
 ## 1. Trước khi deploy
