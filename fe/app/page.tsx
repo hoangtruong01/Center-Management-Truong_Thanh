@@ -9,7 +9,7 @@ import { useAuthStore } from "@/lib/stores/auth-store";
 /** Chưa đăng nhập thì hiện form; đăng nhập rồi thì sang trang của vai trò (/admin, /teacher...). */
 export default function Home() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading } = useAuthStore();
+  const { user, isAuthenticated } = useAuthStore();
   const isClient = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -22,5 +22,6 @@ export default function Home() {
   }, [isClient, home, router]);
 
   // Hộp đổi mật khẩu bắt buộc (mọi vai trò) do MustChangePasswordGate ở app/layout.tsx hiển thị.
-  return !isClient || isLoading || home ? <PageLoading /> : <LoginPage />;
+  // Không thay form bằng màn chờ lúc đang đăng nhập: sai mật khẩu thì mất vai trò, email và câu báo.
+  return !isClient || home ? <PageLoading /> : <LoginPage />;
 }

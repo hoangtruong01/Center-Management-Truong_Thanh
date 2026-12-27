@@ -45,6 +45,13 @@ import { useLeaderboardStore } from "@/lib/stores/leaderboard-store";
 import { useAdminStatsStore } from "@/lib/stores/admin-stats-store";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import { phoneError } from "@/lib/validation";
+import ContactField from "@/components/admin/users/contact-field";
+import {
+  takenContact,
+  takenMessage,
+  type AccountFormError,
+  type TakenContact,
+} from "@/lib/accounts/taken-contact";
 
 // Tab Components
 import OverviewTab from "@/components/admin/tabs/OverviewTab";
@@ -525,7 +532,7 @@ function EditUserModal({
   onClose: () => void;
   onSave: (data: Record<string, unknown>) => Promise<void>;
   isLoading?: boolean;
-  error?: string | null;
+  error?: AccountFormError | null;
 }) {
   const [formData, setFormData] = useState({
     name: user.name || "",
@@ -715,19 +722,24 @@ function EditUserModal({
 
           {/* Số điện thoại */}
           <div className="space-y-1">
-            <label className="text-sm font-medium text-gray-700">
+            <label
+              htmlFor="edit-account-phone"
+              className="text-sm font-medium text-gray-700"
+            >
               Số điện thoại
             </label>
-            <Input
+            <ContactField
+              id="edit-account-phone"
               value={formData.phone}
               onChange={(e) =>
                 setFormData({ ...formData, phone: e.target.value })
               }
               inputMode="tel"
-              aria-invalid={!!phoneErr}
-              className={`rounded-xl ${phoneErr ? "border-red-500" : "border-gray-200"}`}
+              error={
+                phoneErr ?? takenMessage(error?.taken, "phone", formData.phone)
+              }
+              focusOn={error?.taken}
             />
-            {phoneErr && <p className="text-xs text-red-600">{phoneErr}</p>}
           </div>
 
           {/* Ngày sinh + Giới tính (không cho phụ huynh) */}
@@ -1079,9 +1091,9 @@ function EditUserModal({
         </div>
 
         {/* Error */}
-        {error && (
+        {error && !error.taken && (
           <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-            <p className="text-sm text-red-600">{error}</p>
+            <p className="text-sm text-red-600">{error.message}</p>
           </div>
         )}
 
@@ -1122,6 +1134,12 @@ const SUBJECT_OPTIONS = [
   { category: "Tin Học", subjects: ["Tin 10", "Tin 11", "Tin 12"] },
 ];
 
+/** Ô của hộp thêm tài khoản mà server có thể báo trùng. */
+const CONTACT_FIELDS: Record<string, keyof TakenContact> = {
+  Email: "email",
+  "Số điện thoại": "phone",
+};
+
 function AddModal({
   title,
   fields,
@@ -1137,7 +1155,7 @@ function AddModal({
   onClose: () => void;
   onSubmit: (data: Record<string, string>) => void;
   isLoading?: boolean;
-  error?: string | null;
+  error?: AccountFormError | null;
 }) {
   const [selectedBranch, setSelectedBranch] = useState("");
   const [formData, setFormData] = useState<Record<string, string>>({});
@@ -1234,17 +1252,27 @@ function AddModal({
               </option>
             ))}
           </select>
-          {displayFields.map((f) => (
-            <Input
-              key={f}
-              placeholder={f}
-              className="rounded-xl border-gray-200"
-              value={formData[f] || ""}
-              onChange={(e) =>
-                setFormData({ ...formData, [f]: e.target.value })
-              }
-            />
-          ))}
+          {displayFields.map((f, i) => {
+            const contact = CONTACT_FIELDS[f];
+            const taken = error?.taken;
+            const isFirstTaken = contact === "email" || !taken?.email;
+            return (
+              <ContactField
+                key={f}
+                id={`add-account-${contact ?? i}`}
+                aria-label={f}
+                placeholder={f}
+                value={formData[f] || ""}
+                onChange={(e) =>
+                  setFormData({ ...formData, [f]: e.target.value })
+                }
+                error={contact && takenMessage(taken, contact, formData[f])}
+                focusOn={
+                  contact && taken?.[contact] && isFirstTaken ? taken : null
+                }
+              />
+            );
+          })}
 
           {/* Ngày sinh (không áp dụng cho phụ huynh) */}
           {!isParentForm && (
@@ -1470,9 +1498,9 @@ function AddModal({
             mật khẩu ở lần đăng nhập đầu.
           </p>
         )}
-        {error && (
+        {error && !error.taken && (
           <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-            <p className="text-sm text-red-600">{error}</p>
+            <p className="text-sm text-red-600">{error.message}</p>
           </div>
         )}
         <div className="flex gap-3">
@@ -1520,12 +1548,14 @@ function SettingsModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [taken, setTaken] = useState<TakenContact>();
 
   // Form state
   const [formData, setFormData] = useState({
     name: user.name,
     phone: user.phone || "",
   });
+  const phoneTaken = isEditing && takenMessage(taken, "phone", formData.phone);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1587,6 +1617,9 @@ function SettingsModal({
       setIsEditing(false);
       window.location.reload();
     } catch (error: unknown) {
+      const refused = takenContact(error, { phone: formData.phone });
+      setTaken(refused);
+      if (refused) return;
       const err = error as { response?: { data?: { message?: string } } };
       toast.error(err.response?.data?.message || "Cập nhật thất bại", {
         position: "top-right",
@@ -1743,17 +1776,38 @@ function SettingsModal({
           </div>
 
           <div className="space-y-2">
-            <label className="text-gray-700 font-medium">Số điện thoại</label>
+            <label
+              htmlFor="admin-profile-phone"
+              className="text-gray-700 font-medium"
+            >
+              Số điện thoại
+            </label>
             <input
+              id="admin-profile-phone"
               className={`w-full rounded-lg border px-3 py-2.5 transition-all ${
-                isEditing
-                  ? "border-blue-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                  : "border-gray-300"
+                phoneTaken
+                  ? "border-red-500"
+                  : isEditing
+                    ? "border-blue-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    : "border-gray-300"
               }`}
               value={isEditing ? formData.phone : user.phone || "Chưa cập nhật"}
               onChange={(e) => handleInputChange("phone", e.target.value)}
               readOnly={!isEditing}
+              aria-invalid={!!phoneTaken}
+              aria-describedby={
+                phoneTaken ? "admin-profile-phone-error" : undefined
+              }
             />
+            {phoneTaken && (
+              <p
+                id="admin-profile-phone-error"
+                role="alert"
+                className="text-xs text-red-600"
+              >
+                {phoneTaken}
+              </p>
+            )}
           </div>
 
           <div className="flex gap-3 pt-2">
@@ -1977,7 +2031,9 @@ export default function AdminDashboard({
   const [editingUser, setEditingUser] = useState<UserDetail | null>(null);
   const [removingUser, setRemovingUser] = useState<UserDetail | null>(null);
   const [editUserLoading, setEditUserLoading] = useState(false);
-  const [editUserError, setEditUserError] = useState<string | null>(null);
+  const [editUserError, setEditUserError] = useState<AccountFormError | null>(
+    null,
+  );
   /** Hộp đang mở cho `selectedClass` của store. */
   const [classModal, setClassModal] = useState<"detail" | "students" | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -2121,7 +2177,9 @@ export default function AdminDashboard({
     email: string;
     password: string;
   } | null>(null);
-  const [addUserError, setAddUserError] = useState<string | null>(null);
+  const [addUserError, setAddUserError] = useState<AccountFormError | null>(
+    null,
+  );
 
   // Get branch name by id
   const getBranchName = (branchId?: string) => {
@@ -2440,9 +2498,8 @@ export default function AdminDashboard({
     } catch (err: unknown) {
       logError("Error creating user:", err);
 
-      // Lấy message từ error đã được dịch trong users-store
-      const message = (err as Error)?.message || "Lỗi khi tạo người dùng";
-      setAddUserError(message);
+      // users-store đã dịch câu báo và nêu ô bị trùng
+      setAddUserError(err as AccountFormError);
     } finally {
       setAddUserLoading(false);
     }
@@ -2690,9 +2747,7 @@ export default function AdminDashboard({
               await updateUser(editingUser._id, data);
               setEditingUser(null);
             } catch (err: unknown) {
-              setEditUserError(
-                (err as Error).message || "Lỗi khi cập nhật tài khoản",
-              );
+              setEditUserError(err as AccountFormError);
             } finally {
               setEditUserLoading(false);
             }

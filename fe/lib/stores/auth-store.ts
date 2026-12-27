@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 import api, { registerAuthBridge } from "@/lib/api";
 import socketService from "@/lib/socket";
 import { logError } from "@/lib/log";
+import { loginRefusedMessage } from "@/lib/auth/login-refused";
 import { clearDrafts } from "@/components/student/assignments/submission-draft";
 
 export type UserRole = "student" | "teacher" | "parent" | "admin";
@@ -79,15 +80,6 @@ export function translateErrorMessage(
 
   // HTTP status code based errors
   if (status === 401) {
-    if (msgLower.includes("password") || msgLower.includes("mật khẩu")) {
-      return "Mật khẩu không chính xác";
-    }
-    if (
-      msgLower.includes("invalid credentials") ||
-      msgLower.includes("unauthorized")
-    ) {
-      return "Email hoặc mật khẩu không chính xác";
-    }
     return "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại";
   }
 
@@ -160,12 +152,6 @@ export function translateErrorMessage(
     msgLower.includes("already exists")
   ) {
     return "Tài khoản đã tồn tại";
-  }
-  if (
-    msgLower.includes("invalid credentials") ||
-    msgLower.includes("wrong password")
-  ) {
-    return "Email hoặc mật khẩu không chính xác";
   }
   if (
     msgLower.includes("user not found") ||
@@ -319,6 +305,7 @@ export const useAuthStore = create<AuthState & AuthActions>()(
           return userWithId;
         } catch (error: unknown) {
           const message =
+            loginRefusedMessage(error) ??
             loginScopeErrorMessage(error) ??
             loginRateLimitMessage(error) ??
             translateErrorMessage(error, "Đăng nhập thất bại");
