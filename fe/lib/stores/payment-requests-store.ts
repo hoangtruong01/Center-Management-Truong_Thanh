@@ -116,8 +116,6 @@ interface PaymentRequestsState {
   myRequests: StudentPaymentRequest[];
   // Parent
   childrenRequests: ChildPaymentRequests[];
-  // Admin
-  classRequests: ClassPaymentRequest[];
 
   isLoading: boolean;
   error: string | null;
@@ -130,7 +128,6 @@ interface PaymentRequestsState {
   fetchChildrenRequests: () => Promise<void>;
 
   // Admin actions
-  fetchClassRequests: (classId?: string, includeCancelled?: boolean) => Promise<void>;
   createClassPaymentRequest: (data: {
     classId: string;
     title: string;
@@ -163,7 +160,6 @@ interface PaymentRequestsState {
 export const usePaymentRequestsStore = create<PaymentRequestsState>((set) => ({
   myRequests: [],
   childrenRequests: [],
-  classRequests: [],
   isLoading: false,
   error: null,
 
@@ -196,23 +192,6 @@ export const usePaymentRequestsStore = create<PaymentRequestsState>((set) => ({
     try {
       const response = await api.get("/payment-requests/my-children");
       set({ childrenRequests: response.data, isLoading: false });
-    } catch (error: unknown) {
-      const message =
-        apiMessage(error) || "Lỗi tải yêu cầu";
-      set({ isLoading: false, error: message });
-    }
-  },
-
-  fetchClassRequests: async (classId?: string, includeCancelled?: boolean) => {
-    set({ isLoading: true, error: null });
-    try {
-      const response = await api.get("/payment-requests/class", {
-        params: {
-          ...(classId ? { classId } : {}),
-          ...(includeCancelled ? { includeCancelled: "true" } : {}),
-        },
-      });
-      set({ classRequests: response.data, isLoading: false });
     } catch (error: unknown) {
       const message =
         apiMessage(error) || "Lỗi tải yêu cầu";

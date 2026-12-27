@@ -1,109 +1,45 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
-import { defaultPaymentsRange, usePaymentsStore } from "@/lib/stores/payments-store";
+import { usePaymentsStore, type AdminPayment } from "@/lib/stores/payments-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
+import { useClassesStore, type Class } from "@/lib/stores/classes-store";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
-import RejectDialog from "@/components/ui/reject-dialog";
 import {
   Loader2,
   Plus,
   CheckCircle,
   RefreshCw,
-  Eye,
-  Trash2,
   Search,
   X,
   FileSpreadsheet,
 } from "lucide-react";
-import api from "@/lib/api";
 import { notify } from "@/lib/notify";
 import { toLocalDateString } from "@/lib/date";
+import { plain } from "@/lib/text";
 import { amountError, futureDateError } from "@/lib/validation";
+import {
+  isRecordId,
+  MAX_SEARCH,
+  setUrlFilter,
+  useUrlFilter,
+  useUrlSearch,
+} from "@/lib/paging/url-query";
 import ReconciliationTab, {
-  paymentMethodLabel,
   useReconciliation,
 } from "@/components/admin/payments/reconciliation-tab";
 import CancelCashDialog from "@/components/admin/payments/cancel-cash-dialog";
-import RevenueByMethod from "@/components/admin/finance/revenue-by-method";
-import CancelClassRequestDialog from "@/components/admin/payments/cancel-class-request-dialog";
-import {
-  PaymentRequestApiError,
-  type ClassPaymentRequest,
-} from "@/lib/stores/payment-requests-store";
+import ClassRequestsTab from "@/components/admin/payments/class-requests-tab";
+import PaymentHistoryTab from "@/components/admin/payments/payment-history-tab";
+import { PaymentRequestApiError } from "@/lib/stores/payment-requests-store";
 import ExportTuitionDebtDialog from "@/components/reports/export-tuition-debt-dialog";
 import { PaymentApiError } from "@/lib/payment-config";
 import { logError } from "@/lib/log";
-
-interface ClassInfo {
-  _id: string;
-  name: string;
-  subject?: string;
-  grade?: string;
-  fee: number;
-  studentIds: string[];
-  branchId?: string | { _id: string; name: string };
-}
-
-interface StudentInfo {
-  _id: string;
-  name?: string;
-  email?: string;
-  studentCode?: string;
-  branchId?: string;
-}
-
-interface PaymentWithStudent {
-  _id: string;
-  studentId?: StudentInfo;
-  paidBy?: string | { _id?: string; name?: string } | null;
-  amount: number;
-  method: string;
-  status: string;
-  failReason?: string;
-  createdAt: string;
-  branchName?: string;
-  subjectName?: string;
-}
-
-function paymentStatusBadge(status: string): { label: string; className: string } {
-  switch (status) {
-    case "success":
-      return { label: "Thành công", className: "bg-green-100 text-green-800" };
-    case "pending":
-    case "init":
-      return { label: "Đang xử lý", className: "bg-yellow-100 text-yellow-800" };
-    case "pending_cash":
-      return { label: "Chờ nộp tiền mặt", className: "bg-amber-100 text-amber-800" };
-    case "cancelled":
-      return { label: "Đã huỷ", className: "bg-gray-100 text-gray-700" };
-    case "failed":
-      return { label: "Thất bại", className: "bg-red-100 text-red-800" };
-    default:
-      return { label: status, className: "bg-red-100 text-red-800" };
-  }
-}
-
-interface StudentPaymentStatus {
-  _id: string;
-  studentName: string;
-  studentCode?: string;
-  finalAmount: number;
-  scholarshipPercent: number;
-  status: string;
-}
-
-interface StudentsData {
-  total: number;
-  paid: number;
-  pending: number;
-  students: StudentPaymentStatus[];
-}
 
 /** Khoá cho Idempotency-Key, mỗi lần mở form một khoá. */
 function newFormKey(): string {
@@ -120,33 +56,40 @@ function defaultPeriodKey(dueDate: string): string {
 const MIN_AMOUNT = 1_000;
 const MAX_AMOUNT = 1_000_000_000;
 
+/** Tab trên đường dẫn (?tab=); không ghi thì là tab đầu, Yêu cầu đóng tiền. */
+type Tab = "requests" | "cash" | "history" | "reconciliation";
+const isOtherTab = (value: string): value is Exclude<Tab, "requests"> =>
+  value === "cash" || value === "history" || value === "reconciliation";
+/** Đổi tab giữ cơ sở và ô tìm; khoảng ngày và "Hiện khoản đã huỷ" là của riêng từng tab. */
+const openTab = (tab: Tab) => setUrlFilter({ tab: tab === "requests" ? "" : tab });
+
+/** Tab này lọc trên danh sách đã tải trọn: theo mã cơ sở lưu lúc tạo giao dịch, và theo học sinh. */
+function matches(
+  payment: Pick<AdminPayment, "_id" | "branchId"> & {
+    studentId?: { name?: string; studentCode?: string; email?: string } | null;
+  },
+  q: string,
+  branchId: string,
+): boolean {
+  if (branchId && payment.branchId !== branchId) return false;
+  const { name = "", studentCode = "", email = "" } = payment.studentId ?? {};
+  return plain([name, studentCode, email, payment._id].join(" ")).includes(plain(q));
+}
+
 export default function AdminPaymentRequestsPage() {
   const { user } = useAuthStore();
-  const {
-    classRequests,
-    fetchClassRequests,
-    createClassPaymentRequest,
-    cancelClassRequest,
-    getClassRequestStudents,
-    approveClassRequestException,
-    rejectClassRequestException,
-    isLoading: requestsLoading,
-  } = usePaymentRequestsStore();
-  const {
-    pendingCashPayments,
-    allPayments,
-    allPaymentsRange,
-    fetchPendingCashPayments,
-    fetchAllPayments,
-    confirmCashPayment,
-    cancelCashPayment,
-  } = usePaymentsStore();
+  const { createClassPaymentRequest } = usePaymentRequestsStore();
+  const { pendingCashPayments, fetchPendingCashPayments, confirmCashPayment, cancelCashPayment } =
+    usePaymentsStore();
   const confirm = useConfirm();
-  const [cancellingCash, setCancellingCash] =
-    useState<PaymentWithStudent | null>(null);
+  const [cancellingCash, setCancellingCash] = useState<AdminPayment | null>(null);
   const { branches, fetchBranches } = useBranchesStore();
+  const { classes, fetchClasses } = useClassesStore();
+  /** Tăng khi vừa tạo khoản thu, để danh sách và các số tổng tải lại. */
+  const [requestsVersion, reloadRequests] = useReducer((n: number) => n + 1, 0);
 
-  const [classes, setClasses] = useState<ClassInfo[]>([]);
+  /** Hộp đang chờ danh sách lớp. Chỉ mở khi đã có đủ lớp, để không tạo thiếu khoản thu. */
+  const [openingDialog, setOpeningDialog] = useState<"create" | "export" | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
 
   // === Form state voi multi-select ===
@@ -163,56 +106,36 @@ export default function AdminPaymentRequestsPage() {
   const [periodTouched, setPeriodTouched] = useState(false);
   // FIN-03: mỗi lần mở form một khoá, gửi kèm Idempotency-Key để bấm lại không tạo trùng
   const [formKey, setFormKey] = useState(() => newFormKey());
-  // FIN-01: hộp thoại huỷ khoản thu, hiện cả khoản đã huỷ
-  const [resumingCancelId, setResumingCancelId] = useState<string | null>(null);
-  const [cancellingRequest, setCancellingRequest] =
-    useState<ClassPaymentRequest | null>(null);
-  const [rejectingException, setRejectingException] =
-    useState<ClassPaymentRequest | null>(null);
-  const [showCancelled, setShowCancelled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isCreatingMultiple, setIsCreatingMultiple] = useState(false);
 
-  // === Filter state ===
-  const [filterBranch, setFilterBranch] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const { q, text: searchText, setText: setSearchText } = useUrlSearch();
+  const branchId = useUrlFilter("branchId", isRecordId);
+  const activeTab: Tab = useUrlFilter("tab", isOtherTab) || "requests";
   const [showExportDebt, setShowExportDebt] = useState(false);
-
-  const [viewingRequest, setViewingRequest] = useState<string | null>(null);
-  const [studentsData, setStudentsData] = useState<StudentsData | null>(null);
-  const [activeTab, setActiveTab] = useState<
-    "requests" | "cash" | "history" | "reconciliation"
-  >("requests");
-  const reconciliation = useReconciliation(user?.role === "admin");
+  const isAdmin = user?.role === "admin";
+  const reconciliation = useReconciliation(isAdmin);
 
   useEffect(() => {
-    if (user?.role === "admin") fetchClassRequests(undefined, showCancelled);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showCancelled]);
+    if (!isAdmin) return;
+    void fetchPendingCashPayments();
+    void fetchBranches();
+  }, [isAdmin, fetchPendingCashPayments, fetchBranches]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchClassRequests(undefined, showCancelled);
-      fetchPendingCashPayments();
-      fetchClasses();
-      fetchAllPayments();
-      fetchBranches();
-    }, 100);
-
-    return () => clearTimeout(timer);
-  }, [user]);
-
-  const fetchClasses = async () => {
+  const openWithClasses = async (dialog: "create" | "export") => {
+    setOpeningDialog(dialog);
     try {
-      const response = await api.get("/classes");
-      setClasses(response.data);
-    } catch (error) {
-      logError("Error fetching classes:", error);
+      await fetchClasses();
+      (dialog === "create" ? setShowCreateForm : setShowExportDebt)(true);
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : "Lỗi khi tải danh sách lớp học");
+    } finally {
+      setOpeningDialog(null);
     }
   };
 
   // === Computed values cho cascade filters ===
-  const getBranchId = (cls: ClassInfo): string => {
+  const getBranchId = (cls: Class): string => {
     if (!cls.branchId) return "";
     if (typeof cls.branchId === "string") return cls.branchId;
     return cls.branchId._id;
@@ -282,92 +205,8 @@ export default function AdminPaymentRequestsPage() {
     );
   }, [classes, selectedClasses, filteredClasses]);
 
-  // === Filter data cho cac tab ===
-  const filteredClassRequests = useMemo(() => {
-    let result = classRequests;
-    if (filterBranch) {
-      result = result.filter(
-        (r) =>
-          r.className?.toLowerCase().includes(filterBranch.toLowerCase()) ||
-          r.classSubject?.toLowerCase().includes(filterBranch.toLowerCase()),
-      );
-    }
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      result = result.filter(
-        (r) =>
-          r.title.toLowerCase().includes(query) ||
-          r.className?.toLowerCase().includes(query) ||
-          r.classSubject?.toLowerCase().includes(query),
-      );
-    }
-    return result;
-  }, [classRequests, filterBranch, searchQuery]);
-  // Thẻ thống kê không tính khoản đã huỷ, kể cả khi danh sách đang hiện chúng.
-  const countedRequests = filteredClassRequests.filter((r) => r.status !== "cancelled");
-
-  const filteredPendingPayments = useMemo(() => {
-    let result = pendingCashPayments as PaymentWithStudent[];
-    if (filterBranch) {
-      result = result.filter(
-        (p) =>
-          p.studentId?.branchId === filterBranch ||
-          p.branchName?.toLowerCase().includes(filterBranch.toLowerCase()),
-      );
-    }
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      result = result.filter(
-        (p) =>
-          p.studentId?.name?.toLowerCase().includes(query) ||
-          p.studentId?.studentCode?.toLowerCase().includes(query) ||
-          p.studentId?.email?.toLowerCase().includes(query),
-      );
-    }
-    return result;
-  }, [pendingCashPayments, filterBranch, searchQuery]);
-
-  const filteredAllPayments = useMemo(() => {
-    let result = allPayments as PaymentWithStudent[];
-    if (filterBranch) {
-      result = result.filter(
-        (p) =>
-          p.branchName?.toLowerCase().includes(filterBranch.toLowerCase()) ||
-          p.studentId?.branchId === filterBranch,
-      );
-    }
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      result = result.filter(
-        (p) =>
-          p.studentId?.name?.toLowerCase().includes(query) ||
-          p.studentId?.studentCode?.toLowerCase().includes(query) ||
-          p.studentId?.email?.toLowerCase().includes(query) ||
-          p._id.toLowerCase().includes(query),
-      );
-    }
-    return result;
-  }, [allPayments, filterBranch, searchQuery]);
-
-  const filteredReconciliation = useMemo(() => {
-    let result = reconciliation.items;
-    if (filterBranch) {
-      result = result.filter((p) =>
-        p.branchName?.toLowerCase().includes(filterBranch.toLowerCase()),
-      );
-    }
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      result = result.filter(
-        (p) =>
-          p.studentId?.name?.toLowerCase().includes(query) ||
-          p.studentId?.studentCode?.toLowerCase().includes(query) ||
-          p.studentId?.email?.toLowerCase().includes(query) ||
-          p._id.toLowerCase().includes(query),
-      );
-    }
-    return result;
-  }, [reconciliation.items, filterBranch, searchQuery]);
+  const shownCashPayments = pendingCashPayments.filter((p) => matches(p, q, branchId));
+  const shownReconciliation = reconciliation.items.filter((p) => matches(p, q, branchId));
 
   const handleCreateRequest = async () => {
     if (!title) {
@@ -464,7 +303,7 @@ export default function AdminPaymentRequestsPage() {
       }
       setShowCreateForm(false);
       resetForm();
-      fetchClassRequests(undefined, showCancelled);
+      reloadRequests();
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : "Có lỗi xảy ra";
       setError(errorMessage);
@@ -488,61 +327,7 @@ export default function AdminPaymentRequestsPage() {
     setFormKey(newFormKey());
   };
 
-  const handleViewStudents = async (requestId: string) => {
-    try {
-      const data = await getClassRequestStudents(requestId);
-      setStudentsData(data);
-      setViewingRequest(requestId);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Có lỗi xảy ra");
-    }
-  };
-
-  /** FIN-01: huỷ khoản thu kèm lý do; 409 (đã huỷ) thì tải lại danh sách. */
-  const handleCancelRequest = async (reason: string) => {
-    if (!cancellingRequest) return;
-    try {
-      await cancelClassRequest(cancellingRequest._id, reason);
-      notify.success("Đã huỷ khoản thu");
-      setCancellingRequest(null);
-      fetchClassRequests(undefined, showCancelled);
-    } catch (err) {
-      if (err instanceof PaymentRequestApiError && err.status === 409) {
-        notify.warning(
-          err.code === "PAYMENT_REQUEST_ALREADY_CANCELLED"
-            ? "Khoản này đã được huỷ trước đó"
-            : err.message,
-        );
-        setCancellingRequest(null);
-        fetchClassRequests(undefined, showCancelled);
-        return;
-      }
-      throw err; // hộp thoại hiện lỗi và cho thử lại
-    }
-  };
-
-  /** Lần huỷ trước dừng giữa chừng: chạy lại để đóng nốt link và khoản còn mở. */
-  const handleResumeCancel = async (id: string, reason?: string) => {
-    setResumingCancelId(id);
-    try {
-      await cancelClassRequest(id, reason || "Huỷ nốt khoản còn sót");
-      notify.success("Đã huỷ nốt các khoản và link còn mở");
-    } catch (err) {
-      if (
-        err instanceof PaymentRequestApiError &&
-        err.code === "PAYMENT_REQUEST_ALREADY_CANCELLED"
-      ) {
-        notify.success("Khoản này đã huỷ xong, không còn gì phải xử lý");
-      } else {
-        notify.error(err instanceof Error ? err.message : "Không huỷ được, vui lòng thử lại");
-      }
-    } finally {
-      setResumingCancelId(null);
-      fetchClassRequests(undefined, showCancelled);
-    }
-  };
-
-  const handleConfirmCash = async (payment: PaymentWithStudent) => {
+  const handleConfirmCash = async (payment: AdminPayment) => {
     const { name, studentCode } = payment.studentId ?? {};
     const confirmed = await confirm({
       title: `Trung tâm đã nhận đủ ${payment.amount.toLocaleString("vi-VN")} đ tiền mặt?`,
@@ -566,7 +351,6 @@ export default function AdminPaymentRequestsPage() {
       await cancelCashPayment(cancellingCash._id, reason);
       notify.success("Đã huỷ yêu cầu nộp tiền mặt");
       setCancellingCash(null);
-      fetchAllPayments();
     } catch (err) {
       if (err instanceof PaymentApiError && (err.status === 409 || err.status === 404)) {
         // Admin khác đã xác nhận hoặc huỷ trước: làm mới danh sách.
@@ -576,36 +360,6 @@ export default function AdminPaymentRequestsPage() {
         return;
       }
       throw err; // hộp thoại hiện lỗi và cho thử lại
-    }
-  };
-
-  const handleApproveException = async (request: ClassPaymentRequest) => {
-    const confirmed = await confirm({
-      title: "Duyệt ngoại lệ học bổng cho khoản thu này?",
-      description: `${request.title} · ${request.className}`,
-      confirmLabel: "Duyệt ngoại lệ",
-    });
-    if (!confirmed) return;
-
-    try {
-      await approveClassRequestException(request._id);
-      notify.success("Đã duyệt ngoại lệ thành công");
-      fetchClassRequests(undefined, showCancelled);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Có lỗi xảy ra");
-    }
-  };
-
-  const handleRejectException = async (reason?: string) => {
-    if (!rejectingException) return;
-    setRejectingException(null);
-
-    try {
-      await rejectClassRequestException(rejectingException._id, reason);
-      notify.success("Đã từ chối ngoại lệ và hủy yêu cầu");
-      fetchClassRequests(undefined, showCancelled);
-    } catch (err) {
-      notify.error(err instanceof Error ? err.message : "Có lỗi xảy ra");
     }
   };
 
@@ -668,8 +422,16 @@ export default function AdminPaymentRequestsPage() {
     <>
       <div className="space-y-6">
         <div className="flex justify-end">
-          <Button className="min-h-10" onClick={() => setShowCreateForm(true)}>
-            <Plus className="w-4 h-4" />
+          <Button
+            className="min-h-10"
+            onClick={() => openWithClasses("create")}
+            disabled={openingDialog !== null}
+          >
+            {openingDialog === "create" ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Plus className="w-4 h-4" />
+            )}
             Tạo yêu cầu mới
           </Button>
         </div>
@@ -682,7 +444,7 @@ export default function AdminPaymentRequestsPage() {
                 ? "text-blue-600 border-b-2 border-blue-600"
                 : "text-gray-500"
             }`}
-            onClick={() => setActiveTab("requests")}
+            onClick={() => openTab("requests")}
           >
             📋 Yêu cầu đóng tiền
           </button>
@@ -692,11 +454,11 @@ export default function AdminPaymentRequestsPage() {
                 ? "text-blue-600 border-b-2 border-blue-600"
                 : "text-gray-500"
             }`}
-            onClick={() => setActiveTab("cash")}
+            onClick={() => openTab("cash")}
           >
             💵 Chờ xác nhận
             {pendingCashPayments.length > 0 && (
-              <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full">
+              <span className="bg-red-600 text-white text-xs px-2 py-0.5 rounded-full">
                 {pendingCashPayments.length}
               </span>
             )}
@@ -707,7 +469,7 @@ export default function AdminPaymentRequestsPage() {
                 ? "text-blue-600 border-b-2 border-blue-600"
                 : "text-gray-500"
             }`}
-            onClick={() => setActiveTab("history")}
+            onClick={() => openTab("history")}
           >
             📜 Lịch sử giao dịch
           </button>
@@ -717,11 +479,11 @@ export default function AdminPaymentRequestsPage() {
                 ? "text-blue-600 border-b-2 border-blue-600"
                 : "text-gray-500"
             }`}
-            onClick={() => setActiveTab("reconciliation")}
+            onClick={() => openTab("reconciliation")}
           >
             ⚠️ Cần đối soát
             {reconciliation.items.length > 0 && (
-              <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full">
+              <span className="bg-red-600 text-white text-xs px-2 py-0.5 rounded-full">
                 {reconciliation.items.length}
               </span>
             )}
@@ -737,29 +499,41 @@ export default function AdminPaymentRequestsPage() {
               </label>
               <select
                 aria-label="Lọc theo cơ sở"
-                value={filterBranch}
-                onChange={(e) => setFilterBranch(e.target.value)}
+                value={branchId}
+                onChange={(e) => setUrlFilter({ branchId: e.target.value })}
                 className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm"
               >
                 <option value="">Tất cả cơ sở</option>
                 {branches.map((branch) => (
-                  <option key={branch._id} value={branch.name}>
+                  <option key={branch._id} value={branch._id}>
                     {branch.name}
                   </option>
                 ))}
               </select>
             </div>
-            <div className="flex-1 relative">
+            <div className="flex-1 relative min-w-50">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
               <Input
-                placeholder="Tìm kiếm theo tên, mã học sinh, email..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={
+                  activeTab === "requests"
+                    ? "Tìm kiếm theo tên khoản thu, lớp, môn..."
+                    : "Tìm kiếm theo tên, mã học sinh, email..."
+                }
+                aria-label={
+                  activeTab === "requests"
+                    ? "Tìm kiếm theo tên khoản thu, lớp, môn"
+                    : "Tìm kiếm theo tên, mã học sinh, email"
+                }
+                maxLength={MAX_SEARCH}
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
                 className="pl-10"
               />
-              {searchQuery && (
+              {searchText && (
                 <button
-                  onClick={() => setSearchQuery("")}
+                  type="button"
+                  aria-label="Xoá ô tìm kiếm"
+                  onClick={() => setSearchText("")}
                   className="absolute right-3 top-1/2 -translate-y-1/2"
                 >
                   <X className="w-4 h-4 text-gray-500" />
@@ -768,10 +542,15 @@ export default function AdminPaymentRequestsPage() {
             </div>
             <Button
               variant="outline"
-              onClick={() => setShowExportDebt(true)}
+              onClick={() => openWithClasses("export")}
+              disabled={openingDialog !== null}
               className="border-emerald-600 text-emerald-700 hover:bg-emerald-50"
             >
-              <FileSpreadsheet className="w-4 h-4 mr-2" />
+              {openingDialog === "export" ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="w-4 h-4 mr-2" />
+              )}
               Xuất công nợ
             </Button>
           </div>
@@ -785,224 +564,18 @@ export default function AdminPaymentRequestsPage() {
               name: c.name,
               branchId: getBranchId(c),
             }))}
-            // Bộ lọc cơ sở của trang lưu theo tên, đổi ra mã để điền sẵn.
-            defaultBranchId={branches.find((b) => b.name === filterBranch)?._id}
+            defaultBranchId={branchId}
             onClose={() => setShowExportDebt(false)}
           />
         )}
 
-        {/* Tab: Requests */}
         {activeTab === "requests" && (
-          <>
-            {/* Stats */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <Card className="p-4 bg-linear-to-br from-blue-500 to-indigo-600 text-white">
-                <p className="text-sm opacity-90">Tổng yêu cầu</p>
-                <p className="text-2xl font-bold">
-                  {countedRequests.length}
-                </p>
-              </Card>
-              <Card className="p-4 bg-linear-to-br from-green-500 to-emerald-600 text-white">
-                <p className="text-sm opacity-90">Đã thu</p>
-                <p className="text-2xl font-bold">
-                  {countedRequests
-                    .reduce((sum, r) => sum + r.totalCollected, 0)
-                    .toLocaleString("vi-VN")}{" "}
-                  đ
-                </p>
-              </Card>
-              <Card className="p-4 bg-linear-to-br from-yellow-500 to-orange-500 text-white">
-                <p className="text-sm opacity-90">Chờ thanh toán</p>
-                <p className="text-2xl font-bold">
-                  {countedRequests.reduce(
-                    (sum, r) => sum + r.totalStudents - r.paidCount,
-                    0,
-                  )}
-                </p>
-              </Card>
-              <Card className="p-4 bg-linear-to-br from-purple-500 to-pink-600 text-white">
-                <p className="text-sm opacity-90">Lớp học</p>
-                <p className="text-2xl font-bold">{classes.length}</p>
-              </Card>
-            </div>
-
-            {/* Requests List */}
-            <Card className="p-5">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="font-semibold text-gray-800">
-                  Danh sách yêu cầu đóng tiền
-                </h2>
-                <label className="ml-auto mr-3 flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showCancelled}
-                    onChange={(e) => setShowCancelled(e.target.checked)}
-                  />
-                  Hiện khoản đã huỷ
-                </label>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fetchClassRequests(undefined, showCancelled)}
-                >
-                  <RefreshCw className="w-4 h-4 mr-2" />
-                  Làm mới
-                </Button>
-              </div>
-
-              {requestsLoading ? (
-                <div className="text-center py-12">
-                  <Loader2 className="w-8 h-8 mx-auto animate-spin text-blue-600" />
-                </div>
-              ) : filteredClassRequests.length === 0 ? (
-                <div className="text-center py-12 text-gray-500">
-                  <p>Chưa có yêu cầu đóng tiền nào</p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {filteredClassRequests.map((req) => (
-                    <div
-                      key={req._id}
-                      className="p-4 border rounded-xl bg-white"
-                    >
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex-1">
-                          <h3 className="font-medium text-gray-900">
-                            {req.title}
-                          </h3>
-                          <p className="text-sm text-gray-500">
-                            {req.className}
-                            {req.classSubject && ` - ${req.classSubject}`}
-                          </p>
-                          {(req.dueDate || req.periodKey) && (
-                            <p className="text-xs text-gray-500 mt-1">
-                              {req.periodKey && <>Kỳ thu: {req.periodKey}</>}
-                              {req.periodKey && req.dueDate && " · "}
-                              {req.dueDate && (
-                                <>
-                                  Hạn:{" "}
-                                  {new Date(req.dueDate).toLocaleDateString(
-                                    "vi-VN",
-                                  )}
-                                </>
-                              )}
-                            </p>
-                          )}
-                          {req.status === "cancelled" && (
-                            <p className="text-xs text-gray-600 mt-1">
-                              Đã huỷ
-                              {typeof req.cancelledBy === "object" &&
-                                req.cancelledBy?.name &&
-                                ` bởi ${req.cancelledBy.name}`}
-                              {req.cancelledAt &&
-                                ` lúc ${new Date(req.cancelledAt).toLocaleString("vi-VN")}`}
-                              {req.cancelReason && <> · Lý do: {req.cancelReason}</>}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="text-right">
-                          <p className="font-semibold text-gray-900">
-                            {req.amount.toLocaleString("vi-VN")} đ
-                          </p>
-
-                          <p className="text-xs mt-1">
-                            {req.status === "pending_exception" ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
-                                Chờ duyệt ngoại lệ
-                              </span>
-                            ) : req.status === "active" ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
-                                Đang hoạt động
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
-                                Đã hủy
-                              </span>
-                            )}
-                          </p>
-
-                          {/* Progress */}
-                          <div className="flex items-center gap-2 mt-2">
-                            <div className="w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-green-500"
-                                style={{
-                                  width: `${
-                                    req.totalStudents > 0
-                                      ? (req.paidCount / req.totalStudents) *
-                                        100
-                                      : 0
-                                  }%`,
-                                }}
-                              />
-                            </div>
-                            <span className="text-sm text-gray-500">
-                              {req.paidCount}/{req.totalStudents}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Actions */}
-                      <div className="flex gap-2 mt-4 pt-4 border-t">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleViewStudents(req._id)}
-                        >
-                          <Eye className="w-4 h-4 mr-1" />
-                          Chi tiết
-                        </Button>
-                        {req.status === "cancelled" ? (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            title="Dùng khi lần huỷ trước báo lỗi giữa chừng"
-                            onClick={() => handleResumeCancel(req._id, req.cancelReason)}
-                            disabled={resumingCancelId !== null}
-                          >
-                            {resumingCancelId === req._id ? "Đang xử lý..." : "Chạy lại việc huỷ"}
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-red-600 hover:bg-red-50"
-                            onClick={() => setCancellingRequest(req)}
-                            disabled={req.status !== "active"}
-                          >
-                            <Trash2 className="w-4 h-4 mr-1" />
-                            Hủy
-                          </Button>
-                        )}
-
-                        {req.status === "pending_exception" && (
-                          <>
-                            <Button
-                              size="sm"
-                              className="bg-green-700 hover:bg-green-800"
-                              onClick={() => handleApproveException(req)}
-                            >
-                              Duyệt ngoại lệ
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="text-red-700 border-red-300 hover:bg-red-50"
-                              onClick={() => setRejectingException(req)}
-                            >
-                              Từ chối ngoại lệ
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-          </>
+          <ClassRequestsTab
+            q={q}
+            branchId={branchId}
+            branchName={branches.find((b) => b._id === branchId)?.name}
+            version={requestsVersion}
+          />
         )}
 
         {/* Tab: Cash Pending */}
@@ -1022,14 +595,14 @@ export default function AdminPaymentRequestsPage() {
               </Button>
             </div>
 
-            {filteredPendingPayments.length === 0 ? (
+            {shownCashPayments.length === 0 ? (
               <div className="text-center py-12 text-gray-500">
                 <CheckCircle className="w-12 h-12 mx-auto mb-3 text-green-500" />
                 <p>Không có thanh toán chờ xác nhận</p>
               </div>
             ) : (
               <div className="space-y-4">
-                {filteredPendingPayments.map((payment) => (
+                {shownCashPayments.map((payment) => (
                   <div
                     key={payment._id}
                     className="flex flex-col gap-3 p-4 border rounded-xl sm:flex-row sm:items-center sm:justify-between"
@@ -1080,28 +653,10 @@ export default function AdminPaymentRequestsPage() {
           </Card>
         )}
 
-        {rejectingException && (
-          <RejectDialog
-            title="Từ chối ngoại lệ và hủy khoản thu này?"
-            description={`${rejectingException.title} · ${rejectingException.className}. Các khoản học sinh chưa đóng cũng bị hủy và không khôi phục được.`}
-            confirmLabel="Từ chối và hủy khoản thu"
-            onClose={() => setRejectingException(null)}
-            onReject={handleRejectException}
-          />
-        )}
-
-        {cancellingRequest && (
-          <CancelClassRequestDialog
-            target={cancellingRequest}
-            onConfirm={handleCancelRequest}
-            onClose={() => setCancellingRequest(null)}
-          />
-        )}
-
-        {/* Tab: History */}
+        {/* Tab: Reconciliation */}
         {activeTab === "reconciliation" && (
           <ReconciliationTab
-            items={filteredReconciliation}
+            items={shownReconciliation}
             isLoading={reconciliation.isLoading}
             error={reconciliation.error}
             onReload={reconciliation.reload}
@@ -1109,138 +664,7 @@ export default function AdminPaymentRequestsPage() {
           />
         )}
 
-        {activeTab === "history" && (
-          <div className="mb-4">
-            {/* FIN-02: cùng khoảng ngày với danh sách giao dịch bên dưới */}
-            <RevenueByMethod
-              from={`${allPaymentsRange.from}T00:00:00.000+07:00`}
-              to={`${allPaymentsRange.to}T23:59:59.999+07:00`}
-              periodLabel={`Từ ${allPaymentsRange.from.split("-").reverse().join("/")} đến ${allPaymentsRange.to.split("-").reverse().join("/")}`}
-            />
-          </div>
-        )}
-        {activeTab === "history" && (
-          <Card className="p-0 overflow-hidden">
-            {/* Khoảng ngày giao dịch (mặc định 90 ngày gần nhất), lọc ở BE */}
-            <div className="flex flex-wrap items-end gap-3 px-4 py-3 border-b border-gray-100">
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">
-                  Từ ngày
-                </label>
-                <Input
-                  type="date"
-                  value={allPaymentsRange.from}
-                  max={allPaymentsRange.to}
-                  onChange={(e) =>
-                    e.target.value &&
-                    fetchAllPayments({ ...allPaymentsRange, from: e.target.value })
-                  }
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">
-                  Đến ngày
-                </label>
-                <Input
-                  type="date"
-                  value={allPaymentsRange.to}
-                  min={allPaymentsRange.from}
-                  onChange={(e) =>
-                    e.target.value &&
-                    fetchAllPayments({ ...allPaymentsRange, to: e.target.value })
-                  }
-                />
-              </div>
-              <Button
-                variant="outline"
-                onClick={() => fetchAllPayments(defaultPaymentsRange())}
-              >
-                90 ngày gần nhất
-              </Button>
-              <p className="text-xs text-gray-500">
-                {filteredAllPayments.length} giao dịch
-              </p>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="bg-gray-50 text-gray-700 uppercase">
-                  <tr>
-                    <th className="px-4 py-3">Mã GD</th>
-                    <th className="px-4 py-3">MSHS</th>
-                    <th className="px-4 py-3">Học sinh</th>
-                    <th className="px-4 py-3">Cơ sở</th>
-                    <th className="px-4 py-3">Môn học</th>
-                    <th className="px-4 py-3">Học phí</th>
-                    <th className="px-4 py-3">Phương thức</th>
-                    <th className="px-4 py-3">Trạng thái</th>
-                    <th className="px-4 py-3">Thời gian</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {filteredAllPayments.map((p) => (
-                    <tr key={p._id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3 font-mono text-xs">
-                        {p._id.slice(-8).toUpperCase()}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs text-blue-600 font-medium">
-                        {p.studentId?.studentCode || "-"}
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-gray-900">
-                          {p.studentId?.name || "—"}
-                        </p>
-                        <p className="text-xs text-gray-500">
-                          {p.studentId?.email}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3 text-gray-700">
-                        {p.branchName || "-"}
-                      </td>
-                      <td className="px-4 py-3 text-gray-700">
-                        {p.subjectName || "-"}
-                      </td>
-                      <td className="px-4 py-3 font-bold">
-                        {p.amount.toLocaleString("vi-VN")} đ
-                      </td>
-                      <td className="px-4 py-3">
-                        {paymentMethodLabel(p.method)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${paymentStatusBadge(p.status).className}`}
-                        >
-                          {paymentStatusBadge(p.status).label}
-                        </span>
-                        {(p.status === "cancelled" || p.status === "failed") &&
-                          p.failReason && (
-                            <p
-                              className="mt-1 max-w-55 text-xs text-gray-500 line-clamp-2"
-                              title={p.failReason}
-                            >
-                              {p.failReason}
-                            </p>
-                          )}
-                      </td>
-                      <td className="px-4 py-3 text-gray-500">
-                        {new Date(p.createdAt).toLocaleString("vi-VN")}
-                      </td>
-                    </tr>
-                  ))}
-                  {filteredAllPayments.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={9}
-                        className="text-center py-8 text-gray-500"
-                      >
-                        Chưa có giao dịch nào
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        )}
+        {activeTab === "history" && <PaymentHistoryTab q={q} branchId={branchId} />}
       </div>
 
       {/* Create Form Modal */}
@@ -1570,9 +994,9 @@ export default function AdminPaymentRequestsPage() {
               <Button
                 className="flex-1 bg-blue-600 hover:bg-blue-700"
                 onClick={handleCreateRequest}
-                disabled={requestsLoading || isCreatingMultiple}
+                disabled={isCreatingMultiple}
               >
-                {requestsLoading || isCreatingMultiple ? (
+                {isCreatingMultiple ? (
                   <>
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                     Đang tạo...
@@ -1586,87 +1010,6 @@ export default function AdminPaymentRequestsPage() {
         </div>
       )}
 
-      {/* View Students Modal */}
-      {viewingRequest && studentsData && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <Card className="max-w-2xl w-full max-h-[80vh] overflow-y-auto p-6">
-            <h2 className="text-xl font-bold mb-4">
-              📊 Chi tiết trạng thái đóng tiền
-            </h2>
-
-            {/* Stats */}
-            <div className="grid grid-cols-3 gap-4 mb-4">
-              <div className="bg-gray-100 rounded-lg p-3 text-center">
-                <p className="text-2xl font-bold">{studentsData.total}</p>
-                <p className="text-sm text-gray-500">Tổng</p>
-              </div>
-              <div className="bg-green-100 rounded-lg p-3 text-center">
-                <p className="text-2xl font-bold text-green-700">
-                  {studentsData.paid}
-                </p>
-                <p className="text-sm text-green-600">Đã đóng</p>
-              </div>
-              <div className="bg-yellow-100 rounded-lg p-3 text-center">
-                <p className="text-2xl font-bold text-yellow-700">
-                  {studentsData.pending}
-                </p>
-                <p className="text-sm text-yellow-600">Chờ đóng</p>
-              </div>
-            </div>
-
-            {/* Students Table */}
-            <div className="border rounded-lg overflow-hidden">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="px-4 py-2 text-left">MSHS</th>
-                    <th className="px-4 py-2 text-left">Học sinh</th>
-                    <th className="px-4 py-2 text-right">Số tiền</th>
-                    <th className="px-4 py-2 text-center">Trạng thái</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {studentsData.students.map((s) => (
-                    <tr key={s._id} className="border-t">
-                      <td className="px-4 py-2 font-mono text-xs text-blue-600">
-                        {s.studentCode || "-"}
-                      </td>
-                      <td className="px-4 py-2">
-                        <p className="font-medium">{s.studentName}</p>
-                      </td>
-                      <td className="px-4 py-2 text-right">
-                        {s.finalAmount.toLocaleString("vi-VN")} đ
-                        {s.scholarshipPercent > 0 && (
-                          <span className="text-xs text-green-600 block">
-                            -{s.scholarshipPercent}%
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2 text-center">
-                        {s.status === "paid" ? (
-                          <span className="text-green-600">✓ Đã đóng</span>
-                        ) : (
-                          <span className="text-yellow-600">⏳ Chờ</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <Button
-              className="w-full mt-4"
-              onClick={() => {
-                setViewingRequest(null);
-                setStudentsData(null);
-              }}
-            >
-              Đóng
-            </Button>
-          </Card>
-        </div>
-      )}
     </>
   );
 }

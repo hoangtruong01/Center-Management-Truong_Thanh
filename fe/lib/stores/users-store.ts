@@ -5,6 +5,7 @@ import type { User, UserRole } from "./auth-store";
 import { translateErrorMessage } from "./auth-store";
 import { cachedLoad, markListsStale } from "./cached-load";
 import { logError } from "@/lib/log";
+import { accountSaveError } from "@/lib/accounts/taken-contact";
 
 interface UsersState {
   /** Tải trọn theo vai trò, cho ô chọn và ô tìm. Màn Tài khoản tải theo trang, không dùng. */
@@ -162,13 +163,10 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
       set({ isLoading: false });
 
       return { ...newUser, tempPassword };
-    } catch (error: any) {
-      const message = translateErrorMessage(error, "Lỗi khi tạo người dùng");
-      set({ isLoading: false, error: message });
-      // Throw error với message đã dịch
-      const translatedError = new Error(message);
-      (translatedError as any).originalError = error;
-      throw translatedError;
+    } catch (error: unknown) {
+      const failure = accountSaveError(error, data, "Lỗi khi tạo người dùng");
+      set({ isLoading: false, error: failure.message });
+      throw failure;
     }
   },
 
@@ -186,13 +184,10 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
       }));
 
       return updatedUser;
-    } catch (error: any) {
-      const message = translateErrorMessage(
-        error,
-        "Lỗi khi cập nhật người dùng",
-      );
-      set({ isLoading: false, error: message });
-      throw new Error(message);
+    } catch (error: unknown) {
+      const failure = accountSaveError(error, data, "Lỗi khi cập nhật người dùng");
+      set({ isLoading: false, error: failure.message });
+      throw failure;
     }
   },
 

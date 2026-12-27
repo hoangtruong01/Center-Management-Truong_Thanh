@@ -72,8 +72,5 @@ export function countTaughtSessions(
   ).length;
 }
 
-export const formatScore = (avg: number | null) =>
-  typeof avg === "number" && Number.isFinite(avg) ? decimalText(avg, 1) : NO_VALUE;
-
 export const formatRating = (rating: number | null | undefined) =>
   typeof rating === "number" && rating > 0 ? decimalText(rating, 1) : NO_VALUE;

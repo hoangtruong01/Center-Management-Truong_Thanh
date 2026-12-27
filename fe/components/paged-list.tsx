@@ -11,11 +11,15 @@ interface PagedListProps<T> {
   page: number;
   /** Hiện khi không có mục nào. */
   empty: ReactNode;
+  /** Khung bọc các dòng, vd. bảng. Mặc định là các thẻ xếp dọc. */
+  container?: (rows: ReactNode) => ReactNode;
   children: (item: T) => ReactNode;
 }
 
+const stack = (rows: ReactNode) => <div className="space-y-3">{rows}</div>;
+
 /** Khung chung của danh sách chia theo trang: đang tải, lỗi, trống, các dòng và thanh chuyển trang. */
-export default function PagedList<T>({ list, page, empty, children }: PagedListProps<T>) {
+export default function PagedList<T>({ list, page, empty, container = stack, children }: PagedListProps<T>) {
   const { data, error, loading, retry } = list;
   if (error) {
     return (
@@ -36,12 +40,12 @@ export default function PagedList<T>({ list, page, empty, children }: PagedListP
   }
   if (data.total === 0) return <div className="py-8 text-center text-gray-500">{empty}</div>;
   return (
-    <>
-      <div aria-busy={loading} className={cn("space-y-3", loading && "opacity-60")}>
-        {data.items.map(children)}
+    <div className="space-y-5">
+      <div aria-busy={loading} className={cn(loading && "opacity-60")}>
+        {container(data.items.map(children))}
       </div>
       <Pager page={page} limit={data.limit} total={data.total} />
-    </>
+    </div>
   );
 }
 

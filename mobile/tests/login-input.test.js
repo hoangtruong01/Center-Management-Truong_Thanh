@@ -41,12 +41,24 @@ test("missing or malformed email is caught before sending", () => {
   assert.deepEqual(L.loginInput("a@b.com", ""), { ok: false, message: L.MSG_PASSWORD_REQUIRED });
 });
 
-test("/auth/login 400 or 401 → 'Email hoặc mật khẩu không đúng'; locked account says so", () => {
-  assert.equal(L.loginErrorMessage(httpError(400, { message: ["password must be longer than or equal to 6 characters"] })), "Email hoặc mật khẩu không đúng");
-  assert.equal(L.loginErrorMessage(httpError(401, { message: "Invalid credentials" })), "Email hoặc mật khẩu không đúng");
+test("older server, no code: 400 or 401 → 'Email hoặc mật khẩu không chính xác.'; account not active says so", () => {
+  assert.equal(L.loginErrorMessage(httpError(400, { message: ["password must be longer than or equal to 6 characters"] })), "Email hoặc mật khẩu không chính xác.");
+  assert.equal(L.loginErrorMessage(httpError(401, { message: "Invalid credentials" })), "Email hoặc mật khẩu không chính xác.");
   assert.equal(L.loginErrorMessage(httpError(401, { message: "User is not active" })), L.MSG_ACCOUNT_DISABLED);
   assert.equal(L.loginErrorMessage(httpError(500)), null);
   assert.equal(L.loginErrorMessage(new Error("Network Error")), null);
+});
+
+test("401 with a code: the code decides, not the English text", () => {
+  const e401 = (code, message) => httpError(401, { statusCode: 401, code, message, error: "Unauthorized" });
+  assert.equal(L.loginErrorMessage(e401("AUTH_INVALID_CREDENTIALS", "Invalid credentials")), "Email hoặc mật khẩu không chính xác.");
+  assert.equal(L.loginErrorMessage(e401("AUTH_ACCOUNT_LOCKED", "User is not active")), "Tài khoản đã bị khoá. Vui lòng liên hệ trung tâm.");
+  assert.equal(L.loginErrorMessage(e401("AUTH_ACCOUNT_PENDING", "User is not active")), "Tài khoản đang chờ trung tâm duyệt.");
+  // The server may translate its texts later: the code is enough.
+  assert.equal(L.loginErrorMessage(e401("AUTH_ACCOUNT_LOCKED", "câu khác")), L.MSG_ACCOUNT_LOCKED);
+  // Unknown code: read the text as before.
+  assert.equal(L.loginErrorMessage(e401("SOMETHING_NEW", "User is not active")), L.MSG_ACCOUNT_DISABLED);
+  assert.equal(L.loginErrorMessage(e401("SOMETHING_NEW", "Invalid credentials")), L.MSG_BAD_CREDENTIALS);
 });
 
 test("no password is trimmed anywhere in app/, lib/, components/", () => {

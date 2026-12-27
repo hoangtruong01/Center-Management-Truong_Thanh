@@ -12,6 +12,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { AttendanceService } from '../src/attendance/attendance.service';
 import { AppValidationPipe } from '../src/common/validation';
+import { pushTextFor } from '../src/push/push.service';
 import {
   addDaysToDateKey,
   formatVnDate,
@@ -310,6 +311,13 @@ describe('GV xin dời buổi (e2e)', () => {
       ]);
       for (const who of ['hs', 'ph', 'admin'])
         expect(await inbox(who)).toEqual([]);
+      // Màn hình khoá không hiện lý do admin ghi.
+      const saved = await m('Notification')
+        .findOne({ userId: uid.gv })
+        .lean<any>();
+      expect(pushTextFor(saved).body).toBe(
+        `Buổi Toán ${when(7, '18:00')} giữ nguyên giờ cũ. Mở ứng dụng để xem lý do.`,
+      );
 
       // Xin lại rồi lại bị từ chối: vẫn báo, không bị coi là trùng.
       await ask(id);

@@ -19,7 +19,7 @@ import { UserStatus } from '../src/common/enums/user-status.enum';
 /**
  * LRN-02: GET /grades/student/:id/summary là nguồn duy nhất của điểm trung bình và hạng.
  *
- * Lớp Toán (GV A): An, Bình, Chi, Dũng và một tài khoản đã xoá còn id trong lớp.
+ * Lớp Toán (GV A): An, Bình, Chi, Dũng, Giang và một tài khoản đã xoá còn id trong lớp.
  * Lớp Văn (GV B): An, Bình. Lớp Lý cũ (GV A): không còn ai, An từng học.
  * Én từng học lớp Toán, đã rời; Phong chưa vào lớp nào.
  */
@@ -80,7 +80,7 @@ describe('Tổng hợp điểm của học sinh (e2e)', () => {
     await add('admin', UserRole.Admin);
     await add('gvA', UserRole.Teacher);
     await add('gvB', UserRole.Teacher);
-    for (const key of ['an', 'binh', 'chi', 'dung', 'en', 'phong']) {
+    for (const key of ['an', 'binh', 'chi', 'dung', 'giang', 'en', 'phong']) {
       await add(key, UserRole.Student);
     }
     await add('phuHuynhAn', UserRole.Parent, { childrenIds: [oid('an')] });
@@ -98,7 +98,14 @@ describe('Tổng hợp điểm của học sinh (e2e)', () => {
       });
       ids[key] = cls._id.toString();
     };
-    await addClass('toan', 'gvA', ['an', 'binh', 'chi', 'dung', 'daXoa']);
+    await addClass('toan', 'gvA', [
+      'an',
+      'binh',
+      'chi',
+      'dung',
+      'giang',
+      'daXoa',
+    ]);
     await addClass('van', 'gvB', ['an', 'binh']);
     await addClass('lyCu', 'gvA', []);
 
@@ -120,6 +127,7 @@ describe('Tổng hợp điểm của học sinh (e2e)', () => {
       grade('an', 'toan', 8.35),
       grade('binh', 'toan', 8.35),
       grade('chi', 'toan', 9),
+      grade('giang', 'toan', 2),
       grade('en', 'toan', 10),
       grade('daXoa', 'toan', 10),
       grade('an', 'van', 5),
@@ -167,7 +175,7 @@ describe('Tổng hợp điểm của học sinh (e2e)', () => {
         classId: ids.toan,
         average10: 8.4,
         rank: 2,
-        classSize: 4,
+        classSize: 5,
       });
       expect(inClass(body, 'van')).toEqual({
         classId: ids.van,
@@ -196,7 +204,7 @@ describe('Tổng hợp điểm của học sinh (e2e)', () => {
         average10: null,
         averagePercent: null,
         byClass: [
-          { classId: ids.toan, average10: null, rank: null, classSize: 4 },
+          { classId: ids.toan, average10: null, rank: null, classSize: 5 },
         ],
       });
     });
@@ -210,7 +218,89 @@ describe('Tổng hợp điểm của học sinh (e2e)', () => {
       });
     });
 
-    it('API cũ giữ nguyên cách tính', async () => {
+    it('/ranking: chỉ HS đang học đã có điểm, bằng điểm cùng hạng, người sau nhảy hạng', async () => {
+      const toan = await get('gvA', `/grades/class/${ids.toan}/ranking`).expect(
+        200,
+      );
+      expect(
+        toan.body.map((r: Record<string, unknown>) => [
+          r.rank,
+          r.studentName,
+          r.averageScore,
+        ]),
+      ).toEqual([
+        [1, 'chi', 9],
+        [2, 'an', 8.35],
+        [2, 'binh', 8.35],
+        [4, 'giang', 2],
+      ]);
+      // Dũng chưa có điểm, Én đã rời lớp, tài khoản đã xoá: không có tên.
+      expect(Object.keys(toan.body[0]).sort()).toEqual([
+        'averageScore',
+        'rank',
+        'studentId',
+        'studentName',
+        'totalGrades',
+      ]);
+      // Điểm 0 thật vẫn có hạng.
+      const van = await get('binh', `/grades/class/${ids.van}/ranking`).expect(
+        200,
+      );
+      expect(van.body).toEqual([
+        { rank: 1, studentName: 'an', averageScore: 6.33, isMe: false },
+        { rank: 2, studentName: 'binh', averageScore: 0, isMe: true },
+      ]);
+    });
+
+    it('/rank: chưa có điểm hoặc đã rời lớp thì rank null, totalStudents vẫn là sĩ số', async () => {
+      const none = {
+        rank: null,
+        totalStudents: 5,
+        averageScore: 0,
+        totalGrades: 0,
+      };
+      const rank = (who: string, student: string) =>
+        get(who, `/grades/student/${ids[student]}/class/${ids.toan}/rank`);
+      expect((await rank('dung', 'dung').expect(200)).body).toEqual(none);
+      expect((await rank('admin', 'en').expect(200)).body).toEqual(none);
+      expect((await rank('an', 'an').expect(200)).body).toEqual({
+        rank: 2,
+        totalStudents: 5,
+        averageScore: 8.35,
+        totalGrades: 1,
+      });
+    });
+
+    it('/summary, /rank và /ranking ra cùng một hạng', async () => {
+      for (const student of ['an', 'binh', 'dung']) {
+        const { body } = await summary('admin', student).expect(200);
+        for (const cls of ['toan', 'van']) {
+          const own = inClass(body, cls) as unknown as {
+            rank: number | null;
+            classSize: number;
+          };
+          if (!own) continue;
+          const rank = await get(
+            'admin',
+            `/grades/student/${ids[student]}/class/${ids[cls]}/rank`,
+          ).expect(200);
+          expect([rank.body.rank, rank.body.totalStudents]).toEqual([
+            own.rank,
+            own.classSize,
+          ]);
+          const ranking = await get(
+            'admin',
+            `/grades/class/${ids[cls]}/ranking`,
+          ).expect(200);
+          const row = ranking.body.find(
+            (r: { studentId: string }) => r.studentId === ids[student],
+          );
+          expect(row?.rank ?? null).toBe(own.rank);
+        }
+      }
+    });
+
+    it('/stats giữ nguyên cách tính cũ', async () => {
       const stats = await get('an', `/grades/student/${ids.an}/stats`).expect(
         200,
       );

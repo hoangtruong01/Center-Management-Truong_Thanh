@@ -36,6 +36,8 @@ const fees = { method: "get", url: "/payment-requests/my-children" };
 (async () => {
   await test("only the listed GET routes are kept", () => {
     assert.equal(S.copyRoute({ url: "/grades/student/a" }).kind, "grades");
+    // The average shown with those grades is still there without network
+    assert.equal(S.copyRoute({ url: "/grades/student/a/summary" }).kind, null);
     assert.equal(S.copyRoute({ url: "/classes", params: { studentId: "a" } }).kind, null);
     for (const r of [
       { url: "/grades/student/a", method: "post" }, { url: "/auth/me" }, { url: "/chat/conversations" },

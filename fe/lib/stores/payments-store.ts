@@ -42,6 +42,21 @@ export interface Payment {
   subjectName?: string;
 }
 
+/** Giao dịch trong các danh sách của quản trị: kèm học sinh và cơ sở lúc tạo giao dịch. */
+export interface AdminPayment {
+  _id: string;
+  studentId?: { _id: string; name?: string; email?: string; studentCode?: string };
+  paidBy?: string | { _id?: string; name?: string } | null;
+  amount: number;
+  method: string;
+  status: string;
+  failReason?: string;
+  createdAt: string;
+  branchId?: string | null;
+  branchName?: string | null;
+  subjectName?: string;
+}
+
 export interface FinanceOverview {
   summary: {
     totalRevenue: number;
@@ -71,10 +86,7 @@ export interface FinanceOverview {
 
 interface PaymentsState {
   payments: Payment[];
-  allPayments: Payment[];
-  /** Khoảng ngày đang xem ở tab lịch sử giao dịch (gửi from/to lên BE). */
-  allPaymentsRange: PaymentsRange;
-  pendingCashPayments: Payment[];
+  pendingCashPayments: AdminPayment[];
   financeOverview: FinanceOverview | null;
   isLoading: boolean;
   error: string | null;
@@ -93,8 +105,6 @@ interface PaymentsState {
 
   // Admin
   fetchPendingCashPayments: () => Promise<void>;
-  /** Tải giao dịch theo khoảng ngày; không truyền thì dùng khoảng đang xem (mặc định 90 ngày). */
-  fetchAllPayments: (range?: PaymentsRange) => Promise<void>;
   fetchFinanceOverview: (from?: string, to?: string) => Promise<void>;
   confirmCashPayment: (paymentId: string) => Promise<void>;
   /** Huỷ yêu cầu tiền mặt đang chờ. Lỗi ném PaymentApiError (409 = đã được xử lý trước đó). */
@@ -106,10 +116,8 @@ interface PaymentsState {
   clearError: () => void;
 }
 
-export const usePaymentsStore = create<PaymentsState>((set, get) => ({
+export const usePaymentsStore = create<PaymentsState>((set) => ({
   payments: [],
-  allPayments: [],
-  allPaymentsRange: defaultPaymentsRange(),
   pendingCashPayments: [],
   financeOverview: null,
   isLoading: false,
@@ -129,22 +137,6 @@ export const usePaymentsStore = create<PaymentsState>((set, get) => ({
         (Array.isArray(raw) ? raw.join(", ") : raw) || "Lỗi tạo thanh toán";
       set({ isLoading: false, error: message });
       throw new PaymentApiError(message, res?.status);
-    }
-  },
-
-  fetchAllPayments: async (range?: PaymentsRange) => {
-    const params = range ?? get().allPaymentsRange;
-    set({ isLoading: true, error: null, allPaymentsRange: params });
-    try {
-      const response = await api.get("/payments/admin/all", {
-        params: { from: params.from, to: params.to },
-      });
-      set({ allPayments: response.data, isLoading: false });
-    } catch (error: unknown) {
-      const message =
-        (error as ApiErrorShape).response?.data?.message ||
-        "Lỗi tải tất cả thanh toán";
-      set({ isLoading: false, error: message });
     }
   },
 

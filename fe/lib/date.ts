@@ -12,6 +12,12 @@ export function toLocalDateString(date: Date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** "YYYY-MM-DD" của một ngày có thật; dùng cho giá trị lấy từ đường dẫn. */
+export function isDateKey(value: string): value is string {
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 /** Như toLocalDateString nhưng nhận chuỗi/Date tuỳ ý; trả "" nếu không hợp lệ. */
 export function toLocalDateInput(value: string | Date | undefined | null): string {
   if (!value) return "";

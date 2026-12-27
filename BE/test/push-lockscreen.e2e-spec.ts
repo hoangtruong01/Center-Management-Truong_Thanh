@@ -26,7 +26,7 @@ import {
 
 /**
  * Chữ trên màn hình khoá: push chỉ hiện câu chung cho điểm danh, bài tập, chuyển lớp, sự cố,
- * notify-admin; lớp nghỉ / buổi không được duyệt bỏ lý do. Bản ghi trong app giữ nguyên.
+ * notify-admin; lớp nghỉ / buổi, yêu cầu dời buổi không được duyệt bỏ lý do. Bản ghi trong app giữ nguyên.
  * Kèm: tạo sự cố => báo admin 1 lần; notify-admin cắt ngắn + giới hạn 5 lần/phút/người.
  */
 describe('Push: chữ trên màn hình khoá (e2e)', () => {
@@ -258,6 +258,29 @@ describe('Push: chữ trên màn hình khoá (e2e)', () => {
     );
     const inApp = await notifModel.findOne({ dedupeKey: key }).lean();
     expect(inApp?.body).toBe(body);
+  });
+
+  it('yêu cầu dời buổi không được duyệt (session:<id>:move:…): bỏ lý do, mời mở app', async () => {
+    const outcome = 'Buổi Toán 6A 18:00 ngày 24/12/2026 giữ nguyên giờ cũ.';
+    const body = `${outcome} Lý do: Cô Lan nghỉ sinh, gọi 0901234567`;
+    const key = `session:${new Types.ObjectId()}:move:2026-12-20T03:00:00.000Z:approved`;
+    const m = await sendOnce('teacher', { title: 'Yêu cầu dời buổi không được duyệt', body }, key);
+    expect(m.title).toBe('Yêu cầu dời buổi không được duyệt');
+    expect(m.body).toBe(`${outcome} Mở ứng dụng để xem lý do.`);
+    expect(JSON.stringify(m)).not.toMatch(/Cô Lan|0901234567/);
+    const inApp = await notifModel.findOne({ dedupeKey: key }).lean();
+    expect(inApp?.body).toBe(body);
+  });
+
+  it('yêu cầu dời buổi không kèm lý do, hoặc được duyệt: push giữ nguyên câu', () => {
+    for (const body of [
+      'Buổi Toán 6A 18:00 ngày 24/12/2026 giữ nguyên giờ cũ.',
+      'Buổi Toán 6A 18:00 ngày 24/12/2026 được dời sang 19:00 ngày 26/12/2026.',
+    ]) {
+      expect(
+        pushTextFor({ _id: 'x', title: 'Yêu cầu dời buổi', body, dedupeKey: 'session:abc:move:t:approved' }).body,
+      ).toBe(body);
+    }
   });
 
   it('buổi được duyệt: push giữ nguyên câu', () => {

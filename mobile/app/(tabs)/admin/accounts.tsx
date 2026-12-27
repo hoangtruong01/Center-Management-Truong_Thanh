@@ -1,5 +1,6 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import {
+  AccessibilityInfo,
   View,
   Text,
   StyleSheet,
@@ -14,7 +15,6 @@ import {
   Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/lib/stores/auth-store";
@@ -26,6 +26,11 @@ import {
   needsBranch,
   newAccountError,
 } from "@/lib/accounts/new-account";
+import {
+  createErrorMessage,
+  takenContactErrors,
+  type TakenContactErrors,
+} from "@/lib/accounts/taken-contact";
 import {
   canReset,
   createAccount,
@@ -123,6 +128,10 @@ export default function AccountsManagementScreen() {
     branchId: "",
     childEmail: "",
   });
+  // Email / phone that already belongs to another account: said under the field.
+  const [takenErrors, setTakenErrors] = useState<TakenContactErrors>({});
+  const createScrollRef = useRef<ScrollView>(null);
+  const fieldY = useRef({ email: 0, phone: 0 });
   const branches = useBranchesStore((s) => s.branches);
   const selectedBranchId = useBranchesStore((s) => s.selectedBranch?._id);
   const fetchBranches = useBranchesStore((s) => s.fetchBranches);
@@ -201,6 +210,7 @@ export default function AccountsManagementScreen() {
     }
     if (isCreating) return;
 
+    setTakenErrors({});
     setIsCreating(true);
     try {
       // No password is sent: the server makes a temporary one and returns
@@ -215,14 +225,27 @@ export default function AccountsManagementScreen() {
         email: created.email,
         password: created.tempPassword,
       });
-    } catch (error: any) {
-      Alert.alert("Lỗi", friendlyError(error, "Không thể tạo tài khoản"));
+    } catch (error) {
+      const taken = takenContactErrors(error);
+      if (taken) showTakenErrors(taken);
+      else Alert.alert("Lỗi", createErrorMessage(error));
     } finally {
       setIsCreating(false);
     }
   };
 
+  // The submit button is at the end of the form: bring the field back into view.
+  const showTakenErrors = (taken: TakenContactErrors) => {
+    setTakenErrors(taken);
+    const y = taken.email ? fieldY.current.email : fieldY.current.phone;
+    createScrollRef.current?.scrollTo({ y: Math.max(0, y - 16), animated: true });
+    AccessibilityInfo.announceForAccessibility(
+      [taken.email, taken.phone].filter(Boolean).join(" "),
+    );
+  };
+
   const resetCreateForm = () => {
+    setTakenErrors({});
     setNewUserForm({
       fullName: "",
       email: "",
@@ -690,7 +713,7 @@ export default function AccountsManagementScreen() {
             <View style={{ width: 24 }} />
           </View>
 
-          <ScrollView style={styles.modalContent}>
+          <ScrollView ref={createScrollRef} style={styles.modalContent}>
             {/* Role Selector */}
             <Text style={styles.formLabel}>Loại tài khoản</Text>
             <View style={styles.roleSelector}>
@@ -787,8 +810,13 @@ export default function AccountsManagementScreen() {
             </View>
 
             {/* Email */}
-            <Text style={styles.formLabel}>Email *</Text>
-            <View style={styles.inputContainer}>
+            <Text
+              style={styles.formLabel}
+              onLayout={(e) => { fieldY.current.email = e.nativeEvent.layout.y; }}
+            >
+              Email *
+            </Text>
+            <View style={[styles.inputContainer, !!takenErrors.email && styles.inputContainerError]}>
               <Ionicons name="mail-outline" size={20} color="#6B7280" />
               <TextInput
                 style={styles.formInput}
@@ -797,15 +825,22 @@ export default function AccountsManagementScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 value={newUserForm.email}
-                onChangeText={(text) =>
-                  setNewUserForm((prev) => ({ ...prev, email: text }))
-                }
+                onChangeText={(text) => {
+                  setNewUserForm((prev) => ({ ...prev, email: text }));
+                  setTakenErrors((prev) => ({ ...prev, email: undefined }));
+                }}
               />
             </View>
+            {!!takenErrors.email && <Text style={styles.fieldError}>{takenErrors.email}</Text>}
 
             {/* Phone */}
-            <Text style={styles.formLabel}>Số điện thoại</Text>
-            <View style={styles.inputContainer}>
+            <Text
+              style={styles.formLabel}
+              onLayout={(e) => { fieldY.current.phone = e.nativeEvent.layout.y; }}
+            >
+              Số điện thoại
+            </Text>
+            <View style={[styles.inputContainer, !!takenErrors.phone && styles.inputContainerError]}>
               <Ionicons name="call-outline" size={20} color="#6B7280" />
               <TextInput
                 style={styles.formInput}
@@ -813,11 +848,13 @@ export default function AccountsManagementScreen() {
                 placeholderTextColor="#9CA3AF"
                 keyboardType="phone-pad"
                 value={newUserForm.phone}
-                onChangeText={(text) =>
-                  setNewUserForm((prev) => ({ ...prev, phone: text }))
-                }
+                onChangeText={(text) => {
+                  setNewUserForm((prev) => ({ ...prev, phone: text }));
+                  setTakenErrors((prev) => ({ ...prev, phone: undefined }));
+                }}
               />
             </View>
+            {!!takenErrors.phone && <Text style={styles.fieldError}>{takenErrors.phone}</Text>}
 
             {/* Parent: child's email (optional) links the parent to the student */}
             {newUserForm.role === "parent" && (
@@ -1296,6 +1333,14 @@ const styles = StyleSheet.create({
     borderColor: "#E5E7EB",
     paddingHorizontal: 14,
     gap: 10,
+  },
+  inputContainerError: {
+    borderColor: "#DC2626",
+  },
+  fieldError: {
+    fontSize: 13,
+    color: "#DC2626",
+    marginTop: 6,
   },
   formInput: {
     flex: 1,

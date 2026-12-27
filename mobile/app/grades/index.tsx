@@ -14,20 +14,19 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { goBack } from "@/lib/navigation/go-back";
 import { useChildrenStore } from "@/lib/stores/children-store";
-import { decimalText } from "@/lib/format/numbers";
-import {
-  gradingService,
-  StudentGradeRecord,
-} from "@/lib/services/grading.service";
+import { averageText, classAverages, loadStudentGrades, type StudentGrades } from "@/lib/grades/summary";
+import type { StudentGradeRecord } from "@/lib/services/grading.service";
 import ChildSelector from "@/components/ChildSelector";
 import SavedCopyNote from "@/components/SavedCopyNote";
 import { useEnsureChildren } from "@/lib/children/use-ensure-children";
+
+const EMPTY: StudentGrades = { grades: [], summary: null };
 
 export default function GradesListScreen() {
   const { user } = useAuthStore();
   const { selectedChild } = useChildrenStore();
   const waitingForChild = useEnsureChildren();
-  const [grades, setGrades] = useState<StudentGradeRecord[]>([]);
+  const [data, setData] = useState<StudentGrades>(EMPTY);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -43,9 +42,9 @@ export default function GradesListScreen() {
     const requestId = ++requestSeq.current;
     try {
       if (!refreshing) setLoading(true);
-      const data = await gradingService.getMyGrades(targetStudentId);
+      const next = await loadStudentGrades(targetStudentId);
       if (requestId !== requestSeq.current) return;
-      setGrades(data);
+      setData(next);
     } catch (e) {
       console.error("Failed to fetch grades:", e);
     } finally {
@@ -58,7 +57,7 @@ export default function GradesListScreen() {
 
   useEffect(() => {
     // Don't keep showing the previous child's grades while the new ones load
-    setGrades([]);
+    setData(EMPTY);
     fetchGrades();
   }, [targetStudentId]); // Re-fetch when target changes
 
@@ -68,16 +67,14 @@ export default function GradesListScreen() {
   };
 
   const processedSubjects = useMemo(() => {
-    if (!grades.length) return [];
-
     const groups: Record<string, StudentGradeRecord[]> = {};
-    grades.forEach((g) => {
+    data.grades.forEach((g) => {
       const key = g.classId?._id || "unknown";
       if (!groups[key]) groups[key] = [];
       groups[key].push(g);
     });
 
-    return Object.keys(groups).map((classId) => {
+    return classAverages(data).map(({ classId, average }) => {
       const list = groups[classId];
       // Sort by date desc
       list.sort(
@@ -87,21 +84,6 @@ export default function GradesListScreen() {
 
       const subjectName = list[0]?.classId?.name || "Môn học";
       const teacherName = list[0]?.gradedBy?.name || "Giáo viên";
-
-      // Calculate Average
-      let totalScore = 0;
-      let totalMax = 0;
-      list.forEach((g) => {
-        totalScore += g.score;
-        totalMax += g.maxScore;
-      });
-
-      let avgScore = 0;
-      if (totalMax > 0) {
-        avgScore = (totalScore / totalMax) * 10;
-      }
-
-      const avg = parseFloat(avgScore.toFixed(1));
 
       // Trend
       let trend: "up" | "down" | "same" = "same";
@@ -118,11 +100,11 @@ export default function GradesListScreen() {
         id: classId,
         name: subjectName,
         teacher: teacherName,
-        avgScore: avg,
+        average,
         trend,
       };
     });
-  }, [grades]);
+  }, [data]);
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
@@ -184,14 +166,16 @@ export default function GradesListScreen() {
                 <Text
                   style={[
                     styles.scoreValue,
-                    sub.avgScore >= 8
-                      ? { color: "#10B981" }
-                      : sub.avgScore >= 6.5
-                        ? { color: "#3B82F6" }
-                        : { color: "#F59E0B" },
+                    typeof sub.average !== "number"
+                      ? styles.noScore
+                      : sub.average >= 8
+                        ? { color: "#10B981" }
+                        : sub.average >= 6.5
+                          ? { color: "#3B82F6" }
+                          : { color: "#F59E0B" },
                   ]}
                 >
-                  {decimalText(sub.avgScore, 1)}
+                  {averageText(sub.average)}
                 </Text>
                 {sub.trend === "up" && (
                   <Ionicons name="trending-up" size={16} color="#10B981" />
@@ -302,5 +286,9 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "bold",
     marginBottom: 2,
+  },
+  noScore: {
+    fontSize: 13,
+    color: "#6B7280",
   },
 });
