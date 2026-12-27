@@ -73,7 +73,7 @@ export function SideMenu({ role, current, badges }: NavProps) {
         className={cn("mb-2 flex items-center gap-2.5 rounded-lg px-2 py-1 font-extrabold leading-tight text-gray-900", FOCUS)}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="" className="h-[34px] w-[34px] object-contain" />
+        <img src="/logo-bieu-tuong.png" alt="" width={42} height={42} className="h-[42px] w-[42px] shrink-0 object-contain" />
         <span>
           Trường Thành
           <br />
