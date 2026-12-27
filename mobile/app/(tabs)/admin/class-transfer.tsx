@@ -16,6 +16,7 @@ import {
   useClassesStore,
   type ClassTransferRequest,
 } from "@/lib/stores/classes-store";
+import { bulkFailureText, failedIds, type BulkResult } from "@/lib/classes/bulk-transfer";
 
 type StatusFilter = "all" | "pending" | "approved" | "rejected";
 
@@ -168,6 +169,14 @@ export default function AdminClassTransferScreen() {
     ]);
   };
 
+  const showBulkResult = async (result: BulkResult, verb: "duyệt" | "từ chối") => {
+    const nameOf = (id: string) => requests.find((r) => r._id === id)?.metadata?.studentName;
+    const text = bulkFailureText(result, nameOf, verb);
+    if (text) Alert.alert(`Có yêu cầu chưa ${verb} được`, text);
+    await loadRequests();
+    setSelectedIds(failedIds(result));
+  };
+
   const handleBulkApprove = async () => {
     if (selectedIds.length === 0) {
       return;
@@ -184,14 +193,7 @@ export default function AdminClassTransferScreen() {
             try {
               const result =
                 await bulkApproveClassTransferRequests(selectedIds);
-              if (result.failed > 0) {
-                Alert.alert(
-                  "Cảnh báo",
-                  `Có ${result.failed}/${result.total} yêu cầu duyệt thất bại`,
-                );
-              }
-              setSelectedIds([]);
-              await loadRequests();
+              await showBulkResult(result, "duyệt");
             } catch (err: any) {
               Alert.alert("Lỗi", err?.message || "Duyệt hàng loạt thất bại");
             }
@@ -217,14 +219,7 @@ export default function AdminClassTransferScreen() {
           onPress: async () => {
             try {
               const result = await bulkRejectClassTransferRequests(selectedIds);
-              if (result.failed > 0) {
-                Alert.alert(
-                  "Cảnh báo",
-                  `Có ${result.failed}/${result.total} yêu cầu từ chối thất bại`,
-                );
-              }
-              setSelectedIds([]);
-              await loadRequests();
+              await showBulkResult(result, "từ chối");
             } catch (err: any) {
               Alert.alert("Lỗi", err?.message || "Từ chối hàng loạt thất bại");
             }
