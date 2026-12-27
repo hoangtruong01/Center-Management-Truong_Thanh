@@ -191,8 +191,11 @@ describe('Điểm danh vào giờ của buổi đã nghỉ (e2e)', () => {
     await call('patch', `/sessions/${shifted}`, at('18:30', '19:30')).expect(
       200,
     );
-    // Còn học thì giờ cũ vẫn vào được (hai buổi trong ngày nên có cờ xem lại).
-    expect((await mark('18:00').expect(201)).body.sessionId).toBe(shifted);
+    // Còn học thì giờ cũ vẫn vào được, đúng buổi của ô nên không cần xem lại.
+    expect((await mark('18:00').expect(201)).body).toMatchObject({
+      sessionId: shifted,
+      needsReview: false,
+    });
     await m('Attendance').deleteMany({});
     await m('Notification').deleteMany({});
     await call('patch', `/sessions/${shifted}`, { status: 'cancelled' }).expect(

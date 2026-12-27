@@ -59,6 +59,12 @@ import { isDuplicateKeyError } from '../utils/mongo-errors';
 import { runWithJobLock } from '../utils/job-lock';
 import { NOT_ARCHIVED } from '../common/archive/archive';
 import {
+  FixedScheduleClass,
+  SlottedSession,
+  classRunsOn,
+} from '../sessions/fixed-schedule';
+import { isRegular, slotsTakenBy } from '../sessions/moved-slots';
+import {
   AccessPolicyService,
   Actor,
   NOT_FOUND_MESSAGE,
@@ -109,13 +115,20 @@ type SessionLike = {
   startTime: Date;
 };
 
-type ClassLike = {
+type ClassLike = FixedScheduleClass & {
   _id: Types.ObjectId;
   name: string;
   teacherId?: Types.ObjectId;
   studentIds?: unknown[];
-  schedule?: ClassEntity['schedule'];
 };
+
+/** Buổi thường đang giữ một ô lịch cố định. */
+type SlotHolder = SlottedSession &
+  Pick<Session, 'teacherId' | 'type' | 'status' | 'moveRequest'> & {
+    _id: Types.ObjectId;
+    /** Buổi GV đang xin dời khỏi ô này: giờ đã duyệt, là giờ HS và PH đang thấy. */
+    approvedStart?: Date;
+  };
 
 const ALERT_STATUSES = new Set<AttendanceStatus>([
   AttendanceStatus.Absent,
@@ -367,7 +380,7 @@ export class AttendanceService {
     if (!isObjectIdString(dto.classId)) this.notFound();
     const classDoc = await this.classModel
       .findById(dto.classId)
-      .select('_id name teacherId studentIds schedule')
+      .select('_id name teacherId studentIds schedule startDate endDate')
       .lean<ClassLike>()
       .exec();
     if (!classDoc) this.notFound();
@@ -425,9 +438,10 @@ export class AttendanceService {
           .exec()) ?? session;
     }
 
+    const startTime = resolved.approvedStart ?? session.startTime;
     const attendanceRecords = await this.applyManualMarks(
       actor,
-      session,
+      { _id: session._id, classId: session.classId, startTime },
       accepted,
       dto.note,
       opts.notify,
@@ -437,7 +451,7 @@ export class AttendanceService {
       session,
       attendanceRecords,
       sessionId: session._id.toString(),
-      startTime: vnTimeKey(session.startTime),
+      startTime: vnTimeKey(startTime),
       matchedBy: resolved.matchedBy,
       needsReview: resolved.needsReview,
       skippedStudentIds,
@@ -451,8 +465,10 @@ export class AttendanceService {
    * - ambiguous: nhiều lựa chọn; vẫn ghi nhận vào buổi đoán được và gắn needsReview.
    * Giờ gửi lên đúng một buổi đã nghỉ, và không còn buổi nào ở giờ đó: 409 SESSION_CANCELLED, không
    * đoán sang buổi khác và cũng không tạo lại buổi. Buổi dời sang giờ khác trong ngày thì vào buổi đó.
+   * Giờ gửi lên đúng một ô lịch cố định thì chỉ xét ô đó, không đoán sang buổi khác trong ngày: vào
+   * buổi thường đang giữ ô (xê dịch trong ô, hoặc GV xin dời đi mà chưa duyệt), chưa có thì tạo.
    * assignedOnly (GV dạy thay): chỉ chọn trong các buổi gán cho GV, không tạo buổi. Giờ gửi lên
-   * đúng buổi của GV khác thì 404, không ghi nhầm sang buổi của mình.
+   * đúng buổi của GV khác, hoặc ô cố định chưa có buổi, thì 404, không ghi nhầm sang buổi của mình.
    */
   private async resolveTimetableSession(
     classDoc: ClassLike,
@@ -465,6 +481,7 @@ export class AttendanceService {
     matchedBy: TimetableMatchedBy;
     needsReview: boolean;
     reviewReason?: string;
+    approvedStart?: Date;
   }> {
     const { start, end } = vnDayRange(dateKey);
     const allOfDay = await this.sessionModel
@@ -475,9 +492,10 @@ export class AttendanceService {
       })
       .sort({ startTime: 1 })
       .exec();
-    const isOff = (s: SessionDocument) => s.status === SessionStatus.Cancelled;
+    const isOff = (s: { status?: SessionStatus }) =>
+      s.status === SessionStatus.Cancelled;
     const sessionsOfDay = allOfDay.filter((s) => !isOff(s));
-    const canMark = (s: SessionDocument) =>
+    const canMark = (s: { teacherId?: unknown }) =>
       !assignedOnly || sameId(s.teacherId, actor.id);
     const candidates = sessionsOfDay.filter(canMark);
 
@@ -491,13 +509,9 @@ export class AttendanceService {
             [s.startTime, s.fixedStart].some(
               (time) => !!time && vnTimeKey(time) === requestedSlot,
             ) &&
-            (!inSchedule ||
-              (s.type ?? SessionType.Regular) === SessionType.Regular),
+            (!inSchedule || isRegular(s)),
         )
       : [];
-    if (assignedOnly && candidates.length === 0 && !offAtSlot.some(canMark)) {
-      this.notFound();
-    }
 
     if (requestedSlot) {
       const atSlot = (s: SessionDocument) =>
@@ -507,29 +521,75 @@ export class AttendanceService {
         this.notFound();
       }
       if (exact.length > 0) {
-        const regular = exact.find(
-          (s) => (s.type ?? SessionType.Regular) === SessionType.Regular,
-        );
         return {
-          session: regular ?? exact[0],
+          session: exact.find(isRegular) ?? exact[0],
           matchedBy: 'exact',
           needsReview: false,
         };
       }
     }
 
-    if (requestedSlot && offAtSlot.length > 0) {
+    const fixedSlot = classRunsOn(classDoc, dateKey)
+      ? scheduleSlots.find((s) => s.startTime === requestedSlot)
+      : undefined;
+    const holders = fixedSlot
+      ? await this.slotHolders(classDoc, dateKey, fixedSlot.startTime)
+      : [];
+    if (
+      assignedOnly &&
+      ![...candidates, ...offAtSlot, ...holders].some(canMark)
+    ) {
+      this.notFound();
+    }
+    const cancelled = () =>
+      new ConflictException({
+        statusCode: 409,
+        code: ATTENDANCE_ERROR.SESSION_CANCELLED,
+        message: `Buổi học lúc ${requestedSlot} ngày ${formatVnDate(start).slice(0, 5)} đã được cho nghỉ, không điểm danh được.`,
+      });
+
+    if (offAtSlot.length > 0) {
       const movedTo = candidates.find((s) =>
         offAtSlot.some((off) => sameId(off.movedToSessionId, s._id)),
       );
       if (movedTo) {
         return { session: movedTo, matchedBy: 'fallback', needsReview: false };
       }
-      throw new ConflictException({
-        statusCode: 409,
-        code: ATTENDANCE_ERROR.SESSION_CANCELLED,
-        message: `Buổi học lúc ${requestedSlot} ngày ${formatVnDate(start).slice(0, 5)} đã được cho nghỉ, không điểm danh được.`,
-      });
+      throw cancelled();
+    }
+
+    if (fixedSlot) {
+      const open = holders.filter((s) => !isOff(s));
+      if (holders.length > 0 && open.length === 0) throw cancelled();
+      const mine = open.filter(canMark);
+      if (mine.length === 0) {
+        if (assignedOnly) this.notFound();
+        return {
+          session: await this.findOrCreateTimetableSession(
+            classDoc,
+            dateKey,
+            fixedSlot,
+            actor,
+          ),
+          matchedBy: 'exact',
+          needsReview: false,
+        };
+      }
+      const pick = this.pickClosestSession(mine, requestedSlot, []);
+      const session =
+        allOfDay.find((s) => sameId(s._id, pick._id)) ??
+        (await this.sessionModel.findById(pick._id).exec());
+      if (!session) this.notFound();
+      const found = { session, approvedStart: pick.approvedStart };
+      if (mine.length === 1) {
+        return { ...found, matchedBy: 'fallback', needsReview: false };
+      }
+      return {
+        ...found,
+        matchedBy: 'ambiguous',
+        needsReview: true,
+        reviewReason: `Ca ${fixedSlot.startTime} ngày ${formatVnDate(start)} có ${mine.length} buổi; hệ thống đã gắn điểm danh vào buổi ${vnTimeKey(pick.startTime)}.`,
+      };
     }
 
     if (candidates.length === 1) {
@@ -583,6 +643,43 @@ export class AttendanceService {
     return { session, matchedBy: 'fallback', needsReview: false };
   }
 
+  /**
+   * Buổi thường của lớp đang giữ ô lịch cố định, kể cả buổi đã nghỉ và buổi GV xin dời sang ngày
+   * khác mà chưa duyệt.
+   */
+  private async slotHolders(
+    classDoc: ClassLike,
+    dateKey: string,
+    slotTime: string,
+  ): Promise<SlotHolder[]> {
+    const { start, end } = vnDayRange(dateKey);
+    const inDay = { $gte: start, $lte: end };
+    const slotStart = vnDateTime(dateKey, slotTime).getTime();
+    const sessions = await this.sessionModel
+      .find({
+        classId: classDoc._id,
+        $or: [{ startTime: inDay }, { 'moveRequest.startTime': inDay }],
+        ...NOT_ARCHIVED,
+      })
+      .select('teacherId startTime endTime fixedStart type status +moveRequest')
+      .sort({ startTime: 1 })
+      .lean<SlotHolder[]>()
+      .exec();
+    const holds = (place: Parameters<typeof slotsTakenBy>[1]) =>
+      slotsTakenBy(classDoc, place).some(
+        (slot) => slot.startTime.getTime() === slotStart,
+      );
+    return sessions.filter(holds).map((s) => {
+      const approved =
+        s.status === SessionStatus.Pending ? s.moveRequest : undefined;
+      return {
+        ...s,
+        approvedStart:
+          approved && holds(approved) ? approved.startTime : undefined,
+      };
+    });
+  }
+
   /** Các ca trong lịch lớp ứng với thứ của dateKey, sắp theo giờ. */
   private scheduleSlotsFor(
     classDoc: ClassLike,
@@ -604,11 +701,11 @@ export class AttendanceService {
   }
 
   /** Ưu tiên buổi gần giờ gửi lên nhất; nếu không có giờ thì buổi đúng lịch lớp; cuối cùng là buổi sớm nhất. */
-  private pickClosestSession(
-    candidates: SessionDocument[],
+  private pickClosestSession<T extends { startTime: Date }>(
+    candidates: T[],
     requestedSlot: string | null,
     scheduleTimes: string[],
-  ): SessionDocument {
+  ): T {
     if (requestedSlot) {
       const target = timeKeyToMinutes(requestedSlot);
       return [...candidates].sort(
