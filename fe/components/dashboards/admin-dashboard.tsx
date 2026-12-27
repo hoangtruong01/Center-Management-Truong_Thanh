@@ -49,6 +49,8 @@ import UsersTab from "@/components/admin/tabs/UsersTab";
 import ClassesTab from "@/components/admin/tabs/ClassesTab";
 import FinanceTab from "@/components/admin/tabs/FinanceTab";
 import PayrollTab from "@/components/admin/tabs/PayrollTab";
+import RequestsTabLabel from "@/components/admin/requests/requests-tab-label";
+import RequestsView from "@/components/admin/requests/requests-view";
 import { logError, logWarn } from "@/lib/log";
 
 /**
@@ -2726,6 +2728,12 @@ export default function AdminDashboard({
               📊 Tổng quan
             </TabsTrigger>
             <TabsTrigger
+              value="requests"
+              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
+            >
+              <RequestsTabLabel />
+            </TabsTrigger>
+            <TabsTrigger
               value="courses"
               className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
             >
@@ -2824,6 +2832,9 @@ export default function AdminDashboard({
               classes={classes}
               pieColors={pieColors}
             />
+          </TabsContent>
+          <TabsContent value="requests" className="mt-6">
+            <RequestsView className="lg:h-[75vh] lg:min-h-[520px]" />
           </TabsContent>
           <TabsContent value="accounts" className="mt-6">
             <UsersTab

@@ -16,6 +16,7 @@ import { useNotificationsStore } from "./notifications-store";
 import { useParentDashboardStore } from "./parent-dashboard-store";
 import { usePaymentRequestsStore } from "./payment-requests-store";
 import { usePaymentsStore } from "./payments-store";
+import { useRequestsStore } from "./requests-store";
 import { useScheduleStore } from "./schedule-store";
 import { useStudentDashboardStore } from "./student-dashboard-store";
 import { useUsersStore } from "./users-store";
@@ -40,6 +41,7 @@ const STORES: ResettableStore[] = [
   useParentDashboardStore,
   usePaymentRequestsStore,
   usePaymentsStore,
+  useRequestsStore,
   useScheduleStore,
   useStudentDashboardStore,
   useUsersStore,
