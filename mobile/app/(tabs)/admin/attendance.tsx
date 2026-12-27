@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import { IconText } from "@/components/ui/IconText";
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
@@ -1336,13 +1337,13 @@ export default function AdminAttendanceScreen() {
                   <Text style={styles.detailInfoDate}>
                     {formatWeekdayDateVN(selectedSession.startTime)}
                   </Text>
-                  <Text style={styles.detailInfoTime}>
-                    🕐 {formatTimeRangeVN(selectedSession.startTime, selectedSession.endTime)}
-                  </Text>
+                  <IconText icon="time" style={styles.detailInfoTime}>
+                    {formatTimeRangeVN(selectedSession.startTime, selectedSession.endTime)}
+                  </IconText>
                   {getTeacherName(selectedSession) && (
-                    <Text style={styles.detailInfoTeacher}>
-                      👤 GV: {getTeacherName(selectedSession)}
-                    </Text>
+                    <IconText icon="person" style={styles.detailInfoTeacher}>
+                      GV: {getTeacherName(selectedSession)}
+                    </IconText>
                   )}
                 </LinearGradient>
 

@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import { IconText } from "@/components/ui/IconText";
 import {
   usePaymentsStore,
   PaymentMethod,
@@ -202,7 +203,7 @@ export default function PaymentModal({
       stopPolling();
       if (claimAnnouncement(paymentId)) {
         Alert.alert(
-          "✅ Thanh toán thành công!",
+          "Thanh toán thành công!",
           "Giao dịch của bạn đã được xác nhận.",
           [
             {
@@ -225,7 +226,7 @@ export default function PaymentModal({
       stopPolling();
       if (claimAnnouncement(paymentId)) {
         Alert.alert(
-          "❌ Giao dịch không thành công",
+          "Giao dịch không thành công",
           "Giao dịch đã bị huỷ hoặc thất bại. Bạn chưa bị trừ tiền cho giao dịch này.",
           [{ text: "Đóng", onPress: handleClose }],
         );
@@ -368,7 +369,7 @@ export default function PaymentModal({
       } else {
         // CASH
         Alert.alert(
-          "✅ Đã tạo yêu cầu tiền mặt",
+          "Đã tạo yêu cầu tiền mặt",
           "Vui lòng đến quầy thu ngân của trung tâm để hoàn tất thanh toán.\n\nMã giao dịch: " +
             result.paymentId,
           [
@@ -425,7 +426,7 @@ export default function PaymentModal({
       setStep("processing");
       const result = await confirmFakePayment(pendingFake.paymentId, status);
       if (status === "SUCCESS") {
-        Alert.alert("✅ Thanh toán thành công!", result.message, [
+        Alert.alert("Thanh toán thành công!", result.message, [
           {
             text: "Đóng",
             onPress: () => {
@@ -435,7 +436,7 @@ export default function PaymentModal({
           },
         ]);
       } else {
-        Alert.alert("❌ Đã huỷ giao dịch", result.message, [
+        Alert.alert("Đã huỷ giao dịch", result.message, [
           { text: "Đóng", onPress: handleClose },
         ]);
       }
@@ -468,7 +469,7 @@ export default function PaymentModal({
             {/* Header */}
             <View style={styles.header}>
               <View>
-                <Text style={styles.headerTitle}>💳 Thanh toán học phí</Text>
+                <IconText icon="card" tone="brand" style={styles.headerTitle}>Thanh toán học phí</IconText>
                 <Text style={styles.headerSub} numberOfLines={1}>
                   {request.title}
                 </Text>
@@ -593,7 +594,7 @@ export default function PaymentModal({
         {step === "fake_confirm" && pendingFake && (
           <>
             <View style={styles.header}>
-              <Text style={styles.headerTitle}>🧪 Xác nhận Demo Payment</Text>
+              <IconText icon="flask" tone="violet" style={styles.headerTitle}>Xác nhận Demo Payment</IconText>
             </View>
 
             <View style={styles.fakeInfoBox}>
@@ -621,7 +622,7 @@ export default function PaymentModal({
                 end={{ x: 1, y: 0 }}
               >
                 <Ionicons name="checkmark-circle" size={20} color="#fff" />
-                <Text style={styles.fakeBtnText}>✅ Xác nhận thành công</Text>
+                <Text style={styles.fakeBtnText}>Xác nhận thành công</Text>
               </LinearGradient>
             </TouchableOpacity>
 
@@ -631,7 +632,7 @@ export default function PaymentModal({
               activeOpacity={0.85}
             >
               <Ionicons name="close-circle-outline" size={20} color="#EF4444" />
-              <Text style={styles.fakeCancelText}>❌ Huỷ giao dịch</Text>
+              <Text style={styles.fakeCancelText}>Huỷ giao dịch</Text>
             </TouchableOpacity>
           </>
         )}
@@ -640,7 +641,7 @@ export default function PaymentModal({
         {step === "payos_waiting" && pendingPayOS && (
           <>
             <View style={styles.header}>
-              <Text style={styles.headerTitle}>📱 Đang chờ thanh toán</Text>
+              <IconText icon="phone-portrait" tone="brand" style={styles.headerTitle}>Đang chờ thanh toán</IconText>
             </View>
 
             <View style={styles.fakeInfoBox}>

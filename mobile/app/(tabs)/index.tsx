@@ -13,7 +13,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import { SubjectTile } from "@/components/ui/icons";
+import { DuoIcon, SubjectTile } from "@/components/ui/icons";
+import { colors } from "@/lib/theme/colors";
 import {
   useAuthStore,
   useNotificationsStore,
@@ -853,7 +854,7 @@ export default function HomeScreen() {
               )}
             </View>
             <View style={styles.welcomeText}>
-              <Text style={styles.greeting}>Xin chào! 👋</Text>
+              <Text style={styles.greeting}>Xin chào!</Text>
               <Text style={styles.userName}>{getUserDisplayName(user)}</Text>
               <View style={styles.roleBadge}>
                 <Ionicons
@@ -910,7 +911,13 @@ export default function HomeScreen() {
                   style={styles.streakGradient}
                 >
                   <View style={styles.streakContent}>
-                    <Text style={styles.streakIcon}>{streakText ? "🔥" : "📅"}</Text>
+                    <View style={styles.streakIcon}>
+                      <DuoIcon
+                        name={streakText ? "flame" : "calendar"}
+                        size={34}
+                        color={streakText ? "#C2410C" : colors.amber}
+                      />
+                    </View>
                     <View style={styles.streakInfo}>
                       <Text style={styles.streakTitle}>
                         {streakText
@@ -1663,7 +1670,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   streakIcon: {
-    fontSize: 32,
     marginRight: 14,
   },
   streakInfo: {

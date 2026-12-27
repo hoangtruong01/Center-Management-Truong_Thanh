@@ -13,6 +13,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import { DuoIcon } from "@/components/ui/icons";
+import { IconText } from "@/components/ui/IconText";
+import { colors } from "@/lib/theme/colors";
 import { useLeaderboardStore } from "@/lib/stores";
 import { useBranchesStore } from "@/lib/stores";
 import { decimalText } from "@/lib/format/numbers";
@@ -44,6 +47,8 @@ const rankColors = {
   2: ["#C0C0C0", "#9E9E9E"],
   3: ["#CD7F32", "#A0522D"],
 };
+/** Dark enough to be seen on white. */
+const medalColors = { 1: colors.sun, 2: colors.muted, 3: "#A0522D" };
 
 export default function LeaderboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
@@ -81,13 +86,6 @@ export default function LeaderboardScreen() {
   const selectedBranchName = selectedBranch
     ? branches.find((b) => b._id === selectedBranch)?.name || "Cơ sở"
     : "Tất cả cơ sở";
-
-  const getRankBadge = (rank: number) => {
-    if (rank === 1) return "🥇";
-    if (rank === 2) return "🥈";
-    if (rank === 3) return "🥉";
-    return `#${rank}`;
-  };
 
   const getRankStyle = (rank: number) => {
     if (rank <= 3) {
@@ -137,7 +135,7 @@ export default function LeaderboardScreen() {
       <View style={[styles.podiumItem, isFirst && styles.podiumItemFirst]}>
         {item.rank === 1 && (
           <View style={styles.crownIcon}>
-            <Text style={{ fontSize: 24 }}>👑</Text>
+            <DuoIcon name="trophy" size={24} color={medalColors[1]} />
           </View>
         )}
         <View style={styles.podiumAvatarContainer}>
@@ -177,9 +175,9 @@ export default function LeaderboardScreen() {
                 style={[styles.pickerOption, !selectedBranch && styles.pickerOptionActive]}
                 onPress={() => { setSelectedBranch(""); setShowBranchPicker(false); }}
               >
-                <Text style={[styles.pickerOptionText, !selectedBranch && styles.pickerOptionTextActive]}>
-                  🏢 Tất cả cơ sở
-                </Text>
+                <IconText icon="business" style={[styles.pickerOptionText, !selectedBranch && styles.pickerOptionTextActive]}>
+                  Tất cả cơ sở
+                </IconText>
                 {!selectedBranch && <Ionicons name="checkmark-circle" size={20} color="#F59E0B" />}
               </TouchableOpacity>
               {branches.map((branch) => (
@@ -188,9 +186,9 @@ export default function LeaderboardScreen() {
                   style={[styles.pickerOption, selectedBranch === branch._id && styles.pickerOptionActive]}
                   onPress={() => { setSelectedBranch(branch._id); setShowBranchPicker(false); }}
                 >
-                  <Text style={[styles.pickerOptionText, selectedBranch === branch._id && styles.pickerOptionTextActive]}>
-                    📍 {branch.name}
-                  </Text>
+                  <IconText icon="location" style={[styles.pickerOptionText, selectedBranch === branch._id && styles.pickerOptionTextActive]}>
+                    {branch.name}
+                  </IconText>
                   {selectedBranch === branch._id && <Ionicons name="checkmark-circle" size={20} color="#F59E0B" />}
                 </TouchableOpacity>
               ))}
@@ -299,7 +297,7 @@ export default function LeaderboardScreen() {
         {/* Top 3 Podium */}
         {displayData.length >= 3 && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>🏆 Top 3 xuất sắc</Text>
+            <IconText icon="trophy" tone="amber" style={styles.sectionTitle}>Top 3 xuất sắc</IconText>
             <View style={styles.podiumContainer}>
               {renderPodiumPlace(displayData[1], 2)}
               {renderPodiumPlace(displayData[0], 1)}
@@ -324,7 +322,7 @@ export default function LeaderboardScreen() {
         {/* Full Ranking List */}
         {displayData.length > 0 && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>📋 Bảng xếp hạng đầy đủ</Text>
+            <IconText icon="podium" tone="brand" style={styles.sectionTitle}>Bảng xếp hạng đầy đủ</IconText>
             <View style={styles.rankingList}>
               {displayData.map((item, index) => (
                 <View
@@ -332,9 +330,18 @@ export default function LeaderboardScreen() {
                   style={[styles.rankingItem, getRankStyle(item.rank)]}
                 >
                   <View style={styles.rankBadge}>
-                    <Text style={styles.rankBadgeText}>
-                      {getRankBadge(item.rank)}
-                    </Text>
+                    {item.rank <= 3 ? (
+                      <IconText
+                        icon="medal"
+                        size={18}
+                        color={medalColors[item.rank as 1 | 2 | 3]}
+                        style={styles.rankMedalText}
+                      >
+                        {item.rank}
+                      </IconText>
+                    ) : (
+                      <Text style={styles.rankBadgeText}>#{item.rank}</Text>
+                    )}
                   </View>
                   <View style={styles.rankAvatarContainer}>
                     <View
@@ -389,7 +396,7 @@ export default function LeaderboardScreen() {
         {/* Stats Summary */}
         {summary && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>📊 Thống kê</Text>
+            <IconText icon="stats-chart" tone="violet" style={styles.sectionTitle}>Thống kê</IconText>
             <View style={styles.statsGrid}>
               <View style={styles.statCard}>
                 <LinearGradient
@@ -698,6 +705,11 @@ const styles = StyleSheet.create({
   },
   rankBadgeText: {
     fontSize: 16,
+  },
+  rankMedalText: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#1F2937",
   },
   rankAvatarContainer: {
     marginRight: 12,

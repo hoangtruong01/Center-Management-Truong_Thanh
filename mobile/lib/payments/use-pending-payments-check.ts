@@ -12,7 +12,7 @@ export function announcePaymentResult(
 ) {
   const what = label ? `"${label}"` : "khoản phí";
   if (kind === "success") {
-    Alert.alert("✅ Thanh toán thành công", `Giao dịch cho ${what} đã được xác nhận.`);
+    Alert.alert("Thanh toán thành công", `Giao dịch cho ${what} đã được xác nhận.`);
   } else {
     Alert.alert(
       "Giao dịch không thành công",

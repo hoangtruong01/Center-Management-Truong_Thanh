@@ -1,5 +1,6 @@
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { IconText } from "@/components/ui/IconText";
 import { averageBarWidth, averageOutOf10, NO_GRADE, rankText } from "@/lib/grades/summary";
 import type { HomeGrades } from "@/lib/grades/use-student-grades";
 
@@ -38,7 +39,9 @@ export default function LearningProgress({ grades }: { grades: HomeGrades }) {
 
         {best && (
           <View style={styles.item}>
-            <Text style={[styles.label, styles.rank]}>🏆 Xếp hạng: {rankText(best)}</Text>
+            <IconText icon="trophy" style={[styles.label, styles.rank]}>
+              Xếp hạng: {rankText(best)}
+            </IconText>
           </View>
         )}
 

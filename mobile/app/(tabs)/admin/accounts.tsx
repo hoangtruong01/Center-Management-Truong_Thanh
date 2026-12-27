@@ -17,6 +17,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import { IconText } from "@/components/ui/IconText";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { isBranchOpen } from "@/lib/branches/status";
@@ -327,7 +328,11 @@ export default function AccountsManagementScreen() {
         <View style={styles.userInfo}>
           <Text style={styles.userName}>{getDisplayName(user)}</Text>
           <Text style={styles.userEmail}>{user.email}</Text>
-          {user.phone && <Text style={styles.userPhone}>📞 {user.phone}</Text>}
+          {user.phone && (
+            <IconText icon="call" size={13} style={styles.userPhone}>
+              {user.phone}
+            </IconText>
+          )}
         </View>
 
         <View style={styles.userRight}>

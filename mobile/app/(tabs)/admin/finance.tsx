@@ -24,6 +24,8 @@ import { checkExpenseDate } from "@/lib/finance/expense";
 import { paidRateText } from "@/lib/finance/class-health";
 import ExpenseDateField from "@/components/finance/ExpenseDateField";
 import { getSubjectStyle } from "@/lib/constants/subjects";
+import { DuoIcon, IconTile } from "@/components/ui/icons";
+import { IconText } from "@/components/ui/IconText";
 
 const { width } = Dimensions.get("window");
 
@@ -107,7 +109,7 @@ function ExpenseModal({
         <View style={modalStyles.container}>
           {/* Header */}
           <View style={modalStyles.header}>
-            <Text style={modalStyles.headerTitle}>💸 Thêm chi phí</Text>
+            <IconText icon="receipt" tone="red" style={modalStyles.headerTitle}>Thêm chi phí</IconText>
             <TouchableOpacity onPress={handleClose} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close-circle" size={28} color="#9CA3AF" />
             </TouchableOpacity>
@@ -213,9 +215,9 @@ function BranchPicker({
                 style={[pickerStyles.option, selectedBranch === "ALL" && pickerStyles.optionActive]}
                 onPress={() => { onSelect("ALL"); setShowPicker(false); }}
               >
-                <Text style={[pickerStyles.optionText, selectedBranch === "ALL" && pickerStyles.optionTextActive]}>
-                  🏢 Tất cả cơ sở
-                </Text>
+                <IconText icon="business" style={[pickerStyles.optionText, selectedBranch === "ALL" && pickerStyles.optionTextActive]}>
+                  Tất cả cơ sở
+                </IconText>
                 {selectedBranch === "ALL" && <Ionicons name="checkmark-circle" size={20} color="#10B981" />}
               </TouchableOpacity>
               {branches.map((branch) => (
@@ -224,9 +226,9 @@ function BranchPicker({
                   style={[pickerStyles.option, selectedBranch === branch._id && pickerStyles.optionActive]}
                   onPress={() => { onSelect(branch._id); setShowPicker(false); }}
                 >
-                  <Text style={[pickerStyles.optionText, selectedBranch === branch._id && pickerStyles.optionTextActive]}>
-                    📍 {branch.name}
-                  </Text>
+                  <IconText icon="location" style={[pickerStyles.optionText, selectedBranch === branch._id && pickerStyles.optionTextActive]}>
+                    {branch.name}
+                  </IconText>
                   {selectedBranch === branch._id && <Ionicons name="checkmark-circle" size={20} color="#10B981" />}
                 </TouchableOpacity>
               ))}
@@ -267,9 +269,9 @@ function YearPicker({
                 style={[pickerStyles.option, selectedYear === year && pickerStyles.optionActive]}
                 onPress={() => { onSelect(year); setShowPicker(false); }}
               >
-                <Text style={[pickerStyles.optionText, selectedYear === year && pickerStyles.optionTextActive]}>
-                  📅 {year}
-                </Text>
+                <IconText icon="calendar" style={[pickerStyles.optionText, selectedYear === year && pickerStyles.optionTextActive]}>
+                  {year}
+                </IconText>
                 {selectedYear === year && <Ionicons name="checkmark-circle" size={20} color="#10B981" />}
               </TouchableOpacity>
             ))}
@@ -422,7 +424,7 @@ export default function FinanceScreen() {
         {/* Error State */}
         {financeError && !financeLoading && (
           <View style={styles.stateCard}>
-            <Text style={{ fontSize: 40, marginBottom: 8 }}>❌</Text>
+            <IconTile name="alert-circle" tone="red" size={56} />
             <Text style={[styles.stateText, { color: "#DC2626" }]}>{financeError}</Text>
             <TouchableOpacity
               style={styles.retryBtn}
@@ -441,14 +443,14 @@ export default function FinanceScreen() {
           <>
             {/* Summary Cards */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>💰 Tổng quan tài chính</Text>
+              <IconText icon="wallet" tone="green" style={styles.sectionTitle}>Tổng quan tài chính</IconText>
               <View style={styles.summaryGrid}>
                 {/* Total Revenue */}
                 <View style={styles.summaryCard}>
                   <LinearGradient colors={["#10B981", "#059669"]} style={styles.summaryCardGradient}>
                     <View style={styles.summaryCardHeader}>
                       <Ionicons name="trending-up" size={22} color="#FFFFFF" />
-                      <Text style={{ fontSize: 20, opacity: 0.8 }}>📈</Text>
+                      <DuoIcon name="cash" size={20} color="rgba(255,255,255,0.8)" />
                     </View>
                     <Text style={styles.summaryValue}>{formatCurrency(financeDashboard.summary.totalRevenue)}</Text>
                     <Text style={styles.summaryLabel}>Tổng Thu</Text>
@@ -490,9 +492,11 @@ export default function FinanceScreen() {
                   >
                     <View style={styles.summaryCardHeader}>
                       <Ionicons name="diamond" size={22} color="#FFFFFF" />
-                      <Text style={{ fontSize: 20, opacity: 0.8 }}>
-                        {financeDashboard.summary.profit >= 0 ? "📊" : "📉"}
-                      </Text>
+                      <DuoIcon
+                        name={financeDashboard.summary.profit >= 0 ? "stats-chart" : "trending-down"}
+                        size={20}
+                        color="rgba(255,255,255,0.8)"
+                      />
                     </View>
                     <Text style={styles.summaryValue}>{formatCurrency(financeDashboard.summary.profit)}</Text>
                     <Text style={styles.summaryLabel}>Lợi nhuận</Text>
@@ -504,7 +508,7 @@ export default function FinanceScreen() {
 
             {/* Revenue/Expense Bar Chart */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>📊 Thu/Chi theo tháng</Text>
+              <IconText icon="bar-chart" tone="brand" style={styles.sectionTitle}>Thu/Chi theo tháng</IconText>
               <View style={styles.chartCard}>
                 {chartData.length > 0 ? (
                   <>
@@ -544,7 +548,9 @@ export default function FinanceScreen() {
                   </>
                 ) : (
                   <View style={styles.emptyChart}>
-                    <Text style={{ fontSize: 32, marginBottom: 8 }}>📊</Text>
+                    <View style={styles.emptyIcon}>
+                      <IconTile name="bar-chart" size={48} />
+                    </View>
                     <Text style={styles.emptyText}>Chưa có dữ liệu</Text>
                   </View>
                 )}
@@ -553,7 +559,7 @@ export default function FinanceScreen() {
 
             {/* Revenue by Subject */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>🎯 Thu theo môn học</Text>
+              <IconText icon="pie-chart" tone="violet" style={styles.sectionTitle}>Thu theo môn học</IconText>
               <View style={styles.chartCard}>
                 {financeDashboard.revenueBySubject.length > 0 ? (
                   <>
@@ -580,7 +586,9 @@ export default function FinanceScreen() {
                   </>
                 ) : (
                   <View style={styles.emptyChart}>
-                    <Text style={{ fontSize: 32, marginBottom: 8 }}>🎯</Text>
+                    <View style={styles.emptyIcon}>
+                      <IconTile name="pie-chart" tone="violet" size={48} />
+                    </View>
                     <Text style={styles.emptyText}>Chưa có dữ liệu phân bổ</Text>
                   </View>
                 )}
@@ -590,7 +598,7 @@ export default function FinanceScreen() {
             {/* Weekly Report Summary */}
             {weeklyClassReport && (
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>📅 Báo cáo lớp hàng tuần</Text>
+                <IconText icon="calendar" tone="brand" style={styles.sectionTitle}>Báo cáo lớp hàng tuần</IconText>
                 <View style={styles.chartCard}>
                   <View style={styles.reportHeader}>
                     <Text style={styles.reportDate}>Cập nhật: {formatDateVN(weeklyClassReport.generatedAt)}</Text>
@@ -618,7 +626,7 @@ export default function FinanceScreen() {
 
             {/* Class Financial Health Table */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>🏥 Sức khỏe tài chính lớp</Text>
+              <IconText icon="pulse" tone="green" style={styles.sectionTitle}>Sức khỏe tài chính lớp</IconText>
               <View style={styles.tableCard}>
                 <View style={styles.tableHeader}>
                   <Text style={[styles.tableHeaderCell, { flex: 2 }]}>Lớp</Text>
@@ -659,7 +667,7 @@ export default function FinanceScreen() {
 
             {/* Monthly Detail Table */}
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>📋 Chi tiết theo tháng</Text>
+              <IconText icon="document-text" tone="amber" style={styles.sectionTitle}>Chi tiết theo tháng</IconText>
               <View style={styles.tableCard}>
                 {/* Table Header */}
                 <View style={styles.tableHeader}>
@@ -695,7 +703,7 @@ export default function FinanceScreen() {
             {/* Expense History (only when a specific branch is selected) */}
             {selectedBranch !== "ALL" && expenses.length > 0 && (
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>📜 Lịch sử chi phí</Text>
+                <IconText icon="receipt" tone="red" style={styles.sectionTitle}>Lịch sử chi phí</IconText>
                 <View style={styles.tableCard}>
                   {expenses.map((expense) => (
                     <View key={expense._id} style={styles.expenseItem}>
@@ -862,6 +870,7 @@ const styles = StyleSheet.create({
   legendDot: { width: 10, height: 10, borderRadius: 5, marginRight: 6 },
   legendText: { fontSize: 12, color: "#6B7280" },
   emptyChart: { alignItems: "center", paddingVertical: 32 },
+  emptyIcon: { marginBottom: 8 },
   emptyText: { fontSize: 14, color: "#9CA3AF" },
 
   // Subject Breakdown

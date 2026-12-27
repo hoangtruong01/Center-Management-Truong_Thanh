@@ -38,6 +38,7 @@ import {
 } from "@/lib/stores";
 import { getSubjectLabel, getSubjectStyle, SUBJECTS } from "@/lib/constants/subjects";
 import { SubjectIcon, SubjectTile } from "@/components/ui/icons";
+import { IconText } from "@/components/ui/IconText";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
 import LoadMoreFooter from "@/components/LoadMoreFooter";
@@ -1308,9 +1309,9 @@ export default function ClassesScreen() {
                   {selectedClass.schedule &&
                     selectedClass.schedule.length > 0 && (
                       <View style={styles.scheduleSection}>
-                        <Text style={styles.sectionLabel}>
-                          📅 Lịch học cố định
-                        </Text>
+                        <IconText icon="calendar" tone="brand" style={styles.sectionLabel}>
+                          Lịch học cố định
+                        </IconText>
                         {selectedClass.schedule.map((sch, index) => (
                           <View key={index} style={styles.scheduleItem}>
                             <View style={styles.scheduleDayBadge}>
@@ -1322,10 +1323,16 @@ export default function ClassesScreen() {
                               <Text style={styles.scheduleDay}>
                                 {DAYS_OF_WEEK_FULL[sch.dayOfWeek]}
                               </Text>
-                              <Text style={styles.scheduleTime}>
-                                🕐 {sch.startTime} - {sch.endTime}
-                                {sch.room && ` • 📍 ${sch.room}`}
-                              </Text>
+                              <View style={styles.scheduleTimeRow}>
+                                <IconText icon="time" size={14} style={styles.scheduleTime}>
+                                  {sch.startTime} - {sch.endTime}
+                                </IconText>
+                                {sch.room ? (
+                                  <IconText icon="location" size={14} style={styles.scheduleTime}>
+                                    {sch.room}
+                                  </IconText>
+                                ) : null}
+                              </View>
                             </View>
                           </View>
                         ))}
@@ -1335,7 +1342,7 @@ export default function ClassesScreen() {
                   {/* Description */}
                   {selectedClass.description && (
                     <View style={styles.descriptionSection}>
-                      <Text style={styles.sectionLabel}>📝 Mô tả</Text>
+                      <IconText icon="document-text" tone="brand" style={styles.sectionLabel}>Mô tả</IconText>
                       <Text style={styles.descriptionText}>
                         {selectedClass.description}
                       </Text>
@@ -2382,6 +2389,11 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#1F2937",
     marginBottom: 2,
+  },
+  scheduleTimeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 12,
   },
   scheduleTime: {
     fontSize: 13,

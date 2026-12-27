@@ -18,6 +18,7 @@ import {
   RefreshControl,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { IconText } from "@/components/ui/IconText";
 import * as DocumentPicker from "expo-document-picker";
 import { useAuthStore, useClassesStore, Class } from "@/lib/stores";
 import documentsApi, {
@@ -554,15 +555,17 @@ function MaterialsContent() {
               ]}
               onPress={() => setFilter("class")}
             >
-              <Text
+              <IconText
+                icon="lock-closed"
+                size={14}
                 style={[
                   styles.filterTabText,
                   filter === "class" && styles.filterTabTextActive,
                 ]}
               >
-                🔒 Lớp học (
+                Lớp học (
                 {documents.filter((d) => d.visibility === "class").length})
-              </Text>
+              </IconText>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -573,15 +576,17 @@ function MaterialsContent() {
               ]}
               onPress={() => setFilter("community")}
             >
-              <Text
+              <IconText
+                icon="globe"
+                size={14}
                 style={[
                   styles.filterTabText,
                   filter === "community" && styles.filterTabTextActive,
                 ]}
               >
-                🌐 Cộng đồng (
+                Cộng đồng (
                 {documents.filter((d) => d.visibility === "community").length})
-              </Text>
+              </IconText>
             </TouchableOpacity>
           </ScrollView>
         )}
@@ -647,7 +652,9 @@ function MaterialsContent() {
                       </Text>
                     )}
                     {doc.visibility === "community" && (
-                      <Text style={styles.communityBadge}>🌐 Cộng đồng</Text>
+                      <IconText icon="globe" size={12} style={styles.communityBadge}>
+                        Cộng đồng
+                      </IconText>
                     )}
                   </View>
                 </TouchableOpacity>

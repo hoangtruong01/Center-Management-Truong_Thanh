@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import { IconText } from "@/components/ui/IconText";
 import { useFinanceStore, ClassPayrollSummary, PayrollBlock } from "@/lib/stores/finance-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { Redirect } from "expo-router";
@@ -90,9 +91,9 @@ function PayrollScreen() {
         </View>
       </View>
       <View style={styles.blockFooter}>
-        <Text style={styles.blockFooterText}>
-          👥 {block.paidStudentCount}/{block.studentCount} học sinh đã đóng phí
-        </Text>
+        <IconText icon="people" size={14} style={styles.blockFooterText}>
+          {block.paidStudentCount}/{block.studentCount} học sinh đã đóng phí
+        </IconText>
       </View>
     </View>
   );
@@ -108,7 +109,7 @@ function PayrollScreen() {
         >
           <View style={styles.classInfo}>
             <Text style={styles.className}>{item.className}</Text>
-            <Text style={styles.teacherName}>👨‍🏫 {item.teacherName}</Text>
+            <IconText icon="person" style={styles.teacherName}>{item.teacherName}</IconText>
           </View>
           <View style={styles.classTotals}>
             <Text style={styles.totalLabel}>Tổng lương GV</Text>

@@ -152,4 +152,39 @@ test("moving parts ask the phone whether less motion is wanted", () => {
   for (const f of ["components/navigation/TabPill.tsx", "components/ui/PressScale.tsx"]) assert.match(read(f), /useReducedMotion\(\)/, f);
 });
 
+test("no emoji left in the app: every icon is drawn", () => {
+  const walk = (dir) =>
+    fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((d) =>
+      d.isDirectory() ? walk(`${dir}/${d.name}`) : /\.tsx?$/.test(d.name) ? [`${dir}/${d.name}`] : [],
+    );
+  const emoji = /(?![©®])[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]/u;
+  const left = ["app", "components", "lib"].flatMap(walk).flatMap((f) =>
+    read(f).split("\n").flatMap((line, i) => (emoji.test(line) ? [`${f}:${i + 1}`] : [])),
+  );
+  assert.deepEqual(left, []);
+});
+
+test("IconText: the text's margins move to the row, the icon takes the text's colour", () => {
+  const { IconText } = load("components/ui/IconText.tsx", {
+    "react-native": { View: "View", Text: "Text", StyleSheet: { create: (x) => x, flatten: (x) => Object.assign({}, ...[x].flat(9).filter(Boolean)) } },
+    "@/lib/theme/colors": { colors },
+    "./icons": { DuoIcon: "DuoIcon", IconTile: "IconTile" },
+  });
+  const look = (props) => {
+    const row = IconText({ children: "Cơ sở Một", ...props });
+    const [icon, text] = row.props.children;
+    const flat = (x) => Object.assign({}, ...[x].flat(9).filter(Boolean));
+    return { row: flat(row.props.style), icon, text: flat(text.props.style), words: text.props.children };
+  };
+  const chosen = look({ icon: "business", style: [{ color: "#374151", marginBottom: 12, fontSize: 14 }, true && { color: "#059669" }] });
+  assert.equal(chosen.icon.props.color, "#059669");
+  assert.equal(chosen.row.marginBottom, 12);
+  assert.ok(!("marginBottom" in chosen.text));
+  assert.equal(chosen.text.fontSize, 14);
+  assert.equal(chosen.words, "Cơ sở Một");
+  const title = look({ icon: "wallet", tone: "green", style: { color: "#1F2937" } });
+  assert.equal(title.icon.type, "IconTile");
+  assert.equal(title.icon.props.tone, "green");
+});
+
 console.log(`\n${passed} passed`);
