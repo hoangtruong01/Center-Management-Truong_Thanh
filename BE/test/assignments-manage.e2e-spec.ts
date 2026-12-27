@@ -2,7 +2,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import { Model, Types } from 'mongoose';
+import mongoose, { Model, Types } from 'mongoose';
 import request from 'supertest';
 import * as bcrypt from 'bcrypt';
 import { AppModule } from '../src/app.module';
@@ -13,6 +13,7 @@ import {
   AssignmentDocument,
 } from '../src/assignments/schemas/assignment.schema';
 import {
+  SUBMISSION_UNIQUE_INDEX_NAME,
   Submission,
   SubmissionDocument,
   SubmissionStatus,
@@ -198,7 +199,25 @@ describe('Giao, sửa, xoá bài tập (e2e)', () => {
       expect((res2.body as { _id: string }[]).map((a) => a._id)).toEqual([byTeacher2]);
     });
 
-    it('ungradedCount bằng số "Chưa chấm" ở màn chấm bài; HS, PH không nhận', async () => {
+    type Counted = { _id: string; submissionCount?: number; ungradedCount?: number };
+    const list = async (who: string, path = '/assignments') =>
+      (await http().get(path).set(as(who)).expect(200)).body as Counted[];
+    /** [số bài đã nộp, số bài chưa chấm] của một bài tập trong GET /assignments. */
+    const countsOf = async (id: string) => {
+      const a = (await list('teacher1')).find((x) => x._id === id);
+      return [a?.submissionCount, a?.ungradedCount];
+    };
+    /** Hai số đó đếm từ danh sách ở màn chấm bài. */
+    const countsOnScreen = async (id: string) => {
+      const { body } = await http()
+        .get(`/submissions/assignment/${id}`)
+        .set(as('teacher1'))
+        .expect(200);
+      const rows = body as Array<{ graded?: boolean }>;
+      return [rows.length, rows.filter((s) => !s.graded).length];
+    };
+
+    it('submissionCount, ungradedCount bằng số ở màn chấm bài; HS, PH không nhận', async () => {
       const many = await createOk('teacher1', 'Ba bài nộp', 'c9A');
       const other = await createOk('teacher1', 'Một bài nộp', 'c9A');
       const nobody = await createOk('teacher1', 'Chưa ai nộp', 'c9A');
@@ -217,31 +236,29 @@ describe('Giao, sửa, xoá bài tập (e2e)', () => {
         .send({ submissionId: String(graded._id), score: 0 })
         .expect(201);
 
-      const list = async (who: string, path = '/assignments') =>
-        (await http().get(path).set(as(who)).expect(200)).body as Array<{
-          _id: string;
-          ungradedCount?: number;
-        }>;
-      const counts = new Map(
-        (await list('teacher1')).map((a) => [a._id, a.ungradedCount]),
-      );
+      // Có điểm mà không nộp bài: không tính là một bài đã nộp.
+      await grades.create({
+        studentId: new Types.ObjectId(ids.student1),
+        classId: new Types.ObjectId(ids.c9A),
+        assignmentId: new Types.ObjectId(nobody),
+        score: 8,
+        maxScore: 10,
+        type: GradeType.Assignment,
+        gradedBy: new Types.ObjectId(ids.teacher1),
+        gradedAt: new Date(),
+      });
+
       for (const [id, expected] of [
-        [many, 2],
-        [other, 1],
-        [nobody, 0],
+        [many, [3, 2]],
+        [other, [1, 1]],
+        [nobody, [0, 0]],
       ] as const) {
-        const { body } = await http()
-          .get(`/submissions/assignment/${id}`)
-          .set(as('teacher1'))
-          .expect(200);
-        const ungraded = (body as Array<{ graded?: boolean }>).filter(
-          (s) => !s.graded,
-        );
-        expect([counts.get(id), ungraded.length]).toEqual([expected, expected]);
+        expect(await countsOf(id)).toEqual(expected);
+        expect(await countsOnScreen(id)).toEqual(expected);
       }
       // Bài của admin cũng có số đếm.
       const mine = (await list('admin')).find((a) => a._id === byAdmin);
-      expect(mine?.ungradedCount).toBe(0);
+      expect([mine?.submissionCount, mine?.ungradedCount]).toEqual([0, 0]);
 
       for (const [who, path] of [
         ['student1', `/assignments/class/${ids.c9A}`],
@@ -251,9 +268,61 @@ describe('Giao, sửa, xoá bài tập (e2e)', () => {
         const body = JSON.stringify(await list(who, path));
         expect(body).toContain(many);
         expect(body).not.toContain('ungradedCount');
+        expect(body).not.toContain('submissionCount');
       }
       await http().get('/assignments').set(as('student1')).expect(403);
       await http().get('/assignments').set(as('parent1')).expect(403);
+    });
+
+    it('nộp lại không làm tăng số bài; bài nộp trùng còn sót từ trước đếm như màn chấm bài', async () => {
+      const id = await createOk('teacher1', 'Nộp hai lần', 'c9A');
+      const submit = () =>
+        http()
+          .post('/submissions')
+          .set(as('student1'))
+          .send({ assignmentId: id, content: 'Bài làm' });
+      await submit().expect(201);
+      expect((await submit().expect(400)).body.code).toBe('ALREADY_SUBMITTED');
+      expect(await countsOf(id)).toEqual([1, 1]);
+
+      // Index tạo ngầm lúc khởi động: chờ xong mới bỏ, không thì có lúc chưa có để bỏ.
+      await submissions.init();
+      await submissions.collection.dropIndex(SUBMISSION_UNIQUE_INDEX_NAME);
+      try {
+        const copy = await addSubmission(id, 'student1');
+        expect(await countsOnScreen(id)).toEqual([2, 2]);
+        expect(await countsOf(id)).toEqual([2, 2]);
+        await submissions.deleteOne({ _id: copy._id });
+      } finally {
+        await submissions.createIndexes();
+      }
+    });
+
+    it('đếm bài nộp bằng đúng một lần đọc database, dù có thêm nhiều bài tập', async () => {
+      const readsWhile = async (run: () => Promise<unknown>) => {
+        const reads: string[] = [];
+        mongoose.set('debug', (collection: string, method: string) => {
+          if (['submissions', 'grades'].includes(collection)) {
+            reads.push(`${collection}.${method}`);
+          }
+        });
+        try {
+          await run();
+        } finally {
+          mongoose.set('debug', false);
+        }
+        return reads;
+      };
+      const before = (await list('teacher1')).length;
+      expect(await readsWhile(() => list('teacher1'))).toEqual(['submissions.aggregate']);
+
+      const added: string[] = [];
+      for (let i = 0; i < 5; i++) {
+        added.push(await createOk('teacher1', `Thêm ${i}`, 'c9A'));
+        await addSubmission(added[i], 'student1');
+      }
+      expect((await list('teacher1')).length).toBe(before + 5);
+      expect(await readsWhile(() => list('teacher1'))).toEqual(['submissions.aggregate']);
     });
 
     it('GV đang dạy lớp sửa được bài người khác tạo; GV khác bị 404', async () => {
