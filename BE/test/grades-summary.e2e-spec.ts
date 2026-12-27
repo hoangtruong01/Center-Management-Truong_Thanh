@@ -1,0 +1,277 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { getModelToken } from '@nestjs/mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import { Model, Types } from 'mongoose';
+import request from 'supertest';
+import * as bcrypt from 'bcrypt';
+import { AppModule } from '../src/app.module';
+import { AppValidationPipe } from '../src/common/validation';
+import { User, UserDocument } from '../src/users/schemas/user.schema';
+import {
+  ClassEntity,
+  ClassDocument,
+} from '../src/classes/schemas/class.schema';
+import { Grade, GradeDocument } from '../src/grades/schemas/grade.schema';
+import { UserRole } from '../src/common/enums/role.enum';
+import { UserStatus } from '../src/common/enums/user-status.enum';
+
+/**
+ * LRN-02: GET /grades/student/:id/summary là nguồn duy nhất của điểm trung bình và hạng.
+ *
+ * Lớp Toán (GV A): An, Bình, Chi, Dũng và một tài khoản đã xoá còn id trong lớp.
+ * Lớp Văn (GV B): An, Bình. Lớp Lý cũ (GV A): không còn ai, An từng học.
+ * Én từng học lớp Toán, đã rời; Phong chưa vào lớp nào.
+ */
+describe('Tổng hợp điểm của học sinh (e2e)', () => {
+  let app: INestApplication;
+  let mongo: MongoMemoryServer;
+  const tokens: Record<string, string> = {};
+  const ids: Record<string, string> = {};
+  const PASSWORD = 'Test123!';
+  const oid = (key: string) => new Types.ObjectId(ids[key]);
+
+  const get = (who: string, path: string) =>
+    request(app.getHttpServer())
+      .get(path)
+      .set({ Authorization: `Bearer ${tokens[who]}` });
+  const summary = (who: string, student: string) =>
+    get(who, `/grades/student/${ids[student]}/summary`);
+  const inClass = (
+    body: { byClass: Array<{ classId: string }> },
+    key: string,
+  ) => body.byClass.find((c) => c.classId === ids[key]);
+
+  beforeAll(async () => {
+    mongo = await MongoMemoryServer.create();
+    process.env.MONGODB_URI = mongo.getUri();
+    process.env.JWT_SECRET = 'test-secret';
+    process.env.REFRESH_JWT_SECRET = 'test-refresh';
+    process.env.JWT_EXPIRES_IN = '15m';
+    process.env.REFRESH_EXPIRES_IN = '7d';
+
+    const moduleFixture = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(new AppValidationPipe());
+    await app.init();
+
+    const users = app.get<Model<UserDocument>>(getModelToken(User.name));
+    const classes = app.get<Model<ClassDocument>>(
+      getModelToken(ClassEntity.name),
+    );
+    const grades = app.get<Model<GradeDocument>>(getModelToken(Grade.name));
+
+    const passwordHash = await bcrypt.hash(PASSWORD, 10);
+    const branchId = new Types.ObjectId();
+    const add = async (key: string, role: UserRole, extra: object = {}) => {
+      const user = await users.create({
+        name: key,
+        email: `${key}@summary-test.com`,
+        passwordHash,
+        role,
+        status: UserStatus.Active,
+        branchId,
+        ...extra,
+      });
+      ids[key] = user._id.toString();
+    };
+    await add('admin', UserRole.Admin);
+    await add('gvA', UserRole.Teacher);
+    await add('gvB', UserRole.Teacher);
+    for (const key of ['an', 'binh', 'chi', 'dung', 'en', 'phong']) {
+      await add(key, UserRole.Student);
+    }
+    await add('phuHuynhAn', UserRole.Parent, { childrenIds: [oid('an')] });
+    ids.daXoa = new Types.ObjectId().toString();
+
+    const addClass = async (
+      key: string,
+      teacher: string,
+      students: string[],
+    ) => {
+      const cls = await classes.create({
+        name: key,
+        teacherId: oid(teacher),
+        studentIds: students.map(oid),
+      });
+      ids[key] = cls._id.toString();
+    };
+    await addClass('toan', 'gvA', ['an', 'binh', 'chi', 'dung', 'daXoa']);
+    await addClass('van', 'gvB', ['an', 'binh']);
+    await addClass('lyCu', 'gvA', []);
+
+    const grade = (
+      student: string,
+      cls: string,
+      score: number,
+      maxScore = 10,
+    ) => ({
+      studentId: oid(student),
+      classId: oid(cls),
+      score,
+      maxScore,
+      type: 'manual',
+      gradedBy: oid('admin'),
+      gradedAt: new Date(),
+    });
+    await grades.create([
+      grade('an', 'toan', 8.35),
+      grade('binh', 'toan', 8.35),
+      grade('chi', 'toan', 9),
+      grade('en', 'toan', 10),
+      grade('daXoa', 'toan', 10),
+      grade('an', 'van', 5),
+      grade('an', 'van', 14, 20),
+      grade('binh', 'van', 0),
+      grade('an', 'lyCu', 1),
+    ]);
+
+    for (const key of [
+      'admin',
+      'gvA',
+      'gvB',
+      'an',
+      'binh',
+      'dung',
+      'phong',
+      'phuHuynhAn',
+    ]) {
+      const res = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: `${key}@summary-test.com`, password: PASSWORD })
+        .expect(201);
+      tokens[key] = res.body.accessToken;
+    }
+  });
+
+  afterAll(async () => {
+    if (app) await app.close();
+    if (mongo) await mongo.stop();
+  });
+
+  describe('con số', () => {
+    it('đủ điểm TB chung, điểm TB, hạng và sĩ số từng lớp trong một lần gọi', async () => {
+      const { body } = await summary('an', 'an').expect(200);
+
+      // (8,35 + 5 + 14 + 1) / (10 + 10 + 20 + 10) = 56,7%
+      expect(body).toEqual({
+        average10: 5.7,
+        averagePercent: 57,
+        byClass: expect.any(Array),
+      });
+      expect(body.byClass).toHaveLength(3);
+      // 8,35 làm tròn lên 8,4. Chi 9 điểm đứng trên; Én đã rời lớp và tài khoản đã xoá không tính.
+      expect(inClass(body, 'toan')).toEqual({
+        classId: ids.toan,
+        average10: 8.4,
+        rank: 2,
+        classSize: 4,
+      });
+      expect(inClass(body, 'van')).toEqual({
+        classId: ids.van,
+        average10: 6.3,
+        rank: 1,
+        classSize: 2,
+      });
+      // Lớp đã rời: còn điểm TB, không còn hạng và sĩ số.
+      expect(inClass(body, 'lyCu')).toEqual({
+        classId: ids.lyCu,
+        average10: 1,
+        rank: null,
+        classSize: null,
+      });
+    });
+
+    it('bằng điểm thì cùng hạng; điểm 0 thật vẫn là 0 và vẫn có hạng', async () => {
+      const { body } = await summary('binh', 'binh').expect(200);
+      expect(inClass(body, 'toan')).toMatchObject({ average10: 8.4, rank: 2 });
+      expect(inClass(body, 'van')).toMatchObject({ average10: 0, rank: 2 });
+    });
+
+    it('trong lớp nhưng chưa có điểm: null, không phải 0', async () => {
+      const { body } = await summary('dung', 'dung').expect(200);
+      expect(body).toEqual({
+        average10: null,
+        averagePercent: null,
+        byClass: [
+          { classId: ids.toan, average10: null, rank: null, classSize: 4 },
+        ],
+      });
+    });
+
+    it('chưa vào lớp nào: danh sách rỗng', async () => {
+      const { body } = await summary('phong', 'phong').expect(200);
+      expect(body).toEqual({
+        average10: null,
+        averagePercent: null,
+        byClass: [],
+      });
+    });
+
+    it('API cũ giữ nguyên cách tính', async () => {
+      const stats = await get('an', `/grades/student/${ids.an}/stats`).expect(
+        200,
+      );
+      expect(stats.body).toEqual({
+        totalGrades: 4,
+        averageScore: 57,
+        totalPoints: 28.35,
+        maxPossiblePoints: 50,
+      });
+      const rank = await get(
+        'an',
+        `/grades/student/${ids.an}/class/${ids.van}/rank`,
+      ).expect(200);
+      expect(rank.body).toEqual({
+        rank: 1,
+        totalStudents: 2,
+        averageScore: 6.33,
+        totalGrades: 2,
+      });
+    });
+  });
+
+  describe('quyền', () => {
+    it('phụ huynh thấy đúng như con thấy; học sinh khác => 404', async () => {
+      const own = await summary('an', 'an').expect(200);
+      const parent = await summary('phuHuynhAn', 'an').expect(200);
+      expect(parent.body).toEqual(own.body);
+      await summary('phuHuynhAn', 'binh').expect(404);
+      await summary('an', 'binh').expect(404);
+    });
+
+    it('admin thấy đủ các lớp', async () => {
+      const own = await summary('an', 'an').expect(200);
+      const admin = await summary('admin', 'an').expect(200);
+      expect(admin.body).toEqual(own.body);
+    });
+
+    it('giáo viên chỉ thấy và chỉ tính lớp mình dạy; không dạy => 404', async () => {
+      const a = await summary('gvA', 'an').expect(200);
+      expect(
+        a.body.byClass.map((c: { classId: string }) => c.classId).sort(),
+      ).toEqual([ids.toan, ids.lyCu].sort());
+      // (8,35 + 1) / 20 = 46,75%
+      expect(a.body).toMatchObject({ average10: 4.7, averagePercent: 47 });
+
+      const b = await summary('gvB', 'an').expect(200);
+      expect(b.body).toEqual({
+        average10: 6.3,
+        averagePercent: 63,
+        byClass: [{ classId: ids.van, average10: 6.3, rank: 1, classSize: 2 }],
+      });
+
+      await summary('gvB', 'chi').expect(404);
+      await summary('gvA', 'phong').expect(404);
+    });
+
+    it('chưa đăng nhập => 401; id sai => 404', async () => {
+      await request(app.getHttpServer())
+        .get(`/grades/student/${ids.an}/summary`)
+        .expect(401);
+      await get('admin', '/grades/student/abc/summary').expect(404);
+    });
+  });
+});

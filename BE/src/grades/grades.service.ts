@@ -25,6 +25,7 @@ import {
   PUBLIC_LEADERBOARD_LIMIT,
   clampLeaderboardLimit,
 } from './dto/leaderboard.dto';
+import { gradeAverage, type GradeAverage } from './grade-average';
 import { UserRole } from '../common/enums/role.enum';
 import { retryOnDuplicateKey } from '../common/mongo/duplicate-key';
 import { UserDocument, User } from '../users/schemas/user.schema';
@@ -54,6 +55,18 @@ import {
 export const GRADE_ERROR = {
   SCORE_EXCEEDS_MAX: 'SCORE_EXCEEDS_MAX',
 } as const;
+
+/** GET /grades/student/:id/summary. */
+export interface StudentGradeSummary extends GradeAverage {
+  byClass: Array<{
+    classId: string;
+    average10: number | null;
+    /** null: chưa có điểm ở lớp này, hoặc đã rời lớp. */
+    rank: number | null;
+    /** Sĩ số hiện tại; null khi HS đã rời lớp. */
+    classSize: number | null;
+  }>;
+}
 
 @Injectable()
 export class GradesService {
@@ -658,6 +671,119 @@ export class GradesService {
       totalStudents: rankings.length,
       averageScore: studentRank.averageScore,
       totalGrades: studentRank.totalGrades,
+    };
+  }
+
+  // ==================== TỔNG HỢP ĐIỂM CỦA HỌC SINH (LRN-02) ====================
+
+  /** Tổng điểm và tổng điểm tối đa theo từng cặp lớp - học sinh. */
+  private sumGrades(match: Record<string, unknown>) {
+    return this.gradeModel
+      .aggregate<{
+        _id: { classId?: Types.ObjectId; studentId: Types.ObjectId };
+        score: number;
+        maxScore: number;
+      }>([
+        { $match: match },
+        {
+          $group: {
+            _id: { classId: '$classId', studentId: '$studentId' },
+            score: { $sum: '$score' },
+            maxScore: { $sum: '$maxScore' },
+          },
+        },
+      ])
+      .exec();
+  }
+
+  /**
+   * Điểm TB chung, điểm TB và hạng ở từng lớp của một học sinh, trong một lần gọi.
+   * - Quyền và phạm vi lớp như GET /grades/student/:id: GV chỉ thấy, chỉ tính lớp mình dạy.
+   * - Hạng chỉ so các HS đang học trong lớp đã có điểm (LRN-10); bằng điểm thì cùng hạng.
+   *   So bằng average10() để khớp thứ tự của bảng xếp hạng lớp.
+   * - Lớp HS đã rời vẫn có điểm TB, còn rank và classSize là null.
+   */
+  async getStudentSummary(
+    actor: Actor,
+    studentId: string,
+  ): Promise<StudentGradeSummary> {
+    const filter = await this.studentGradeFilter(actor, studentId);
+    const own = toIdString(studentId)!;
+    const taught =
+      actor.role === UserRole.Teacher
+        ? await this.authz.getTaughtClassIds(actor)
+        : null;
+    const [ownSums, enrolled] = await Promise.all([
+      this.sumGrades(filter),
+      this.authz.getEnrolledClassIds(own),
+    ]);
+    const current = [...enrolled].filter((id) => !taught || taught.has(id));
+
+    const classes = await this.classModel
+      .find({ _id: { $in: current.map((id) => new Types.ObjectId(id)) } })
+      .select('studentIds')
+      .lean<Array<{ _id: Types.ObjectId; studentIds?: unknown[] }>>()
+      .exec();
+    const memberIds = [
+      ...new Set(
+        classes
+          .flatMap((c) => c.studentIds ?? [])
+          .map((s) => toIdString(s))
+          .filter((s): s is string => !!s),
+      ),
+    ].map((id) => new Types.ObjectId(id));
+    const [existing, classSums] = await Promise.all([
+      // Bỏ tài khoản đã xoá mà id còn trong lớp, như sĩ số ở danh sách lớp.
+      this.userModel.distinct('_id', { _id: { $in: memberIds } }).exec(),
+      this.sumGrades({
+        classId: { $in: classes.map((c) => c._id) },
+        studentId: { $in: memberIds },
+      }),
+    ]);
+    const existingIds = new Set(existing.map((id) => toIdString(id)));
+
+    const membersOf = new Map(
+      classes.map((c) => [
+        c._id.toString(),
+        new Set(
+          (c.studentIds ?? [])
+            .map((s) => toIdString(s))
+            .filter((s): s is string => !!s && existingIds.has(s)),
+        ),
+      ]),
+    );
+    const ownIn = new Map(
+      ownSums.map((s) => [toIdString(s._id.classId) ?? '', s]),
+    );
+    const classIds = [...new Set([...membersOf.keys(), ...ownIn.keys()])]
+      .filter((id) => id !== '')
+      .sort();
+
+    return {
+      ...gradeAverage(
+        ownSums.reduce((sum, s) => sum + s.score, 0),
+        ownSums.reduce((sum, s) => sum + s.maxScore, 0),
+      ),
+      byClass: classIds.map((classId) => {
+        const mine = ownIn.get(classId);
+        const members = membersOf.get(classId);
+        const average10 = mine
+          ? gradeAverage(mine.score, mine.maxScore).average10
+          : null;
+        let rank: number | null = null;
+        if (members && mine && average10 !== null) {
+          const myScore = this.average10([mine]);
+          rank =
+            1 +
+            classSums.filter(
+              (s) =>
+                toIdString(s._id.classId) === classId &&
+                members.has(s._id.studentId.toString()) &&
+                this.average10([s]) > myScore,
+            ).length;
+        }
+        return { classId, average10, rank, classSize: members?.size ?? null };
+      }),
     };
   }
 

@@ -140,6 +140,18 @@ export class GradesController {
     return this.gradesService.getStudentStats(actor, studentId);
   }
 
+  @Get('student/:studentId/summary')
+  @Roles(...ALL_ROLES)
+  @ApiOperation({
+    summary: 'Điểm trung bình chung, điểm trung bình và hạng từng lớp của học sinh',
+  })
+  getStudentSummary(
+    @CurrentActor() actor: Actor,
+    @Param('studentId') studentId: string,
+  ) {
+    return this.gradesService.getStudentSummary(actor, studentId);
+  }
+
   @Get('class/:classId/ranking')
   @Roles(...ALL_ROLES)
   @ApiOperation({ summary: 'Xếp hạng học sinh trong lớp theo điểm TB' })
