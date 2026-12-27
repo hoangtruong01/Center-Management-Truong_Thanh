@@ -16,6 +16,7 @@ import { useScheduleStore } from "./schedule-store";
 import { useSessionsStore } from "./sessions-store";
 import { useUsersStore } from "./users-store";
 import { useOfflineAttendanceStore } from "../offline/attendance-queue";
+import { clearKeptSheets } from "../attendance/sheet-rows";
 import { clearSavedCopies } from "../offline/saved-copy-status";
 import { usePendingPaymentsStore } from "../payments/pending-payments";
 
@@ -73,6 +74,7 @@ export function resetSessionStores() {
 
   // Copies of the timetable, fees and grades kept for offline reading
   void clearSavedCopies();
+  clearKeptSheets();
 
   useOfflineAttendanceStore.getState().unload();
   // Pending PayOS ids stay on disk for that account, checked after next login

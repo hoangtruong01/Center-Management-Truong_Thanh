@@ -94,6 +94,8 @@ export interface TimetableItem {
   sessionTitle?: string;
   sessionType?: string;
   isIrregular?: boolean;
+  /** Lesson given in someone else's class ("Dạy thay"). */
+  isSubstitute?: boolean;
   /** Session status from the server: "pending" (waiting for admin), "approved", "cancelled". */
   sessionStatus?: string;
   /** Fixed slot whose lesson was cancelled (shown "Nghỉ · <lý do>"). */

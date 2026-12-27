@@ -28,6 +28,8 @@ export interface AttendanceRecordRow {
   studentId: string;
   name: string;
   email: string;
+  /** Student code, shown instead of the email (substitute lesson). */
+  code?: string;
   status: AttendanceStatus | null;
   /** The server's automatic absence (not marked by a teacher yet). */
   auto?: boolean;
@@ -81,7 +83,7 @@ export default function AttendanceModal({
               <Text style={styles.autoAbsentText}>{autoLabel}</Text>
             </View>
           ) : (
-            <Text style={styles.attendanceStudentEmail}>{record.email}</Text>
+            <Text style={styles.attendanceStudentEmail}>{record.code || record.email}</Text>
           )}
         </View>
       </View>

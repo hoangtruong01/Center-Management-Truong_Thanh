@@ -66,6 +66,20 @@ export const toHHMM = (value: string | Date): string => {
   return normalizeHHMM(`${d.getHours()}:${d.getMinutes()}`);
 };
 
+/** Sessions starting on that day, each one once (it can be in two lists, one of them saved earlier). */
+export function dayOf(date: Date, sessions: any[] | null | undefined): any[] {
+  const dayKey = localDateKey(date);
+  const seen = new Set<string>();
+  return (sessions ?? []).filter((s) => {
+    const start = new Date(s?.startTime);
+    if (Number.isNaN(start.getTime()) || localDateKey(start) !== dayKey) return false;
+    const id = refId(s._id);
+    if (id && seen.has(id)) return false;
+    if (id) seen.add(id);
+    return true;
+  });
+}
+
 export function matchDay<C extends ClassLike>(
   date: Date,
   classes: C[],
@@ -73,18 +87,7 @@ export function matchDay<C extends ClassLike>(
   /** Students and parents: a session waiting for approval may not take place. */
   { hidePending = false }: { hidePending?: boolean } = {},
 ): DayPlan<C> {
-  const dayKey = localDateKey(date);
-  const seen = new Set<string>();
-  const day = (sessions ?? []).filter((s) => {
-    const start = new Date(s?.startTime);
-    if (Number.isNaN(start.getTime()) || localDateKey(start) !== dayKey) return false;
-    if (hidePending && statusOf(s) === "pending") return false;
-    // The same session can be in two lists (one of them saved earlier)
-    const id = refId(s._id);
-    if (id && seen.has(id)) return false;
-    if (id) seen.add(id);
-    return true;
-  });
+  const day = dayOf(date, sessions).filter((s) => !(hidePending && statusOf(s) === "pending"));
 
   const slots: MatchedSlot<C>[] = classes.flatMap((cls) =>
     (cls.schedule ?? [])
@@ -139,6 +142,18 @@ export function matchDay<C extends ClassLike>(
   );
   return { slots, extras };
 }
+
+/** What a session with its own row shows. */
+export const extraFields = (session: any) => ({
+  startTime: toHHMM(session.startTime),
+  endTime: toHHMM(session.endTime),
+  room: session.room as string | undefined,
+  sessionId: refId(session._id),
+  sessionTitle: session.title as string | undefined,
+  sessionType: session.type as string | undefined,
+  isIrregular: true,
+  sessionStatus: session.status as string | undefined,
+});
 
 /** What a paired slot shows: time and room of the real session, "Nghỉ" or "Chờ duyệt". */
 export function slotFields({ slot, session, movedAway }: MatchedSlot<unknown>) {

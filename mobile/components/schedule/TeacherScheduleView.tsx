@@ -235,7 +235,7 @@ export default function TeacherScheduleView({
                 classData?.studentIds?.length ||
                 0;
               // A cancelled lesson ("Nghỉ") is never open for attendance.
-              const isOff = !!item.isCancelledSlot;
+              const isOff = !!item.isCancelledSlot || item.sessionStatus === "cancelled";
               const canAttend =
                 !isOff &&
                 isWithinClassTime(selectedDate, item.startTime, item.endTime);
@@ -314,14 +314,15 @@ export default function TeacherScheduleView({
 
                     {/* Class info */}
                     <View style={styles.classInfoRow}>
+                      {/* Someone else's class: its number of students is not known here */}
                       <View style={styles.detailItem}>
                         <Ionicons
-                          name="people-outline"
+                          name={item.isSubstitute ? "swap-horizontal" : "people-outline"}
                           size={12}
-                          color="#6B7280"
+                          color={item.isSubstitute ? "#92400E" : "#6B7280"}
                         />
-                        <Text style={styles.detailText}>
-                          {studentCount} học sinh
+                        <Text style={[styles.detailText, item.isSubstitute && substituteText]}>
+                          {item.isSubstitute ? "Dạy thay" : `${studentCount} học sinh`}
                         </Text>
                       </View>
                       {item.room && (
@@ -377,6 +378,8 @@ export default function TeacherScheduleView({
     </SafeAreaView>
   );
 }
+
+const substituteText = { color: "#92400E", fontWeight: "700" } as const;
 
 const makeupButton = StyleSheet.create({
   button: {
