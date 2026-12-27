@@ -127,6 +127,44 @@ export default function LeaderboardScreen() {
 
   const displayData = getCurrentData();
 
+  // The size and the place follow the order of the rows; the number, the crown
+  // and the colours follow the server's rank (equal results share one).
+  const renderPodiumPlace = (item: (typeof displayData)[number], place: 1 | 2 | 3) => {
+    const isFirst = place === 1;
+    const rankColor = rankColors[item.rank as 1 | 2 | 3]?.[0] ?? rankColors[3][0];
+    const baseHeight = { 1: styles.podiumBase1, 2: styles.podiumBase2, 3: styles.podiumBase3 }[place];
+    return (
+      <View style={[styles.podiumItem, isFirst && styles.podiumItemFirst]}>
+        {item.rank === 1 && (
+          <View style={styles.crownIcon}>
+            <Text style={{ fontSize: 24 }}>👑</Text>
+          </View>
+        )}
+        <View style={styles.podiumAvatarContainer}>
+          <View
+            style={[
+              styles.podiumAvatarCircle,
+              isFirst && styles.podiumAvatarCircleFirst,
+              { borderColor: rankColor },
+            ]}
+          >
+            <Text style={isFirst ? styles.podiumAvatarTextFirst : styles.podiumAvatarText}>
+              {item.avatar}
+            </Text>
+          </View>
+          <View style={[styles.podiumRankBadge, { backgroundColor: rankColor }]}>
+            <Text style={styles.podiumRankText}>{item.rank}</Text>
+          </View>
+        </View>
+        <Text style={isFirst ? styles.podiumNameFirst : styles.podiumName} numberOfLines={1}>
+          {item.name || "-"}
+        </Text>
+        <Text style={isFirst ? styles.podiumMetricFirst : styles.podiumMetric}>{item.metric}</Text>
+        <View style={[styles.podiumBase, baseHeight, { backgroundColor: rankColor }]} />
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={["left", "right"]}>
       {/* Branch Picker Modal - outside ScrollView for proper rendering */}
@@ -263,102 +301,9 @@ export default function LeaderboardScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>🏆 Top 3 xuất sắc</Text>
             <View style={styles.podiumContainer}>
-              {/* 2nd Place */}
-              <View style={styles.podiumItem}>
-                <View style={styles.podiumAvatarContainer}>
-                  <View
-                    style={[
-                      styles.podiumAvatarCircle,
-                      { borderColor: "#C0C0C0" },
-                    ]}
-                  >
-                    <Text style={styles.podiumAvatarText}>
-                      {displayData[1]?.avatar || "?"}
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.podiumRankBadge,
-                      { backgroundColor: "#C0C0C0" },
-                    ]}
-                  >
-                    <Text style={styles.podiumRankText}>2</Text>
-                  </View>
-                </View>
-                <Text style={styles.podiumName} numberOfLines={1}>
-                  {displayData[1]?.name || "-"}
-                </Text>
-                <Text style={styles.podiumMetric}>
-                  {displayData[1]?.metric || "-"}
-                </Text>
-                <View style={[styles.podiumBase, styles.podiumBase2]} />
-              </View>
-
-              {/* 1st Place */}
-              <View style={[styles.podiumItem, styles.podiumItemFirst]}>
-                <View style={styles.crownIcon}>
-                  <Text style={{ fontSize: 24 }}>👑</Text>
-                </View>
-                <View style={styles.podiumAvatarContainer}>
-                  <View
-                    style={[
-                      styles.podiumAvatarCircle,
-                      styles.podiumAvatarCircleFirst,
-                      { borderColor: "#FFD700" },
-                    ]}
-                  >
-                    <Text style={styles.podiumAvatarTextFirst}>
-                      {displayData[0]?.avatar || "?"}
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.podiumRankBadge,
-                      { backgroundColor: "#FFD700" },
-                    ]}
-                  >
-                    <Text style={styles.podiumRankText}>1</Text>
-                  </View>
-                </View>
-                <Text style={styles.podiumNameFirst} numberOfLines={1}>
-                  {displayData[0]?.name || "-"}
-                </Text>
-                <Text style={styles.podiumMetricFirst}>
-                  {displayData[0]?.metric || "-"}
-                </Text>
-                <View style={[styles.podiumBase, styles.podiumBase1]} />
-              </View>
-
-              {/* 3rd Place */}
-              <View style={styles.podiumItem}>
-                <View style={styles.podiumAvatarContainer}>
-                  <View
-                    style={[
-                      styles.podiumAvatarCircle,
-                      { borderColor: "#CD7F32" },
-                    ]}
-                  >
-                    <Text style={styles.podiumAvatarText}>
-                      {displayData[2]?.avatar || "?"}
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.podiumRankBadge,
-                      { backgroundColor: "#CD7F32" },
-                    ]}
-                  >
-                    <Text style={styles.podiumRankText}>3</Text>
-                  </View>
-                </View>
-                <Text style={styles.podiumName} numberOfLines={1}>
-                  {displayData[2]?.name || "-"}
-                </Text>
-                <Text style={styles.podiumMetric}>
-                  {displayData[2]?.metric || "-"}
-                </Text>
-                <View style={[styles.podiumBase, styles.podiumBase3]} />
-              </View>
+              {renderPodiumPlace(displayData[1], 2)}
+              {renderPodiumPlace(displayData[0], 1)}
+              {renderPodiumPlace(displayData[2], 3)}
             </View>
           </View>
         )}
@@ -722,15 +667,12 @@ const styles = StyleSheet.create({
   },
   podiumBase1: {
     height: 60,
-    backgroundColor: "#FFD700",
   },
   podiumBase2: {
     height: 40,
-    backgroundColor: "#C0C0C0",
   },
   podiumBase3: {
     height: 30,
-    backgroundColor: "#CD7F32",
   },
   // Ranking List
   rankingList: {
