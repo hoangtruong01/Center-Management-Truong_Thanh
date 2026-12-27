@@ -164,6 +164,17 @@ test("no emoji left in the app: every icon is drawn", () => {
   assert.deepEqual(left, []);
 });
 
+// Screens already moved to lib/theme/colors.ts; add the next ones here. Black is for shadows.
+const MOVED = [
+  "app/(tabs)/payments.tsx", "components/PaymentModal.tsx", "components/SavedCopyNote.tsx",
+];
+test("moved screens write no colour codes of their own", () => {
+  const left = MOVED.flatMap((f) =>
+    read(f).split("\n").flatMap((line, i) => (/#[0-9a-f]{3,8}\b/i.test(line) && !/shadowColor: "#000"/.test(line) ? [`${f}:${i + 1} ${line.trim()}`] : [])),
+  );
+  assert.deepEqual(left, []);
+});
+
 test("IconText: the text's margins move to the row, the icon takes the text's colour", () => {
   const { IconText } = load("components/ui/IconText.tsx", {
     "react-native": { View: "View", Text: "Text", StyleSheet: { create: (x) => x, flatten: (x) => Object.assign({}, ...[x].flat(9).filter(Boolean)) } },

@@ -26,6 +26,8 @@ export const colors = {
   ink: "#232B3D",
   muted: "#5B6478",
   page: "#F4F6F9",
+  /** Border and divider. */
+  line: "#E3E8F0",
   white: "#FFFFFF",
 } as const;
 
