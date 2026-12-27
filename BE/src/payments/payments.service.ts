@@ -35,13 +35,16 @@ import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import { PaymentGatewayFactory } from './gateways/gateway.factory';
 import { PayosGateway, PayosWebhook } from './gateways/payos.gateway';
 import type { PaymentResult } from './gateways/payment.gateway';
+import { ListMyPaymentsDto } from './dto/list-my-payments.dto';
+import { Page, paginate } from '../common/pagination/page-query';
+import { searchIn } from '../common/pagination/search';
+import { vnDateRangeFilter } from '../common/vn-date-range';
 import { ChatGateway } from '../chat/chat.gateway';
 import { UserRole } from '../common/enums/role.enum';
 import { AccessPolicyService } from '../common/authz/access-policy.service';
 import { ActorSource, toActor } from '../common/authz/actor';
 import { sameId, toIdString } from '../common/authz/id.util';
 import { NotificationsService } from '../notifications/notifications.service';
-import { vnDayRange } from '../utils/vn-time';
 import { RevenueService, RevenueByMethod } from '../finance/revenue.service';
 
 interface PayosReturnQuery {
@@ -1422,13 +1425,11 @@ export class PaymentsService {
 
   // ==================== COMMON ====================
 
-  async findByStudent(studentId: string): Promise<Payment[]> {
-    return this.paymentModel
-      .find({ studentId: new Types.ObjectId(studentId) })
-      .sort({ createdAt: -1 });
-  }
-
-  async findByUser(userId: string, userRole: string): Promise<Payment[]> {
+  /** Giao dịch của học sinh; phụ huynh thì của mình trả hoặc trả cho con. */
+  private async ownFilter(
+    userId: string,
+    userRole: string,
+  ): Promise<FilterQuery<PaymentDocument>> {
     if (userRole === UserRole.Parent) {
       const childIds = await this.getChildIdsOfParent(userId);
 
@@ -1436,19 +1437,36 @@ export class PaymentsService {
         .filter((id) => Types.ObjectId.isValid(id))
         .map((id) => new Types.ObjectId(id));
 
-      return this.paymentModel
-        .find({
-          $or: [
-            { paidBy: new Types.ObjectId(userId) },
-            ...(studentObjectIds.length > 0
-              ? [{ studentId: { $in: studentObjectIds } }]
-              : []),
-          ],
-        })
-        .sort({ createdAt: -1 });
+      return {
+        $or: [
+          { paidBy: new Types.ObjectId(userId) },
+          ...(studentObjectIds.length > 0
+            ? [{ studentId: { $in: studentObjectIds } }]
+            : []),
+        ],
+      };
     }
 
-    return this.findByStudent(userId);
+    return { studentId: new Types.ObjectId(userId) };
+  }
+
+  async findByUser(userId: string, userRole: string): Promise<Payment[]> {
+    return this.paymentModel
+      .find(await this.ownFilter(userId, userRole))
+      .sort({ createdAt: -1 });
+  }
+
+  async findPageByUser(
+    userId: string,
+    userRole: string,
+    query: ListMyPaymentsDto,
+  ): Promise<Page<Payment>> {
+    return paginate(
+      this.paymentModel
+        .find(await this.ownFilter(userId, userRole))
+        .and([searchIn(query.q, ['subjectName', 'branchName'])]),
+      query,
+    );
   }
 
   /**
@@ -1458,29 +1476,7 @@ export class PaymentsService {
   async getAllPayments(
     query: { from?: string; to?: string; limit?: number } = {},
   ): Promise<Payment[]> {
-    // Ngày không có thật (VD 2026-02-30) → 400, không để tràn sang ngày khác hay lỗi 500.
-    const dayOf = (value: string) => {
-      let range: ReturnType<typeof vnDayRange> | null = null;
-      try {
-        range = vnDayRange(`${value}T12:00:00+07:00`);
-      } catch {
-        range = null;
-      }
-      if (!range || range.dateKey !== value) {
-        throw new BadRequestException(`Ngày không hợp lệ: ${value}`);
-      }
-      return range;
-    };
-    const createdAt: { $gte?: Date; $lte?: Date } = {};
-    if (query.from) createdAt.$gte = dayOf(query.from).start;
-    if (query.to) createdAt.$lte = dayOf(query.to).end;
-    if (
-      createdAt.$gte &&
-      createdAt.$lte &&
-      createdAt.$gte.getTime() > createdAt.$lte.getTime()
-    ) {
-      throw new BadRequestException('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc');
-    }
+    const createdAt = vnDateRangeFilter(query);
     const filter: FilterQuery<PaymentDocument> =
       Object.keys(createdAt).length > 0 ? { createdAt } : {};
     const find = this.paymentModel

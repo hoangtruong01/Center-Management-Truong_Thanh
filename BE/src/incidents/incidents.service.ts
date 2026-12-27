@@ -8,6 +8,9 @@ import {
 } from './schemas/incident.schema';
 import { CreateIncidentDto } from './dto/create-incident.dto';
 import { UpdateIncidentDto } from './dto/update-incident.dto';
+import { ListIncidentsDto } from './dto/list-incidents.dto';
+import { Page, paginate } from '../common/pagination/page-query';
+import { searchIn } from '../common/pagination/search';
 import { UserDocument } from '../users/schemas/user.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { INCIDENT_KEY_PREFIX, INCIDENT_UPDATE_KEY_PREFIX } from '../push/push.service';
@@ -92,7 +95,7 @@ export class IncidentsService {
     }
   }
 
-  async findAll(filters?: FindAllFilters): Promise<Incident[]> {
+  private listQuery(filters?: FindAllFilters) {
     const query: any = {};
 
     if (filters?.status) {
@@ -111,9 +114,20 @@ export class IncidentsService {
     return this.incidentModel
       .find(query)
       .populate('reporterId', 'name email role')
-      .populate('resolvedBy', 'name email')
-      .sort({ createdAt: -1 })
-      .exec();
+      .populate('resolvedBy', 'name email');
+  }
+
+  async findAll(filters?: FindAllFilters): Promise<Incident[]> {
+    return this.listQuery(filters).sort({ createdAt: -1 }).exec();
+  }
+
+  async findPage(query: ListIncidentsDto): Promise<Page<Incident>> {
+    return paginate(
+      this.listQuery(query).and([
+        searchIn(query.q, ['reporterName', 'reporterEmail', 'description']),
+      ]),
+      query,
+    );
   }
 
   /** Sự cố của chính người gọi. resolvedBy chỉ kèm tên (app hiện "bởi <tên>"), không lộ email admin. */

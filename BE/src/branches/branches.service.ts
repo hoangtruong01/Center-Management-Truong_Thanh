@@ -9,6 +9,9 @@ import { Connection, Model } from 'mongoose';
 import { Branch, BranchDocument } from './schemas/branch.schema';
 import { CreateBranchDto } from './dto/create-branch.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
+import { ListBranchesDto } from './dto/list-branches.dto';
+import { paginate } from '../common/pagination/page-query';
+import { searchIn } from '../common/pagination/search';
 import { idVariants, isObjectIdString } from '../common/authz';
 import { User } from '../users/schemas/user.schema';
 import { ClassEntity } from '../classes/schemas/class.schema';
@@ -60,6 +63,13 @@ export class BranchesService {
 
   findAll() {
     return this.branchModel.find().exec();
+  }
+
+  findPage(query: ListBranchesDto) {
+    return paginate(
+      this.branchModel.find(searchIn(query.q, ['name', 'address'])),
+      query,
+    );
   }
 
   async findOne(id: string) {

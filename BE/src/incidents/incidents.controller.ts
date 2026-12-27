@@ -13,6 +13,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IncidentsService } from './incidents.service';
 import { CreateIncidentDto } from './dto/create-incident.dto';
 import { UpdateIncidentDto } from './dto/update-incident.dto';
+import { ListIncidentsDto } from './dto/list-incidents.dto';
+import { PagedQuery } from '../common/pagination/page-query';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -46,10 +48,12 @@ export class IncidentsController {
   @Get()
   @Roles(UserRole.Admin)
   findAll(
+    @PagedQuery(ListIncidentsDto) paged: ListIncidentsDto | undefined,
     @Query('status') status?: IncidentStatus,
     @Query('type') type?: string,
     @Query('reporterId') reporterId?: string,
   ) {
+    if (paged) return this.incidentsService.findPage(paged);
     return this.incidentsService.findAll({ status, type, reporterId });
   }
 

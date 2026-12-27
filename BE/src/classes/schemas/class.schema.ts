@@ -127,6 +127,10 @@ export const ClassSchema = SchemaFactory.createForClass(ClassEntity);
 // Lớp của một học sinh: kiểm trùng lịch, quyền xem (CLS-03).
 ClassSchema.index({ studentIds: 1 });
 
+// Danh sách lớp theo giáo viên, theo cơ sở (CLS-08).
+ClassSchema.index({ teacherId: 1 });
+ClassSchema.index({ branchId: 1, status: 1 });
+
 // Danh sách đã lưu trữ.
 ClassSchema.index(
   { archivedAt: 1 },

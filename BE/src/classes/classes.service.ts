@@ -5,7 +5,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { FilterQuery, Model, Types } from 'mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ClassEntity, ClassDocument } from './schemas/class.schema';
 import { exactEnrollment } from './enrollment-dates';
@@ -30,6 +30,10 @@ import {
 } from './schedule-conflicts';
 import { CreateClassDto } from './dto/create-class.dto';
 import { UpdateClassDto } from './dto/update-class.dto';
+import { ListClassesDto } from './dto/list-classes.dto';
+import { Page, emptyPage, paginate } from '../common/pagination/page-query';
+import { searchIn, searchPattern } from '../common/pagination/search';
+import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import {
   ArchiveListQuery,
   NOT_ARCHIVED,
@@ -87,6 +91,11 @@ export interface AddStudentsResult {
   rejected: RejectedStudent[];
 }
 
+/** Lớp trong danh sách theo trang: số học sinh thay cho danh sách học sinh. */
+export type ClassListItem = Omit<ClassEntity, 'studentIds'> & {
+  studentCount: number;
+};
+
 type ScheduleConflictResult = {
   hasConflict: boolean;
   conflictingClasses: string[];
@@ -104,6 +113,8 @@ export class ClassesService {
     private readonly sessionModel: Model<SessionDocument>,
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
+    @InjectModel(Branch.name)
+    private readonly branchModel: Model<BranchDocument>,
     private readonly authz: AccessPolicyService,
   ) {}
 
@@ -173,60 +184,111 @@ export class ClassesService {
 
   // ---------- Đọc theo quyền người gọi (SEC-04) ----------
 
-  /** Admin: tất cả; GV: lớp mình dạy; HS: lớp mình học; PH: rỗng (dùng ?studentId=). */
-  async findAllForActor(
-    actor: Actor,
-    archive?: ArchiveListQuery,
-  ): Promise<ClassEntity[]> {
-    let ids: ReadonlySet<string>;
+  /** GV: lớp mình dạy; HS: lớp mình học; PH: rỗng (dùng ?studentId=). */
+  private async ownClassIds(actor: Actor): Promise<string[]> {
     switch (actor.role) {
-      case UserRole.Admin:
-        return this.classModel
-          .find(archiveFilter(archive))
-          .populate(FULL_POPULATE)
-          .exec();
       case UserRole.Teacher:
-        ids = await this.authz.getTaughtClassIds(actor);
-        break;
+        return [...(await this.authz.getTaughtClassIds(actor))];
       case UserRole.Student:
-        ids = await this.authz.getEnrolledClassIds(actor.id);
-        break;
+        return [...(await this.authz.getEnrolledClassIds(actor.id))];
       default:
         return [];
     }
-    if (ids.size === 0) return [];
-    return this.classModel
-      .find({
-        _id: { $in: [...ids].map((id) => new Types.ObjectId(id)) },
-        ...NOT_ARCHIVED,
-      })
-      .populate(this.populateFor(actor))
-      .exec();
   }
 
   /** Lớp của một học sinh: người xem phải xem được HS đó; GV chỉ thấy lớp mình dạy. */
-  async findByStudentForActor(
+  private async classIdsOfStudent(
     actor: Actor,
     studentId: string,
-    archive?: ArchiveListQuery,
-  ): Promise<ClassEntity[]> {
+  ): Promise<string[]> {
     if (!isObjectIdString(studentId)) {
       throw new NotFoundException(NOT_FOUND_MESSAGE);
     }
     await this.authz.assertCanViewStudent(actor, studentId);
-    let ids = [...(await this.authz.getEnrolledClassIds(studentId))];
-    if (actor.role === UserRole.Teacher) {
-      const taught = await this.authz.getTaughtClassIds(actor);
-      ids = ids.filter((id) => taught.has(id));
-    }
-    if (ids.length === 0) return [];
+    const ids = [...(await this.authz.getEnrolledClassIds(studentId))];
+    if (actor.role !== UserRole.Teacher) return ids;
+    const taught = await this.authz.getTaughtClassIds(actor);
+    return ids.filter((id) => taught.has(id));
+  }
+
+  /** Các lớp người gọi được xem, dùng chung cho cả hai cách gọi; `null` = không có lớp nào. */
+  private async visibleFilter(
+    actor: Actor,
+    query: { studentId?: string } & ArchiveListQuery,
+  ): Promise<FilterQuery<ClassDocument> | null> {
+    const isAdmin = this.authz.isAdmin(actor);
+    const archived = archiveFilter(isAdmin ? query : undefined);
+    if (isAdmin && !query.studentId) return archived;
+    const ids = query.studentId
+      ? await this.classIdsOfStudent(actor, query.studentId)
+      : await this.ownClassIds(actor);
+    if (ids.length === 0) return null;
+    return {
+      _id: { $in: ids.map((id) => new Types.ObjectId(id)) },
+      ...archived,
+    };
+  }
+
+  async findForActor(
+    actor: Actor,
+    query: { studentId?: string } & ArchiveListQuery,
+  ): Promise<ClassEntity[]> {
+    const visible = await this.visibleFilter(actor, query);
+    if (!visible) return [];
     return this.classModel
-      .find({
-        _id: { $in: ids.map((id) => new Types.ObjectId(id)) },
-        ...archiveFilter(this.authz.isAdmin(actor) ? archive : undefined),
-      })
+      .find(visible)
       .populate(this.populateFor(actor))
       .exec();
+  }
+
+  async findPageForActor(
+    actor: Actor,
+    query: ListClassesDto,
+  ): Promise<Page<ClassListItem>> {
+    const visible = await this.visibleFilter(actor, query);
+    if (!visible) return emptyPage(query);
+    const { branchId, teacherId, status } = query;
+    const page = await paginate(
+      this.classModel
+        .find(visible)
+        .and([
+          branchId ? { branchId } : {},
+          teacherId ? { teacherId } : {},
+          status ? { status } : {},
+          await this.searchFilter(query.q),
+        ])
+        .populate(
+          // studentIds: chỉ để đếm, bỏ được tài khoản đã xoá mà id còn trong lớp.
+          this.populateFor(actor).map((p) =>
+            p.path === 'studentIds' ? { ...p, select: '_id' } : p,
+          ),
+        ),
+      query,
+    );
+    return {
+      ...page,
+      items: page.items.map((cls) => {
+        const { studentIds, ...rest } = cls.toObject();
+        return { ...rest, studentCount: studentIds.length };
+      }),
+    };
+  }
+
+  /** Tìm theo tên lớp, môn, tên giáo viên, tên cơ sở. */
+  private async searchFilter(q?: string): Promise<FilterQuery<ClassDocument>> {
+    const name = searchPattern(q);
+    if (!name) return {};
+    const [teacherIds, branchIds] = await Promise.all([
+      this.userModel.distinct('_id', { role: UserRole.Teacher, name }).exec(),
+      this.branchModel.distinct('_id', { name }).exec(),
+    ]);
+    return {
+      $or: [
+        searchIn(q, ['name', 'subject']),
+        { teacherId: { $in: teacherIds } },
+        { branchId: { $in: branchIds } },
+      ],
+    };
   }
 
   /** Chi tiết lớp: chỉ thành viên lớp (admin, GV của lớp, HS trong lớp, PH có con trong lớp). */

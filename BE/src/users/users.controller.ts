@@ -18,6 +18,8 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { ListUsersDto } from './dto/list-users.dto';
+import { PagedQuery } from '../common/pagination/page-query';
 import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -95,6 +97,7 @@ export class UsersController {
   @Get()
   @Roles(UserRole.Admin)
   findAll(
+    @PagedQuery(ListUsersDto) paged: ListUsersDto | undefined,
     @Query('role') role?: UserRole,
     @Query('status') status?: string,
     @Query('branchId') branchId?: string,
@@ -102,6 +105,7 @@ export class UsersController {
     @Query('includeArchived') includeArchived?: string,
     @Query('archivedOnly') archivedOnly?: string,
   ) {
+    if (paged) return this.usersService.findPage(paged);
     return this.usersService.findAll({
       role,
       status,

@@ -206,6 +206,8 @@ SessionSchema.index(
   },
 );
 SessionSchema.index({ classId: 1, startTime: 1 });
+// Buổi của một giáo viên theo thời gian (CLS-08).
+SessionSchema.index({ teacherId: 1, startTime: 1 });
 // Cron điểm danh: buổi đã duyệt vừa kết thúc (ATT-03).
 SessionSchema.index({ status: 1, endTime: 1 });
 /** Mỗi ô chỉ có 1 buổi nghỉ cho mỗi buổi đã dời, kể cả khi dời song song. */

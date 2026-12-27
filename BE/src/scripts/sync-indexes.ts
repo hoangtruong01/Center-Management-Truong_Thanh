@@ -3,7 +3,8 @@
  *
  *   npm run db:indexes                     # model đổi index ở Đợt 1 (Session, Attendance, Notification, Payment)
  *                                          # Đợt 3 (ClassPaymentRequest, InviteToken), Đợt 4 (ApprovalRequest, User, ClassEntity, Grade, Submission),
- *                                          # Đợt 5 (Notification: danh sách theo con trỏ)
+ *                                          # Đợt 5 (Notification: danh sách theo con trỏ),
+ *                                          # Đợt 6 (User, ClassEntity, Session: danh sách theo trang)
  *   npm run db:indexes -- --all            # MỌI model (dùng cho database mới, còn trống)
  *   npm run db:indexes -- --check [--all]  # chỉ liệt kê index còn thiếu, không tạo
  *
@@ -151,7 +152,7 @@ export const INDEX_TARGETS: Target[] = [
       },
     ],
   },
-  // Đợt 4 (DAT-03): index danh sách đã lưu trữ.
+  // Đợt 4 (DAT-03): index danh sách đã lưu trữ. Đợt 6 (CLS-08): index danh sách theo trang.
   { modelName: 'User', schema: UserSchema, uniqueChecks: [] },
   { modelName: 'ClassEntity', schema: ClassSchema, uniqueChecks: [] },
   // Đợt 4 (DAT-05): chạy grades:dedupe và submissions:dedupe trước.
