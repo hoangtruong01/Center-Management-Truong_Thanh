@@ -143,6 +143,15 @@ test("home screen: no average worked out, no /rank call", () => {
   for (const old of ["totalMax", "getStudentRankInClass", "getMyGrades"]) assert.ok(!src.includes(old), old);
 });
 
+test("the two grade screens read the same average", () => {
+  for (const f of ["app/grades/index.tsx", "app/grades/[id].tsx"]) {
+    const src = fs.readFileSync(path.join(ROOT, f), "utf8");
+    assert.ok(src.includes("loadStudentGrades(targetStudentId)"), f);
+    assert.ok(src.includes("averageText("), f);
+    assert.ok(!src.includes("totalMax"), f);
+  }
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     try { await fn(); passed++; console.log("ok  ", name); }

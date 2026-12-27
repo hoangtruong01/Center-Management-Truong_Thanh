@@ -11,7 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, router } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import SavedCopyNote from "@/components/SavedCopyNote";
 import { goBack } from "@/lib/navigation/go-back";
@@ -19,10 +19,16 @@ import { useChildrenStore } from "@/lib/stores/children-store";
 import { formatDateVN } from "@/lib/format/date";
 import { decimalText } from "@/lib/format/numbers";
 import { gradeCategoryLabel, gradeCategoryOf } from "@/lib/grades/category";
-import {
-  gradingService,
-  StudentGradeRecord,
-} from "@/lib/services/grading.service";
+import { averageText, classAverages, loadStudentGrades, type StudentGrades } from "@/lib/grades/summary";
+import { gradeBand } from "@/lib/home/overview";
+import type { StudentGradeRecord } from "@/lib/services/grading.service";
+
+const BAND_COLORS: Record<string, string> = {
+  "Giỏi": "#10B981",
+  "Khá": "#3B82F6",
+  "Trung bình": "#F59E0B",
+  "Yếu": "#EF4444",
+};
 
 export default function GradeDetailScreen() {
   const { id, name } = useLocalSearchParams(); // id is classId
@@ -30,7 +36,8 @@ export default function GradeDetailScreen() {
 
   const { user } = useAuthStore();
   const { selectedChild } = useChildrenStore();
-  const [grades, setGrades] = useState<StudentGradeRecord[]>([]);
+  // null until something could be loaded: the average is then "—", not "Chưa có điểm"
+  const [data, setData] = useState<StudentGrades | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -39,22 +46,28 @@ export default function GradeDetailScreen() {
 
   // Filtered grades for this class
   const classGrades = useMemo(() => {
-    if (!grades.length) return [];
     // Filter by classId
-    return grades.filter((g) => g.classId?._id === id);
-  }, [grades, id]);
+    return (data?.grades ?? []).filter((g) => g.classId?._id === id);
+  }, [data, id]);
+
+  // Only the latest request may update the screen (parent switching child)
+  const requestSeq = useRef(0);
 
   const fetchGrades = useCallback(async () => {
     if (!targetStudentId) return;
+    const requestId = ++requestSeq.current;
     try {
       if (!refreshing) setLoading(true);
-      const data = await gradingService.getMyGrades(targetStudentId);
-      setGrades(data);
+      const next = await loadStudentGrades(targetStudentId);
+      if (requestId !== requestSeq.current) return;
+      setData(next);
     } catch (e) {
       console.error("Failed to fetch grades:", e);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (requestId === requestSeq.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [targetStudentId, refreshing]);
 
@@ -67,39 +80,13 @@ export default function GradeDetailScreen() {
     fetchGrades();
   };
 
-  // Calculate Statistics
+  // Average sent by the server for this class; the band is read from that number
   const stats = useMemo(() => {
-    if (!classGrades.length)
-      return { avg: "--", rank: "--", rankColor: "#6B7280" };
-
-    let totalScore = 0;
-    let totalMax = 0;
-    classGrades.forEach((g) => {
-      totalScore += g.score;
-      totalMax += g.maxScore;
-    });
-
-    let avg = 0;
-    if (totalMax > 0) avg = (totalScore / totalMax) * 10;
-
-    const avgStr = decimalText(avg, 1);
-
-    let rank = "Yếu";
-    let rankColor = "#EF4444"; // Red
-
-    if (avg >= 8) {
-      rank = "Giỏi";
-      rankColor = "#10B981";
-    } else if (avg >= 6.5) {
-      rank = "Khá";
-      rankColor = "#3B82F6";
-    } else if (avg >= 5) {
-      rank = "Trung bình";
-      rankColor = "#F59E0B";
-    }
-
-    return { avg: avgStr, rank, rankColor };
-  }, [classGrades]);
+    const row = data && classAverages(data).find((c) => c.classId === id);
+    const average = !data ? undefined : row ? row.average : null;
+    const band = gradeBand(average);
+    return { average, rank: band ?? "--", rankColor: band ? BAND_COLORS[band] : "#6B7280" };
+  }, [data, id]);
 
   // Group by Category
   const groupedScores = useMemo(() => {
@@ -161,7 +148,9 @@ export default function GradeDetailScreen() {
               <View style={styles.summaryRow}>
                 <View>
                   <Text style={styles.summaryLabel}>Trung bình môn</Text>
-                  <Text style={styles.summaryValue}>{stats.avg}</Text>
+                  <Text style={[styles.summaryValue, stats.average === null && styles.summaryNoGrade]}>
+                    {averageText(stats.average)}
+                  </Text>
                 </View>
                 <View style={styles.rankContainer}>
                   <Text style={styles.rankLabel}>Xếp loại</Text>
@@ -293,6 +282,10 @@ const styles = StyleSheet.create({
     fontSize: 42,
     fontWeight: "bold",
     color: "#FFFFFF",
+  },
+  summaryNoGrade: {
+    fontSize: 22,
+    lineHeight: 50,
   },
   rankContainer: {
     alignItems: "flex-end",
