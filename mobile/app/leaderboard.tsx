@@ -114,17 +114,20 @@ export default function LeaderboardScreen() {
     );
   }
 
+  // Podium: the size and the place follow the order of the rows; the number,
+  // the cup and the colours follow the server's rank (equal results share one).
   // Render score item for podium
   const renderScorePodiumItem = (
     item: (typeof currentScoreData)[0],
-    position: 1 | 2 | 3,
+    place: 1 | 2 | 3,
   ) => {
-    const isFirst = position === 1;
+    const isFirst = place === 1;
+    const { rank } = item;
     const avatarSize = isFirst ? 80 : 64;
     const borderColor =
-      position === 1 ? "#F59E0B" : position === 2 ? "#E5E7EB" : "#FEE2E2";
+      rank === 1 ? "#F59E0B" : rank === 2 ? "#E5E7EB" : "#FEE2E2";
     const badgeColor =
-      position === 1 ? "#F59E0B" : position === 2 ? "#E5E7EB" : "#FCA5A5";
+      rank === 1 ? "#F59E0B" : rank === 2 ? "#E5E7EB" : "#FCA5A5";
 
     return (
       <View
@@ -146,16 +149,16 @@ export default function LeaderboardScreen() {
             </Text>
           </View>
           <View style={[styles.rankBadge, { backgroundColor: badgeColor }]}>
-            {isFirst ? (
+            {rank === 1 ? (
               <Ionicons name="trophy" size={14} color="#FFFFFF" />
             ) : (
               <Text
                 style={[
                   styles.rankText,
-                  position === 3 && { color: "#7F1D1D" },
+                  rank === 3 && { color: "#7F1D1D" },
                 ]}
               >
-                {position}
+                {rank}
               </Text>
             )}
           </View>
@@ -172,7 +175,8 @@ export default function LeaderboardScreen() {
         <Text
           style={[
             styles.podiumScore,
-            isFirst && { fontSize: 18, color: "#D97706" },
+            isFirst && { fontSize: 18 },
+            rank === 1 && { color: "#D97706" },
           ]}
         >
           {fixedOrDash(item.averageScore, 1)} điểm
@@ -190,14 +194,15 @@ export default function LeaderboardScreen() {
   // Render attendance item for podium
   const renderAttendancePodiumItem = (
     item: (typeof currentAttendanceData)[0],
-    position: 1 | 2 | 3,
+    place: 1 | 2 | 3,
   ) => {
-    const isFirst = position === 1;
+    const isFirst = place === 1;
+    const { rank } = item;
     const avatarSize = isFirst ? 80 : 64;
     const borderColor =
-      position === 1 ? "#10B981" : position === 2 ? "#E5E7EB" : "#FEE2E2";
+      rank === 1 ? "#10B981" : rank === 2 ? "#E5E7EB" : "#FEE2E2";
     const badgeColor =
-      position === 1 ? "#10B981" : position === 2 ? "#E5E7EB" : "#FCA5A5";
+      rank === 1 ? "#10B981" : rank === 2 ? "#E5E7EB" : "#FCA5A5";
 
     return (
       <View
@@ -219,16 +224,16 @@ export default function LeaderboardScreen() {
             </Text>
           </View>
           <View style={[styles.rankBadge, { backgroundColor: badgeColor }]}>
-            {isFirst ? (
+            {rank === 1 ? (
               <Ionicons name="trophy" size={14} color="#FFFFFF" />
             ) : (
               <Text
                 style={[
                   styles.rankText,
-                  position === 3 && { color: "#7F1D1D" },
+                  rank === 3 && { color: "#7F1D1D" },
                 ]}
               >
-                {position}
+                {rank}
               </Text>
             )}
           </View>
@@ -372,11 +377,11 @@ export default function LeaderboardScreen() {
           <>
             {currentScoreData.length >= 3 ? (
               <View style={styles.podiumContainer}>
-                {/* Rank 2 */}
+                {/* Row 2 */}
                 {renderScorePodiumItem(currentScoreData[1], 2)}
-                {/* Rank 1 */}
+                {/* Row 1 */}
                 {renderScorePodiumItem(currentScoreData[0], 1)}
-                {/* Rank 3 */}
+                {/* Row 3 */}
                 {renderScorePodiumItem(currentScoreData[2], 3)}
               </View>
             ) : currentScoreData.length === 0 && !error ? (
@@ -429,11 +434,11 @@ export default function LeaderboardScreen() {
           <>
             {currentAttendanceData.length >= 3 ? (
               <View style={styles.podiumContainer}>
-                {/* Rank 2 */}
+                {/* Row 2 */}
                 {renderAttendancePodiumItem(currentAttendanceData[1], 2)}
-                {/* Rank 1 */}
+                {/* Row 1 */}
                 {renderAttendancePodiumItem(currentAttendanceData[0], 1)}
-                {/* Rank 3 */}
+                {/* Row 3 */}
                 {renderAttendancePodiumItem(currentAttendanceData[2], 3)}
               </View>
             ) : currentAttendanceData.length === 0 && !error ? (

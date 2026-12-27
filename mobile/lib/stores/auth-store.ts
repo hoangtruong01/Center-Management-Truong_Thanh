@@ -2,14 +2,18 @@ import { create } from "zustand";
 import api, {
   setAuthData,
   clearAuthData,
+  endSessionOnServer,
   getAuthData,
+  saveAuthUser,
+  savePasswordChanged,
+  saveTokens,
   setSessionListeners,
 } from "@/lib/api";
 import { resetSessionStores } from "./session-reset";
 import socketService from "@/lib/socket";
 import { router } from "expo-router";
 import { serverText } from "@/lib/errors";
-import { unregisterPushToken } from "@/lib/push/push";
+import { forgetPushRegistration, unregisterPushToken } from "@/lib/push/push";
 import {
   loginErrorMessage,
   loginRetryAfter,
@@ -140,7 +144,8 @@ interface AuthState {
   // Actions
   /** scope: vai trò/cơ sở đã chọn; BE từ chối (403) nếu không khớp tài khoản. */
   login: (email: string, password: string, scope?: LoginScope) => Promise<User>;
-  logout: () => Promise<void>;
+  /** endedOnServer: the server has already ended the session (logout-all). */
+  logout: (opts?: { endedOnServer?: boolean }) => Promise<void>;
   /**
    * SEC-03 (3.2): lưu token mới (POST /auth/change-password trả về). Tự đổi mật khẩu
    * thu hồi mọi token cũ, kể cả của máy này.
@@ -216,9 +221,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  logout: async () => {
-    // While the session still exists: stop this phone getting the account's pushes
-    await unregisterPushToken();
+  logout: async ({ endedOnServer = false } = {}) => {
+    // While the session still exists: stop this phone getting the account's
+    // pushes, then end the session on the server.
+    const pushToken = await unregisterPushToken();
+    if (!endedOnServer) await endSessionOnServer(pushToken);
     await clearAuthData();
     resetSessionStores();
     set({
@@ -232,24 +239,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   applyTokens: async (accessToken: string, refreshToken: string) => {
-    const authData = await getAuthData();
-    if (authData?.state) {
-      await setAuthData({
-        state: { ...authData.state, accessToken, refreshToken },
-      });
-    }
+    await saveTokens(accessToken, refreshToken);
     set({ accessToken, refreshToken });
     socketService.updateToken(accessToken);
   },
 
   completePasswordChange: async () => {
     set({ mustChangePassword: false });
-    const authData = await getAuthData();
-    if (authData?.state) {
-      await setAuthData({
-        state: { ...authData.state, mustChangePassword: false },
-      });
-    }
+    await savePasswordChanged();
   },
 
   loadAuthFromStorage: async () => {
@@ -275,17 +272,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   updateUser: (user: User) => {
     set({ user });
-    // Also update in storage
-    getAuthData().then((authData) => {
-      if (authData?.state) {
-        setAuthData({
-          state: {
-            ...authData.state,
-            user,
-          },
-        });
-      }
-    });
+    void saveAuthUser(user);
   },
 
   setError: (error: string | null) => set({ error }),
@@ -300,6 +287,7 @@ setSessionListeners({
   },
   onSessionExpired: (message?: string) => {
     if (!useAuthStore.getState().isAuthenticated) return;
+    void forgetPushRegistration();
     resetSessionStores();
     useAuthStore.setState({
       user: null,

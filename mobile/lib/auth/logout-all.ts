@@ -26,7 +26,7 @@ export const LOGOUT_ALL_ERROR_FALLBACK =
 export interface LogoutAllDeps {
   userId: string;
   isRegisteredFor: (userId: string) => Promise<boolean>;
-  unregisterPush: () => Promise<void>;
+  unregisterPush: () => Promise<unknown>;
   registerPush: (userId: string) => Promise<unknown>;
   postLogoutAll: () => Promise<{ data?: { message?: unknown } } | undefined>;
   logout: () => Promise<void>;

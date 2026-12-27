@@ -12,6 +12,10 @@
 // Data saved by older versions (user inside "auth-storage") is moved on the
 // first read, without logging the person out.
 //
+// Writes go one at a time (DAT-08: the refresh token changes at every refresh).
+// A change that reads the session first sees the newest tokens, so it can never
+// put an older refresh token back over a newer one.
+//
 // Pure module: the two storages are passed in, so it can be tested in Node.
 
 export const SECURE_KEY = "auth-storage";
@@ -45,6 +49,13 @@ const idOf = (user: any): string | null => {
 };
 
 export function createAuthStorage(secure: SecureLike, local: LocalLike) {
+  let queue: Promise<unknown> = Promise.resolve();
+  const oneAtATime = <T>(job: () => Promise<T>): Promise<T> => {
+    const run = queue.then(job);
+    queue = run.catch(() => {});
+    return run;
+  };
+
   const writeUser = async (user: unknown) => {
     if (user) await local.setItem(USER_KEY, JSON.stringify(user));
     else await local.removeItem(USER_KEY);
@@ -56,8 +67,9 @@ export function createAuthStorage(secure: SecureLike, local: LocalLike) {
       JSON.stringify({ state: { ...tokens, userId: idOf(user) } }),
     );
 
-  const get = async (): Promise<AuthData> => {
-    const stored = parse(await secure.getItemAsync(SECURE_KEY));
+  const readTokens = async () => parse(await secure.getItemAsync(SECURE_KEY));
+
+  const open = async (stored: AuthData): Promise<AuthData> => {
     if (!stored?.state) return null;
     const { user: oldUser, userId, ...tokens } = stored.state;
 
@@ -82,15 +94,46 @@ export function createAuthStorage(secure: SecureLike, local: LocalLike) {
     return { state: { ...tokens, user } };
   };
 
-  const set = async (data: AuthData) => {
-    const { user, ...tokens } = data?.state ?? {};
-    await writeUser(user);
-    await writeTokens(tokens, user);
+  const get = async (): Promise<AuthData> => {
+    const stored = await readTokens();
+    // Older version's data is rewritten: not while something else is writing
+    if (stored?.state?.user !== undefined) return oneAtATime(async () => open(await readTokens()));
+    return open(stored);
   };
 
-  const clear = async () => {
-    await Promise.allSettled([secure.deleteItemAsync(SECURE_KEY), local.removeItem(USER_KEY)]);
-  };
+  /** Sign-in: the whole session. */
+  const set = (data: AuthData) =>
+    oneAtATime(async () => {
+      const { user, ...tokens } = data?.state ?? {};
+      await writeUser(user);
+      await writeTokens(tokens, user);
+    });
 
-  return { get, set, clear };
+  /**
+   * Changes some fields kept with the tokens; the others stay as they are now.
+   * False: signed out, or `onlyIfRefreshToken` is not the stored one any more.
+   */
+  const patch = (fields: Record<string, unknown>, onlyIfRefreshToken?: string) =>
+    oneAtATime(async () => {
+      const data = await open(await readTokens());
+      if (!data) return false;
+      const { user, ...tokens } = data.state;
+      if (onlyIfRefreshToken !== undefined && tokens.refreshToken !== onlyIfRefreshToken) return false;
+      await writeTokens({ ...tokens, ...fields }, user);
+      return true;
+    });
+
+  /** The profile alone, never the tokens. Ignored if that person is not signed in any more. */
+  const setUser = (user: unknown) =>
+    oneAtATime(async () => {
+      const data = await open(await readTokens());
+      if (data && idOf(data.state.user) === idOf(user)) await writeUser(user);
+    });
+
+  const clear = () =>
+    oneAtATime(async () => {
+      await Promise.allSettled([secure.deleteItemAsync(SECURE_KEY), local.removeItem(USER_KEY)]);
+    });
+
+  return { get, set, patch, setUser, clear };
 }
