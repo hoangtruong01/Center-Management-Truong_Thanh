@@ -124,7 +124,7 @@ export default function AdminPaymentsScreen() {
   const handleConfirmCash = async (payment: Payment) => {
     try {
       await api.post(`/payments/cash/confirm`, { paymentId: payment._id });
-      Alert.alert("✅ Thành công", "Đã xác nhận thanh toán tiền mặt!");
+      Alert.alert("Thành công", "Đã xác nhận thanh toán tiền mặt!");
       setIsDetailVisible(false);
       fetchPayments();
     } catch (error: any) {

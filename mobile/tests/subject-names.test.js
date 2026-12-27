@@ -26,7 +26,7 @@ const OLD = {
   math: "Toán", literature: "Ngữ văn", english: "Tiếng Anh", physics: "Vật lý", chemistry: "Hóa học",
   biology: "Sinh học", history: "Lịch sử", geography: "Địa lý", informatics: "Tin học", other: "Khác",
 };
-const GRAY = ["#6B7280", "#4B5563"];
+const GRAY = "#454E62";
 
 const S = load("lib/constants/subjects.ts");
 const calls = [];
@@ -58,17 +58,17 @@ test("an old code and its name read the same; other names pass through", () => {
   for (const [code, name] of Object.entries(OLD)) {
     assert.equal(S.getSubjectLabel(code), name);
     assert.equal(S.getSubjectLabel(name), name);
-    assert.deepEqual(S.getSubjectColors(code), S.getSubjectColors(name));
+    assert.deepEqual(S.getSubjectStyle(code), S.getSubjectStyle(name));
   }
   for (const s of SERVER) assert.equal(S.getSubjectLabel(s), s);
   assert.equal(S.getSubjectLabel("Chưa xác định"), "Chưa xác định");
 });
 
 test("a class made on the web (\"Toán\") has its colour, not gray", () => {
-  assert.deepEqual(S.getSubjectColors("Toán"), ["#3B82F6", "#2563EB"]);
+  assert.equal(S.getSubjectStyle("Toán").color, "#1D4ED8");
   for (const s of ["Ngữ văn", "Tiếng Anh", "Vật lý", "Hóa học", "Sinh học", "Lịch sử", "Địa lý"])
-    assert.notDeepEqual(S.getSubjectColors(s), GRAY, s);
-  assert.deepEqual(S.getSubjectColors("Âm nhạc"), GRAY);
+    assert.notEqual(S.getSubjectStyle(s).color, GRAY, s);
+  assert.equal(S.getSubjectStyle("Âm nhạc").color, GRAY);
 });
 
 test("classes: old codes become names once loaded (lists, search, charts, new sessions)", async () => {

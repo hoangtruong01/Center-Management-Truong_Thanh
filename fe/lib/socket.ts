@@ -2,9 +2,11 @@ import { io, Socket } from "socket.io-client";
 import {
   expireSession,
   getAccessToken,
+  isSessionOver,
   onAccessTokenRefreshed,
   refreshSession,
 } from "./api";
+import { isTokenExpiring } from "./auth/token";
 
 type Listener = (...args: never[]) => void;
 
@@ -60,27 +62,6 @@ const CONNECT_WAIT_MS = 5_000;
 const MAX_REAUTH_ATTEMPTS = 3;
 /** Kết nối sống quá chừng này mới coi là ổn định và đếm lại số lần thử từ đầu. */
 const STABLE_CONNECTION_MS = 60_000;
-/** Token còn ít hơn chừng này thì coi như hết hạn (lệch giờ máy, độ trễ mạng). */
-const TOKEN_EXPIRY_MARGIN_MS = 5_000;
-
-/** Thời điểm hết hạn (ms) đọc từ JWT; không đọc được thì null. */
-function tokenExpiresAt(token: string | null): number | null {
-  if (!token) return null;
-  try {
-    const part = token.split(".")[1];
-    if (!part) return null;
-    const json = atob(part.replace(/-/g, "+").replace(/_/g, "/"));
-    const exp = (JSON.parse(json) as { exp?: unknown }).exp;
-    return typeof exp === "number" ? exp * 1000 : null;
-  } catch {
-    return null;
-  }
-}
-
-function isExpiring(token: string | null): boolean {
-  const exp = tokenExpiresAt(token);
-  return exp !== null && exp - Date.now() < TOKEN_EXPIRY_MARGIN_MS;
-}
 
 class SocketService {
   private socket: Socket | null = null;
@@ -161,8 +142,8 @@ class SocketService {
   /** Token còn hạn: dùng token đang có nếu khác token vừa bị từ chối, không thì refresh. */
   private async freshToken(rejected: string | null): Promise<string> {
     const current = getAccessToken();
-    if (current && current !== rejected && !isExpiring(current)) return current;
-    return refreshSession();
+    if (current && current !== rejected && !isTokenExpiring(current)) return current;
+    return refreshSession(current);
   }
 
   /** Nối lại bằng token còn hạn. Refresh thất bại thì về đăng nhập. Gọi trùng thì dùng chung. */
@@ -174,8 +155,8 @@ class SocketService {
         let token: string;
         try {
           token = await this.freshToken(this.sessionToken);
-        } catch {
-          if (this.socket === socket) expireSession();
+        } catch (error) {
+          if (this.socket === socket && isSessionOver(error)) expireSession();
           return false;
         }
         // Đã đăng xuất hoặc tạo socket khác trong lúc chờ.
@@ -216,7 +197,7 @@ class SocketService {
     const needsFresh =
       forceFresh ||
       !socket.active ||
-      (socket.connected && isExpiring(this.sessionToken));
+      (socket.connected && isTokenExpiring(this.sessionToken));
     if (needsFresh) {
       await this.reconnectFresh();
     } else if (!socket.connected) {

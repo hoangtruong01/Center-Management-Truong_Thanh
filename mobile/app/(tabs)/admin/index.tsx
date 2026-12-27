@@ -32,6 +32,9 @@ import { ADMIN_PAYROLL_ENABLED } from "@/lib/finance/flags";
 import { checkExpenseDate } from "@/lib/finance/expense";
 import ExpenseDateField from "@/components/finance/ExpenseDateField";
 import { RequestsBadge, RequestsHomeCard } from "@/components/approvals/HomeEntry";
+import { getSubjectStyle } from "@/lib/constants/subjects";
+import { IconTile, SubjectTile } from "@/components/ui/icons";
+import { IconText } from "@/components/ui/IconText";
 import {
   fetchAdminOverview,
   countText,
@@ -169,16 +172,6 @@ const formatFinanceCurrency = (amount: number): string => {
   }
   return amount.toLocaleString("vi-VN");
 };
-
-// Subject colors for pie chart
-const subjectColors = [
-  "#3B82F6", // Toán
-  "#10B981", // Lý
-  "#F59E0B", // Hóa
-  "#EF4444", // Văn
-  "#8B5CF6", // Anh
-  "#EC4899", // Sinh
-];
 
 export default function AdminDashboardScreen() {
   const insets = useSafeAreaInsets();
@@ -358,10 +351,10 @@ export default function AdminDashboardScreen() {
       subjectMap[subject] = (subjectMap[subject] || 0) + studentCount;
     });
 
-    const data = Object.entries(subjectMap).map(([subject, count], index) => ({
+    const data = Object.entries(subjectMap).map(([subject, count]) => ({
       subject,
       count,
-      color: subjectColors[index % subjectColors.length],
+      color: getSubjectStyle(subject).color,
     }));
 
     // Sort by count descending
@@ -426,7 +419,7 @@ export default function AdminDashboardScreen() {
         >
           <View style={styles.welcomeContent}>
             <View style={styles.welcomeLeft}>
-              <Text style={styles.welcomeGreeting}>Xin chào Admin 👋</Text>
+              <Text style={styles.welcomeGreeting}>Xin chào Admin</Text>
               <Text style={styles.welcomeName}>{getUserDisplayName(user)}</Text>
               <Text style={styles.welcomeSubtitle}>
                 Chào mừng bạn quay trở lại bảng điều khiển!
@@ -446,7 +439,7 @@ export default function AdminDashboardScreen() {
 
         {/* Overview Stats Cards */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>📊 Tổng quan hệ thống</Text>
+          <IconText icon="stats-chart" tone="brand" style={styles.sectionTitle}>Tổng quan hệ thống</IconText>
           <View style={styles.statsGrid}>
             {dynamicOverviewStats.map((stat, index) => (
               <View key={index} style={styles.statCard}>
@@ -466,7 +459,7 @@ export default function AdminDashboardScreen() {
 
         {/* Revenue/Expense Chart - Real Data */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>📈 Thu/Chi theo tháng</Text>
+          <IconText icon="bar-chart" tone="green" style={styles.sectionTitle}>Thu/Chi theo tháng</IconText>
           <View style={styles.chartCard}>
             {financeChartData.length > 0 ? (
               <>
@@ -532,7 +525,7 @@ export default function AdminDashboardScreen() {
 
         {/* Student Distribution Pie Chart */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>🎓 Phân bổ học sinh theo môn</Text>
+          <IconText icon="school" tone="violet" style={styles.sectionTitle}>Phân bổ học sinh theo môn</IconText>
           <View style={styles.chartCard}>
             {studentsBySubject.length === 0 ? (
               <View style={styles.emptyChartContainer}>
@@ -589,7 +582,7 @@ export default function AdminDashboardScreen() {
 
         {/* Quick Actions Menu */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>🎯 Quản lý hệ thống</Text>
+          <IconText icon="grid" tone="brand" style={styles.sectionTitle}>Quản lý hệ thống</IconText>
           <View style={styles.menuGrid}>
             {adminMenuItems.slice(1).map((item) => (
               <TouchableOpacity
@@ -615,7 +608,7 @@ export default function AdminDashboardScreen() {
         {/* Finance Summary - Real Data with Branch Filter & Expense Button */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>💰 Tài chính</Text>
+            <IconText icon="wallet" tone="green" style={styles.sectionTitle}>Tài chính</IconText>
             <TouchableOpacity
               onPress={() => router.push("/(tabs)/admin/finance")}
               style={styles.seeAllButton}
@@ -663,15 +656,16 @@ export default function AdminDashboardScreen() {
                       setShowFinanceBranchPicker(false);
                     }}
                   >
-                    <Text
+                    <IconText
+                      icon="business"
                       style={[
                         styles.pickerOptionText,
                         selectedFinanceBranch === "ALL" &&
                           styles.pickerOptionTextActive,
                       ]}
                     >
-                      🏢 Tất cả cơ sở
-                    </Text>
+                      Tất cả cơ sở
+                    </IconText>
                     {selectedFinanceBranch === "ALL" && (
                       <Ionicons
                         name="checkmark-circle"
@@ -693,15 +687,16 @@ export default function AdminDashboardScreen() {
                         setShowFinanceBranchPicker(false);
                       }}
                     >
-                      <Text
+                      <IconText
+                        icon="location"
                         style={[
                           styles.pickerOptionText,
                           selectedFinanceBranch === branch._id &&
                             styles.pickerOptionTextActive,
                         ]}
                       >
-                        📍 {branch.name}
-                      </Text>
+                        {branch.name}
+                      </IconText>
                       {selectedFinanceBranch === branch._id && (
                         <Ionicons
                           name="checkmark-circle"
@@ -819,7 +814,9 @@ export default function AdminDashboardScreen() {
               </>
             ) : (
               <View style={{ padding: 20, alignItems: "center" }}>
-                <Text style={{ fontSize: 32, marginBottom: 8 }}>💰</Text>
+                <View style={{ marginBottom: 8 }}>
+                  <IconTile name="wallet" tone="green" size={48} />
+                </View>
                 <Text style={{ fontSize: 13, color: "#6B7280" }}>
                   Chưa có dữ liệu tài chính
                 </Text>
@@ -838,7 +835,7 @@ export default function AdminDashboardScreen() {
           <View style={styles.expenseOverlay}>
             <View style={styles.expenseContainer}>
               <View style={styles.expenseHeader}>
-                <Text style={styles.expenseHeaderTitle}>💸 Thêm chi phí</Text>
+                <IconText icon="receipt" tone="red" style={styles.expenseHeaderTitle}>Thêm chi phí</IconText>
                 <TouchableOpacity
                   onPress={() => {
                     setShowExpenseModal(false);
@@ -929,7 +926,7 @@ export default function AdminDashboardScreen() {
         {/* Recent Classes */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>📚 Lớp học gần đây</Text>
+            <IconText icon="book" tone="violet" style={styles.sectionTitle}>Lớp học gần đây</IconText>
             <TouchableOpacity
               onPress={() => router.push("/(tabs)/classes")}
               style={styles.seeAllButton}
@@ -945,25 +942,16 @@ export default function AdminDashboardScreen() {
               <Text style={styles.emptyText}>Chưa có lớp học nào</Text>
             </View>
           ) : (
-            classes.slice(0, 3).map((cls, index) => (
+            classes.slice(0, 3).map((cls) => (
               <TouchableOpacity
                 key={cls._id}
                 style={styles.classItem}
                 onPress={() => router.push("/(tabs)/classes")}
                 activeOpacity={0.7}
               >
-                <LinearGradient
-                  colors={
-                    index % 3 === 0
-                      ? ["#3B82F6", "#3B82F6"]
-                      : index % 3 === 1
-                        ? ["#10B981", "#10B981"]
-                        : ["#F59E0B", "#F59E0B"]
-                  }
-                  style={styles.classIcon}
-                >
-                  <Ionicons name="book" size={18} color="#FFFFFF" />
-                </LinearGradient>
+                <View style={styles.classIcon}>
+                  <SubjectTile subject={cls.subject} off={!cls.isActive} />
+                </View>
                 <View style={styles.classInfo}>
                   <Text style={styles.className}>{cls.name}</Text>
                   <Text style={styles.classSubject}>
@@ -995,7 +983,7 @@ export default function AdminDashboardScreen() {
         {pendingIncidents > 0 && (
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>🐛 Sự cố chờ xử lý</Text>
+              <IconText icon="bug" tone="red" style={styles.sectionTitle}>Sự cố chờ xử lý</IconText>
               <TouchableOpacity
                 onPress={() => router.push("/(tabs)/admin/incidents")}
                 style={styles.seeAllButton}
@@ -1030,7 +1018,7 @@ export default function AdminDashboardScreen() {
         {/* Branches Summary */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>🏢 Cơ sở</Text>
+            <IconText icon="business" tone="amber" style={styles.sectionTitle}>Cơ sở</IconText>
             <TouchableOpacity
               onPress={() => router.push("/(tabs)/admin/branches")}
               style={styles.seeAllButton}
@@ -1396,11 +1384,6 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   classIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    justifyContent: "center",
-    alignItems: "center",
     marginRight: 12,
   },
   classInfo: {

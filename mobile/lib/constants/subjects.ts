@@ -1,3 +1,5 @@
+import type { MaterialCommunityIcons } from "@expo/vector-icons";
+
 /**
  * A subject is saved under its Vietnamese name, the same list as the server
  * (BE common/enums/subject.enum.ts) and the web. Older versions of the app
@@ -32,19 +34,29 @@ const OLD_CODES: Record<string, string> = {
 /** Name of a saved subject, whether it was saved as a name or as an old code. */
 export const getSubjectLabel = (value: string): string => OLD_CODES[value] ?? value;
 
-const COLORS: Record<string, [string, string]> = {
-  "Toán": ["#3B82F6", "#2563EB"],
-  "Tiếng Anh": ["#10B981", "#059669"],
-  "Vật lý": ["#8B5CF6", "#7C3AED"],
-  "Hóa học": ["#F59E0B", "#D97706"],
-  "Sinh học": ["#EC4899", "#DB2777"],
-  "Ngữ văn": ["#6366F1", "#4F46E5"],
-  "Lịch sử": ["#F97316", "#EA580C"],
-  "Địa lý": ["#14B8A6", "#0D9488"],
+export interface SubjectStyle {
+  /** White text on it, and it on `soft`, are both easy to read. */
+  color: string;
+  soft: string;
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+}
+
+/** One colour and one icon per subject, the same on the web. */
+const STYLES: Record<string, SubjectStyle> = {
+  "Toán": { color: "#1D4ED8", soft: "#E4ECFF", icon: "sigma" },
+  "Tiếng Anh": { color: "#047857", soft: "#DDF6EC", icon: "translate" },
+  "Vật lý": { color: "#6D28D9", soft: "#F0E9FF", icon: "atom" },
+  "Hóa học": { color: "#B45309", soft: "#FFF4E3", icon: "flask" },
+  "Sinh học": { color: "#BE185D", soft: "#FFE6F0", icon: "leaf" },
+  "Ngữ văn": { color: "#4338CA", soft: "#E8E8FF", icon: "feather" },
+  "Lịch sử": { color: "#C2410C", soft: "#FFF0E8", icon: "bank" },
+  "Địa lý": { color: "#0F766E", soft: "#DBF5F1", icon: "earth" },
 };
 
-export const getSubjectColors = (value: string): [string, string] =>
-  COLORS[getSubjectLabel(value)] ?? ["#6B7280", "#4B5563"];
+const OTHER: SubjectStyle = { color: "#454E62", soft: "#E9EDF4", icon: "book-open-variant" };
+
+export const getSubjectStyle = (value: string): SubjectStyle =>
+  STYLES[getSubjectLabel(value)] ?? OTHER;
 
 /** Money by subject, with an old code and its name in one row; largest first. */
 export function mergeSubjects(rows: { subject: string; amount: number }[]) {

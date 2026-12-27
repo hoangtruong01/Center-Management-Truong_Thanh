@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { IconText } from "@/components/ui/IconText";
 import { router } from "expo-router";
 import { useAuthStore } from "@/lib/stores";
 import { goBack } from "@/lib/navigation/go-back";
@@ -235,7 +236,11 @@ export default function AttendanceScreen() {
               )}
             </View>
 
-            {streakText && <Text style={styles.streak}>🔥 {streakText}</Text>}
+            {streakText && (
+              <IconText icon="flame" size={18} color="#C2410C" style={styles.streak}>
+                {streakText}
+              </IconText>
+            )}
 
             <>
                 {knownClasses.length > 1 && (

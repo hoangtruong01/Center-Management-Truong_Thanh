@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, StyleSheet, ViewStyle, TouchableOpacity } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { colors } from "@/lib/theme/colors";
 
 interface CardProps {
   children: React.ReactNode;
@@ -20,7 +21,7 @@ export function Card({
   style,
   onPress,
   variant = "default",
-  gradientColors = ["#3B82F6", "#2563EB"],
+  gradientColors = [colors.brand, colors.brand],
   headerAction,
 }: CardProps) {
   const containerStyle = [
@@ -121,12 +122,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 4,
   },
   subtitle: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   gradientTitle: {
     color: "#FFFFFF",

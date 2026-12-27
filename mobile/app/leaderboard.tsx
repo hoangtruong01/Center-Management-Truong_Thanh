@@ -9,6 +9,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { IconText } from "@/components/ui/IconText";
+import { colors } from "@/lib/theme/colors";
 import { DASH } from "@/lib/format/date";
 import { goBack } from "@/lib/navigation/go-back";
 import { fixedOrDash } from "@/lib/format/numbers";
@@ -22,9 +24,9 @@ import {
 } from "@/lib/stores";
 
 const leaderboardTypes = [
-  { id: "score", label: "Top điểm", icon: "📊" },
-  { id: "attendance", label: "Chuyên cần", icon: "📅" },
-];
+  { id: "score", label: "Top điểm", icon: "stats-chart" },
+  { id: "attendance", label: "Chuyên cần", icon: "calendar" },
+] as const;
 
 type LeaderboardType = "score" | "attendance";
 
@@ -280,7 +282,9 @@ export default function LeaderboardScreen() {
         >
           <Ionicons name="arrow-back" size={24} color="#1F2937" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>🏆 Bảng xếp hạng</Text>
+        <IconText icon="trophy" size={22} color={colors.sun} style={styles.headerTitle}>
+          Bảng xếp hạng
+        </IconText>
         <View style={{ width: 40 }} />
       </View>
 
@@ -293,16 +297,17 @@ export default function LeaderboardScreen() {
               styles.tabButton,
               activeTab === tab.id && styles.tabButtonActive,
             ]}
-            onPress={() => setActiveTab(tab.id as LeaderboardType)}
+            onPress={() => setActiveTab(tab.id)}
           >
-            <Text
+            <IconText
+              icon={tab.icon}
               style={[
                 styles.tabText,
                 activeTab === tab.id && styles.tabTextActive,
               ]}
             >
-              {tab.icon} {tab.label}
-            </Text>
+              {tab.label}
+            </IconText>
           </TouchableOpacity>
         ))}
       </View>

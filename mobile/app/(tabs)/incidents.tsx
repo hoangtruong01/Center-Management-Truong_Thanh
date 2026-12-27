@@ -1323,7 +1323,9 @@ export default function ChatScreen() {
           <Ionicons name="chatbubbles-outline" size={64} color="#D1D5DB" />
           <Text style={styles.emptyTitle}>Chưa có cuộc trò chuyện</Text>
           <Text style={styles.emptySubtitle}>
-            Nhấn nút ✏️ để bắt đầu trò chuyện mới
+            Nhấn nút{" "}
+            <Ionicons name="create-outline" size={18} color="#3B82F6" /> để bắt
+            đầu trò chuyện mới
           </Text>
         </View>
       ) : (

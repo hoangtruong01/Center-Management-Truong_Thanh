@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  TouchableOpacity,
   Text,
   StyleSheet,
   ActivityIndicator,
@@ -8,7 +7,8 @@ import {
   TextStyle,
   View,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { colors } from "@/lib/theme/colors";
+import { PressScale } from "./PressScale";
 
 interface ButtonProps {
   title: string;
@@ -23,11 +23,11 @@ interface ButtonProps {
   fullWidth?: boolean;
 }
 
-const VARIANT_COLORS: Record<string, [string, string]> = {
-  primary: ["#3B82F6", "#2563EB"],
-  secondary: ["#6B7280", "#4B5563"],
-  danger: ["#EF4444", "#DC2626"],
-  success: ["#10B981", "#059669"],
+const VARIANT_COLORS = {
+  primary: colors.brand,
+  secondary: colors.muted,
+  danger: colors.red,
+  success: colors.green,
 };
 
 export function Button({
@@ -46,21 +46,19 @@ export function Button({
 
   if (variant === "outline") {
     return (
-      <TouchableOpacity
+      <PressScale
         style={[
           styles.base,
           styles.outline,
           styles[`size_${size}`],
-          isDisabled && styles.disabled,
           fullWidth && styles.fullWidth,
           style,
         ]}
         onPress={onPress}
         disabled={isDisabled}
-        activeOpacity={0.7}
       >
         {loading ? (
-          <ActivityIndicator color="#3B82F6" size="small" />
+          <ActivityIndicator color={colors.brand} size="small" />
         ) : (
           <View style={styles.contentContainer}>
             {icon}
@@ -76,27 +74,20 @@ export function Button({
             </Text>
           </View>
         )}
-      </TouchableOpacity>
+      </PressScale>
     );
   }
 
   return (
-    <TouchableOpacity
+    <PressScale
       onPress={onPress}
       disabled={isDisabled}
-      activeOpacity={0.8}
-      style={[
-        isDisabled && styles.disabled,
-        fullWidth && styles.fullWidth,
-        style,
-      ]}
+      style={[fullWidth && styles.fullWidth, style]}
     >
-      <LinearGradient
-        colors={VARIANT_COLORS[variant] || VARIANT_COLORS.primary}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0 }}
+      <View
         style={[
-          styles.gradient,
+          styles.filled,
+          { backgroundColor: VARIANT_COLORS[variant] },
           styles[`size_${size}`],
         ]}
       >
@@ -117,8 +108,8 @@ export function Button({
             </Text>
           </View>
         )}
-      </LinearGradient>
-    </TouchableOpacity>
+      </View>
+    </PressScale>
   );
 }
 
@@ -128,7 +119,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  gradient: {
+  filled: {
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
@@ -141,10 +132,7 @@ const styles = StyleSheet.create({
   outline: {
     backgroundColor: "transparent",
     borderWidth: 2,
-    borderColor: "#3B82F6",
-  },
-  disabled: {
-    opacity: 0.5,
+    borderColor: colors.brand,
   },
   fullWidth: {
     width: "100%",
@@ -174,7 +162,7 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
   text_outline: {
-    color: "#3B82F6",
+    color: colors.brand,
   },
   text_sm: {
     fontSize: 14,

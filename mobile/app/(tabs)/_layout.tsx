@@ -13,9 +13,12 @@ import { usePrefetchSchedule } from "@/lib/offline/use-prefetch-schedule";
 import { usePendingPaymentsCheck } from "@/lib/payments/use-pending-payments-check";
 import { useNotificationsRealtime } from "@/lib/notifications/use-notifications-realtime";
 import { usePushSetup } from "@/lib/push/use-push";
+import { DuoIcon, type DuoName } from "@/components/ui/icons";
+import { TabPill } from "@/components/navigation/TabPill";
+import { colors } from "@/lib/theme/colors";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   View,
-  Platform,
   TouchableOpacity,
   Appearance,
   Text,
@@ -23,7 +26,28 @@ import {
 } from "react-native";
 import { ActivityIndicator } from "react-native";
 
+const TAB_HEIGHT = 52;
+const TAB_GAP = 6;
+
+/** Icon of a tab, with a number on it when something is waiting. */
+const tab = (icon: DuoName, waiting = 0) => ({
+  tabBarIcon: ({ color }: { color: string }) => (
+    <View>
+      <DuoIcon name={icon} size={24} color={color} />
+      {waiting > 0 && (
+        <View style={tabBadgeStyles.badge}>
+          <Text style={tabBadgeStyles.badgeText}>{waiting > 9 ? "9+" : waiting}</Text>
+        </View>
+      )}
+    </View>
+  ),
+  // Gives the label the 5 points of padding the library keeps on each side.
+  // Not in screenOptions: a screen with `href` loses what is written there.
+  tabBarItemStyle: { marginHorizontal: -5 },
+});
+
 export default function TabsLayout() {
+  const insets = useSafeAreaInsets();
   const { isAuthenticated, user, isLoading, mustChangePassword } =
     useAuthStore();
   const { theme } = useUiStore();
@@ -116,6 +140,17 @@ export default function TabsLayout() {
     role === "admin";
   const shouldShowAdmin = role === "admin";
 
+  // Tabs on the bar, in the order of the screens below
+  const visibleTabs = [
+    !shouldShowAdmin && "index",
+    shouldShowAdmin && "admin",
+    shouldShowSchedule && "schedule",
+    shouldShowPayments && "payments",
+    shouldShowChat && "incidents",
+    "notifications",
+    "profile",
+  ].filter(Boolean);
+
   // Back button component for admin accessing schedule/classes
   const BackButton = () => (
     <TouchableOpacity
@@ -144,28 +179,38 @@ export default function TabsLayout() {
     <Tabs
       // Back returns to the tab the user came from, not always to Home
       backBehavior="history"
-      screenOptions={{
-        tabBarActiveTintColor: getHeaderColor(),
-        tabBarInactiveTintColor: isDark ? "#9CA3AF" : "#9CA3AF",
+      screenOptions={({ route }) => ({
+        tabBarActiveTintColor: isDark ? "#A9CBFF" : colors.brandDark,
+        tabBarInactiveTintColor: isDark ? "#9CA3AF" : colors.muted,
+        tabBarBackground: () => (
+          <TabPill
+            index={visibleTabs.indexOf(route.name)}
+            count={visibleTabs.length}
+            color={isDark ? "#1B3A6B" : colors.brandSoft}
+            top={TAB_GAP}
+            height={TAB_HEIGHT}
+          />
+        ),
         tabBarStyle: {
           backgroundColor: isDark ? "#111827" : "#FFFFFF",
           borderTopWidth: 0,
-          paddingBottom: Platform.OS === "ios" ? 24 : 12,
-          paddingTop: 12,
-          height: Platform.OS === "ios" ? 88 : 72,
+          // Above the phone's own navigation bar
+          paddingBottom: Math.max(insets.bottom, TAB_GAP),
+          paddingTop: TAB_GAP,
+          height: TAB_HEIGHT + TAB_GAP + Math.max(insets.bottom, TAB_GAP),
           shadowColor: "#000",
           shadowOffset: { width: 0, height: -4 },
           shadowOpacity: 0.08,
           shadowRadius: 12,
           elevation: 12,
         },
+        // Six tabs on a 360 wide phone leave 60 each: 12 is the largest size
+        // that fits, so the labels do not grow with the phone's text size.
+        tabBarAllowFontScaling: false,
         tabBarLabelStyle: {
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: "600",
-          marginTop: 4,
-        },
-        tabBarItemStyle: {
-          paddingVertical: 4,
+          letterSpacing: -0.2,
         },
         headerStyle: {
           backgroundColor: getHeaderColor(),
@@ -178,7 +223,7 @@ export default function TabsLayout() {
           fontSize: 18,
         },
         headerTitleAlign: "center",
-      }}
+      })}
     >
       {/* Home - visible for all except admin */}
       <Tabs.Screen
@@ -186,16 +231,8 @@ export default function TabsLayout() {
         options={{
           title: "Trang chủ",
           headerTitle: "Giáo dục Trường Thành",
-          href: role === "admin" ? null : "/(tabs)",
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { transform: [{ scale: 1.1 }] } : undefined}>
-              <Ionicons
-                name={focused ? "home" : "home-outline"}
-                size={24}
-                color={color}
-              />
-            </View>
-          ),
+          href: shouldShowAdmin ? null : "/(tabs)",
+          ...tab("home"),
         }}
       />
 
@@ -206,15 +243,7 @@ export default function TabsLayout() {
           title: "Quản lý",
           headerShown: false,
           href: shouldShowAdmin ? "/(tabs)/admin" : null,
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { transform: [{ scale: 1.1 }] } : undefined}>
-              <Ionicons
-                name={focused ? "shield-checkmark" : "shield-checkmark-outline"}
-                size={24}
-                color={color}
-              />
-            </View>
-          ),
+          ...tab("shield-checkmark"),
         }}
       />
 
@@ -227,15 +256,7 @@ export default function TabsLayout() {
           href: shouldShowSchedule ? "/(tabs)/schedule" : null,
           headerLeft:
             role === "admin" ? () => <BackButton /> : () => <HomeBackButton />,
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { transform: [{ scale: 1.1 }] } : undefined}>
-              <Ionicons
-                name={focused ? "calendar" : "calendar-outline"}
-                size={24}
-                color={color}
-              />
-            </View>
-          ),
+          ...tab("calendar"),
         }}
       />
 
@@ -248,15 +269,7 @@ export default function TabsLayout() {
           href: null, // Hidden from tab bar as requested
           headerLeft:
             role === "admin" ? () => <BackButton /> : () => <HomeBackButton />,
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { transform: [{ scale: 1.1 }] } : undefined}>
-              <Ionicons
-                name={focused ? "school" : "school-outline"}
-                size={24}
-                color={color}
-              />
-            </View>
-          ),
+          ...tab("school"),
         }}
       />
 
@@ -268,15 +281,7 @@ export default function TabsLayout() {
           headerTitle: "Tài liệu học tập",
           href: null,
           headerLeft: () => <HomeBackButton />,
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { transform: [{ scale: 1.1 }] } : undefined}>
-              <Ionicons
-                name={focused ? "document-text" : "document-text-outline"}
-                size={24}
-                color={color}
-              />
-            </View>
-          ),
+          ...tab("document-text"),
         }}
       />
 
@@ -288,15 +293,7 @@ export default function TabsLayout() {
           headerTitle: role === "teacher" ? "Đánh giá của tôi" : "Đánh giá GV",
           href: null,
           headerLeft: () => <HomeBackButton />,
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { transform: [{ scale: 1.1 }] } : undefined}>
-              <Ionicons
-                name={focused ? "star" : "star-outline"}
-                size={24}
-                color={color}
-              />
-            </View>
-          ),
+          ...tab("star"),
         }}
       />
 
@@ -304,30 +301,11 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="payments"
         options={{
-          title: "Thanh toán",
+          title: "Học phí",
           headerTitle: "Thanh toán",
           href: shouldShowPayments ? "/(tabs)/payments" : null,
           headerLeft: () => <HomeBackButton />,
-          tabBarIcon: ({ color, focused }) => (
-            <View style={{ position: "relative" }}>
-              <View
-                style={focused ? { transform: [{ scale: 1.1 }] } : undefined}
-              >
-                <Ionicons
-                  name={focused ? "wallet" : "wallet-outline"}
-                  size={24}
-                  color={color}
-                />
-              </View>
-              {pendingPayments > 0 && (
-                <View style={tabBadgeStyles.badge}>
-                  <Text style={tabBadgeStyles.badgeText}>
-                    {pendingPayments > 9 ? "9+" : pendingPayments}
-                  </Text>
-                </View>
-              )}
-            </View>
-          ),
+          ...tab("wallet", pendingPayments),
         }}
       />
 
@@ -339,15 +317,7 @@ export default function TabsLayout() {
           headerTitle: "Tin nhắn",
           href: shouldShowChat ? "/(tabs)/incidents" : null,
           headerLeft: () => <HomeBackButton />,
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { transform: [{ scale: 1.1 }] } : undefined}>
-              <Ionicons
-                name={focused ? "chatbubbles" : "chatbubbles-outline"}
-                size={24}
-                color={color}
-              />
-            </View>
-          ),
+          ...tab("chatbubbles"),
         }}
       />
 
@@ -357,26 +327,7 @@ export default function TabsLayout() {
         options={{
           title: "Thông báo",
           headerTitle: "Thông báo",
-          tabBarIcon: ({ color, focused }) => (
-            <View style={{ position: "relative" }}>
-              <View
-                style={focused ? { transform: [{ scale: 1.1 }] } : undefined}
-              >
-                <Ionicons
-                  name={focused ? "notifications" : "notifications-outline"}
-                  size={24}
-                  color={color}
-                />
-              </View>
-              {unreadCount > 0 && (
-                <View style={tabBadgeStyles.badge}>
-                  <Text style={tabBadgeStyles.badgeText}>
-                    {unreadCount > 9 ? "9+" : unreadCount}
-                  </Text>
-                </View>
-              )}
-            </View>
-          ),
+          ...tab("notifications", unreadCount),
         }}
       />
 
@@ -386,15 +337,7 @@ export default function TabsLayout() {
         options={{
           title: "Tài khoản",
           headerTitle: "Tài khoản",
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? { transform: [{ scale: 1.1 }] } : undefined}>
-              <Ionicons
-                name={focused ? "person" : "person-outline"}
-                size={24}
-                color={color}
-              />
-            </View>
-          ),
+          ...tab("person"),
         }}
       />
     </Tabs>

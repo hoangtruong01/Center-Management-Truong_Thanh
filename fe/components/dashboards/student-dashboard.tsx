@@ -1957,9 +1957,9 @@ export default function StudentDashboard({
           {!leaderboardLoading && (
             <div className="space-y-3">
               {rankingView === "score" &&
-                leaderboard?.score?.map((row) => (
+                leaderboard?.score?.map((row, index) => (
                   <div
-                    key={`score-${row.rank}`}
+                    key={`score-${index}`}
                     className={`flex items-center justify-between rounded-xl border px-4 py-3 shadow-sm ${
                       row.isMe
                         ? "border-blue-300 bg-blue-50"
@@ -2004,9 +2004,9 @@ export default function StudentDashboard({
                 ))}
 
               {rankingView === "attendance" &&
-                leaderboard?.attendance?.map((row) => (
+                leaderboard?.attendance?.map((row, index) => (
                   <div
-                    key={`attendance-${row.rank}`}
+                    key={`attendance-${index}`}
                     className={`flex items-center justify-between rounded-xl border px-4 py-3 shadow-sm ${
                       row.isMe
                         ? "border-emerald-300 bg-emerald-50"

@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
-import api, { registerAuthBridge } from "@/lib/api";
+import { createJSONStorage, persist } from "zustand/middleware";
+import api, { expireSession, registerAuthBridge, syncWithOtherTabs } from "@/lib/api";
+import { AUTH_STORAGE_KEY, sharedSessionStorage } from "@/lib/auth/shared-session";
 import socketService from "@/lib/socket";
 import { logError } from "@/lib/log";
 import { loginRefusedMessage } from "@/lib/auth/login-refused";
@@ -233,7 +234,6 @@ interface AuthActions {
   logout: (options?: { keepDrafts?: boolean }) => void;
   clearError: () => void;
   setUser: (user: User) => void;
-  refreshTokens: () => Promise<void>;
   /**
    * currentPassword: bắt buộc khi người dùng tự đổi; bỏ trống ở lần đổi bắt buộc.
    * tokensRotated = false: BE cũ không trả token mới (khi đó nên đăng xuất).
@@ -358,16 +358,14 @@ export const useAuthStore = create<AuthState & AuthActions>()(
           // SEC-03 (3.2): server mới trả token mới (tự đổi mật khẩu thu hồi token cũ).
           // Server cũ không trả: giữ token hiện tại.
           const { accessToken, refreshToken } = res.data ?? {};
-          if (accessToken && refreshToken) {
-            set({ accessToken, refreshToken });
-            socketService.updateToken(accessToken);
-          }
+          const user = get().user;
+          // Ghi một lần: tab khác nhận token mới cùng lúc với việc đã đổi mật khẩu.
           set({
             mustChangePassword: false,
-            user: get().user
-              ? { ...get().user!, mustChangePassword: false }
-              : null,
+            user: user ? { ...user, mustChangePassword: false } : null,
+            ...(accessToken && refreshToken ? { accessToken, refreshToken } : {}),
           });
+          if (accessToken) socketService.updateToken(accessToken);
           return { tokensRotated: Boolean(accessToken && refreshToken) };
         } catch (error: unknown) {
           const typedError = error as ApiErrorShape;
@@ -406,37 +404,10 @@ export const useAuthStore = create<AuthState & AuthActions>()(
         if (!get().isAuthenticated) return;
         set({ mustChangePassword: true });
       },
-
-      refreshTokens: async () => {
-        const { refreshToken } = get();
-        if (!refreshToken) {
-          get().logout({ keepDrafts: true });
-          return;
-        }
-
-        try {
-          const response = await api.post<LoginResponse>("/auth/refresh", {
-            refreshToken,
-          });
-
-          const {
-            user,
-            accessToken,
-            refreshToken: newRefreshToken,
-          } = response.data;
-
-          set({
-            user: { ...user, id: user._id },
-            accessToken,
-            refreshToken: newRefreshToken,
-          });
-        } catch {
-          get().logout({ keepDrafts: true });
-        }
-      },
     }),
     {
-      name: "auth-storage",
+      name: AUTH_STORAGE_KEY,
+      storage: createJSONStorage(sharedSessionStorage),
       partialize: (state) => ({
         user: state.user,
         accessToken: state.accessToken,
@@ -453,9 +424,40 @@ registerAuthBridge({
   getRefreshToken: () => useAuthStore.getState().refreshToken,
   setTokens: (accessToken, refreshToken) =>
     useAuthStore.setState({ accessToken, refreshToken }),
+  adoptSession: ({ user, accessToken, refreshToken }) =>
+    useAuthStore.setState((state) => ({
+      user,
+      accessToken,
+      refreshToken,
+      isAuthenticated: true,
+      error: null,
+      // Tab khác vừa đổi mật khẩu xong thì đóng hộp đổi mật khẩu ở tab này.
+      mustChangePassword: state.mustChangePassword && user?.mustChangePassword !== false,
+    })),
   onSessionExpired: () =>
     useAuthStore.getState().logout({ keepDrafts: true }),
 });
+
+// Tab khác làm mới token, đăng xuất hoặc đổi tài khoản. Tab ngủ lâu, hoặc trang lấy lại bằng nút
+// Back, có thể lỡ sự kiện storage nên đọc lại bản đã lưu khi được mở lên.
+if (typeof window !== "undefined") {
+  const follow = () => {
+    const blocked = useAuthStore.getState().mustChangePassword;
+    if (syncWithOtherTabs() === "ended") {
+      expireSession();
+    } else if (blocked && !useAuthStore.getState().mustChangePassword) {
+      // Tab khác vừa đổi mật khẩu bắt buộc: nạp lại dữ liệu đã bị chặn ở tab này.
+      window.location.reload();
+    }
+  };
+  window.addEventListener("storage", (event) => {
+    if (event.key === AUTH_STORAGE_KEY) follow();
+  });
+  window.addEventListener("pageshow", follow);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) follow();
+  });
+}
 
 // API functions for forgot password and contact admin (không cần authentication)
 export async function forgotPassword(
