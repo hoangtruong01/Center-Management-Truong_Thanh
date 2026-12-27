@@ -10,6 +10,7 @@ export interface Class {
   description?: string;
   subject?: string;
   grade?: string;
+  fee?: number;
   // teacherId and branchId can be string (ID) or populated object
   teacherId: string | { _id: string; name: string; email: string };
   branchId: string | { _id: string; name: string };
