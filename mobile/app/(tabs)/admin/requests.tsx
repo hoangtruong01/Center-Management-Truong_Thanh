@@ -1,0 +1,262 @@
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { router } from "expo-router";
+import { COLORS, LoadingState, MessageState } from "@/components/assignments/ui";
+import { TypePill } from "@/components/approvals/TypePill";
+import { Input } from "@/components/ui";
+import { NO_FILTER, useRequestsStore } from "@/lib/stores/requests-store";
+import {
+  MSG_LOAD,
+  nameOf,
+  summaryOf,
+  timeText,
+  TYPE_LABEL,
+  TYPES,
+  type RequestItem,
+} from "@/lib/approvals/requests";
+
+/** "Yêu cầu cần xử lý" (approved draft UXM-10): contact, forgotten password, registration. */
+export default function RequestsScreen() {
+  const s = useRequestsStore();
+  const { filter, counts, items, error, load } = s;
+  const [q, setQ] = useState("");
+
+  useEffect(() => {
+    void load(NO_FILTER);
+  }, [load]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (q.trim() !== useRequestsStore.getState().filter.q) void load({ q: q.trim() });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [q, load]);
+
+  const open = (item: RequestItem) => {
+    s.open(item);
+    router.push(`/requests/${item._id}` as any);
+  };
+
+  const header = (
+    <View>
+      <View style={styles.tabs}>
+        {[false, true].map((closed) => {
+          const selected = filter.closed === closed;
+          return (
+            <TouchableOpacity
+              key={String(closed)}
+              style={[styles.tab, selected && styles.tabOn]}
+              onPress={() => !selected && load({ closed })}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+            >
+              <Text style={[styles.tabText, selected && styles.tabTextOn]}>
+                {closed ? "Đã đóng" : `Đang chờ${counts ? ` (${counts.total})` : ""}`}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+      <Input
+        icon="search"
+        placeholder="Tên, số điện thoại, email"
+        accessibilityLabel="Tìm yêu cầu"
+        value={q}
+        onChangeText={setQ}
+        maxLength={100}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        containerStyle={styles.search}
+      />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.chips}
+        contentContainerStyle={styles.chipsContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {[null, ...TYPES].map((type) => {
+          const selected = filter.type === type;
+          const n = filter.closed || !counts ? "" : ` ${counts[type ?? "total"]}`;
+          return (
+            <TouchableOpacity
+              key={type ?? "all"}
+              style={[styles.chip, selected && styles.chipOn]}
+              onPress={() => !selected && load({ type })}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+            >
+              <Text style={[styles.chipText, selected && styles.chipTextOn]}>
+                {type ? TYPE_LABEL[type] : "Tất cả"}
+                {n}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+      {s.notice && (
+        <Text style={styles.notice} accessibilityRole="alert" accessibilityLiveRegion="polite">
+          {s.notice}
+        </Text>
+      )}
+    </View>
+  );
+
+  return (
+    <FlatList
+      style={styles.screen}
+      // Stretched only for the empty state: a list as tall as the screen whatever
+      // it holds never asks for its next page.
+      contentContainerStyle={[styles.content, items.length === 0 && styles.stretch]}
+      data={items}
+      keyExtractor={(r) => r._id}
+      ListHeaderComponent={header}
+      ListEmptyComponent={
+        s.isLoading ? (
+          <LoadingState />
+        ) : error ? (
+          <MessageState
+            icon="cloud-offline-outline"
+            title={MSG_LOAD}
+            text={error === MSG_LOAD ? undefined : error}
+            actionLabel="Thử lại"
+            onAction={() => load()}
+          />
+        ) : filter.q || filter.type ? (
+          <MessageState
+            icon="checkmark-circle-outline"
+            title="Không có yêu cầu phù hợp"
+            text="Thử đổi bộ lọc hoặc từ khoá."
+          />
+        ) : filter.closed ? (
+          <MessageState
+            icon="file-tray-outline"
+            title="Chưa có yêu cầu nào đã đóng"
+            text="Yêu cầu đã xử lý sẽ hiện ở đây."
+          />
+        ) : (
+          <MessageState
+            icon="checkmark-circle-outline"
+            title="Đã xử lý hết yêu cầu"
+            text="Yêu cầu mới sẽ hiện ở đây."
+          />
+        )
+      }
+      ListFooterComponent={
+        items.length === 0 ? null : s.isLoadingMore ? (
+          <ActivityIndicator style={styles.more} color={COLORS.primary} />
+        ) : error ? (
+          <TouchableOpacity
+            style={styles.more}
+            onPress={() => (s.hasMore ? s.loadMore() : load())}
+            accessibilityRole="button"
+          >
+            <Text style={styles.errorText}>{error}</Text>
+            <Text style={styles.retry}>Thử lại</Text>
+          </TouchableOpacity>
+        ) : null
+      }
+      renderItem={({ item }) => (
+        <TouchableOpacity
+          style={styles.card}
+          onPress={() => open(item)}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+        >
+          <View style={styles.cardTop}>
+            <Text style={styles.name}>{nameOf(item)}</Text>
+            <TypePill request={item} />
+          </View>
+          <Text style={styles.summary} numberOfLines={2}>
+            {summaryOf(item)}
+          </Text>
+          <Text style={styles.time}>{timeText(item.createdAt)}</Text>
+        </TouchableOpacity>
+      )}
+      // After a failed page only "Thử lại" asks again.
+      onEndReached={() => !error && s.loadMore()}
+      onEndReachedThreshold={0.4}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        <RefreshControl
+          refreshing={s.isLoading && items.length > 0}
+          onRefresh={() => load()}
+          tintColor={COLORS.primary}
+        />
+      }
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: COLORS.background },
+  content: { padding: 14 },
+  stretch: { flexGrow: 1 },
+  tabs: {
+    flexDirection: "row",
+    borderBottomWidth: 1,
+    borderBottomColor: "#D9DEE4",
+    marginBottom: 12,
+  },
+  tab: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderBottomWidth: 3,
+    borderBottomColor: "transparent",
+  },
+  tabOn: { borderBottomColor: COLORS.primary },
+  tabText: { fontSize: 15, fontWeight: "600", color: "#5B6472" },
+  tabTextOn: { color: COLORS.primary },
+  search: { marginBottom: 10 },
+  chips: { marginHorizontal: -14, marginBottom: 10, flexGrow: 0 },
+  chipsContent: { gap: 8, paddingHorizontal: 14 },
+  chip: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: "#FFFFFF",
+    justifyContent: "center",
+  },
+  chipOn: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  chipText: { fontSize: 14, fontWeight: "600", color: "#111827" },
+  chipTextOn: { color: "#FFFFFF" },
+  notice: {
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginBottom: 10,
+    backgroundColor: "#FDEECB",
+    color: "#6B3F00",
+    fontSize: 14,
+    lineHeight: 20,
+    overflow: "hidden",
+  },
+  card: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 10,
+    gap: 3,
+  },
+  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 },
+  name: { flex: 1, fontSize: 16, fontWeight: "700", color: "#111827" },
+  summary: { fontSize: 14, lineHeight: 20, color: "#5B6472" },
+  time: { fontSize: 13, color: "#5B6472" },
+  more: { minHeight: 56, alignItems: "center", justifyContent: "center", gap: 4 },
+  errorText: { fontSize: 14, color: "#B91C1C", textAlign: "center" },
+  retry: { fontSize: 15, fontWeight: "700", color: COLORS.primary },
+});

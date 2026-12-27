@@ -48,6 +48,7 @@ export function Input({
           styles.inputContainer,
           isFocused && styles.inputFocused,
           error && styles.inputError,
+          props.multiline && styles.inputMultiline,
         ]}
       >
         {icon && (
@@ -59,8 +60,13 @@ export function Input({
           />
         )}
         <TextInput
-          style={[styles.input, icon && styles.inputWithIcon]}
+          style={[
+            styles.input,
+            icon && styles.inputWithIcon,
+            props.multiline && styles.textMultiline,
+          ]}
           placeholderTextColor="#9CA3AF"
+          accessibilityLabel={label}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           secureTextEntry={isPassword && !showPassword}
@@ -125,6 +131,11 @@ const styles = StyleSheet.create({
     borderColor: "#EF4444",
     backgroundColor: "#FEF2F2",
   },
+  inputMultiline: {
+    height: 104,
+    alignItems: "stretch",
+    paddingVertical: 10,
+  },
   icon: {
     marginRight: 12,
   },
@@ -133,6 +144,9 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#1F2937",
     fontWeight: "500",
+  },
+  textMultiline: {
+    textAlignVertical: "top",
   },
   inputWithIcon: {
     paddingLeft: 0,

@@ -54,6 +54,14 @@ export default function AdminLayout() {
         }}
       />
       <Stack.Screen
+        name="requests"
+        options={{
+          headerShown: true,
+          title: "Yêu cầu cần xử lý",
+          headerLeft: () => <BackButton />,
+        }}
+      />
+      <Stack.Screen
         name="branches"
         options={{
           headerShown: true,
