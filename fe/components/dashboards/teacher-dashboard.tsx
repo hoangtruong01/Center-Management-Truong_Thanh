@@ -1407,7 +1407,7 @@ export default function TeacherDashboard({
                             {doc.title}
                           </p>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-                            <span className="px-2 py-0.5 bg-gray-100 rounded">
+                            <span className="px-2 py-0.5 bg-gray-100 text-gray-600 rounded">
                               {fileType}
                             </span>
                             <span>•</span>
@@ -1440,6 +1440,7 @@ export default function TeacherDashboard({
                             variant="outline"
                             size="sm"
                             className="flex items-center gap-1"
+                            aria-label={`${downloadingDocId === doc._id ? "Đang tải" : "Tải"} ${doc.title}`}
                             disabled={downloadingDocId === doc._id}
                             onClick={() => handleDownloadDocument(doc)}
                           >
