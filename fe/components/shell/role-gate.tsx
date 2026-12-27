@@ -2,8 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
 import LoginPage from "@/components/pages/login-page";
+import PageLoading from "@/components/shell/page-loading";
 import { toDashboardUser, type DashboardUser } from "@/lib/dashboard-user";
 import type { NavRole } from "@/lib/navigation";
 import { useAuthStore } from "@/lib/stores/auth-store";
@@ -37,12 +37,7 @@ export default function RoleGate({ role, children }: RoleGateProps) {
   }, [isClient, isOtherRole, router]);
 
   if (!isClient || isLoading || isOtherRole) {
-    return (
-      <div role="status" className="grid min-h-dvh place-items-center bg-gray-50">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-600" aria-hidden />
-        <span className="sr-only">Đang tải...</span>
-      </div>
-    );
+    return <PageLoading />;
   }
   if (!signedIn) return <LoginPage />;
 

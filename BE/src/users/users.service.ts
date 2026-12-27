@@ -23,6 +23,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { ListUsersDto } from './dto/list-users.dto';
+import { subjectVariants } from '../common/subject-codes';
 import { Page, paginate } from '../common/pagination/page-query';
 import { searchIn } from '../common/pagination/search';
 import { UserRole } from '../common/enums/role.enum';
@@ -182,7 +183,7 @@ export class UsersService {
     }
     // Lọc giáo viên theo môn dạy
     if (filters?.subject) {
-      query.subjects = { $in: [filters.subject] };
+      query.subjects = { $in: subjectVariants(filters.subject) };
     }
 
     return query;
@@ -483,7 +484,7 @@ export class UsersService {
     return this.userModel
       .find({
         role: UserRole.Teacher,
-        subjects: { $in: [subject] },
+        subjects: { $in: subjectVariants(subject) },
         ...NOT_ARCHIVED,
       })
       .select('-passwordHash')

@@ -20,6 +20,7 @@
     "classes:backfill-enrollments": "node dist/scripts/backfill-class-enrollments.js",
     "db:indexes": "node dist/scripts/sync-indexes.js",
     "db:normalize-refs": "node dist/scripts/normalize-refs.js",
+    "db:normalize-subjects": "node dist/scripts/normalize-subjects.js",
     "documents:orphans": "node dist/scripts/document-orphans.js",
     "sessions:approve-admin": "node dist/scripts/approve-admin-sessions.js",
     "grades:dedupe": "node dist/scripts/dedupe-records.js grades",

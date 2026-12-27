@@ -5,6 +5,7 @@ import AccountMenu from "@/components/shell/account-menu";
 import { AllItems, BottomNav, SideMenu, type NavBadges } from "@/components/shell/nav-links";
 import { useScrollToTop, useSection } from "@/components/shell/section";
 import { ALL_ITEMS, labelOf, type NavRole } from "@/lib/navigation";
+import { cn } from "@/lib/utils";
 
 interface AppShellProps {
   role: NavRole;
@@ -63,7 +64,11 @@ export default function AppShell({
         <main
           id="noi-dung"
           tabIndex={-1}
-          className="w-full max-w-7xl flex-1 px-3.5 pb-24 pt-3.5 focus:outline-none lg:px-6 lg:py-5"
+          className={cn(
+            "w-full max-w-7xl flex-1 px-3.5 pt-3.5 focus:outline-none lg:px-6 lg:py-5",
+            // Điện thoại: chừa chỗ cho thanh dưới, và cho nút chat (quản trị không có nút này)
+            role === "admin" ? "pb-24" : "pb-36",
+          )}
         >
           {current === ALL_ITEMS && <AllItems role={role} badges={badges} />}
           {children}

@@ -89,7 +89,8 @@ export default function ChatButton() {
   return (
     <>
       {/* Chat Button */}
-      <div className="fixed bottom-6 right-6 z-40">
+      {/* Điện thoại: nằm trên thanh dưới của khung trang */}
+      <div className="fixed bottom-20 right-4 z-40 lg:bottom-6 lg:right-6">
         <Button
           onClick={handleOpenSelector}
           className="w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-700 shadow-lg hover:shadow-xl transition-all duration-200 relative"

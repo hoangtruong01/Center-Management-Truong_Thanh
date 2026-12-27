@@ -7,6 +7,7 @@ import {
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { emptyToUndefined } from '../../common/validation';
+import { toSubjectName } from '../../common/subject-codes';
 
 export enum SessionStatus {
   Pending = 'pending',
@@ -32,6 +33,7 @@ export class CreateSessionDto {
   teacherId?: string;
 
   @IsOptional()
+  @Transform(toSubjectName)
   @IsString()
   subject?: string;
 

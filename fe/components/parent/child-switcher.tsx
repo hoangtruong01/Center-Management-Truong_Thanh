@@ -23,7 +23,7 @@ export default function ChildSwitcher() {
       <div
         role="group"
         aria-label="Chọn con"
-        className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 py-2"
+        className="flex gap-2 overflow-x-auto px-3.5 py-2 lg:px-6"
       >
         {data.children.map((child) => {
           const active = child._id === childId;

@@ -41,6 +41,7 @@ import {
 import { toActor } from '../common/authz/actor';
 import { sameId, toIdString } from '../common/authz/id.util';
 import { ChatGateway } from '../chat/chat.gateway';
+import { subjectName } from '../common/subject-codes';
 import { ADMIN_REPORT_KEY_PREFIX, PushService } from '../push/push.service';
 import {
   AUTHENTICATED_ROOM,
@@ -645,7 +646,7 @@ export class NotificationsService {
     }
 
     // 3. Tạo payload thông báo
-    const body = `Lịch học bù lớp ${className} môn ${subject} sẽ diễn ra vào ngày ${date} lúc ${startTime}-${endTime} tại phòng ${room}.`;
+    const body = `Lịch học bù lớp ${className} môn ${subjectName(subject)} sẽ diễn ra vào ngày ${date} lúc ${startTime}-${endTime} tại phòng ${room}.`;
 
     // 4. Chuẩn bị dữ liệu để insertMany
     const notificationsToInsert = uniqueUserIds.map((userId) => ({
