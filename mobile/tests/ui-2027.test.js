@@ -168,6 +168,7 @@ test("no emoji left in the app: every icon is drawn", () => {
 const MOVED = [
   "app/(tabs)/payments.tsx", "components/PaymentModal.tsx", "components/SavedCopyNote.tsx",
   "app/(tabs)/schedule.tsx", "components/ChildSelector.tsx", "components/PendingAttendanceBanner.tsx",
+  "app/(tabs)/notifications.tsx", "components/LoadMoreFooter.tsx", "lib/notifications/type-config.ts",
   ...fs.readdirSync(path.join(ROOT, "components/schedule")).map((f) => `components/schedule/${f}`),
   ...fs.readdirSync(path.join(ROOT, "lib/schedule")).map((f) => `lib/schedule/${f}`),
 ];
