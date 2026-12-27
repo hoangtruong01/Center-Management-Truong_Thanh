@@ -1042,8 +1042,18 @@ export default function ScheduleScreen() {
       setShowAttendanceModal(false);
     } catch (error: any) {
       console.error("Error saving attendance:", error);
+      // Cancelled meanwhile: nothing to mark any more, and the schedule on screen is out of date
+      const isCancelled = errorCode(error) === "SESSION_CANCELLED";
+      const closeAndReload = () => {
+        setShowAttendanceModal(false);
+        void loadSchedule(true);
+      };
       // Always a string (validation errors are string[]); 404 explained
-      Alert.alert("Chưa lưu được điểm danh", attendanceErrorMessage(error));
+      Alert.alert(
+        "Chưa lưu được điểm danh",
+        attendanceErrorMessage(error),
+        isCancelled ? [{ text: "Tải lại lịch", onPress: closeAndReload }] : undefined,
+      );
     } finally {
       setIsSavingAttendance(false);
     }
