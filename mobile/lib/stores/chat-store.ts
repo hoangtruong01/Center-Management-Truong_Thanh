@@ -9,6 +9,8 @@ import {
     sendChatMessage,
     type SendResult,
 } from '../chat/send';
+import { withNewestPage } from '../chat/pages';
+import { addOlder, PAGE_SIZE, readPage } from '../paging/cursor-page';
 
 export interface ChatUserRef {
     _id: string;
@@ -48,9 +50,19 @@ export interface ChatUser {
     isOnline?: boolean;
 }
 
+/** Messages before the ones loaded. cursor null: the conversation starts there. */
+export interface OlderMessages {
+    cursor: string | null;
+    loading: boolean;
+    /** Asked again only when the user taps "Thử lại". */
+    failed: boolean;
+}
+
 interface ChatState {
     conversations: Conversation[];
+    /** Pages loaded so far, oldest message first. */
     messages: { [conversationId: string]: Message[] };
+    older: { [conversationId: string]: OlderMessages };
     currentConversation: string | null;
     availableUsers: ChatUser[];
     onlineUsers: string[];
@@ -61,6 +73,7 @@ interface ChatState {
     // Actions
     fetchConversations: () => Promise<void>;
     fetchMessages: (otherUserId: string) => Promise<void>;
+    loadOlderMessages: (otherUserId: string) => Promise<void>;
     /** Sends once; ok=false carries a Vietnamese message and nothing is shown as sent. */
     sendMessage: (receiverId: string, content: string) => Promise<SendResult>;
     setCurrentConversation: (conversationId: string | null) => void;
@@ -75,9 +88,26 @@ interface ChatState {
     reset: () => void;
 }
 
+const newestPage = (otherUserId: string) =>
+    api.get('/chat/messages', { params: { with: otherUserId, limit: PAGE_SIZE } });
+
+/** State with the newest page of a conversation put in. */
+const showNewest = (state: ChatState, otherUserId: string, data: unknown) => {
+    const page = readPage<Message>(data);
+    const { list, joined } = withNewestPage(state.messages[otherUserId], page.items);
+    const older = state.older[otherUserId];
+    return {
+        messages: { ...state.messages, [otherUserId]: list },
+        older: joined && older
+            ? state.older
+            : { ...state.older, [otherUserId]: { cursor: page.nextCursor, loading: false, failed: false } },
+    };
+};
+
 const initialState = {
     conversations: [],
     messages: {},
+    older: {},
     currentConversation: null,
     availableUsers: [],
     onlineUsers: [],
@@ -103,34 +133,54 @@ export const useChatStore = create<ChatState>((set, get) => ({
     fetchMessages: async (otherUserId: string) => {
         try {
             set({ isLoading: true, error: null });
-            const response = await api.get(`/chat/messages?with=${otherUserId}`);
-            const messages = response.data;
-
-            set(state => ({
-                messages: {
-                    ...state.messages,
-                    [otherUserId]: messages,
-                },
-                isLoading: false,
-            }));
+            const response = await newestPage(otherUserId);
+            set(state => ({ ...showNewest(state, otherUserId, response.data), isLoading: false }));
         } catch (error: any) {
             console.error('[Chat] Error fetching messages:', error);
             set({ error: error.message, isLoading: false });
         }
     },
 
+    loadOlderMessages: async (otherUserId: string) => {
+        const older = get().older[otherUserId];
+        if (!older?.cursor || older.loading) return;
+        const put = (value: OlderMessages, messages?: Message[]) =>
+            set(state => ({
+                older: { ...state.older, [otherUserId]: value },
+                ...(messages ? { messages: { ...state.messages, [otherUserId]: messages } } : {}),
+            }));
+        put({ ...older, loading: true, failed: false });
+        // The conversation was loaded again from its newest page meanwhile
+        const isSame = () => get().older[otherUserId]?.cursor === older.cursor;
+        try {
+            const response = await api.get('/chat/messages', {
+                params: { with: otherUserId, limit: PAGE_SIZE, before: older.cursor },
+            });
+            if (!isSame()) return;
+            const page = readPage<Message>(response.data);
+            const newestFirst = [...(get().messages[otherUserId] || [])].reverse();
+            put(
+                { cursor: page.nextCursor, loading: false, failed: false },
+                addOlder(newestFirst, [...page.items].reverse()).reverse(),
+            );
+        } catch (error: any) {
+            console.error('[Chat] Error fetching older messages:', error);
+            if (isSame()) put({ ...older, loading: false, failed: true });
+        }
+    },
+
     sendMessage: async (receiverId: string, content: string) => {
         // Messages fetched to check for a saved copy after a lost ack
-        const checked: { list: Message[] | null } = { list: null };
+        const checked: { data: unknown } = { data: null };
         const result = await sendChatMessage(receiverId, content, {
             isConnected: () => socketService.isConnected(),
             emitWithAck: (payload, timeoutMs) => socketService.sendMessageWithAck(payload, timeoutMs),
             reconnect: () => socketService.reconnectWithFreshToken(),
             postHttp: (payload) => api.post('/chat/messages', payload),
             wasSaved: async (payload, sinceMs) => {
-                const res = await api.get(`/chat/messages?with=${receiverId}`);
-                checked.list = Array.isArray(res.data) ? res.data : null;
-                return hasSavedCopy(res.data, payload.receiverId, payload.content, sinceMs);
+                const res = await newestPage(receiverId);
+                checked.data = res.data;
+                return hasSavedCopy(readPage(res.data).items, payload.receiverId, payload.content, sinceMs);
             },
         });
 
@@ -140,10 +190,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
             get().fetchMessages(receiverId);
             get().fetchConversations();
             if (!socketService.isConnected()) socketService.reconnectWithFreshToken().catch(() => {});
-        } else if (result.ok && checked.list) {
+        } else if (result.ok && checked.data) {
             // The ack was lost but the message is saved: show the server's list.
-            const list = checked.list;
-            set((state) => ({ messages: { ...state.messages, [receiverId]: list } }));
+            set((state) => showNewest(state, receiverId, checked.data));
         }
         return result;
     },

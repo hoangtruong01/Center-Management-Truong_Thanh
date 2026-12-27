@@ -22,6 +22,7 @@ import {
 } from "@/lib/stores";
 import { Swipeable } from "react-native-gesture-handler";
 import { Alert } from "react-native";
+import LoadMoreFooter from "@/components/LoadMoreFooter";
 import { friendlyError } from "@/lib/errors";
 import { DASH, toDate } from "@/lib/format/date";
 import {
@@ -29,6 +30,7 @@ import {
   openNotificationTarget,
 } from "@/lib/notifications/open-target";
 import { notificationTypeConfig } from "@/lib/notifications/type-config";
+import { unreadFor } from "@/lib/notifications/unread";
 
 const { width } = Dimensions.get("window");
 
@@ -66,8 +68,15 @@ const formatFullDate = (date: Date) => {
 export default function NotificationsScreen() {
   const {
     notifications,
+    nextCursor,
+    unreadCount,
+    unreadByStudent,
     isLoading,
+    isLoadingMore,
+    moreFailed,
+    error,
     fetchNotifications,
+    loadMore,
     markAsRead,
     markAllAsRead,
     deleteNotification,
@@ -77,11 +86,6 @@ export default function NotificationsScreen() {
   const [selectedNotification, setSelectedNotification] =
     useState<Notification | null>(null);
   const [isDetailVisible, setIsDetailVisible] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(5);
-
-  useEffect(() => {
-    fetchNotifications();
-  }, []);
 
   // Parents with several children see the selected child's notifications plus
   // those not about a child (general ones, the parent's own). The tab badge
@@ -96,36 +100,30 @@ export default function NotificationsScreen() {
   }, [isParent, userId]);
 
   const filterByChild = isParent && children.length >= 2 && !!selectedChild;
-  const visibleNotifications = filterByChild
-    ? notifications.filter(
-        (n) => !n.studentId || n.studentId === selectedChild?._id,
-      )
-    : notifications;
-  const visibleUnread = visibleNotifications.filter((n) => !n.isRead).length;
+  const childFilter = filterByChild ? (selectedChild?._id ?? null) : null;
 
-  // Unread notifications about the other children (newest first)
-  const otherChildUnread = filterByChild
-    ? notifications.filter(
-        (n) => !n.isRead && n.studentId && n.studentId !== selectedChild?._id,
-      )
-    : [];
-  const otherChildIds = Array.from(
-    new Set(otherChildUnread.map((n) => n.studentId as string)),
-  );
+  // The server filters by child: each child has its own pages
+  useEffect(() => {
+    fetchNotifications({ studentId: childFilter });
+  }, [childFilter]);
+
+  const {
+    shown: visibleUnread,
+    others: otherChildUnread,
+    otherIds: otherChildIds,
+  } = unreadFor({ unreadCount, unreadByStudent }, childFilter);
   const childName = (id: string) => {
     const child = children.find((c) => c._id === id);
     return child?.name;
   };
   const otherChildText =
     otherChildIds.length === 1 && childName(otherChildIds[0])
-      ? `${childName(otherChildIds[0])} có ${otherChildUnread.length} thông báo chưa đọc`
-      : `Con khác có ${otherChildUnread.length} thông báo chưa đọc`;
+      ? `${childName(otherChildIds[0])} có ${otherChildUnread} thông báo chưa đọc`
+      : `Con khác có ${otherChildUnread} thông báo chưa đọc`;
 
   const switchToOtherChild = () => {
-    const target = children.find((c) => c._id === otherChildIds[0]);
-    if (!target) return;
-    setSelectedChild(target);
-    setVisibleCount(5);
+    const target = children.find((c) => otherChildIds.includes(c._id));
+    if (target) setSelectedChild(target);
   };
 
   // With the child filter, only mark what is on screen: read-all would also
@@ -135,15 +133,18 @@ export default function NotificationsScreen() {
       markAllAsRead();
       return;
     }
-    visibleNotifications
-      .filter((n) => !n.isRead)
-      .forEach((n) => markAsRead(n._id));
+    const unread = notifications.filter((n) => !n.isRead);
+    unread.forEach((n) => markAsRead(n._id));
+    const older = visibleUnread - unread.length;
+    if (nextCursor && older > 0) {
+      Alert.alert(
+        "Đã đánh dấu các thông báo đang hiện",
+        `Còn ${older} thông báo cũ hơn chưa đọc. Kéo xuống cuối danh sách để xem tiếp.`,
+      );
+    }
   };
 
-  const onRefresh = async () => {
-    setVisibleCount(5);
-    await fetchNotifications();
-  };
+  const onRefresh = () => fetchNotifications();
 
   const handleNotificationPress = (notification: Notification) => {
     if (!notification.isRead) {
@@ -160,10 +161,6 @@ export default function NotificationsScreen() {
     setIsDetailVisible(true);
   };
 
-  const handleLoadMore = () => {
-    setVisibleCount((prev) => prev + 5);
-  };
-
   const closeDetail = () => {
     setIsDetailVisible(false);
     setSelectedNotification(null);
@@ -172,14 +169,17 @@ export default function NotificationsScreen() {
   // "Xóa hết" only removes the user's own notifications; general notifications
   // from the center stay. With the child filter, only the ones on screen are
   // deleted, one by one, so another child's unseen notifications are kept.
-  const personalVisible = visibleNotifications.filter((n) => !n.isBroadcast);
+  const personalVisible = notifications.filter((n) => !n.isBroadcast);
   const personalCount = personalVisible.length;
-  const hasBroadcasts = personalCount < visibleNotifications.length;
+  const hasBroadcasts = personalCount < notifications.length;
+  const canDeleteAll = personalCount > 0 || (!filterByChild && !!nextCursor);
 
   const deleteVisiblePersonal = async () => {
     const results = await Promise.allSettled(
       personalVisible.map((n) => deleteNotification(n._id)),
     );
+    // Older ones take their place
+    fetchNotifications({ silent: true });
     const failed = results.filter((r) => r.status === "rejected").length;
     if (failed > 0) {
       Alert.alert(
@@ -190,12 +190,14 @@ export default function NotificationsScreen() {
   };
 
   const handleDeleteAll = () => {
-    if (personalCount === 0) return;
+    if (!canDeleteAll) return;
 
     let message = "Bạn có chắc chắn muốn xóa tất cả thông báo không?";
     if (filterByChild) {
       const name = selectedChild?.name;
       message = `Xóa ${personalCount} thông báo đang hiện${name ? ` (của ${name} và của bạn)` : ""}? Thông báo của con khác và thông báo chung của trung tâm vẫn được giữ lại.`;
+    } else if (nextCursor) {
+      message = "Xóa tất cả thông báo của bạn, cả những thông báo cũ chưa tải? Thông báo chung của trung tâm vẫn được giữ lại.";
     } else if (hasBroadcasts) {
       message = `Xóa ${personalCount} thông báo của bạn? Thông báo chung của trung tâm vẫn được giữ lại.`;
     }
@@ -306,7 +308,10 @@ export default function NotificationsScreen() {
             <Ionicons name="notifications" size={18} color="#FFFFFF" />
           </LinearGradient>
           <View style={styles.statInfo}>
-            <Text style={styles.statValue}>{visibleNotifications.length}</Text>
+            <Text style={styles.statValue}>
+              {notifications.length}
+              {nextCursor ? "+" : ""}
+            </Text>
             <Text style={styles.statLabel}>Tổng số</Text>
           </View>
         </View>
@@ -338,10 +343,7 @@ export default function NotificationsScreen() {
               return (
                 <TouchableOpacity
                   key={child._id}
-                  onPress={() => {
-                    setSelectedChild(child);
-                    setVisibleCount(5);
-                  }}
+                  onPress={() => setSelectedChild(child)}
                   style={[styles.childChip, active && styles.childChipActive]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
@@ -359,7 +361,7 @@ export default function NotificationsScreen() {
               );
             })}
           </ScrollView>
-          {otherChildUnread.length > 0 && (
+          {otherChildUnread > 0 && (
             <TouchableOpacity
               onPress={switchToOtherChild}
               style={styles.otherChildBanner}
@@ -374,7 +376,7 @@ export default function NotificationsScreen() {
       )}
 
       {/* Header Actions */}
-      {visibleNotifications.length > 0 && (
+      {notifications.length > 0 && (
         <View style={styles.headerActions}>
           {visibleUnread > 0 && (
             <TouchableOpacity
@@ -386,7 +388,7 @@ export default function NotificationsScreen() {
             </TouchableOpacity>
           )}
           
-          {personalCount > 0 && (
+          {canDeleteAll && (
             <TouchableOpacity
               onPress={handleDeleteAll}
               style={[styles.markAllButton, { backgroundColor: "#FEE2E2", marginLeft: 8 }]}
@@ -400,7 +402,7 @@ export default function NotificationsScreen() {
 
       {/* Notifications List */}
       <FlatList
-        data={visibleNotifications.slice(0, visibleCount)}
+        data={notifications}
         keyExtractor={(item) => item._id}
         renderItem={renderNotification}
         contentContainerStyle={styles.listContent}
@@ -408,22 +410,20 @@ export default function NotificationsScreen() {
           <RefreshControl refreshing={isLoading} onRefresh={onRefresh} />
         }
         showsVerticalScrollIndicator={false}
-        ListFooterComponent={() =>
-          visibleNotifications.length > visibleCount ? (
-            <TouchableOpacity
-              style={styles.loadMoreButton}
-              onPress={handleLoadMore}
-            >
-              <Text style={styles.loadMoreText}>Xem thêm</Text>
-              <Ionicons name="chevron-down" size={16} color="#3B82F6" />
-            </TouchableOpacity>
-          ) : visibleNotifications.length > 0 ? (
-            <View style={styles.noMoreContainer}>
-              <Text style={styles.noMoreText}>Bạn đã xem hết thông báo</Text>
-            </View>
+        // After a failed page only "Thử lại" asks again
+        onEndReached={() => !moreFailed && loadMore()}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={
+          notifications.length > 0 || error ? (
+            <LoadMoreFooter
+              loading={isLoadingMore}
+              error={error || (moreFailed ? "Chưa tải được thông báo cũ hơn." : null)}
+              onRetry={() => (error ? fetchNotifications() : loadMore())}
+              endText={nextCursor || isLoading ? undefined : "Bạn đã xem hết thông báo"}
+            />
           ) : null
         }
-        ListEmptyComponent={
+        ListEmptyComponent={isLoading || error ? null :
           <View style={styles.emptyContainer}>
             <LinearGradient
               colors={["#F3F4F6", "#E5E7EB"]}
@@ -874,39 +874,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#374151",
     fontWeight: "500",
-  },
-  loadMoreButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#FFFFFF",
-    marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 24,
-    paddingVertical: 14,
-    borderRadius: 16,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  loadMoreText: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#3B82F6",
-  },
-  noMoreContainer: {
-    alignItems: "center",
-    paddingVertical: 20,
-    marginBottom: 20,
-  },
-  noMoreText: {
-    fontSize: 14,
-    color: "#9CA3AF",
   },
   deleteAction: {
     backgroundColor: "#EF4444",

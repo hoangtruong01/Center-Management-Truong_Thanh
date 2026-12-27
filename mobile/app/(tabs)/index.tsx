@@ -618,7 +618,7 @@ const getQuickActions = (
 
 export default function HomeScreen() {
   const { user } = useAuthStore();
-  const { unreadCount, fetchNotifications } = useNotificationsStore();
+  const { unreadCount, fetchUnreadCount } = useNotificationsStore();
   const { classes, fetchClasses, isLoading } = useClassesStore();
   const {
     myRequests,
@@ -824,7 +824,7 @@ export default function HomeScreen() {
   }, [role]);
 
   const loadData = useCallback(async () => {
-    await fetchNotifications();
+    void fetchUnreadCount();
 
     // For parent, get children info first then fetch classes with selected childId
     if (role === "parent") {
