@@ -109,6 +109,24 @@ describe('Điểm danh vào ô lịch cố định khi ngày đó có buổi kh�
       room: 'P1',
     });
   };
+  /** Chạy `act` ngay sau lần đầu request điểm danh kế tiếp đọc xong các buổi của ngày. */
+  const afterFirstRead = (act: () => Promise<unknown>) => {
+    const model = m('Session');
+    const find = model.find.bind(model);
+    const spy = jest
+      .spyOn(model, 'find')
+      .mockImplementation((filter?: object) => {
+        spy.mockRestore();
+        const query = find(filter);
+        const exec = query.exec.bind(query);
+        query.exec = async () => {
+          const rows = await exec();
+          await act();
+          return rows;
+        };
+        return query;
+      });
+  };
   const expectRefused = async (res: request.Response, status: 404 | 409) => {
     expect([res.status, res.body.code]).toEqual([
       status,
@@ -245,6 +263,15 @@ describe('Điểm danh vào ô lịch cố định khi ngày đó có buổi kh�
       for (const res of all) await expectNew(1, res);
     });
 
+    it('admin tạo xong buổi của ô ngay sau khi request của GV đọc các buổi: vào đúng buổi đó, vẫn là exact', async () => {
+      await session(EXAM, { type: 'exam' });
+      let first!: request.Response;
+      afterFirstRead(async () => (first = await mark('14:46', 'admin')));
+      const second = await mark('14:46');
+      await expectNew(1, first);
+      await expectNew(1, second);
+    });
+
     it('ngày nằm ngoài khoảng học của lớp: không phải ô cố định, đoán như trước', async () => {
       await m('ClassEntity').updateOne(
         { _id: lop },
@@ -267,6 +294,14 @@ describe('Điểm danh vào ô lịch cố định khi ngày đó có buổi kh�
       await session(EXAM, { type: 'exam' });
       await expectOnly(await mark('14:46'), shifted, '15:10');
       expect(await sessions()).toBe(2);
+    });
+
+    it('admin dời buổi sang giờ khác trong ngày ngay sau khi request của GV đọc: vẫn vào buổi đó', async () => {
+      const shifted = await session(at('15:10', '16:16'));
+      afterFirstRead(() =>
+        call('patch', `/sessions/${shifted}`, at('19:00', '20:30')).expect(200),
+      );
+      await expectOnly(await mark('14:46'), shifted, '15:10');
     });
 
     it('một buổi trùm hai ca: gửi giờ ca nào cũng vào buổi đó', async () => {
@@ -301,7 +336,11 @@ describe('Điểm danh vào ô lịch cố định khi ngày đó có buổi kh�
         const asked = await call('patch', `/sessions/${id14}`, to, 'gv');
         expect(asked.body.status).toBe('pending');
         const res = await mark('14:46');
-        expect(res.body.startTime).toBe('14:46');
+        // HS và PH vẫn thấy giờ đã duyệt 14:46, đúng giờ gửi lên, nên là exact.
+        expect(res.body).toMatchObject({
+          startTime: '14:46',
+          matchedBy: 'exact',
+        });
         expect(JSON.stringify(res.body)).not.toContain('moveRequest');
         await expectOnly(res, id14, '14:46');
         expect(await sessions()).toBe(2);
@@ -315,6 +354,19 @@ describe('Điểm danh vào ô lịch cố định khi ngày đó có buổi kh�
         expect(await marked()).toEqual([id14]);
       },
     );
+
+    it('buổi đang xin dời sang ngày khác không tính là buổi của ngày này khi giờ gửi lên không phải ô cố định', async () => {
+      const id14 = await session(at('14:46', '16:16'));
+      const exam = await session(EXAM, { type: 'exam' });
+      await call(
+        'patch',
+        `/sessions/${id14}`,
+        at('19:00', '20:30', NEXT_DATE),
+        'gv',
+      ).expect(200);
+      await expectOnly(await mark('19:00'), exam, '14:39');
+      await expectOnly(await mark(), exam, '14:39');
+    });
 
     it('buổi của ngày khác đang xin dời vào ô: vào buổi đó, báo theo giờ của ngày điểm danh', async () => {
       const other = await session(at('08:00', '09:30', NEXT_DATE));

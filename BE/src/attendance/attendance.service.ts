@@ -460,7 +460,8 @@ export class AttendanceService {
 
   /**
    * Chọn buổi học cho một lần điểm danh theo thời khoá biểu.
-   * - exact: có buổi đúng giờ startTime gửi lên (hoặc tạo mới đúng giờ đó).
+   * - exact: có buổi đúng giờ startTime gửi lên (hoặc tạo mới đúng giờ đó). GV xin dời mà chưa duyệt
+   *   thì tính theo giờ đã duyệt, là giờ HS, PH đang thấy.
    * - fallback: không khớp giờ / không gửi giờ, nhưng trong ngày chỉ có 1 lựa chọn hợp lý.
    * - ambiguous: nhiều lựa chọn; vẫn ghi nhận vào buổi đoán được và gắn needsReview.
    * Giờ gửi lên đúng một buổi đã nghỉ, và không còn buổi nào ở giờ đó: 409 SESSION_CANCELLED, không
@@ -484,14 +485,26 @@ export class AttendanceService {
     approvedStart?: Date;
   }> {
     const { start, end } = vnDayRange(dateKey);
-    const allOfDay = await this.sessionModel
+    const inDay = { $gte: start, $lte: end };
+    // Đọc MỘT lần, kèm buổi GV đang xin dời khỏi ngày này. Đọc hai lần thì buổi do người khác vừa
+    // tạo hoặc dời giữa hai lần sẽ có ở lần này mà không có ở lần kia.
+    const rows = await this.sessionModel
       .find({
         classId: classDoc._id,
-        startTime: { $gte: start, $lte: end },
+        $or: [{ startTime: inDay }, { 'moveRequest.startTime': inDay }],
         ...NOT_ARCHIVED,
       })
+      .select('+moveRequest')
       .sort({ startTime: 1 })
+      .lean<SlotHolder[]>()
       .exec();
+    // moveRequest không nằm trong buổi trả về cho client.
+    const sessions = rows.map((row) =>
+      this.sessionModel.hydrate({ ...row, moveRequest: undefined }),
+    );
+    const allOfDay = sessions.filter(
+      (s) => s.startTime >= start && s.startTime <= end,
+    );
     const isOff = (s: { status?: SessionStatus }) =>
       s.status === SessionStatus.Cancelled;
     const sessionsOfDay = allOfDay.filter((s) => !isOff(s));
@@ -533,7 +546,11 @@ export class AttendanceService {
       ? scheduleSlots.find((s) => s.startTime === requestedSlot)
       : undefined;
     const holders = fixedSlot
-      ? await this.slotHolders(classDoc, dateKey, fixedSlot.startTime)
+      ? this.slotHolders(
+          classDoc,
+          vnDateTime(dateKey, fixedSlot.startTime),
+          rows,
+        )
       : [];
     if (
       assignedOnly &&
@@ -576,13 +593,18 @@ export class AttendanceService {
         };
       }
       const pick = this.pickClosestSession(mine, requestedSlot, []);
-      const session =
-        allOfDay.find((s) => sameId(s._id, pick._id)) ??
-        (await this.sessionModel.findById(pick._id).exec());
-      if (!session) this.notFound();
-      const found = { session, approvedStart: pick.approvedStart };
+      const found = {
+        session: sessions.find((s) => sameId(s._id, pick._id))!,
+        approvedStart: pick.approvedStart,
+      };
       if (mine.length === 1) {
-        return { ...found, matchedBy: 'fallback', needsReview: false };
+        const onTime =
+          vnTimeKey(pick.approvedStart ?? pick.startTime) === requestedSlot;
+        return {
+          ...found,
+          matchedBy: onTime ? 'exact' : 'fallback',
+          needsReview: false,
+        };
       }
       return {
         ...found,
@@ -647,27 +669,14 @@ export class AttendanceService {
    * Buổi thường của lớp đang giữ ô lịch cố định, kể cả buổi đã nghỉ và buổi GV xin dời sang ngày
    * khác mà chưa duyệt.
    */
-  private async slotHolders(
+  private slotHolders(
     classDoc: ClassLike,
-    dateKey: string,
-    slotTime: string,
-  ): Promise<SlotHolder[]> {
-    const { start, end } = vnDayRange(dateKey);
-    const inDay = { $gte: start, $lte: end };
-    const slotStart = vnDateTime(dateKey, slotTime).getTime();
-    const sessions = await this.sessionModel
-      .find({
-        classId: classDoc._id,
-        $or: [{ startTime: inDay }, { 'moveRequest.startTime': inDay }],
-        ...NOT_ARCHIVED,
-      })
-      .select('teacherId startTime endTime fixedStart type status +moveRequest')
-      .sort({ startTime: 1 })
-      .lean<SlotHolder[]>()
-      .exec();
+    slotStart: Date,
+    sessions: SlotHolder[],
+  ): SlotHolder[] {
     const holds = (place: Parameters<typeof slotsTakenBy>[1]) =>
       slotsTakenBy(classDoc, place).some(
-        (slot) => slot.startTime.getTime() === slotStart,
+        (slot) => slot.startTime.getTime() === slotStart.getTime(),
       );
     return sessions.filter(holds).map((s) => {
       const approved =
