@@ -193,7 +193,8 @@ export default function ScheduleManager({
 
   const { classes, fetchClasses } = useClassesStore();
   const { branches, fetchBranches } = useBranchesStore();
-  const { users, fetchUsers } = useUsersStore();
+  const teachers = useUsersStore((s) => s.people.teacher) ?? [];
+  const fetchPeople = useUsersStore((s) => s.fetchPeople);
   const canManageSchedule = userRole === "admin";
 
   const readErrorMessagePayload = (error: unknown) => {
@@ -240,8 +241,8 @@ export default function ScheduleManager({
   useEffect(() => {
     fetchClasses().catch(logError);
     fetchBranches().catch(logError);
-    fetchUsers({ role: "teacher" }).catch(logError);
-  }, [fetchClasses, fetchBranches, fetchUsers]);
+    fetchPeople("teacher").catch(logError);
+  }, [fetchClasses, fetchBranches, fetchPeople]);
 
   // Fetch schedule when date range or filters change
   useEffect(() => {
@@ -266,11 +267,6 @@ export default function ScheduleManager({
     fetchStatistics,
     reloadKey,
   ]);
-
-  // Get teachers from users
-  const teachers = useMemo(() => {
-    return users.filter((u) => u.role === "teacher");
-  }, [users]);
 
   // Generate class-based schedule events from classes
   const classScheduleEvents = useMemo(() => {

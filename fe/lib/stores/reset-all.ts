@@ -7,6 +7,7 @@ import { useAdminStatsStore } from "./admin-stats-store";
 import { useArchivedStore } from "./archived-store";
 import { useAttendanceStore } from "./attendance-store";
 import { useBranchesStore } from "./branches-store";
+import { clearListCache } from "./cached-load";
 import { useChatStore } from "./chat-store";
 import { useClassesStore } from "./classes-store";
 import { useDocumentsStore } from "./documents-store";
@@ -50,6 +51,7 @@ const STORES: ResettableStore[] = [
 ] as unknown as ResettableStore[];
 
 export function resetAllStores() {
+  clearListCache();
   for (const store of STORES) {
     try {
       store.setState(store.getInitialState() as never, true);

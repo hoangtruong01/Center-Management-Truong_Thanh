@@ -1959,9 +1959,6 @@ export default function AdminDashboard({
   const section = useSection();
   const requestCount = useRequestCount();
   const confirm = useConfirm();
-  const [activeAccountTab, setActiveAccountTab] = useState<
-    "students" | "parents" | "teachers"
-  >("students");
   const [showModal, setShowModal] = useState<null | {
     title: string;
     fields: string[];
@@ -2061,12 +2058,12 @@ export default function AdminDashboard({
   const { classes, fetchClasses, fetchClassTransferRequests } =
     useClassesStore();
   const {
-    users,
+    people,
     importUsers,
     downloadTemplate,
     createUser,
-    fetchUsers,
-    isLoading: usersLoading,
+    fetchPeople,
+    markChanged: markUsersChanged,
   } = useUsersStore();
 
   // Leaderboard store
@@ -2123,86 +2120,6 @@ export default function AdminDashboard({
   } | null>(null);
   const [addUserError, setAddUserError] = useState<string | null>(null);
 
-  // Kiểm tra xem user có phải admin không
-  const isAdmin = user.role === "admin";
-
-  // State for branch filter - Nếu không phải admin, mặc định là branchId của user
-  const [selectedBranchFilter, setSelectedBranchFilter] = useState<string>("");
-
-  // State for search
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [scholarshipFilter, setScholarshipFilter] = useState<
-    "all" | "has" | "none"
-  >("all");
-  const [scholarshipTypeFilter, setScholarshipTypeFilter] = useState<
-    "all" | "teacher_child" | "poor_family" | "orphan"
-  >("all");
-
-  // Effective branch filter - non-admin users chỉ xem được chi nhánh của mình
-  const effectiveBranchFilter = isAdmin
-    ? selectedBranchFilter
-    : (user as unknown as Record<string, string>).branchId || "";
-
-  // Filter users by role and branch from API
-  const filteredUsers = effectiveBranchFilter
-    ? users.filter((u) => u.branchId === effectiveBranchFilter)
-    : users;
-
-  // Apply search filter
-  const searchFilteredUsers = searchQuery.trim()
-    ? filteredUsers.filter((u) => {
-        const query = searchQuery.toLowerCase().trim();
-        return (
-          u.name?.toLowerCase().includes(query) ||
-          u.email?.toLowerCase().includes(query) ||
-          u.phone?.toLowerCase().includes(query) ||
-          (u as any).studentCode?.toLowerCase().includes(query) ||
-          (u as any).teacherCode?.toLowerCase().includes(query) ||
-          (u as any).parentCode?.toLowerCase().includes(query)
-        );
-      })
-    : filteredUsers;
-
-  const scholarshipFilteredUsers =
-    activeAccountTab === "students"
-      ? searchFilteredUsers.filter((u) => {
-          if (u.role !== "student") return true;
-
-          const hasScholarship = Boolean((u as any).hasScholarship);
-          const scholarshipType = (u as any).scholarshipType;
-
-          if (scholarshipFilter === "has" && !hasScholarship) return false;
-          if (scholarshipFilter === "none" && hasScholarship) return false;
-
-          if (
-            scholarshipFilter !== "none" &&
-            scholarshipTypeFilter !== "all" &&
-            scholarshipType !== scholarshipTypeFilter
-          ) {
-            return false;
-          }
-
-          return true;
-        })
-      : searchFilteredUsers;
-
-  const apiStudents = scholarshipFilteredUsers.filter(
-    (u) => u.role === "student",
-  );
-  const apiParents = scholarshipFilteredUsers.filter(
-    (u) => u.role === "parent",
-  );
-  const apiTeachers = scholarshipFilteredUsers.filter(
-    (u) => u.role === "teacher",
-  );
-
-  useEffect(() => {
-    if (activeAccountTab !== "students") {
-      setScholarshipFilter("all");
-      setScholarshipTypeFilter("all");
-    }
-  }, [activeAccountTab]);
-
   // Get branch name by id
   const getBranchName = (branchId?: string) => {
     if (!branchId) return "Chưa phân cơ sở";
@@ -2210,13 +2127,10 @@ export default function AdminDashboard({
     return branch?.name || "Không xác định";
   };
 
-  // Fetch branches and users on mount
+  // Fetch branches and classes on mount
   useEffect(() => {
     fetchBranches().catch(() => {
       logWarn("Không tải được branches");
-    });
-    fetchUsers().catch(() => {
-      logWarn("Không tải được users");
     });
     fetchClasses().catch(() => {
       logWarn("Không tải được classes");
@@ -2234,7 +2148,6 @@ export default function AdminDashboard({
     });
   }, [
     fetchBranches,
-    fetchUsers,
     fetchClasses,
     fetchClassTransferRequests,
     fetchLeaderboard,
@@ -2248,11 +2161,15 @@ export default function AdminDashboard({
     openedSection.current = section;
     if (section === HOME) fetchDashboardOverview().catch(logError);
     else if (section === "classes") fetchClasses().catch(logError);
-    else if (section === "users") fetchUsers().catch(logError);
     else if (section === "branches") fetchBranches().catch(logError);
     else if (section === "transfers") refreshTransferPendingCount().catch(logError);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi đổi mục
   }, [section]);
+
+  // Hộp thêm và sửa lớp cần danh sách giáo viên
+  useEffect(() => {
+    if (showClassModal) fetchPeople("teacher").catch(logError);
+  }, [showClassModal, fetchPeople]);
 
   // Re-fetch leaderboard when branch filter changes
   useEffect(() => {
@@ -2497,9 +2414,6 @@ export default function AdminDashboard({
         apiData as unknown as Parameters<typeof createUser>[0],
       );
 
-      // Refresh users list
-      await fetchUsers();
-
       // Close modal
       setShowModal(null);
       if (created.tempPassword) {
@@ -2541,28 +2455,12 @@ export default function AdminDashboard({
         />
       </Section>
       <Section name="users">
-        <ArchiveView kind="users" onRestored={() => void fetchUsers().catch(logError)}>
+        <ArchiveView kind="users" onRestored={markUsersChanged}>
           <UsersTab
-            isAdmin={isAdmin}
-            effectiveBranchFilter={effectiveBranchFilter}
+            branches={branches}
             getBranchName={getBranchName}
-            searchQuery={searchQuery}
-            setSearchQuery={setSearchQuery}
             setShowImportModal={setShowImportModal}
             setShowModal={setShowModal}
-            activeAccountTab={activeAccountTab}
-            setActiveAccountTab={setActiveAccountTab}
-            branches={branches}
-            selectedBranchFilter={selectedBranchFilter}
-            setSelectedBranchFilter={setSelectedBranchFilter}
-            scholarshipFilter={scholarshipFilter}
-            setScholarshipFilter={setScholarshipFilter}
-            scholarshipTypeFilter={scholarshipTypeFilter}
-            setScholarshipTypeFilter={setScholarshipTypeFilter}
-            apiStudents={apiStudents}
-            apiParents={apiParents}
-            apiTeachers={apiTeachers}
-            usersLoading={usersLoading}
             setSelectedUserDetail={setSelectedUserDetail}
           />
         </ArchiveView>
@@ -2762,7 +2660,6 @@ export default function AdminDashboard({
           onDone={() => {
             setRemovingUser(null);
             setSelectedUserDetail(null);
-            void fetchUsers();
           }}
           onClose={() => setRemovingUser(null)}
         />
@@ -2784,7 +2681,6 @@ export default function AdminDashboard({
               const { updateUser } = useUsersStore.getState();
               await updateUser(editingUser._id, data);
               setEditingUser(null);
-              await fetchUsers();
             } catch (err: unknown) {
               setEditUserError(
                 (err as Error).message || "Lỗi khi cập nhật tài khoản",
@@ -2806,7 +2702,7 @@ export default function AdminDashboard({
           onClose={() => setShowImportStudentsModal(false)}
           onSuccess={() => {
             fetchClasses();
-            fetchUsers();
+            markUsersChanged();
           }}
         />
       )}
@@ -2816,7 +2712,7 @@ export default function AdminDashboard({
         <ClassFormModal
           classData={editingClass}
           branches={branches}
-          teachers={users.filter((u) => u.role === "teacher")}
+          teachers={people.teacher ?? []}
           onClose={() => {
             setShowClassModal(false);
             setEditingClass(null);
@@ -2842,7 +2738,6 @@ export default function AdminDashboard({
           onClose={() => setClassStudentsModal(null)}
           onUpdate={() => {
             fetchClasses();
-            fetchUsers();
           }}
           onTransferRequestCreated={() => {
             refreshTransferPendingCount().catch(logError);

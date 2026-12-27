@@ -52,7 +52,10 @@ export default function ParentChildren({ parent }: { parent: ParentBrief }) {
     setChildren(next);
     const childrenIds = next.filter((c) => c.linkSource === "admin").map((c) => c._id);
     useUsersStore.setState((s) => ({
-      users: s.users.map((u) => (u._id === parentId ? { ...u, childrenIds } : u)),
+      people: {
+        ...s.people,
+        parent: s.people.parent?.map((u) => (u._id === parentId ? { ...u, childrenIds } : u)),
+      },
     }));
   };
 
