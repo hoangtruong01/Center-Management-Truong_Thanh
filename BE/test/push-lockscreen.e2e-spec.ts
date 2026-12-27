@@ -17,6 +17,7 @@ import {
   NOTIFY_ADMIN_RATE_LIMITED,
   NotificationsService,
 } from '../src/notifications/notifications.service';
+import { AssignmentNotificationsService } from '../src/assignments/assignment-notifications.service';
 import { IncidentType } from '../src/incidents/schemas/incident.schema';
 import {
   Notification,
@@ -24,7 +25,7 @@ import {
 } from '../src/notifications/schemas/notification.schema';
 
 /**
- * Chữ trên màn hình khoá: push chỉ hiện câu chung cho điểm danh, chuyển lớp, sự cố,
+ * Chữ trên màn hình khoá: push chỉ hiện câu chung cho điểm danh, bài tập, chuyển lớp, sự cố,
  * notify-admin; lớp nghỉ / buổi không được duyệt bỏ lý do. Bản ghi trong app giữ nguyên.
  * Kèm: tạo sự cố => báo admin 1 lần; notify-admin cắt ngắn + giới hạn 5 lần/phút/người.
  */
@@ -155,6 +156,60 @@ describe('Push: chữ trên màn hình khoá (e2e)', () => {
         body: 'Có học sinh nghỉ học nhiều buổi. Mở ứng dụng để xem chi tiết.',
       });
     });
+  });
+
+  describe('bài tập', () => {
+    const title = 'Viết về ly hôn của ba mẹ';
+    const assignmentId = new Types.ObjectId();
+    const notify: Record<string, (classId: unknown) => Promise<number>> = {
+      'Bài tập mới': (classId) =>
+        app
+          .get(AssignmentNotificationsService)
+          .notifyNewAssignment({ _id: assignmentId, title, classId, dueDate: new Date() }),
+      'Đổi hạn nộp bài': (classId) =>
+        app
+          .get(AssignmentNotificationsService)
+          .notifyDueDateChanged({ _id: assignmentId, title, classId, dueDate: new Date() }),
+      'Bài đã được chấm': () =>
+        app.get(AssignmentNotificationsService).notifyGraded({
+          assignmentId,
+          assignmentTitle: title,
+          submissionId: new Types.ObjectId(),
+          studentId: ids.student,
+          regradedAt: new Date(),
+        }),
+    };
+
+    it.each(Object.keys(notify))(
+      '%s: HS và PH thấy câu chung, trong app vẫn có tên bài',
+      async (heading) => {
+        const users = app.get<Model<UserDocument>>(getModelToken(User.name));
+        await users.updateOne({ _id: ids.parent }, { childrenIds: [ids.student] });
+        const cls = await app
+          .get<Model<unknown>>(getModelToken('ClassEntity'))
+          .create({ name: 'Văn 9', studentIds: [ids.student] });
+        await register('student', T('hs'));
+        await register('parent', T('ph'));
+
+        expect(await notify[heading](cls._id)).toBe(2);
+        await push.idle();
+
+        expect(messages.map((m) => m.to).sort()).toEqual([T('hs'), T('ph')]);
+        for (const m of messages) {
+          expect(m.title).toBe(heading);
+          expect(m.body).toBe('Có cập nhật về bài tập. Mở ứng dụng để xem chi tiết.');
+          expect(JSON.stringify(m)).not.toContain(title);
+          // Bấm vào vẫn mở đúng bài.
+          expect(m.data.route).toBe(`/assignments/${assignmentId}`);
+        }
+        const inApp = await notifModel.find().lean();
+        expect(inApp).toHaveLength(2);
+        for (const n of inApp) {
+          expect(n.title).toBe(heading);
+          expect(n.body).toContain(title);
+        }
+      },
+    );
   });
 
   it('chuyển lớp (type class_transfer, không có khoá): push câu chung', async () => {
