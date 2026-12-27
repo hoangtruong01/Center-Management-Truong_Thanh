@@ -15,6 +15,7 @@ const load = (rel, stubs) => {
 
 const disk = {};
 let nextResponse = null; // function(body) -> response or throws
+let sessionNow = null; // function(url) -> session or throws
 const posts = []; // every POST: { url, body, config }
 const required = [];
 const stubs = {
@@ -29,6 +30,7 @@ const stubs = {
   "@/lib/api": {
     __esModule: true,
     default: {
+      get: async (url) => ({ data: await sessionNow(url) }),
       post: async (url, body, config) => {
         posts.push({ url, body, config });
         return nextResponse(body);
@@ -138,6 +140,43 @@ const test = async (name, fn) => {
     nextResponse = () => { calls++; return { data: {} }; };
     await store.getState().flush();
     assert.equal(calls, 0);
+  });
+
+  await test("session moved while the save was waiting: sent to that session's new day and time", async () => {
+    const queue = async () => {
+      nextResponse = () => { throw new Error("network"); };
+      await store.getState().submit({ ...payload("mv"), sessionId: "ss1" });
+      posts.length = 0;
+      nextResponse = () => ({ data: {} });
+    };
+    const mine = () => store.getState().items.filter((i) => i.classId === "mv");
+    const moved = { status: "approved", startTime: "2026-12-24T11:30:00.000Z" }; // 18:30, next day
+    await queue();
+    sessionNow = (url) => { assert.equal(url, "/sessions/ss1"); return moved; };
+    await store.getState().flush();
+    assert.equal(posts.length, 1);
+    assert.equal(posts[0].body.startTime, "18:30");
+    assert.equal(posts[0].body.date, "2026-12-24T05:00:00.000Z");
+    assert.equal(posts[0].body.records.length, 2);
+    assert.equal("sessionId" in posts[0].body, false, "the API refuses unknown fields");
+    assert.equal(mine().length, 0);
+    // The session cannot be read yet: nothing is sent, nothing is lost
+    await queue();
+    sessionNow = () => { throw new Error("network"); };
+    await store.getState().flush();
+    assert.equal(posts.length, 0);
+    assert.equal(mine().length, 1);
+    assert.equal(mine()[0].failedMessage, undefined);
+    // Cancelled or deleted: not written to another lesson, kept with an explanation
+    for (const now of [() => ({ ...moved, status: "cancelled" }), () => { throw err(404, "x"); }]) {
+      await queue();
+      sessionNow = now;
+      await store.getState().flush();
+      assert.equal(posts.length, 0);
+      assert.equal(mine()[0].failedMessage, Q.SESSION_GONE_MESSAGE);
+      assert.equal(mine()[0].records.length, 2);
+    }
+    await store.getState().remove(mine()[0].key);
   });
 
   await test("online 404 / 400 messages", () => {

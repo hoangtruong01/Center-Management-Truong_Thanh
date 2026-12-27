@@ -2,6 +2,7 @@ import { create } from "zustand";
 import axios from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api, { getAuthData } from "@/lib/api";
+import { pickChild } from "@/lib/children/select-child";
 
 // Only an id (not personal data) is stored, keyed by the parent account.
 const selectedChildKey = (parentId: string) => `selected-child:${parentId}`;
@@ -9,7 +10,7 @@ const selectedChildKey = (parentId: string) => `selected-child:${parentId}`;
 /**
  * A parent's child as GET /users/parent/:id/children returns it to a parent
  * (parent-child-view.ts: _id, name, email?, phone?, studentCode?, dateOfBirth?,
- * avatarUrl?, status?, branchId?). No fullName on the server.
+ * avatarUrl?, status?, branchId?, archivedAt?). No fullName on the server.
  */
 export interface ChildInfo {
   _id: string;
@@ -17,6 +18,8 @@ export interface ChildInfo {
   email?: string;
   avatarUrl?: string;
   studentCode?: string;
+  /** set when the center archived the child: history only */
+  archivedAt?: string;
 }
 
 interface ChildrenState {
@@ -27,6 +30,8 @@ interface ChildrenState {
   loadFailed: boolean;
   /** parent whose children are loaded; used to remember the selected child */
   parentId: string | null;
+  /** selected child missing from the last list (unlinked); shown once by useChildAccess */
+  unlinkedName: string | null;
 
   fetchChildren: (parentId: string) => Promise<void>;
   setSelectedChild: (child: ChildInfo) => void;
@@ -39,6 +44,7 @@ export const useChildrenStore = create<ChildrenState>((set, get) => ({
   isLoading: false,
   loadFailed: false,
   parentId: null,
+  unlinkedName: null,
 
   fetchChildren: async (parentId: string) => {
     if (!parentId || get().isLoading) return;
@@ -60,7 +66,10 @@ export const useChildrenStore = create<ChildrenState>((set, get) => ({
             email: c.email,
             avatarUrl: c.avatarUrl,
             studentCode: c.studentCode,
+            archivedAt: c.archivedAt ?? undefined,
           }))
+          // Active children first
+          .sort((a: ChildInfo, b: ChildInfo) => Number(!!a.archivedAt) - Number(!!b.archivedAt))
         : [];
 
       // Nếu API trả về mảng rỗng, thử fallback với childEmail
@@ -68,19 +77,19 @@ export const useChildrenStore = create<ChildrenState>((set, get) => ({
         // Sẽ được xử lý bởi component gọi
       }
 
-      // Pick, in order: the child already selected in this session, the child
-      // remembered from the last session, then the first child. Always take the
-      // fresh object from the API, and clear the selection when the parent no
-      // longer has any linked child (never keep showing an unlinked child).
-      const currentId =
-        get().selectedChild?._id ??
-        (await AsyncStorage.getItem(selectedChildKey(parentId)));
-      const nextSelected =
-        childrenData.find((c) => c._id === currentId) ??
-        childrenData[0] ??
-        null;
+      // Always take the fresh object from the API, and clear the selection
+      // when the parent no longer has any linked child (never keep showing an
+      // unlinked child).
+      const remembered = await AsyncStorage.getItem(selectedChildKey(parentId));
+      const current = get().selectedChild;
+      const unlinked = !!current && !childrenData.some((c) => c._id === current._id);
 
-      set({ children: childrenData, selectedChild: nextSelected, parentId });
+      set({
+        children: childrenData,
+        selectedChild: pickChild(childrenData, current?._id, remembered),
+        parentId,
+        ...(unlinked ? { unlinkedName: current.name } : {}),
+      });
     } catch (error) {
       const status = axios.isAxiosError(error)
         ? error.response?.status
@@ -115,6 +124,7 @@ export const useChildrenStore = create<ChildrenState>((set, get) => ({
       isLoading: false,
       loadFailed: false,
       parentId: null,
+      unlinkedName: null,
     });
   },
 }));

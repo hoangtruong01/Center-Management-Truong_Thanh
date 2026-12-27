@@ -5,7 +5,10 @@
  * payment is for one child, so totals are shown per child and the family
  * total says how many children it covers.
  */
+import { isOverdueFee } from "./overdue";
+
 export interface FeeLike {
+  dueDate?: string;
   status?: string;
   finalAmount?: number;
 }
@@ -34,7 +37,7 @@ export function pendingSummary(requests: FeeLike[] | undefined): PendingSummary 
     if (!isOpenFee(r)) continue;
     count++;
     amount += Number(r.finalAmount) || 0;
-    if (r.status === "overdue") overdue++;
+    if (isOverdueFee(r)) overdue++;
   }
   return { count, amount, overdue };
 }

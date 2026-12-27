@@ -93,6 +93,7 @@ export default function FinanceTab({
         <div className="flex-1">
           <label className="block text-sm font-medium text-gray-700 mb-2">Chọn cơ sở</label>
           <select
+            aria-label="Chọn cơ sở"
             value={selectedBranch}
             onChange={(e) => setSelectedBranch(e.target.value)}
             className="nice-select w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -109,6 +110,7 @@ export default function FinanceTab({
         <div className="w-40">
           <label className="block text-sm font-medium text-gray-700 mb-2">Năm</label>
           <select
+            aria-label="Năm"
             value={selectedYear}
             onChange={(e) => setSelectedYear(Number(e.target.value))}
             className="nice-select w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -248,6 +250,7 @@ export default function FinanceTab({
                   <p className="font-bold text-gray-900 text-sm">Sức khỏe tài chính lớp</p>
                 </div>
                 <select
+                  aria-label="Lọc theo mức rủi ro"
                   value={classHealthRiskFilter}
                   onChange={(e) => setClassHealthRiskFilter(e.target.value as any)}
                   className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs"
@@ -282,6 +285,14 @@ export default function FinanceTab({
                         <tr key={item.classRequestId} className="border-b border-gray-100">
                           <td className="py-2 px-2">
                             <p className="font-semibold text-gray-900">{item.className}</p>
+                            {/* Một lớp có nhiều đợt thu: ghi hạn nộp để phân biệt các dòng */}
+                            <p className="text-gray-600">
+                              {item.dueDate
+                                ? `Đợt thu hạn ${new Date(item.dueDate).toLocaleDateString("vi-VN")}`
+                                : "Đợt thu chưa có hạn nộp"}
+                              {" · "}
+                              {item.paidCount}/{item.totalStudents} đã đóng
+                            </p>
                           </td>
                           <td className="py-2 px-2 text-right text-blue-700">{formatCurrency(item.snapshot.collectedRevenue)}</td>
                           <td className="py-2 px-2 text-right">
@@ -347,7 +358,7 @@ export default function FinanceTab({
                     </BarChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div className="h-full flex items-center justify-center text-gray-400">📊 Chưa có dữ liệu</div>
+                  <div className="h-full flex items-center justify-center text-gray-500">📊 Chưa có dữ liệu</div>
                 )}
               </div>
             </Card>
@@ -362,29 +373,40 @@ export default function FinanceTab({
               </div>
               <div className="h-72">
                 {financeDashboard.revenueBySubject.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={financeDashboard.revenueBySubject.map((item: any) => ({
-                          name: item.subject,
-                          value: item.amount,
-                        }))}
-                        dataKey="value"
-                        nameKey="name"
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={80}
-                        label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                      >
-                        {financeDashboard.revenueBySubject.map((_: any, index: number) => (
-                          <Cell key={`cell-${index}`} fill={["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"][index % 5]} />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(value: number) => `${formatCurrency(value)}`} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  <div
+                    className="h-full"
+                    role="img"
+                    aria-label={financeDashboard.revenueBySubject
+                      .map((item: any) => `${item.subject}: ${formatCurrency(item.amount)}`)
+                      .join(", ")}
+                  >
+                    <div className="h-full" aria-hidden="true">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart accessibilityLayer={false}>
+                          <Pie
+                            rootTabIndex={-1}
+                            data={financeDashboard.revenueBySubject.map((item: any) => ({
+                              name: item.subject,
+                              value: item.amount,
+                            }))}
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            outerRadius={80}
+                            label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                          >
+                            {financeDashboard.revenueBySubject.map((_: any, index: number) => (
+                              <Cell key={`cell-${index}`} fill={["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"][index % 5]} />
+                            ))}
+                          </Pie>
+                          <Tooltip formatter={(value: number) => `${formatCurrency(value)}`} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
                 ) : (
-                  <div className="h-full flex items-center justify-center text-gray-400">🎯 Chưa có dữ liệu</div>
+                  <div className="h-full flex items-center justify-center text-gray-500">🎯 Chưa có dữ liệu</div>
                 )}
               </div>
             </Card>

@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { styles } from "@/components/schedule/styles";
 import SessionStatusBadge from "@/components/schedule/SessionStatusBadge";
+import { extraKind } from "@/lib/schedule/week-marks";
 import { fullDaysOfWeek, type TimetableItem } from "@/lib/schedule/constants";
 import {
   SKIP_NOTICE,
@@ -19,7 +20,7 @@ import {
 
 /**
  * Admin detail sheet of the schedule screen: an irregular session (make-up /
- * exam, with "Xóa buổi học bất thường") or a regular class with its weekly
+ * exam, with "Xoá buổi học này") or a regular class with its weekly
  * schedule. For a regular slot of the selected day the admin can
  * "Nghỉ buổi này" (inline reason form) or "Khôi phục buổi"; the screen decides
  * when (canSkipSlot / canRestoreSlot) and does the request.
@@ -83,11 +84,11 @@ function SlotActions({
       <Text style={styles.sectionTitle}>
         Buổi {item.startTime} – {item.endTime}
       </Text>
-      {item.isCancelledSlot ? (
+      {item.sessionStatus ? (
         <View style={{ flexDirection: "row", marginBottom: 8 }}>
           <SessionStatusBadge
             status={item.sessionStatus}
-            cancelledSlot
+            cancelledSlot={item.isCancelledSlot}
             reason={item.cancelReason}
           />
         </View>
@@ -267,9 +268,7 @@ export default function ClassDetailModal({
                             : "#10B981",
                       }}
                     >
-                      {item.sessionType === "exam"
-                        ? "Kiểm tra"
-                        : "Học bù"}
+                      {extraKind(item.sessionType)}
                     </Text>
                   </View>
                   <SessionStatusBadge
@@ -355,8 +354,8 @@ export default function ClassDetailModal({
                   />
                   <Text style={styles.deleteSessionButtonText}>
                     {deleting
-                      ? "Đang xóa..."
-                      : "Xóa buổi học bất thường"}
+                      ? "Đang xử lý..."
+                      : "Xoá buổi học này"}
                   </Text>
                 </TouchableOpacity>
               ) : null}

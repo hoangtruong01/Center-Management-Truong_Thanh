@@ -9,8 +9,38 @@ import { Model, Types } from 'mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { ClassEntity, ClassDocument } from './schemas/class.schema';
 import { exactEnrollment } from './enrollment-dates';
+import {
+  CLASS_BUSY,
+  CLASS_BUSY_MESSAGE,
+  CLASS_FULL,
+  EnrollFailure,
+  assertCapacity,
+  classBusyError,
+  classFullError,
+  classFullMessage,
+  maxStudentsOf,
+  remainingSeats,
+} from './capacity';
+import {
+  ScheduleConflictDetail,
+  ScheduledClass,
+  datesOverlap,
+  describeConflicts,
+  slotConflicts,
+} from './schedule-conflicts';
 import { CreateClassDto } from './dto/create-class.dto';
 import { UpdateClassDto } from './dto/update-class.dto';
+import {
+  ArchiveListQuery,
+  NOT_ARCHIVED,
+  archiveFilter,
+  assertNotArchived,
+  recordArchived,
+} from '../common/archive/archive';
+import {
+  assertClassTeacherUsable,
+  assertTeacherAccount,
+} from '../users/teacher-account';
 import { UserRole } from '../common/enums/role.enum';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { Session, SessionDocument } from '../sessions/schemas/session.schema';
@@ -19,30 +49,43 @@ import {
   Actor,
   NOT_FOUND_MESSAGE,
   idVariants,
+  idVariantsOf,
   isObjectIdString,
+  sameId,
 } from '../common/authz';
+
+export const STUDENT_SCHEDULE_CONFLICT = 'STUDENT_SCHEDULE_CONFLICT';
+/** Số lần thử ghi lại khi danh sách lớp bị sửa giữa chừng. */
+const ENROLL_MAX_ATTEMPTS = 20;
 
 /** Admin/GV: đủ thông tin để quản lý lớp. */
 const FULL_POPULATE = [
   { path: 'teacherId', select: 'name email' },
   { path: 'branchId', select: 'name' },
-  { path: 'studentIds', select: 'name email role branchId' },
+  { path: 'studentIds', select: 'name email role branchId archivedAt' },
 ];
 /** HS/PH: chỉ tên, không lộ email bạn cùng lớp hay GV (G2-8, G2-15). */
 const LIMITED_POPULATE = [
   { path: 'teacherId', select: 'name' },
   { path: 'branchId', select: 'name' },
-  { path: 'studentIds', select: 'name' },
+  { path: 'studentIds', select: 'name archivedAt' },
 ];
 
-type ScheduleConflictDetail = {
-  classId: string;
-  className: string;
-  subject?: string;
-  dayOfWeek: number;
-  startTime: string;
-  endTime: string;
-};
+/** Học sinh không được thêm vào lớp vì trùng lịch hoặc lớp hết chỗ (conflicts rỗng). */
+export interface RejectedStudent {
+  studentId: string;
+  studentName: string;
+  code: typeof STUDENT_SCHEDULE_CONFLICT | EnrollFailure;
+  message: string;
+  conflicts: ScheduleConflictDetail[];
+}
+
+export interface AddStudentsResult {
+  class: ClassEntity;
+  added: string[];
+  alreadyInClass: string[];
+  rejected: RejectedStudent[];
+}
 
 type ScheduleConflictResult = {
   hasConflict: boolean;
@@ -81,18 +124,38 @@ export class ClassesService {
       })
       .exec();
     if (count !== unique.length) {
-      throw new BadRequestException('Chỉ ghi danh được tài khoản học sinh');
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'CLASS_INVALID_STUDENT',
+        message: 'Chỉ ghi danh được tài khoản học sinh',
+      });
     }
+  }
+
+  /** Không ghi danh hay phân công người đã lưu trữ. */
+  private async assertUsersNotArchived(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const archived = await this.userModel
+      .exists({ _id: { $in: ids }, archivedAt: { $ne: null } })
+      .exec();
+    if (archived) throw recordArchived('user');
   }
 
   /**
    * Gỡ học sinh khỏi lớp, khớp cả id lưu dạng chuỗi (dữ liệu cũ, G2-V2).
    * Dùng thẳng collection vì Mongoose ép kiểu điều kiện $pull về ObjectId.
    */
-  private async pullStudent(classId: string, studentId: string): Promise<void> {
+  /** Trả true nếu HS thực sự đang ở trong lớp và lần gọi này gỡ ra. */
+  private async pullStudent(
+    classId: string,
+    studentId: string,
+  ): Promise<boolean> {
     // Bỏ cả dòng ngày vào lớp: vào lại sau thì nhận ngày mới.
-    await this.classModel.collection.updateOne(
-      { _id: new Types.ObjectId(classId) },
+    const res = await this.classModel.collection.updateOne(
+      {
+        _id: new Types.ObjectId(classId),
+        studentIds: { $in: idVariants(studentId) },
+      } as Record<string, unknown>,
       {
         $pull: {
           studentIds: { $in: idVariants(studentId) },
@@ -100,6 +163,7 @@ export class ClassesService {
         },
       } as Record<string, unknown>,
     );
+    return res.modifiedCount > 0;
   }
 
   /** HS đã có trong lớp (khớp cả id lưu dạng chuỗi). */
@@ -107,47 +171,20 @@ export class ClassesService {
     return new Set((classDoc.studentIds ?? []).map((id) => String(id)));
   }
 
-  /**
-   * Ghi ngày vào lớp (nguồn exact) cho HS VỪA được thêm (nơi gọi chỉ truyền HS chưa có
-   * trong lớp). Dòng cũ còn sót của HS đó (bị gỡ bằng đường khác) được thay bằng dòng mới.
-   */
-  private async recordEnrollments(
-    classId: string,
-    studentIds: string[],
-    at: Date = new Date(),
-  ): Promise<void> {
-    const unique = [...new Set(studentIds)];
-    if (unique.length === 0) return;
-    const _id = new Types.ObjectId(classId);
-    await this.classModel.collection.bulkWrite(
-      unique.flatMap((sid) => [
-        {
-          updateOne: {
-            filter: { _id },
-            update: {
-              $pull: { enrollments: { studentId: { $in: idVariants(sid) } } },
-            },
-          },
-        },
-        {
-          updateOne: {
-            filter: { _id },
-            update: { $push: { enrollments: exactEnrollment(sid, at) } },
-          },
-        },
-      ]) as never,
-      { ordered: true },
-    );
-  }
-
   // ---------- Đọc theo quyền người gọi (SEC-04) ----------
 
   /** Admin: tất cả; GV: lớp mình dạy; HS: lớp mình học; PH: rỗng (dùng ?studentId=). */
-  async findAllForActor(actor: Actor): Promise<ClassEntity[]> {
+  async findAllForActor(
+    actor: Actor,
+    archive?: ArchiveListQuery,
+  ): Promise<ClassEntity[]> {
     let ids: ReadonlySet<string>;
     switch (actor.role) {
       case UserRole.Admin:
-        return this.classModel.find().populate(FULL_POPULATE).exec();
+        return this.classModel
+          .find(archiveFilter(archive))
+          .populate(FULL_POPULATE)
+          .exec();
       case UserRole.Teacher:
         ids = await this.authz.getTaughtClassIds(actor);
         break;
@@ -159,7 +196,10 @@ export class ClassesService {
     }
     if (ids.size === 0) return [];
     return this.classModel
-      .find({ _id: { $in: [...ids].map((id) => new Types.ObjectId(id)) } })
+      .find({
+        _id: { $in: [...ids].map((id) => new Types.ObjectId(id)) },
+        ...NOT_ARCHIVED,
+      })
       .populate(this.populateFor(actor))
       .exec();
   }
@@ -168,6 +208,7 @@ export class ClassesService {
   async findByStudentForActor(
     actor: Actor,
     studentId: string,
+    archive?: ArchiveListQuery,
   ): Promise<ClassEntity[]> {
     if (!isObjectIdString(studentId)) {
       throw new NotFoundException(NOT_FOUND_MESSAGE);
@@ -180,7 +221,10 @@ export class ClassesService {
     }
     if (ids.length === 0) return [];
     return this.classModel
-      .find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } })
+      .find({
+        _id: { $in: ids.map((id) => new Types.ObjectId(id)) },
+        ...archiveFilter(this.authz.isAdmin(actor) ? archive : undefined),
+      })
       .populate(this.populateFor(actor))
       .exec();
   }
@@ -191,6 +235,10 @@ export class ClassesService {
     await this.authz.assertClassMember(actor, id);
     const doc = await this.classModel
       .findById(id)
+      // Lý do và người lưu trữ là ghi chú nội bộ của admin.
+      .select(
+        this.authz.isAdmin(actor) ? {} : { archivedBy: 0, archiveReason: 0 },
+      )
       .populate(this.populateFor(actor))
       .exec();
     if (!doc) throw new NotFoundException(NOT_FOUND_MESSAGE);
@@ -244,6 +292,12 @@ export class ClassesService {
 
   async create(dto: CreateClassDto): Promise<ClassEntity> {
     await this.assertAllStudents(dto.studentIds ?? []);
+    if (dto.teacherId)
+      await assertTeacherAccount(this.userModel, dto.teacherId);
+    await this.assertUsersNotArchived([
+      ...(dto.studentIds ?? []),
+      ...(dto.teacherId ? [dto.teacherId] : []),
+    ]);
     // Convert string IDs to ObjectId
     const data: any = { ...dto };
     if (dto.teacherId) {
@@ -262,6 +316,13 @@ export class ClassesService {
     );
 
     const doc = new this.classModel(data);
+    assertCapacity(
+      { maxStudents: doc.maxStudents },
+      new Set(dto.studentIds ?? []).size,
+    );
+    await this.assertNoScheduleConflict(doc, [
+      ...new Set(dto.studentIds ?? []),
+    ]);
     await doc.save();
     await doc.populate([
       { path: 'teacherId', select: 'name email' },
@@ -286,9 +347,61 @@ export class ClassesService {
 
   async update(id: string, dto: UpdateClassDto): Promise<ClassEntity> {
     if (!isObjectIdString(id)) throw new NotFoundException('Class not found');
+    const existing = await this.classModel
+      .findById(id)
+      .select(
+        'archivedAt status teacherId studentIds name schedule startDate endDate maxStudents',
+      )
+      .lean()
+      .exec();
+    if (!existing) throw new NotFoundException('Class not found');
+    // Lớp đã lưu trữ chỉ đổi được giáo viên: giáo viên cũ đã nghỉ thì phải đổi rồi mới khôi phục.
+    const changed = Object.entries(dto).filter(([, v]) => v !== undefined);
+    if (!dto.teacherId || changed.length > 1) {
+      assertNotArchived('class', existing);
+    }
+    if (dto.status === 'active' && existing.status !== 'active') {
+      await assertClassTeacherUsable(
+        this.userModel,
+        dto.teacherId ?? existing.teacherId,
+      );
+    }
     await this.assertAllStudents(dto.studentIds ?? []);
-    // Convert string IDs to ObjectId
-    const data: any = { ...dto };
+    // Người đang ở sẵn trong lớp mà đã lưu trữ thì giữ nguyên được, chỉ chặn thêm mới.
+    const members = this.memberIds(existing);
+    const newTeacherId =
+      dto.teacherId && !sameId(dto.teacherId, existing.teacherId)
+        ? dto.teacherId
+        : undefined;
+    if (newTeacherId) await assertTeacherAccount(this.userModel, newTeacherId);
+    await this.assertUsersNotArchived([
+      ...(dto.studentIds ?? []).filter((sid) => !members.has(sid)),
+      ...(newTeacherId ? [newTeacherId] : []),
+    ]);
+    if (dto.studentIds) {
+      const wanted = [...new Set(dto.studentIds)];
+      const staying = wanted.filter((sid) => members.has(sid));
+      assertCapacity(
+        {
+          maxStudents: dto.maxStudents ?? existing.maxStudents,
+          studentIds: staying,
+        },
+        wanted.length - staying.length,
+      );
+    }
+    await this.assertNoScheduleConflict(
+      {
+        ...existing,
+        schedule: dto.schedule ?? existing.schedule,
+        startDate: dto.startDate ?? existing.startDate,
+        endDate: dto.endDate ?? existing.endDate,
+      },
+      [...new Set(dto.studentIds ?? [])].filter((sid) => !members.has(sid)),
+    );
+    // Trường undefined (vd. "" ở ô chọn để trống) = không đổi, không được ghi thành null.
+    const data: any = Object.fromEntries(
+      Object.entries(dto).filter(([, value]) => value !== undefined),
+    );
     if (dto.teacherId) {
       data.teacherId = new Types.ObjectId(dto.teacherId);
     }
@@ -331,110 +444,248 @@ export class ClassesService {
     return updated;
   }
 
-  async remove(id: string): Promise<void> {
-    const res = await this.classModel.findByIdAndDelete(id).exec();
-    if (!res) throw new NotFoundException('Class not found');
+  /**
+   * Lịch trùng của từng học sinh nếu vào lớp `target` (CLS-03). Dùng chung cho mọi đường thêm HS.
+   * Chỉ xét lớp đang hoạt động, chưa lưu trữ, có khoảng ngày giao với `target` từ hôm nay trở đi.
+   * Một truy vấn cho cả danh sách; khớp cả studentIds cũ lưu dạng chuỗi.
+   */
+  private async scheduleConflicts(
+    target: ScheduledClass,
+    studentIds: string[],
+    excludeClassId?: string,
+  ): Promise<Map<string, ScheduleConflictDetail[]>> {
+    const result = new Map<string, ScheduleConflictDetail[]>();
+    if (!target.schedule?.length || studentIds.length === 0) return result;
 
-    // Xóa tất cả sessions liên quan đến lớp này
-    await this.sessionModel
-      .deleteMany({ classId: new Types.ObjectId(id) })
-      .exec();
+    const others = await this.classModel.collection
+      .find({
+        studentIds: { $in: idVariantsOf(studentIds) },
+        status: 'active',
+        ...NOT_ARCHIVED,
+      } as Record<string, unknown>)
+      .project<ScheduledClass & { studentIds?: unknown[] }>({
+        name: 1,
+        subject: 1,
+        schedule: 1,
+        startDate: 1,
+        endDate: 1,
+        studentIds: 1,
+      })
+      .toArray();
+
+    const now = new Date();
+    const wanted = new Set(studentIds);
+    const skip = new Set([String(target._id), excludeClassId]);
+    for (const other of others) {
+      if (skip.has(String(other._id))) continue;
+      if (!datesOverlap(target, other, now)) continue;
+      const conflicts = slotConflicts(target, other);
+      if (conflicts.length === 0) continue;
+      for (const id of this.memberIds(other)) {
+        if (!wanted.has(id)) continue;
+        result.set(id, [...(result.get(id) ?? []), ...conflicts]);
+      }
+    }
+    return result;
   }
 
-  // Kiểm tra xung đột lịch học của học sinh
+  /** Học sinh trong `studentIds` không vào được lớp vì trùng lịch, kèm tên để hiện cho admin. */
+  private async rejectedBySchedule(
+    target: ScheduledClass,
+    studentIds: string[],
+    excludeClassId?: string,
+  ): Promise<RejectedStudent[]> {
+    const conflicts = await this.scheduleConflicts(
+      target,
+      studentIds,
+      excludeClassId,
+    );
+    if (conflicts.size === 0) return [];
+    const users = await this.userModel
+      .find({ _id: { $in: [...conflicts.keys()] } })
+      .select('name')
+      .lean()
+      .exec();
+    const nameOf = new Map(users.map((u) => [String(u._id), u.name]));
+    return [...conflicts].map(([studentId, list]) => ({
+      studentId,
+      studentName: nameOf.get(studentId) ?? '',
+      code: STUDENT_SCHEDULE_CONFLICT,
+      message: describeConflicts(list),
+      conflicts: list,
+    }));
+  }
+
+  /** Đường thêm HS không nhận kết quả từng phần: có HS trùng lịch thì từ chối cả yêu cầu. */
+  private async assertNoScheduleConflict(
+    target: ScheduledClass,
+    studentIds: string[],
+    excludeClassId?: string,
+  ): Promise<void> {
+    const rejected = await this.rejectedBySchedule(
+      target,
+      studentIds,
+      excludeClassId,
+    );
+    if (rejected.length === 0) return;
+    throw new BadRequestException({
+      statusCode: 400,
+      code: STUDENT_SCHEDULE_CONFLICT,
+      message:
+        studentIds.length === 1
+          ? rejected[0].message
+          : rejected.map((r) => `${r.studentName}: ${r.message}`).join('\n'),
+      rejected,
+    });
+  }
+
+  /** Kiểm trùng lịch khi định thêm học sinh vào lớp, không ghi gì. */
   async checkStudentScheduleConflict(
     studentId: string,
     classId: string,
     excludeClassId?: string,
   ): Promise<ScheduleConflictResult> {
-    // Lấy lớp đang muốn thêm học sinh vào
-    const targetClass = await this.classModel.findById(classId).exec();
-    if (
-      !targetClass ||
-      !targetClass.schedule ||
-      targetClass.schedule.length === 0
-    ) {
-      return { hasConflict: false, conflictingClasses: [], conflicts: [] };
+    if (!isObjectIdString(classId) || !isObjectIdString(studentId)) {
+      throw new NotFoundException(NOT_FOUND_MESSAGE);
     }
-
-    // Lấy tất cả các lớp mà học sinh này đang học
-    const studentClasses = await this.classModel
-      .find({ studentIds: { $in: [new Types.ObjectId(studentId)] } })
-      .exec();
-
-    const conflictingClasses: string[] = [];
-    const conflicts: ScheduleConflictDetail[] = [];
-
-    const excludedId = excludeClassId?.toString();
-    const targetClassId = targetClass._id.toString();
-
-    // Kiểm tra xung đột lịch
-    for (const existingClass of studentClasses) {
-      const existingClassId = existingClass._id.toString();
-      if (existingClassId === targetClassId) continue;
-      if (excludedId && existingClassId === excludedId) continue;
-      if (!existingClass.schedule) continue;
-
-      for (const targetSchedule of targetClass.schedule) {
-        for (const existingSchedule of existingClass.schedule) {
-          // Check if same day
-          if (targetSchedule.dayOfWeek === existingSchedule.dayOfWeek) {
-            // Parse times
-            const targetStart = this.parseTime(targetSchedule.startTime);
-            const targetEnd = this.parseTime(targetSchedule.endTime);
-            const existingStart = this.parseTime(existingSchedule.startTime);
-            const existingEnd = this.parseTime(existingSchedule.endTime);
-
-            // Check overlap
-            if (targetStart < existingEnd && targetEnd > existingStart) {
-              conflictingClasses.push(existingClass.name);
-              conflicts.push({
-                classId: existingClassId,
-                className: existingClass.name,
-                subject: existingClass.subject,
-                dayOfWeek: existingSchedule.dayOfWeek,
-                startTime: existingSchedule.startTime,
-                endTime: existingSchedule.endTime,
-              });
-            }
-          }
-        }
-      }
-    }
-
-    const uniqueClassNames = [...new Set(conflictingClasses)];
-    const uniqueConflicts = Array.from(
-      new Map(
-        conflicts.map((item) => [
-          `${item.classId}-${item.dayOfWeek}-${item.startTime}-${item.endTime}`,
-          item,
-        ]),
-      ).values(),
-    );
-
+    const target = await this.classModel.findById(classId).lean().exec();
+    const conflicts = target
+      ? ((
+          await this.scheduleConflicts(target, [studentId], excludeClassId)
+        ).get(studentId) ?? [])
+      : [];
     return {
-      hasConflict: uniqueConflicts.length > 0,
-      conflictingClasses: uniqueClassNames,
-      conflicts: uniqueConflicts,
+      hasConflict: conflicts.length > 0,
+      conflictingClasses: [...new Set(conflicts.map((c) => c.className))],
+      conflicts,
     };
   }
 
-  private parseTime(timeStr: string): number {
-    const [hours, minutes] = timeStr.split(':').map(Number);
-    return hours * 60 + minutes;
+  /**
+   * Ghi HS vào lớp, không bao giờ vượt sĩ số (CLS-02): điều kiện còn chỗ nằm ngay trong câu ghi
+   * nên nhiều admin thêm cùng lúc vẫn đúng. Hết chỗ thì nhận theo thứ tự trong `studentIds`.
+   * Danh sách HS và ngày vào lớp ghi trong cùng một câu: hoặc có cả hai, hoặc không có gì.
+   * Dùng collection gốc: Mongoose ép kiểu điều kiện nên dữ liệu cũ (vd. maxStudents dạng chuỗi)
+   * không bao giờ khớp. `added` không gồm HS đã được thao tác khác thêm vào trước.
+   */
+  private async enroll(
+    classId: string,
+    studentIds: string[],
+  ): Promise<{ added: string[]; left: string[]; reason: EnrollFailure }> {
+    let waiting = studentIds;
+    for (let attempt = 0; attempt < ENROLL_MAX_ATTEMPTS; attempt++) {
+      const cls = await this.classModel
+        .findById(classId)
+        .select('studentIds maxStudents archivedAt')
+        .lean()
+        .exec();
+      if (!cls) throw new NotFoundException('Class not found');
+      assertNotArchived('class', cls);
+      const members = this.memberIds(cls);
+      waiting = waiting.filter((id) => !members.has(id));
+      let seats = maxStudentsOf(cls);
+      if (waiting.length > remainingSeats(cls)) {
+        // Dữ liệu cũ: tài khoản đã bị xoá mà id còn trong lớp. Admin không thấy nên không tính chỗ.
+        seats += await this.countMissingUsers([...members]);
+      }
+      const batch = waiting.slice(
+        0,
+        Math.max(0, seats - (cls.studentIds?.length ?? 0)),
+      );
+      if (batch.length === 0) {
+        return { added: [], left: waiting, reason: CLASS_FULL };
+      }
+      const now = new Date();
+      const res = await this.classModel.collection.updateOne(
+        {
+          _id: cls._id,
+          ...NOT_ARCHIVED,
+          maxStudents: cls.maxStudents ?? null,
+          studentIds: { $nin: idVariantsOf(batch) },
+          // Phần tử thứ (sĩ số - số thêm) chưa có = vẫn đủ chỗ cho cả nhóm.
+          [`studentIds.${seats - batch.length}`]: { $exists: false },
+        } as Record<string, unknown>,
+        [
+          {
+            $set: {
+              studentIds: {
+                $concatArrays: [
+                  { $ifNull: ['$studentIds', []] },
+                  batch.map((id) => new Types.ObjectId(id)),
+                ],
+              },
+              // Dòng cũ còn sót của HS (bị gỡ bằng đường khác) được thay bằng dòng mới.
+              enrollments: {
+                $concatArrays: [
+                  {
+                    $filter: {
+                      input: { $ifNull: ['$enrollments', []] },
+                      cond: {
+                        $not: {
+                          $in: ['$$this.studentId', idVariantsOf(batch)],
+                        },
+                      },
+                    },
+                  },
+                  batch.map((id) => exactEnrollment(id, now)),
+                ],
+              },
+              updatedAt: now,
+            },
+          },
+        ],
+      );
+      if (res.modifiedCount > 0) {
+        return {
+          added: batch,
+          left: waiting.slice(batch.length),
+          reason: CLASS_FULL,
+        };
+      }
+      // Lớp vừa đổi giữa chừng: đọc lại rồi thử tiếp.
+    }
+    return { added: [], left: waiting, reason: CLASS_BUSY };
+  }
+
+  private async countMissingUsers(ids: string[]): Promise<number> {
+    const known = await this.userModel
+      .countDocuments({ _id: { $in: ids.filter(isObjectIdString) } })
+      .exec();
+    return ids.length - known;
+  }
+
+  /**
+   * Đường thêm một HS: không vào được lớp thì báo lỗi.
+   * Trả false khi HS đã được thao tác khác thêm vào trước.
+   */
+  private async enrollOne(
+    classId: string,
+    studentId: string,
+  ): Promise<boolean> {
+    const { added, left, reason } = await this.enroll(classId, [studentId]);
+    if (left.length === 0) return added.length > 0;
+    if (reason === CLASS_BUSY) throw classBusyError();
+    const cls = await this.classModel
+      .findById(classId)
+      .select('studentIds maxStudents')
+      .lean()
+      .exec();
+    throw classFullError(cls ?? {});
   }
 
   // Thêm học sinh vào lớp
   async addStudentToClass(
     classId: string,
-    studentId: string,
+    rawStudentId: string,
   ): Promise<ClassEntity> {
-    if (!isObjectIdString(classId)) throw new NotFoundException('Class not found');
+    const studentId = rawStudentId.toLowerCase();
+    if (!isObjectIdString(classId))
+      throw new NotFoundException('Class not found');
     const classDoc = await this.classModel.findById(classId).exec();
     if (!classDoc) throw new NotFoundException('Class not found');
+    assertNotArchived('class', classDoc);
     await this.assertAllStudents([studentId]);
-
-    const studentObjectId = new Types.ObjectId(studentId);
+    await this.assertUsersNotArchived([studentId]);
 
     // Kiểm tra học sinh đã trong lớp chưa
     const isAlreadyInClass = classDoc.studentIds?.some(
@@ -445,42 +696,9 @@ export class ClassesService {
       throw new BadRequestException('Học sinh đã có trong lớp này');
     }
 
-    // Kiểm tra xung đột lịch học
-    const conflictCheck = await this.checkStudentScheduleConflict(
-      studentId,
-      classId,
-    );
-    if (conflictCheck.hasConflict) {
-      const dayNames = [
-        'Chủ nhật',
-        'Thứ 2',
-        'Thứ 3',
-        'Thứ 4',
-        'Thứ 5',
-        'Thứ 6',
-        'Thứ 7',
-      ];
-      const conflictDetails = conflictCheck.conflicts
-        .map((item) => {
-          const dayLabel = dayNames[item.dayOfWeek] || `Thứ ${item.dayOfWeek}`;
-          const subjectPart = item.subject ? ` - ${item.subject}` : '';
-          return `${item.className}${subjectPart} (${dayLabel} ${item.startTime}-${item.endTime})`;
-        })
-        .join('; ');
+    await this.assertNoScheduleConflict(classDoc, [studentId]);
 
-      throw new BadRequestException(
-        `Học sinh bị trùng lịch, vui lòng kiểm tra lại: ${conflictDetails}`,
-      );
-    }
-
-    await this.classModel
-      .findByIdAndUpdate(
-        classId,
-        { $addToSet: { studentIds: studentObjectId } },
-        { new: true },
-      )
-      .exec();
-    await this.recordEnrollments(classId, [studentId]);
+    await this.enrollOne(classId, studentId);
 
     return this.findOne(classId);
   }
@@ -490,42 +708,68 @@ export class ClassesService {
     classId: string,
     studentId: string,
   ): Promise<ClassEntity> {
-    if (!isObjectIdString(classId)) throw new NotFoundException('Class not found');
+    if (!isObjectIdString(classId))
+      throw new NotFoundException('Class not found');
     const classDoc = await this.classModel.findById(classId).exec();
     if (!classDoc) throw new NotFoundException('Class not found');
+    assertNotArchived('class', classDoc);
 
     await this.pullStudent(classId, studentId);
 
     return this.findOne(classId);
   }
 
-  // Thêm nhiều học sinh vào lớp
+  /** Thêm nhiều học sinh: HS trùng lịch hoặc hết chỗ bị từ chối riêng, HS còn lại vẫn vào lớp. */
   async addStudentsToClass(
     classId: string,
     studentIds: string[],
-  ): Promise<ClassEntity> {
-    if (!isObjectIdString(classId)) throw new NotFoundException('Class not found');
+  ): Promise<AddStudentsResult> {
+    if (!isObjectIdString(classId))
+      throw new NotFoundException('Class not found');
     const classDoc = await this.classModel.findById(classId).exec();
     if (!classDoc) throw new NotFoundException('Class not found');
-    await this.assertAllStudents(studentIds);
+    assertNotArchived('class', classDoc);
+    const ids = [...new Set(studentIds.map((id) => id.toLowerCase()))];
+    await this.assertAllStudents(ids);
 
-    const studentObjectIds = studentIds.map((id) => new Types.ObjectId(id));
-
-    await this.classModel
-      .findByIdAndUpdate(
-        classId,
-        { $addToSet: { studentIds: { $each: studentObjectIds } } },
-        { new: true },
-      )
-      .exec();
-    // Chỉ HS thật sự mới vào; HS đã trong lớp (kể cả dữ liệu cũ chưa có dòng) giữ nguyên.
-    const before = this.memberIds(classDoc);
-    await this.recordEnrollments(
+    // HS đã trong lớp (kể cả dữ liệu cũ chưa có dòng ghi danh) giữ nguyên.
+    const members = this.memberIds(classDoc);
+    const alreadyInClass = ids.filter((id) => members.has(id));
+    const newIds = ids.filter((id) => !members.has(id));
+    await this.assertUsersNotArchived(newIds);
+    const rejected = await this.rejectedBySchedule(classDoc, newIds);
+    const rejectedIds = new Set(rejected.map((r) => r.studentId));
+    const { added, left, reason } = await this.enroll(
       classId,
-      studentIds.filter((sid) => !before.has(sid)),
+      newIds.filter((id) => !rejectedIds.has(id)),
     );
-
-    return this.findOne(classId);
+    const updated = await this.findOne(classId);
+    if (left.length > 0) {
+      const users = await this.userModel
+        .find({ _id: { $in: left } })
+        .select('name')
+        .lean()
+        .exec();
+      const nameOf = new Map(users.map((u) => [String(u._id), u.name]));
+      rejected.push(
+        ...left.map((studentId) => ({
+          studentId,
+          studentName: nameOf.get(studentId) ?? '',
+          code: reason,
+          message:
+            reason === CLASS_BUSY
+              ? CLASS_BUSY_MESSAGE
+              : classFullMessage(updated),
+          conflicts: [],
+        })),
+      );
+    }
+    return {
+      class: updated,
+      added,
+      alreadyInClass,
+      rejected,
+    };
   }
 
   async getStudentScheduleConflicts(
@@ -540,6 +784,13 @@ export class ClassesService {
     );
   }
 
+  /**
+   * DAT-04: chuyển HS sang lớp khác. Không dùng transaction (môi trường standalone không có),
+   * nên THÊM vào lớp mới trước rồi mới GỠ khỏi lớp cũ: dừng giữa chừng thì HS tạm ở cả 2 lớp,
+   * không bao giờ mất khỏi cả hai, và gọi lại sẽ làm nốt. Bước gỡ là bước quyết định: 2 yêu cầu
+   * khác nhau cùng chuyển HS ra khỏi một lớp thì chỉ một bên thắng, bên kia hoàn tác.
+   * Hai lần gọi cho cùng một HS không được chạy song song (xem ApprovalsService.claimTransfer).
+   */
   async transferStudentBetweenClasses(
     fromClassId: string,
     toClassId: string,
@@ -550,53 +801,45 @@ export class ClassesService {
 
     const toClass = await this.classModel.findById(toClassId).exec();
     if (!toClass) throw new NotFoundException('Lớp chuyển đến không tồn tại');
+    assertNotArchived('class', toClass);
+    await this.assertUsersNotArchived([studentId]);
 
     const inFromClass = fromClass.studentIds?.some(
       (id) => id.toString() === studentId,
     );
+    const inToClass = this.memberIds(toClass).has(studentId);
+    // Lần trước đã chuyển xong nhưng dừng trước khi ghi kết quả: không còn gì phải làm.
+    if (!inFromClass && inToClass) return this.findOne(toClassId);
+    assertNotArchived('class', fromClass);
     if (!inFromClass) {
       throw new BadRequestException('Học sinh không thuộc lớp hiện tại');
     }
 
-    const conflictCheck = await this.checkStudentScheduleConflict(
-      studentId,
-      toClassId,
-      fromClassId,
-    );
-    if (conflictCheck.hasConflict) {
-      const dayNames = [
-        'Chủ nhật',
-        'Thứ 2',
-        'Thứ 3',
-        'Thứ 4',
-        'Thứ 5',
-        'Thứ 6',
-        'Thứ 7',
-      ];
-      const conflictDetails = conflictCheck.conflicts
-        .map((item) => {
-          const dayLabel = dayNames[item.dayOfWeek] || `Thứ ${item.dayOfWeek}`;
-          const subjectPart = item.subject ? ` - ${item.subject}` : '';
-          return `${item.className}${subjectPart} (${dayLabel} ${item.startTime}-${item.endTime})`;
-        })
-        .join('; ');
+    await this.assertNoScheduleConflict(toClass, [studentId], fromClassId);
 
-      throw new BadRequestException(
-        `Học sinh bị trùng lịch, vui lòng kiểm tra lại: ${conflictDetails}`,
-      );
+    // Chỉ hoàn tác phần do chính lần gọi này thêm vào.
+    const added = !inToClass && (await this.enrollOne(toClassId, studentId));
+
+    let pulled: boolean;
+    try {
+      pulled = await this.pullStudent(fromClassId, studentId);
+    } catch (error) {
+      // Câu gỡ có thể đã chạy mà mất phản hồi: chỉ hoàn tác khi HS chắc chắn còn ở lớp cũ.
+      // Không đọc lại được thì để HS ở cả hai lớp, duyệt lại sẽ làm nốt.
+      const source = await this.classModel
+        .findById(fromClassId)
+        .select('studentIds')
+        .lean()
+        .exec();
+      if (added && source && this.memberIds(source).has(studentId)) {
+        await this.pullStudent(toClassId, studentId);
+      }
+      throw error;
     }
-
-    await this.pullStudent(fromClassId, studentId);
-
-    await this.classModel
-      .findByIdAndUpdate(
-        toClassId,
-        { $addToSet: { studentIds: new Types.ObjectId(studentId) } },
-        { new: true },
-      )
-      .exec();
-    if (!this.memberIds(toClass).has(studentId)) {
-      await this.recordEnrollments(toClassId, [studentId]);
+    if (!pulled) {
+      // HS vừa bị gỡ khỏi lớp cũ bởi thao tác khác (vd. một yêu cầu chuyển lớp khác).
+      if (added) await this.pullStudent(toClassId, studentId);
+      throw new BadRequestException('Học sinh không thuộc lớp hiện tại');
     }
 
     return this.findOne(toClassId);

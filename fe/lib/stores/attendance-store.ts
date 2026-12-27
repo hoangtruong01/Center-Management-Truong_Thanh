@@ -81,6 +81,8 @@ interface TimetableAttendanceRecord {
 interface MarkTimetableAttendanceData {
   classId: string;
   date: string;
+  /** "HH:mm" */
+  startTime: string;
   records: TimetableAttendanceRecord[];
   note?: string;
 }

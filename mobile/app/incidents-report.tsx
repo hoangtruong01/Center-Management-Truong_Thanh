@@ -14,10 +14,10 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
+import { goBack } from "@/lib/navigation/go-back";
 import { formatDateTimeVN } from "@/lib/format/date";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { router } from "expo-router";
 import {
   useIncidentsStore,
   getIncidentTypeLabel,
@@ -26,10 +26,6 @@ import {
 } from "@/lib/stores";
 import type { IncidentType, IncidentStatus, Incident } from "@/lib/stores";
 import { resolverName } from "@/lib/incidents/resolved";
-
-const safeGoBack = () => {
-  router.replace("/(tabs)");
-};
 
 // ============ HELPERS ============
 
@@ -502,7 +498,7 @@ export default function IncidentsReportScreen() {
     <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => safeGoBack()} style={styles.backBtn} accessibilityRole="button" accessibilityLabel="Quay lại">
+        <TouchableOpacity onPress={() => goBack()} style={styles.backBtn} accessibilityRole="button" accessibilityLabel="Quay lại">
           <Ionicons name="arrow-back" size={24} color="#1F2937" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Báo cáo sự cố</Text>

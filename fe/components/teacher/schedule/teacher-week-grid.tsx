@@ -1,0 +1,161 @@
+"use client";
+
+/** Lịch dạy một tuần của giáo viên. Bấm vào buổi của lớp mình để mở điểm danh. */
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { cancelledSlotLabel, localDateKey } from "@/lib/schedule/cancelled-slots";
+import { isWithinClassTime } from "@/lib/schedule/class-time";
+import { formatDayMonth } from "@/lib/schedule/week";
+import { lessonKindText, type Lesson, type ScheduleDay } from "@/lib/schedule/week-schedule";
+import type { Class } from "@/lib/stores/classes-store";
+
+export interface OpenLesson {
+  lesson: Lesson;
+  classData: Class;
+  date: Date;
+}
+
+interface TeacherWeekGridProps {
+  days: ScheduleDay[];
+  classes: Class[];
+  teacherName: string;
+  /** Chưa tải được buổi thật: lịch chỉ gồm giờ cố định. */
+  failed: boolean;
+  onRetry: () => void;
+  onOpen: (open: OpenLesson) => void;
+}
+
+export default function TeacherWeekGrid({
+  days,
+  classes,
+  teacherName,
+  failed,
+  onRetry,
+  onOpen,
+}: TeacherWeekGridProps) {
+  return (
+    <div className="space-y-3">
+      {failed && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          Chưa tải được buổi học bù, kiểm tra và buổi nghỉ của tuần này.
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            Thử lại
+          </Button>
+        </div>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
+        {days.map((day) => (
+          <div
+            key={localDateKey(day.date)}
+            className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden flex flex-col"
+          >
+            <div className="bg-blue-600 text-white px-3 py-2 text-center">
+              <p className="text-xs font-semibold leading-tight uppercase">
+                {day.date.toLocaleDateString("vi-VN", { weekday: "long" })}
+              </p>
+              <p className="text-[11px] leading-tight">{formatDayMonth(day.date)}</p>
+            </div>
+            {day.lessons.length === 0 ? (
+              <p className="flex-1 flex items-center justify-center text-sm text-gray-500 py-8">
+                Không có lịch
+              </p>
+            ) : (
+              <div className="flex-1 p-3 space-y-3">
+                {day.lessons.map((lesson) => {
+                  const classData = classes.find((c) => c._id === lesson.classId);
+                  return (
+                    <LessonCard
+                      key={lesson.key}
+                      lesson={lesson}
+                      date={day.date}
+                      classData={classData}
+                      teacherName={teacherName}
+                      onOpen={onOpen}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function LessonCard({
+  lesson,
+  date,
+  classData,
+  teacherName,
+  onOpen,
+}: {
+  lesson: Lesson;
+  date: Date;
+  classData: Class | undefined;
+  teacherName: string;
+  onOpen: (open: OpenLesson) => void;
+}) {
+  // Buổi đã nghỉ không mở điểm danh: lưu điểm danh sẽ tạo lại buổi cho ô này.
+  const isCancelled = lesson.attendance === "cancelled";
+  const isOpenable = !!classData && !isCancelled;
+  const isNow = isOpenable && isWithinClassTime(date, lesson.startTime, lesson.endTime);
+  const kind = lessonKindText(lesson);
+  const otherTeacher =
+    classData && lesson.teacherName && lesson.teacherName !== teacherName
+      ? lesson.teacherName
+      : "";
+
+  return (
+    <button
+      type="button"
+      disabled={!isOpenable}
+      onClick={() => classData && onOpen({ lesson, classData, date })}
+      className={cn(
+        "block w-full space-y-2 rounded-lg border border-gray-200 p-3 text-center shadow-sm transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
+        isCancelled ? "bg-gray-50" : "bg-linear-to-br from-blue-50 to-indigo-50",
+        isOpenable ? "cursor-pointer hover:shadow-md" : "cursor-default",
+        isNow && "ring-2 ring-green-400",
+      )}
+    >
+      <span
+        className={cn(
+          "block text-sm font-semibold",
+          isCancelled ? "text-gray-500 line-through" : "text-blue-700",
+        )}
+      >
+        {lesson.className}
+      </span>
+      {isCancelled && (
+        <span className="block text-xs font-medium text-gray-700 bg-gray-200 rounded-md py-1 px-2">
+          {cancelledSlotLabel(lesson.cancelReason)}
+        </span>
+      )}
+      {kind && <span className="block text-xs font-semibold text-purple-700">{kind}</span>}
+      {classData?.subject && (
+        <span className="block text-xs text-gray-600">{classData.subject}</span>
+      )}
+      {!classData && (
+        <span className="block text-xs font-medium text-amber-800">Dạy thay</span>
+      )}
+      {otherTeacher && (
+        <span className="block text-xs text-amber-800">{otherTeacher} dạy</span>
+      )}
+      {lesson.room && <span className="block text-xs text-gray-600">📍 {lesson.room}</span>}
+      <span className="block text-xs text-gray-800 font-medium bg-white rounded-md py-1 px-2">
+        🕐 {lesson.startTime} - {lesson.endTime}
+      </span>
+      {classData && (
+        <span className="block text-xs text-gray-600">
+          👥 {classData.studentIds?.length || 0} học sinh
+        </span>
+      )}
+      {isNow && (
+        <span className="block text-xs text-green-700 font-medium">✅ Đang trong giờ học</span>
+      )}
+    </button>
+  );
+}

@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
   Param,
   Patch,
@@ -89,8 +88,13 @@ export class SessionsController {
   generateSessions(
     @CurrentUser() user: UserDocument,
     @Body() dto: GenerateSessionsDto,
+    @Query('skipConflicts') skipConflicts?: string,
   ) {
-    return this.sessionsService.generateSessions(user, dto);
+    return this.sessionsService.generateSessions(
+      user,
+      dto,
+      skipConflicts === 'true',
+    );
   }
 
   // Cho lớp nghỉ 1 buổi trong lịch cố định (huỷ buổi đã có hoặc tạo buổi huỷ), báo HS/PH/GV
@@ -106,8 +110,13 @@ export class SessionsController {
   bulkCreate(
     @CurrentActor() actor: Actor,
     @Body() dto: BulkCreateSessionsDto,
+    @Query('skipConflicts') skipConflicts?: string,
   ) {
-    return this.sessionsService.bulkCreate(actor, dto);
+    return this.sessionsService.bulkCreate(
+      actor,
+      dto,
+      skipConflicts === 'true',
+    );
   }
 
   // Lấy lịch của giáo viên (admin, hoặc chính giáo viên đó)
@@ -167,8 +176,15 @@ export class SessionsController {
     @CurrentActor() actor: Actor,
     @Query('classId') classId?: string,
     @Query('studentId') studentId?: string,
+    @Query('includeArchived') includeArchived?: string,
+    @Query('archivedOnly') archivedOnly?: string,
   ) {
-    return this.sessionsService.findForActor(actor, { classId, studentId });
+    return this.sessionsService.findForActor(actor, {
+      classId,
+      studentId,
+      includeArchived,
+      archivedOnly,
+    });
   }
 
   @Patch(':id')
@@ -189,11 +205,5 @@ export class SessionsController {
     @Body() dto: CancelAndMakeupSessionDto,
   ) {
     return this.sessionsService.cancelAndCreateMakeupSession(user, id, dto);
-  }
-
-  @Delete(':id')
-  @Roles(UserRole.Admin)
-  remove(@Param('id') id: string) {
-    return this.sessionsService.remove(id);
   }
 }

@@ -5,19 +5,33 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import * as bcrypt from 'bcrypt';
 import { User, UserDocument } from './schemas/user.schema';
 import {
   PushToken,
   PushTokenDocument,
 } from '../push/schemas/push-token.schema';
+import {
+  ApprovalRequest,
+  ApprovalRequestDocument,
+  ApprovalStatus,
+  ApprovalType,
+} from '../approvals/schemas/approval-request.schema';
+import { UserCodeField, UserCodesService } from './user-codes.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { UserRole } from '../common/enums/role.enum';
 import { UserStatus } from '../common/enums/user-status.enum';
 import { SUBJECT_LIST } from '../common/enums/subject.enum';
+import {
+  ArchiveListQuery,
+  NOT_ARCHIVED,
+  archiveFilter,
+  assertNotArchived,
+} from '../common/archive/archive';
+import type { ChildLinkSource } from './parent-child-view';
 import { emailMatcher, normalizeEmail } from '../common/email-match';
 import { LoginAttemptsService } from '../auth/login-attempts/login-attempts.service';
 import {
@@ -27,21 +41,27 @@ import {
   toActor,
 } from '../common/authz';
 
-/** Lỗi E11000 trên mã HS/GV/PH (không phải email/SĐT). */
-function isDuplicateUserCode(err: unknown): boolean {
+/** Mã HS/GV/PH bị trùng trong lỗi E11000 (undefined nếu lỗi khác, vd. trùng email/SĐT). */
+function duplicateUserCodeField(err: unknown): UserCodeField | undefined {
   const e = err as { code?: number; keyPattern?: Record<string, unknown> };
-  if (e?.code !== 11000 || !e.keyPattern) return false;
-  return ['studentCode', 'teacherCode', 'parentCode'].some(
+  if (e?.code !== 11000 || !e.keyPattern) return undefined;
+  return (['studentCode', 'teacherCode', 'parentCode'] as const).find(
     (k) => k in e.keyPattern!,
   );
 }
 
-interface FindAllFilters {
+interface FindAllFilters extends ArchiveListQuery {
   role?: string;
   status?: string;
   branchId?: string;
   subject?: string; // Lọc giáo viên theo môn dạy
 }
+
+/** Hồ sơ con kèm nguồn liên kết với phụ huynh (ACC-01). */
+export type ChildWithLink = User & {
+  _id: Types.ObjectId;
+  linkSource: ChildLinkSource;
+};
 
 @Injectable()
 export class UsersService {
@@ -51,6 +71,9 @@ export class UsersService {
     private pushTokenModel: Model<PushTokenDocument>,
     private readonly policy: AccessPolicyService,
     private readonly loginAttempts: LoginAttemptsService,
+    private readonly userCodes: UserCodesService,
+    @InjectModel(ApprovalRequest.name)
+    private readonly approvalModel: Model<ApprovalRequestDocument>,
   ) {}
 
   // Sinh mã số tự động cho học sinh, giáo viên, phụ huynh
@@ -58,49 +81,8 @@ export class UsersService {
     role: UserRole,
     childEmail?: string,
   ): Promise<string | undefined> {
-    if (role === UserRole.Student) {
-      // Tìm mã số học sinh cao nhất hiện có
-      const lastStudent = await this.userModel
-        .findOne({
-          role: UserRole.Student,
-          studentCode: { $exists: true, $ne: null },
-        })
-        .sort({ studentCode: -1 })
-        .select('studentCode')
-        .lean();
-
-      let nextNumber = 1;
-      if (lastStudent && lastStudent.studentCode) {
-        const currentNumber = parseInt(
-          lastStudent.studentCode.replace('HS', ''),
-          10,
-        );
-        nextNumber = currentNumber + 1;
-      }
-      return `HS${nextNumber.toString().padStart(4, '0')}`;
-    }
-
-    if (role === UserRole.Teacher) {
-      // Tìm mã số giáo viên cao nhất hiện có
-      const lastTeacher = await this.userModel
-        .findOne({
-          role: UserRole.Teacher,
-          teacherCode: { $exists: true, $ne: null },
-        })
-        .sort({ teacherCode: -1 })
-        .select('teacherCode')
-        .lean();
-
-      let nextNumber = 1;
-      if (lastTeacher && lastTeacher.teacherCode) {
-        const currentNumber = parseInt(
-          lastTeacher.teacherCode.replace('GV', ''),
-          10,
-        );
-        nextNumber = currentNumber + 1;
-      }
-      return `GV${nextNumber.toString().padStart(4, '0')}`;
-    }
+    if (role === UserRole.Student) return this.userCodes.next('studentCode');
+    if (role === UserRole.Teacher) return this.userCodes.next('teacherCode');
 
     if (role === UserRole.Parent) {
       // Không có email con thì không đặt mã (trước đây đặt "" => phụ huynh thứ 2 lỗi 500 E11000).
@@ -115,27 +97,9 @@ export class UsersService {
         const studentNumber = student.studentCode.replace('HS', '');
         return this.uniqueParentCode(`PH${studentNumber}`);
       }
-      // Nếu không tìm thấy học sinh, tìm mã phụ huynh cao nhất
-      const lastParent = await this.userModel
-        .findOne({
-          role: UserRole.Parent,
-          parentCode: { $exists: true, $ne: null },
-        })
-        .sort({ parentCode: -1 })
-        .select('parentCode')
-        .lean();
-
-      let nextNumber = 1;
-      if (lastParent && lastParent.parentCode) {
-        const currentNumber = parseInt(
-          lastParent.parentCode.replace('PH', ''),
-          10,
-        );
-        if (Number.isFinite(currentNumber)) nextNumber = currentNumber + 1;
-      }
-      return this.uniqueParentCode(
-        `PH${nextNumber.toString().padStart(4, '0')}`,
-      );
+      // Không tìm thấy học sinh: cấp số mới, lớn hơn mọi mã PH đang có (kể cả mã đặt theo mã con).
+      await this.userCodes.syncWithExisting('parentCode');
+      return this.uniqueParentCode(await this.userCodes.next('parentCode'));
     }
 
     return undefined;
@@ -168,13 +132,10 @@ export class UsersService {
     }
     const passwordHash = await bcrypt.hash(dto.password, 10);
 
-    // Tính ngày hết hạn (5 năm sau)
-    const expiresAt = new Date();
-    expiresAt.setFullYear(expiresAt.getFullYear() + 5);
-
-    // Hai yêu cầu tạo cùng lúc có thể sinh trùng mã: thử lại với mã mới thay vì lỗi 500.
+    // Mã vừa cấp có thể đã có người dùng (dữ liệu nhập thẳng vào database, 2 PH cùng một con):
+    // thử lại với mã mới thay vì lỗi 500.
     for (let attempt = 1; ; attempt++) {
-      const userData: any = { ...dto, passwordHash, expiresAt };
+      const userData: any = { ...dto, passwordHash };
       // Tạo mã số theo role
       const userCode = await this.generateUserCode(
         dto.role || UserRole.Student,
@@ -193,14 +154,15 @@ export class UsersService {
       try {
         return await new this.userModel(userData).save();
       } catch (err) {
-        if (attempt < 3 && isDuplicateUserCode(err)) continue;
-        throw err;
+        const field = duplicateUserCodeField(err);
+        if (!field || attempt >= 3) throw err;
+        await this.userCodes.syncWithExisting(field);
       }
     }
   }
 
   findAll(filters?: FindAllFilters): Promise<User[]> {
-    const query: any = {};
+    const query: any = archiveFilter(filters);
 
     if (filters?.role) {
       query.role = filters.role;
@@ -252,6 +214,7 @@ export class UsersService {
       .find({
         role: UserRole.Parent,
         $or: orConditions,
+        ...NOT_ARCHIVED,
       })
       .select('-passwordHash')
       .exec();
@@ -277,6 +240,12 @@ export class UsersService {
     dto: UpdateUserDto,
     opts: { keepSessions?: boolean } = {},
   ): Promise<User> {
+    const current = await this.userModel
+      .findById(id)
+      .select('archivedAt')
+      .lean()
+      .exec();
+    assertNotArchived('user', current);
     // Tính trước: dto.password bị xoá khỏi dto ngay bên dưới (đổi thành passwordHash).
     const passwordChanged = Boolean(dto.password);
     const revoke =
@@ -308,6 +277,54 @@ export class UsersService {
       await this.loginAttempts.clear(updated.email);
     }
     return updated;
+  }
+
+  /** Admin vừa đặt lại mật khẩu: đóng yêu cầu quên mật khẩu đang chờ của người đó. */
+  async resolvePasswordResetRequests(
+    userId: string,
+    adminId: string,
+  ): Promise<void> {
+    await this.approvalModel
+      .updateMany(
+        {
+          userId,
+          type: ApprovalType.PasswordReset,
+          status: ApprovalStatus.Pending,
+        },
+        {
+          $set: {
+            status: ApprovalStatus.Resolved,
+            approvedBy: adminId,
+            resolvedAt: new Date(),
+            note: 'Đã đặt lại mật khẩu',
+          },
+        },
+      )
+      .exec();
+  }
+
+  /** Id (chuỗi) của người có tên, email hoặc số điện thoại khớp. */
+  async findIdsByContact(pattern: RegExp): Promise<string[]> {
+    const rows = await this.userModel
+      .find({ $or: [{ name: pattern }, { email: pattern }, { phone: pattern }] })
+      .select('_id')
+      .lean()
+      .exec();
+    return rows.map((u) => String(u._id));
+  }
+
+  /** Thông tin tối thiểu theo id; id trống, sai dạng hoặc không còn thì không có trong Map. */
+  async findBriefByIds(
+    ids: Array<string | undefined>,
+  ): Promise<Map<string, Pick<User, 'name' | 'email' | 'phone' | 'role'>>> {
+    const valid = [...new Set(ids.filter(isObjectIdString))];
+    if (!valid.length) return new Map();
+    const rows = await this.userModel
+      .find({ _id: { $in: valid } })
+      .select('name email phone role')
+      .lean()
+      .exec();
+    return new Map(rows.map((u) => [String(u._id), u]));
   }
 
   /** SEC-03 (3.2): thu hồi mọi phiên của user (đăng xuất mọi thiết bị). */
@@ -361,27 +378,13 @@ export class UsersService {
     }
   }
 
-  async remove(id: string): Promise<void> {
-    const res = await this.userModel.findByIdAndDelete(id).exec();
-    if (!res) throw new NotFoundException('User not found');
-  }
-
-  // Xóa các tài khoản đã hết hạn (5 năm)
-  async removeExpiredAccounts(): Promise<number> {
-    const now = new Date();
-    const result = await this.userModel.deleteMany({
-      expiresAt: { $lte: now },
-      role: { $in: [UserRole.Student, UserRole.Parent] }, // Chỉ xóa học sinh và phụ huynh
-    });
-    return result.deletedCount;
-  }
-
   // Lấy danh sách giáo viên theo môn học
   async findTeachersBySubject(subject: string): Promise<User[]> {
     return this.userModel
       .find({
         role: UserRole.Teacher,
         subjects: { $in: [subject] },
+        ...NOT_ARCHIVED,
       })
       .select('-passwordHash')
       .exec();
@@ -397,7 +400,7 @@ export class UsersService {
     Array<{ subject: string; count: number }>
   > {
     const stats = await this.userModel.aggregate([
-      { $match: { role: UserRole.Teacher } },
+      { $match: { role: UserRole.Teacher, ...NOT_ARCHIVED } },
       { $unwind: '$subjects' },
       {
         $group: {
@@ -436,7 +439,7 @@ export class UsersService {
    * (PH tự đổi được SĐT/tên => xem được HS khác).
    * Thứ tự: con theo childEmail trước, rồi theo thứ tự childrenIds.
    */
-  async getParentChildren(parentId: string): Promise<User[]> {
+  async getParentChildren(parentId: string): Promise<ChildWithLink[]> {
     const parent = isObjectIdString(parentId)
       ? await this.userModel.findById(parentId).lean()
       : null;
@@ -456,7 +459,14 @@ export class UsersService {
       const i = actor.childrenIds.indexOf(c._id.toString());
       return i < 0 ? Number.MAX_SAFE_INTEGER : i;
     };
-    return children.sort((a, b) => rank(a) - rank(b));
+    return children
+      .sort((a, b) => rank(a) - rank(b))
+      .map((c) => ({
+        ...c.toObject(),
+        linkSource: actor.childrenIds.includes(c._id.toString())
+          ? 'admin'
+          : 'email',
+      }));
   }
 
   /**

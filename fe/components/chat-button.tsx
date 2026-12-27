@@ -94,6 +94,7 @@ export default function ChatButton() {
           onClick={handleOpenSelector}
           className="w-14 h-14 rounded-full bg-blue-600 hover:bg-blue-700 shadow-lg hover:shadow-xl transition-all duration-200 relative"
           title="Mở chat"
+          aria-label={unreadCount > 0 ? `Mở chat, ${unreadCount} tin chưa đọc` : "Mở chat"}
         >
           <MessageCircle className="w-6 h-6 text-white" />
           {unreadCount > 0 && (

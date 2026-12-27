@@ -759,6 +759,7 @@ export default function AdminPaymentRequestsPage() {
                 Cơ sở:
               </label>
               <select
+                aria-label="Lọc theo cơ sở"
                 value={filterBranch}
                 onChange={(e) => setFilterBranch(e.target.value)}
                 className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm"
@@ -772,7 +773,7 @@ export default function AdminPaymentRequestsPage() {
               </select>
             </div>
             <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
               <Input
                 placeholder="Tìm kiếm theo tên, mã học sinh, email..."
                 value={searchQuery}
@@ -784,7 +785,7 @@ export default function AdminPaymentRequestsPage() {
                   onClick={() => setSearchQuery("")}
                   className="absolute right-3 top-1/2 -translate-y-1/2"
                 >
-                  <X className="w-4 h-4 text-gray-400" />
+                  <X className="w-4 h-4 text-gray-500" />
                 </button>
               )}
             </div>
@@ -897,7 +898,7 @@ export default function AdminPaymentRequestsPage() {
                             {req.classSubject && ` - ${req.classSubject}`}
                           </p>
                           {(req.dueDate || req.periodKey) && (
-                            <p className="text-xs text-gray-400 mt-1">
+                            <p className="text-xs text-gray-500 mt-1">
                               {req.periodKey && <>Kỳ thu: {req.periodKey}</>}
                               {req.periodKey && req.dueDate && " · "}
                               {req.dueDate && (
@@ -1063,7 +1064,7 @@ export default function AdminPaymentRequestsPage() {
                       <p className="text-sm text-gray-500">
                         MSHS: {payment.studentId?.studentCode || "—"}
                       </p>
-                      <p className="text-xs text-gray-400">
+                      <p className="text-xs text-gray-500">
                         {new Date(payment.createdAt).toLocaleString("vi-VN")}
                       </p>
                     </div>
@@ -1242,7 +1243,7 @@ export default function AdminPaymentRequestsPage() {
                     <tr>
                       <td
                         colSpan={9}
-                        className="text-center py-8 text-gray-400"
+                        className="text-center py-8 text-gray-500"
                       >
                         Chưa có giao dịch nào
                       </td>
@@ -1323,7 +1324,7 @@ export default function AdminPaymentRequestsPage() {
                 </div>
                 <div className="flex flex-wrap gap-2 p-3 border rounded-lg bg-gray-50 max-h-32 overflow-y-auto">
                   {availableGrades.length === 0 ? (
-                    <p className="text-sm text-gray-400">
+                    <p className="text-sm text-gray-500">
                       Chọn cơ sở trước để xem danh sách khối
                     </p>
                   ) : (
@@ -1368,7 +1369,7 @@ export default function AdminPaymentRequestsPage() {
                 </div>
                 <div className="flex flex-wrap gap-2 p-3 border rounded-lg bg-gray-50 max-h-32 overflow-y-auto">
                   {availableSubjects.length === 0 ? (
-                    <p className="text-sm text-gray-400">
+                    <p className="text-sm text-gray-500">
                       Chọn cơ sở/khối trước để xem danh sách môn
                     </p>
                   ) : (
@@ -1413,7 +1414,7 @@ export default function AdminPaymentRequestsPage() {
                 </div>
                 <div className="flex flex-wrap gap-2 p-3 border rounded-lg bg-gray-50 max-h-48 overflow-y-auto">
                   {filteredClasses.length === 0 ? (
-                    <p className="text-sm text-gray-400">
+                    <p className="text-sm text-gray-500">
                       Không có lớp nào phù hợp với bộ lọc
                     </p>
                   ) : (

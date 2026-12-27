@@ -328,7 +328,7 @@ export default function StudentEvaluationTab({ userId }: { userId?: string }) {
                 rows={4}
                 maxLength={500}
               />
-              <p className="text-xs text-gray-400 text-right">
+              <p className="text-xs text-gray-500 text-right">
                 {comment.length}/500
               </p>
             </div>

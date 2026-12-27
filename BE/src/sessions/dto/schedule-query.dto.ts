@@ -35,6 +35,15 @@ export class ScheduleQueryDto {
   @IsOptional()
   @IsEnum(SessionStatus)
   status?: SessionStatus;
+
+  /** Chỉ có tác dụng với admin. */
+  @IsOptional()
+  @IsString()
+  includeArchived?: string;
+
+  @IsOptional()
+  @IsString()
+  archivedOnly?: string;
 }
 
 /** GET /sessions/my-requests: yêu cầu buổi bù / kiểm tra do GV gửi. */
@@ -45,7 +54,7 @@ export class MyRequestsQueryDto {
 }
 
 export class GenerateSessionsDto {
-  @IsString()
+  @IsMongoId({ message: 'Lớp không hợp lệ' })
   classId: string;
 
   @IsDateString()
@@ -102,7 +111,7 @@ export class BulkSessionItemDto {
 }
 
 export class BulkCreateSessionsDto {
-  @IsMongoId()
+  @IsMongoId({ message: 'Lớp không hợp lệ' })
   classId: string;
 
   @IsArray()

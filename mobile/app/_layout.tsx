@@ -52,6 +52,16 @@ export default function RootLayout() {
           <Stack.Screen name="makeup/form" options={{ headerShown: false }} />
           <Stack.Screen name="makeup/[id]" options={{ headerShown: false }} />
           <Stack.Screen
+            name="requests/[id]"
+            options={{
+              headerShown: true,
+              title: "Chi tiết yêu cầu",
+              headerStyle: { backgroundColor: "#8B5CF6" },
+              headerTintColor: "#FFFFFF",
+              headerBackTitle: "Quay lại",
+            }}
+          />
+          <Stack.Screen
             name="incidents-report"
             options={{ headerShown: false }}
           />

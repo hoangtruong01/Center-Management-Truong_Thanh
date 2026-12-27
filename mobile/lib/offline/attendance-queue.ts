@@ -36,6 +36,8 @@ export interface PendingAttendance {
   date: string;
   /** Session start "HH:mm" (timetable, Vietnam time); sent as `startTime`. */
   startTime?: string;
+  /** Session on screen when saved: looked up before a resend, it may have been moved. */
+  sessionId?: string;
   records: { studentId: string; status: AttendanceStatus }[];
   note?: string;
   createdAt: string;
@@ -108,6 +110,36 @@ const postAttendance = async (item: SubmitAttendancePayload): Promise<string[]> 
   const skipped = res?.data?.skippedStudentIds;
   return Array.isArray(skipped) ? skipped.map(String) : [];
 };
+
+export const SESSION_GONE_MESSAGE =
+  "Buổi này đã bị huỷ hoặc không còn. Hãy báo admin để ghi điểm danh vào đúng buổi.";
+
+/**
+ * Same save with the day and time its session has now. The server finds the
+ * session by class + day + start time, so a session moved while the save was
+ * waiting would otherwise go to another lesson. null: cancelled or deleted.
+ * Throws when the session cannot be read (offline…): try again later.
+ */
+async function atCurrentTime<T extends SubmitAttendancePayload>(item: T): Promise<T | null> {
+  if (!item.sessionId) return item;
+  let session: any;
+  try {
+    session = (await api.get(`/sessions/${item.sessionId}`)).data;
+  } catch (error: any) {
+    if (error?.response?.status === 404) return null;
+    throw error;
+  }
+  if (session?.status === "cancelled") return null;
+  const start = new Date(session?.startTime);
+  if (Number.isNaN(start.getTime())) return item;
+  // Vietnam wall clock, whatever the phone's time zone
+  const vn = new Date(start.getTime() + 7 * 3600000).toISOString();
+  return {
+    ...item,
+    date: new Date(`${vn.slice(0, 10)}T12:00:00+07:00`).toISOString(),
+    startTime: vn.slice(11, 16),
+  };
+}
 
 /**
  * Always a Vietnamese string: the server's first message when written in
@@ -264,7 +296,17 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
             // teacher saved a newer version of the same session while this
             // request was in flight, that newer one stays queued untouched.
             try {
-              const skipped = await postAttendance(item);
+              const current = await atCurrentTime(item);
+              if (!current) {
+                // Never written to another lesson: kept for the teacher to see
+                await updateQueueOf(owner, (items) =>
+                  items.map((i) =>
+                    isSameVersion(i, item) ? { ...i, failedMessage: SESSION_GONE_MESSAGE } : i,
+                  ),
+                );
+                continue;
+              }
+              const skipped = await postAttendance(current);
               sent++;
               // Skipped students are not resent: the item stays only to show
               // the warning until the teacher dismisses it.

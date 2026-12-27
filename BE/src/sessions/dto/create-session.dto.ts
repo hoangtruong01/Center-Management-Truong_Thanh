@@ -6,10 +6,7 @@ import {
   IsString,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
-
-/** Web gửi "" khi ô chọn để trống: coi như không gửi (tránh 500 khi lưu và 403 với GV). */
-const emptyToUndefined = ({ value }: { value: unknown }) =>
-  value === '' ? undefined : value;
+import { emptyToUndefined } from '../../common/validation';
 
 export enum SessionStatus {
   Pending = 'pending',
@@ -26,12 +23,12 @@ export enum SessionType {
 export class CreateSessionDto {
   @Transform(emptyToUndefined)
   @IsOptional()
-  @IsString()
+  @IsMongoId({ message: 'Lớp không hợp lệ' })
   classId?: string;
 
   @Transform(emptyToUndefined)
   @IsOptional()
-  @IsString()
+  @IsMongoId({ message: 'Giáo viên không hợp lệ' })
   teacherId?: string;
 
   @IsOptional()
@@ -53,7 +50,7 @@ export class CreateSessionDto {
   endTime: string;
 
   @IsOptional()
-  @IsEnum(SessionType)
+  @IsEnum(SessionType, { message: 'Loại buổi học không hợp lệ' })
   type?: SessionType;
 
   @IsOptional()
@@ -65,6 +62,6 @@ export class CreateSessionDto {
    * không thì 400 SESSION_INVALID_ORIGINAL. Gửi kèm mà không có type thì type = "makeup".
    */
   @IsOptional()
-  @IsMongoId()
+  @IsMongoId({ message: 'Buổi gốc không hợp lệ' })
   originalSessionId?: string;
 }

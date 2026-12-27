@@ -13,7 +13,13 @@ export interface ParentChildView {
   avatarUrl?: string;
   status?: string;
   branchId?: string;
+  /** 'admin': admin gán (childrenIds); 'email': khớp childEmail. Có cả hai thì là 'admin'. */
+  linkSource?: ChildLinkSource;
+  /** Con đã lưu trữ: PH vẫn xem được lịch sử. */
+  archivedAt?: Date;
 }
+
+export type ChildLinkSource = 'admin' | 'email';
 
 type ChildLike = {
   _id?: unknown;
@@ -25,6 +31,8 @@ type ChildLike = {
   avatarUrl?: string;
   status?: string;
   branchId?: unknown;
+  linkSource?: ChildLinkSource;
+  archivedAt?: Date | null;
   toObject?: () => unknown;
 };
 
@@ -40,5 +48,7 @@ export function toParentChildView(child: ChildLike): ParentChildView {
   if (c.avatarUrl) view.avatarUrl = c.avatarUrl;
   if (c.status) view.status = c.status;
   if (c.branchId) view.branchId = String(c.branchId);
+  if (c.linkSource) view.linkSource = c.linkSource;
+  if (c.archivedAt) view.archivedAt = c.archivedAt;
   return view;
 }

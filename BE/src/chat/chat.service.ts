@@ -5,6 +5,7 @@ import { Message, MessageDocument } from './schemas/message.schema';
 import { SendMessageDto } from './dto/send-message.dto';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassDocument, ClassEntity } from '../classes/schemas/class.schema';
+import { NOT_ARCHIVED } from '../common/archive/archive';
 import { UserRole } from '../common/enums/role.enum';
 import {
   AccessPolicyService,
@@ -117,6 +118,13 @@ export class ChatService {
         break;
     }
     ids.delete(actor.id);
+    if (ids.size > 0) {
+      const archived = await this.userModel
+        .find({ _id: { $in: [...ids] }, archivedAt: { $ne: null } }, { _id: 1 })
+        .lean()
+        .exec();
+      archived.forEach((u) => ids.delete(u._id.toString()));
+    }
     return ids;
   }
 
@@ -144,6 +152,7 @@ export class ChatService {
     return !!(await this.userModel.exists({
       _id: new Types.ObjectId(userId),
       role: UserRole.Admin,
+      ...NOT_ARCHIVED,
     }));
   }
 
@@ -161,6 +170,7 @@ export class ChatService {
     if (this.authz.isAdmin(actor)) {
       return !!(await this.userModel.exists({
         _id: new Types.ObjectId(other),
+        ...NOT_ARCHIVED,
       }));
     }
     if ((await this.contactIds(actor, cached)).has(other)) return true;

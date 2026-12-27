@@ -17,8 +17,13 @@ import {
 } from './schemas/notification.schema';
 import { CreateNotificationDto } from './dto/create-notification.dto';
 import { User, UserDocument, UserSchema } from '../users/schemas/user.schema';
+import { NOT_ARCHIVED } from '../common/archive/archive';
 import { UserRole } from '../common/enums/role.enum';
-import { ClassEntity, ClassDocument, ClassSchema } from '../classes/schemas/class.schema';
+import {
+  ClassEntity,
+  ClassDocument,
+  ClassSchema,
+} from '../classes/schemas/class.schema';
 
 import { isDuplicateKeyError } from '../utils/mongo-errors';
 import {
@@ -56,7 +61,10 @@ export const NOTIFY_ADMIN_RATE_LIMITED = 'NOTIFY_ADMIN_RATE_LIMITED';
  *   "Sự cố mới: …" (mobile) hoặc "[Báo cáo sự cố] …" (web).
  */
 export const LEGACY_INCIDENT_REPLY_PREFIX = '[Phản hồi sự cố]';
-export const LEGACY_INCIDENT_REPORT_PREFIXES = ['Sự cố mới:', '[Báo cáo sự cố]'] as const;
+export const LEGACY_INCIDENT_REPORT_PREFIXES = [
+  'Sự cố mới:',
+  '[Báo cáo sự cố]',
+] as const;
 const startsWithAny = (s: unknown, prefixes: readonly string[]) =>
   typeof s === 'string' && prefixes.some((p) => s.trim().startsWith(p));
 
@@ -67,6 +75,15 @@ const clip = (s: string, max: number) => {
 
 /** Dữ liệu tạo thông báo từ server: như DTO của client, thêm link do server đặt. */
 export type NotificationInput = CreateNotificationDto & { link?: string };
+
+/** Thông báo chỉ tạo 1 lần cho mỗi (userId, dedupeKey). */
+export interface OnceNotification {
+  dto: NotificationInput;
+  dedupeKey: string;
+}
+
+/** Số thông báo ghi mỗi lệnh khi tạo hàng loạt. */
+const BULK_CREATE_SIZE = 1000;
 
 @Injectable()
 export class NotificationsService {
@@ -84,7 +101,7 @@ export class NotificationsService {
     private readonly policy: AccessPolicyService,
     @Optional() private readonly gateway?: ChatGateway,
     @Optional() private readonly push?: PushService,
-  ) { }
+  ) {}
 
   async create(dto: NotificationInput) {
     const doc = new this.model({
@@ -105,7 +122,9 @@ export class NotificationsService {
     try {
       this.push?.enqueue(docs);
     } catch (error) {
-      this.logger.warn(`Không đưa được thông báo vào hàng đợi push: ${(error as Error).message}`);
+      this.logger.warn(
+        `Không đưa được thông báo vào hàng đợi push: ${(error as Error).message}`,
+      );
     }
     const server = this.gateway?.server;
     if (!server) return;
@@ -123,7 +142,9 @@ export class NotificationsService {
           read: false,
           createdAt: (createdAt ?? new Date()).toISOString(),
         };
-        const room = payload.userId ? userRoom(payload.userId) : AUTHENTICATED_ROOM;
+        const room = payload.userId
+          ? userRoom(payload.userId)
+          : AUTHENTICATED_ROOM;
         server.to(room).emit(NOTIFICATION_NEW_EVENT, payload);
       } catch (error) {
         this.logger.warn(
@@ -141,25 +162,10 @@ export class NotificationsService {
     dto: NotificationInput,
     dedupeKey: string,
   ): Promise<boolean> {
-    const userId = dto.userId ? new Types.ObjectId(dto.userId) : undefined;
+    const { filter, update } = this.onceUpsert({ dto, dedupeKey });
     try {
       const res = await this.model
-        .updateOne(
-          { userId, dedupeKey },
-          {
-            $setOnInsert: {
-              title: dto.title,
-              body: dto.body,
-              type: dto.type,
-              read: false,
-              ...(dto.studentId
-                ? { studentId: new Types.ObjectId(dto.studentId) }
-                : {}),
-              ...(dto.link ? { link: dto.link } : {}),
-            },
-          },
-          { upsert: true },
-        )
+        .updateOne(filter, update, { upsert: true })
         .exec();
       if (res.upsertedCount > 0 && res.upsertedId) {
         const created = await this.model.findById(res.upsertedId).exec();
@@ -170,6 +176,59 @@ export class NotificationsService {
       if (isDuplicateKeyError(error)) return false;
       throw error;
     }
+  }
+
+  private onceUpsert({ dto, dedupeKey }: OnceNotification) {
+    return {
+      filter: {
+        userId: dto.userId ? new Types.ObjectId(dto.userId) : undefined,
+        dedupeKey,
+      },
+      update: {
+        $setOnInsert: {
+          title: dto.title,
+          body: dto.body,
+          type: dto.type,
+          read: false,
+          ...(dto.studentId
+            ? { studentId: new Types.ObjectId(dto.studentId) }
+            : {}),
+          ...(dto.link ? { link: dto.link } : {}),
+        },
+      },
+    };
+  }
+
+  /**
+   * createOnce cho nhiều thông báo cùng lúc. Trả về mảng cùng thứ tự: true nếu lần gọi này
+   * thực sự tạo thông báo đó.
+   */
+  async createManyOnce(items: OnceNotification[]): Promise<boolean[]> {
+    const created = items.map(() => false);
+    for (let start = 0; start < items.length; start += BULK_CREATE_SIZE) {
+      const ops = items.slice(start, start + BULK_CREATE_SIZE).map((item) => ({
+        updateOne: { ...this.onceUpsert(item), upsert: true },
+      }));
+      let upserted: Record<number, Types.ObjectId>;
+      try {
+        const res = await this.model.bulkWrite(ops, { ordered: false });
+        upserted = res.upsertedIds as Record<number, Types.ObjectId>;
+      } catch (error) {
+        // Tiến trình khác vừa tạo cùng thông báo: các dòng còn lại vẫn đã được ghi.
+        if (!isDuplicateKeyError(error)) throw error;
+        upserted =
+          (error as { result?: { upsertedIds?: typeof upserted } }).result
+            ?.upsertedIds ?? {};
+      }
+      for (const index of Object.keys(upserted)) {
+        created[start + Number(index)] = true;
+      }
+      const ids = Object.values(upserted);
+      if (ids.length > 0) {
+        this.emitNew(await this.model.find({ _id: { $in: ids } }).exec());
+      }
+    }
+    return created;
   }
 
   /** Người dùng đã nhận thông báo có dedupeKey này chưa. */
@@ -193,7 +252,10 @@ export class NotificationsService {
     switch (sender.role) {
       case UserRole.Admin:
         // App admin cũ gửi lại phản hồi sự cố mà BE đã tự báo: bỏ qua, trả 201.
-        if (dto.userId && startsWithAny(dto.title, [LEGACY_INCIDENT_REPLY_PREFIX])) {
+        if (
+          dto.userId &&
+          startsWithAny(dto.title, [LEGACY_INCIDENT_REPLY_PREFIX])
+        ) {
           return { skipped: true };
         }
         return this.create(dto);
@@ -246,7 +308,7 @@ export class NotificationsService {
         throw new NotFoundException(NOT_FOUND_MESSAGE);
       }
       return dto.studentId && sameId(dto.studentId, target._id)
-        ? toIdString(target._id) ?? undefined
+        ? (toIdString(target._id) ?? undefined)
         : undefined;
     }
 
@@ -258,7 +320,7 @@ export class NotificationsService {
       }
       if (taught.length === 0) throw new NotFoundException(NOT_FOUND_MESSAGE);
       return dto.studentId && taught.some((id) => sameId(id, dto.studentId))
-        ? toIdString(dto.studentId) ?? undefined
+        ? (toIdString(dto.studentId) ?? undefined)
         : undefined;
     }
 
@@ -269,10 +331,13 @@ export class NotificationsService {
    * Trả thông báo theo góc nhìn của 1 người: thông báo chung có `read` = người này
    * đã đọc chưa (theo readBy). Không bao giờ trả readBy ra ngoài (lộ ai đã đọc).
    */
-  private viewFor<T extends { userId?: Types.ObjectId | null; read?: boolean; readBy?: Types.ObjectId[] }>(
-    doc: T,
-    userId: Types.ObjectId,
-  ): Omit<T, 'readBy'> & { read: boolean } {
+  private viewFor<
+    T extends {
+      userId?: Types.ObjectId | null;
+      read?: boolean;
+      readBy?: Types.ObjectId[];
+    },
+  >(doc: T, userId: Types.ObjectId): Omit<T, 'readBy'> & { read: boolean } {
     const { readBy, ...rest } = doc;
     const read = doc.userId
       ? !!doc.read
@@ -388,9 +453,14 @@ export class NotificationsService {
     for (const [id, hits] of this.notifyAdminHits) {
       if (hits[hits.length - 1] <= since) this.notifyAdminHits.delete(id);
     }
-    const hits = (this.notifyAdminHits.get(senderId) ?? []).filter((t) => t > since);
+    const hits = (this.notifyAdminHits.get(senderId) ?? []).filter(
+      (t) => t > since,
+    );
     if (hits.length >= NOTIFY_ADMIN_LIMIT) {
-      const retryAfter = Math.max(1, Math.ceil((hits[0] + NOTIFY_ADMIN_WINDOW_MS - now) / 1000));
+      const retryAfter = Math.max(
+        1,
+        Math.ceil((hits[0] + NOTIFY_ADMIN_WINDOW_MS - now) / 1000),
+      );
       this.notifyAdminHits.set(senderId, hits);
       throw new HttpException(
         {
@@ -406,12 +476,32 @@ export class NotificationsService {
     this.notifyAdminHits.set(senderId, hits);
   }
 
+  /** Báo mọi admin nhiều thông báo cùng lúc, mỗi dedupeKey 1 lần cho mỗi admin. */
+  async notifyAdminsMany(items: OnceNotification[]): Promise<void> {
+    if (items.length === 0) return;
+    const admins = await this.userModel
+      .find({ role: UserRole.Admin, ...NOT_ARCHIVED })
+      .select('_id')
+      .lean()
+      .exec();
+    await this.createManyOnce(
+      items.flatMap(({ dto, dedupeKey }) =>
+        admins.map((admin) => ({
+          dto: { ...dto, userId: admin._id.toString() },
+          dedupeKey,
+        })),
+      ),
+    );
+  }
+
   async notifyAdmins(
     dto: Omit<CreateNotificationDto, 'userId'>,
     options?: { dedupeKey?: string },
   ) {
     // 1. Tìm tất cả users có quyền Admin
-    const admins = await this.userModel.find({ role: UserRole.Admin }).exec();
+    const admins = await this.userModel
+      .find({ role: UserRole.Admin, ...NOT_ARCHIVED })
+      .exec();
 
     if (!admins || admins.length === 0) {
       return { message: 'Không có Admin nào trong hệ thống để nhận thông báo' };
@@ -433,7 +523,7 @@ export class NotificationsService {
     }
 
     // 2. Tạo mảng dữ liệu thông báo cho từng Admin
-    const notificationsToInsert = admins.map(admin => ({
+    const notificationsToInsert = admins.map((admin) => ({
       ...dto,
       userId: admin._id,
     }));
@@ -444,7 +534,7 @@ export class NotificationsService {
 
     return {
       message: 'Gửi thông báo cho Admin thành công',
-      count: admins.length
+      count: admins.length,
     };
   }
 
@@ -475,17 +565,19 @@ export class NotificationsService {
 
     // - Học sinh trong lớp
     const studentIds = classInfo.studentIds || [];
-    studentIds.forEach(id => userIdsSet.add(id.toString()));
+    studentIds.forEach((id) => userIdsSet.add(id.toString()));
 
     // - Phụ huynh của học sinh trong lớp
     if (studentIds.length > 0) {
-      const studentIdsStrings = studentIds.map(id => id.toString());
-      const parents = await this.userModel.find({
-        role: UserRole.Parent,
-        childrenIds: { $in: studentIdsStrings }
-      }).exec();
+      const studentIdsStrings = studentIds.map((id) => id.toString());
+      const parents = await this.userModel
+        .find({
+          role: UserRole.Parent,
+          childrenIds: { $in: studentIdsStrings },
+        })
+        .exec();
 
-      parents.forEach(parent => userIdsSet.add(parent._id.toString()));
+      parents.forEach((parent) => userIdsSet.add(parent._id.toString()));
     }
 
     const uniqueUserIds = Array.from(userIdsSet);
@@ -498,7 +590,7 @@ export class NotificationsService {
     const body = `Lịch học bù lớp ${className} môn ${subject} sẽ diễn ra vào ngày ${date} lúc ${startTime}-${endTime} tại phòng ${room}.`;
 
     // 4. Chuẩn bị dữ liệu để insertMany
-    const notificationsToInsert = uniqueUserIds.map(userId => ({
+    const notificationsToInsert = uniqueUserIds.map((userId) => ({
       userId: new Types.ObjectId(userId),
       title: '[Thông báo] Lịch học bù mới',
       body,
@@ -512,7 +604,7 @@ export class NotificationsService {
 
     return {
       message: 'Gửi thông báo lịch học bù thành công',
-      count: uniqueUserIds.length
+      count: uniqueUserIds.length,
     };
   }
-}
+}

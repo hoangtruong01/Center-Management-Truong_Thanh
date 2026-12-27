@@ -2,12 +2,50 @@ name: CD
 
 on:
   workflow_dispatch:
-  push:
+  # Deploy only after CI has passed for a push to main.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
+  guard:
+    name: Check CI result
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    outputs:
+      deploy: ${{ steps.head.outputs.deploy }}
+    steps:
+      # Deploy hooks always build the newest commit on main. If main has moved on since this CI run,
+      # skip: the newer commit deploys after its own CI passes.
+      - name: Check that the tested commit is still the head of main
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          HEAD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$HEAD_SHA" = "$TESTED_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "main moved on to $HEAD_SHA. Skipping deploy of $TESTED_SHA."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
   deploy-be-render:
     name: Deploy BE to Render
+    needs: guard
+    if: needs.guard.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Render deploy hook
@@ -23,6 +61,8 @@ jobs:
 
   deploy-fe-vercel:
     name: Deploy FE to Vercel
+    needs: guard
+    if: needs.guard.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Vercel deploy hook

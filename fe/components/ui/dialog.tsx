@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import clsx from "clsx";
+import { cn } from "@/lib/utils";
 
 // Dialog Context
 interface DialogContextType {
@@ -70,7 +70,7 @@ export function DialogContent({
       />
       {/* Content */}
       <div
-        className={clsx(
+        className={cn(
           "relative z-50 w-full max-w-lg rounded-xl bg-white p-6 shadow-xl animate-in fade-in zoom-in-95 duration-200",
           className,
         )}
@@ -78,7 +78,9 @@ export function DialogContent({
       >
         {/* Close button */}
         <button
-          className="absolute right-4 top-4 text-gray-400 hover:text-gray-600 transition-colors"
+          type="button"
+          aria-label="Đóng"
+          className="absolute right-4 top-4 text-gray-500 hover:text-gray-700 transition-colors"
           onClick={() => context.onOpenChange(false)}
         >
           <svg
@@ -109,7 +111,7 @@ export function DialogHeader({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={clsx(
+      className={cn(
         "flex flex-col space-y-1.5 text-center sm:text-left",
         className,
       )}
@@ -125,7 +127,7 @@ export function DialogTitle({
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h2
-      className={clsx(
+      className={cn(
         "text-lg font-semibold leading-none tracking-tight",
         className,
       )}
@@ -139,7 +141,7 @@ export function DialogDescription({
   className,
   ...props
 }: React.HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={clsx("text-sm text-gray-500", className)} {...props} />;
+  return <p className={cn("text-sm text-gray-500", className)} {...props} />;
 }
 
 // Dialog Footer
@@ -149,7 +151,7 @@ export function DialogFooter({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={clsx(
+      className={cn(
         "flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 mt-4",
         className,
       )}

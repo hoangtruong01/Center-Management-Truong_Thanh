@@ -58,7 +58,7 @@ export default function BranchesTab({
                   <div className="text-sm">
                     <p className="font-bold text-gray-900">{branch.name}</p>
                     <p className="text-xs text-gray-500 flex items-center gap-1">📍 {branch.address}</p>
-                    {branch.phone && <p className="text-[10px] text-gray-400 flex items-center gap-1">📞 {branch.phone}</p>}
+                    {branch.phone && <p className="text-[10px] text-gray-500 flex items-center gap-1">📞 {branch.phone}</p>}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">

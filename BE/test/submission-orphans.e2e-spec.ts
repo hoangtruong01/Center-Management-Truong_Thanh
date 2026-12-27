@@ -90,7 +90,7 @@ describe('submissions:orphans (e2e, chỉ đọc)', () => {
       },
       {
         _id: ids.halfSubmission,
-        studentId: ids.student,
+        studentId: new Types.ObjectId(), // mỗi HS 1 bài nộp mỗi bài tập (unique index)
         assignmentId: ids.assignment,
         fileUrl: `/submissions/files/${ids.half.toHexString()}`,
       },

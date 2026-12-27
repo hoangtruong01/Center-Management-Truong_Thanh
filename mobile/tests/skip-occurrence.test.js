@@ -15,6 +15,9 @@ const load = (rel, stubs = {}) => {
   return mod.exports;
 };
 const C = load("lib/schedule/cancelled-slots.ts");
+const M = load("lib/schedule/match-slots.ts", { "./cancelled-slots": C });
+const classes = ["c1", "c2", "c3"].map((_id) => ({ _id, schedule: [{ dayOfWeek: 5, startTime: "18:00", endTime: "19:30" }] }));
+const slotOf = (sessions, id = "c1") => M.slotFields(M.matchDay(new Date(2026, 11, 25), classes, sessions).slots.find((x) => x.cls._id === id));
 const S = load("lib/schedule/skip-occurrence.ts", { "./cancelled-slots": C });
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 
@@ -66,14 +69,39 @@ test("restore: cancelled slot with id, before start", () => {
   assert.equal(S.canRestoreSlot(true, fixed, day, at(9, 0)), false);
 });
 
-test("cancelled session id index keys by class + local day + start", () => {
-  const idx = C.cancelledSessionIdIndex([
-    { _id: "s1", classId: { _id: "c1" }, startTime: at(18, 0).toISOString(), status: "cancelled" },
-    { _id: "s2", classId: "c2", startTime: at(8, 0).toISOString(), status: "approved" },
-    { classId: "c3", startTime: at(9, 0).toISOString(), status: "cancelled" }, // no id
-  ]);
-  assert.equal(idx.size, 1);
-  assert.equal(idx.get(C.slotKey("c1", day, "18:00")), "s1");
+test("the slot carries the id of its cancelled session", () => {
+  const t = { startTime: at(18, 0).toISOString(), endTime: at(19, 30).toISOString() };
+  const list = [
+    { ...t, _id: "s1", classId: { _id: "c1" }, status: "cancelled" },
+    { ...t, _id: "s2", classId: "c2", status: "approved" },
+    { ...t, classId: "c3", status: "cancelled" }, // no id
+  ];
+  assert.equal(slotOf(list).cancelledSessionId, "s1");
+  assert.equal(slotOf(list, "c2").cancelledSessionId, undefined);
+  assert.equal(slotOf(list, "c3").cancelledSessionId, undefined);
+});
+
+test("moved lesson: no restore while the moved session is on; null or absent keeps it", () => {
+  const at18 = { classId: "c1", startTime: at(18, 0).toISOString(), endTime: at(19, 30).toISOString(), status: "cancelled" };
+  const canRestore = (sessions) => {
+    return S.canRestoreSlot(true, slotOf(sessions), day, at(9, 0));
+  };
+  const moved = { ...at18, _id: "s1", movedToSessionId: "s9", cancelReason: "Đã dời sang 19:00 ngày 26/12/2026" };
+  assert.equal(canRestore([moved]), false);
+  assert.equal(canRestore([moved, { ...at18, _id: "s2" }]), false, "older cancelled copy of the same slot");
+  assert.equal(C.cancelledSlotLabel(slotOf([moved]).cancelReason), "Nghỉ · Đã dời sang 19:00 ngày 26/12/2026");
+  assert.equal(canRestore([{ ...moved, movedToSessionId: null }]), true);
+  assert.equal(canRestore([{ ...at18, _id: "s1" }]), true, "old server");
+});
+
+test("restore refused with SESSION_MOVED: server's text, then reload", () => {
+  const E = load("lib/errors.ts");
+  const M = load("lib/schedule/session-errors.ts", { "@/lib/errors": E });
+  const text = "Buổi này đã dời sang giờ khác nên không khôi phục được";
+  assert.equal(M.sessionErrorMessage({ response: { status: 409, data: { code: "SESSION_MOVED", message: text } } }, "f"), text);
+  const src = read("app/(tabs)/schedule.tsx").replace(/\r/g, "");
+  const branch = src.split('errorCode(error) === "SESSION_MOVED"')[1].slice(0, 200);
+  assert.match(branch, /setShowClassDetailModal\(false\)[\s\S]*await loadSchedule\(true\)/);
 });
 
 test("screen: routes, force refresh, BE message, admin builder sets id", () => {
@@ -81,9 +109,9 @@ test("screen: routes, force refresh, BE message, admin builder sets id", () => {
   assert.match(src, /api\.post\(\s*"\/sessions\/skip-occurrence"/);
   assert.match(src, /api\.patch\(`\/sessions\/\$\{id\}`, RESTORE_BODY\)/);
   assert.match(src, /friendlyError\(error, "Không cho nghỉ được buổi này"\)/);
-  assert.match(src, /friendlyError\(error, "Không khôi phục được buổi học"\)/);
+  assert.match(src, /sessionErrorMessage\(error, "Không khôi phục được buổi học"\)/);
   assert.equal((src.match(/await loadSchedule\(true\);/g) || []).length >= 2, true, "force past week cache");
-  assert.match(src, /cancelledSessionId: cancelledIdIndex\.get\(/);
+  assert.match(src, /\.\.\.slotFields\(match\)/);
   assert.match(src, /canSkip=\{canSkipSlot\(isAdmin, selectedScheduleItem, selectedDate\)\}/);
   assert.match(src, /canRestore=\{canRestoreSlot\(isAdmin, selectedScheduleItem, selectedDate\)\}/);
 });

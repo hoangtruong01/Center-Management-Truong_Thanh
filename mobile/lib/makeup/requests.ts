@@ -306,11 +306,15 @@ export interface MissedSession {
   cancelled: boolean;
 }
 
-/** Sessions of the class in the last 30 days that were cancelled or are over, newest first. */
+/**
+ * Sessions of the class in the last 30 days that were cancelled or are over,
+ * newest first. Not the old slot of a moved lesson: that one is taught at its
+ * new time (the server clears `movedToSessionId` when it no longer is).
+ */
 export function missedSessions(list: any[], now = new Date(), excludeId?: string): MissedSession[] {
   const from = now.getTime() - LOOKBACK_DAYS * 86400000;
   return (Array.isArray(list) ? list : [])
-    .filter((s) => s && s._id && String(s._id) !== excludeId && s.type !== "makeup")
+    .filter((s) => s && s._id && String(s._id) !== excludeId && s.type !== "makeup" && !s.movedToSessionId)
     .map((s) => ({ s, start: new Date(s.startTime), end: new Date(s.endTime) }))
     .filter(({ s, start }) => {
       const t = start.getTime();
@@ -437,7 +441,7 @@ export function requestErrorMessage(error: any, fallback: string): RequestError 
   const status = error?.response?.status;
   const code = errorCode(error);
   if (code === "SESSION_INVALID_ORIGINAL") return { message: MSG_INVALID_ORIGINAL, leave: false, field: "original" };
-  if (code === "SESSION_IN_PAST" || code === "SESSION_INVALID_RANGE")
+  if (code === "SESSION_IN_PAST" || code === "SESSION_INVALID_RANGE" || code === "TEACHER_CONFLICT")
     return { message: sessionErrorMessage(error, fallback), leave: false, field: "time" };
   if (status === 409) return { message: MSG_SLOT_TAKEN, leave: false, field: "time" };
   if (status === 404) return { message: "Bạn không còn dạy lớp này, hoặc yêu cầu không còn.", leave: true };

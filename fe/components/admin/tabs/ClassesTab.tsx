@@ -91,6 +91,7 @@ export default function ClassesTab({
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium text-gray-600">🏢 Cơ sở:</span>
             <select
+              aria-label="Lọc theo cơ sở"
               value={classBranchFilter}
               onChange={(e) => setClassBranchFilter(e.target.value)}
               className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-45"
@@ -104,7 +105,7 @@ export default function ClassesTab({
             </select>
           </div>
           <div className="relative flex-1 min-w-50">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">🔍</span>
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">🔍</span>
             <Input
               type="text"
               placeholder="Tìm kiếm khóa học..."

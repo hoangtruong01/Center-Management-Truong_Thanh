@@ -24,6 +24,7 @@ import {
   type PeriodStatus,
 } from "@/lib/feedback/periods";
 import { formatDateVN } from "@/lib/format/date";
+import { decimalText } from "@/lib/format/numbers";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore, useBranchesStore, useClassesStore } from "@/lib/stores";
@@ -508,7 +509,7 @@ export default function AdminEvaluationsScreen() {
                     ) : (
                       <View style={styles.teacherRating}>
                         {renderStars(rating)}
-                        <Text style={styles.ratingText}>{rating.toFixed(1)}</Text>
+                        <Text style={styles.ratingText}>{decimalText(rating, 1)}</Text>
                       </View>
                     )}
                   </View>

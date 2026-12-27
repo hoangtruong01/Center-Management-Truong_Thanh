@@ -141,6 +141,17 @@ const httpError = (status, code) => ({ response: { status, data: code ? { code }
     assert.equal(list[0].cancelled, true);
   });
 
+  await test("missed sessions: not the old slot of a moved lesson, unless that lesson is off too", async () => {
+    const old = { startTime: "2026-12-18T10:30:00Z", status: "cancelled" };
+    const list = M.missedSessions([
+      { ...old, _id: "moved", movedToSessionId: "new" },
+      { ...old, _id: "off", movedToSessionId: null },
+      { ...old, _id: "older server" },
+      { _id: "new", startTime: "2026-12-19T10:30:00Z", status: "approved" },
+    ], NOW);
+    assert.deepEqual(list.map((m) => m._id), ["new", "off", "older server"]);
+  });
+
   const TEACHER_CLASH = { hasConflict: true, conflicts: [{ classId: { name: "Toán 8B" }, startTime: "2026-12-24T10:30:00Z", endTime: "2026-12-24T12:00:00Z" }] };
 
   await test("conflict check sends the slot + classId (and the request itself is excluded when editing)", async () => {
@@ -248,6 +259,10 @@ const httpError = (status, code) => ({ response: { status, data: code ? { code }
 
   await test("errors → Vietnamese, field to highlight, leave on 404", () => {
     assert.deepEqual(M.requestErrorMessage(httpError(409), "f"), { message: "Lớp đã có buổi học vào giờ này", leave: false, field: "time" });
+    const busy = { response: { status: 409, data: { code: "TEACHER_CONFLICT", conflicts: [{ className: "Toán 9B" }] } } };
+    assert.deepEqual(M.requestErrorMessage(busy, "f"), { message: "Giáo viên đã có buổi của lớp Toán 9B vào giờ này.", leave: false, field: "time" });
+    const hidden = { response: { status: 409, data: { code: "TEACHER_CONFLICT", message: "Giáo viên đã có lịch khác", conflicts: [{ sessionId: null, classId: null, className: "" }] } } };
+    assert.equal(M.requestErrorMessage(hidden, "f").message, "Giáo viên đã có lịch khác");
     assert.equal(M.requestErrorMessage(httpError(400, "SESSION_IN_PAST"), "f").message, "Không tạo hoặc dời buổi học vào thời điểm đã qua.");
     assert.equal(M.requestErrorMessage(httpError(400, "SESSION_INVALID_ORIGINAL"), "f").field, "original");
     assert.equal(M.requestErrorMessage(httpError(404), "f").leave, true);

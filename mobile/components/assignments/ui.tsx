@@ -8,8 +8,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
 import type { StatePill } from "@/lib/assignments/api";
+import { goBack } from "@/lib/navigation/go-back";
 
 export const COLORS = {
   primary: "#2563EB",
@@ -18,11 +18,6 @@ export const COLORS = {
   text: "#1F2937",
   muted: "#6B7280",
   border: "#E5E7EB",
-};
-
-const goBack = () => {
-  if (router.canGoBack()) router.back();
-  else router.replace("/(tabs)");
 };
 
 /** Blue header with a back button, as in the approved draft. */
@@ -42,7 +37,7 @@ export function ScreenHeader({
     <SafeAreaView edges={["top", "left", "right"]} style={styles.headerSafe}>
       <View style={styles.headerRow}>
         <TouchableOpacity
-          onPress={goBack}
+          onPress={() => goBack()}
           style={styles.backButton}
           accessibilityRole="button"
           accessibilityLabel="Quay lại"

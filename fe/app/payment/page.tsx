@@ -416,7 +416,7 @@ export default function PaymentPage() {
                             </p>
 
                             {req.dueDate && (
-                              <p className="text-xs text-gray-400 mb-2">
+                              <p className="text-xs text-gray-500 mb-2">
                                 Hạn:{" "}
                                 {new Date(req.dueDate).toLocaleDateString(
                                   "vi-VN",
@@ -665,7 +665,7 @@ export default function PaymentPage() {
                         </div>
                       </div>
 
-                      <p className="text-xs text-gray-400">
+                      <p className="text-xs text-gray-500">
                         Thanh toán cho {payment.requestIds.length} khoản thu
                       </p>
                     </div>

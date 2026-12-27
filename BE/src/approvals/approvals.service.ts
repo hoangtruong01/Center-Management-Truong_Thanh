@@ -1,10 +1,12 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { FilterQuery, Model, Types } from 'mongoose';
 import {
   ApprovalRequest,
   ApprovalRequestDocument,
@@ -13,9 +15,82 @@ import {
 } from './schemas/approval-request.schema';
 import { UsersService } from '../users/users.service';
 import { UserStatus } from '../common/enums/user-status.enum';
-import { ClassesService } from '../classes/classes.service';
+import {
+  ClassesService,
+  STUDENT_SCHEDULE_CONFLICT,
+} from '../classes/classes.service';
+import { conflictList } from '../classes/schedule-conflicts';
+import { ClassEntity } from '../classes/schemas/class.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateClassTransferRequestDto } from './dto/create-class-transfer-request.dto';
+import { isObjectIdString, toIdString } from '../common/authz';
+import { isDuplicateKeyError } from '../common/mongo/duplicate-key';
+import { escapeRegex } from '../common/email-match';
+import { ListApprovalsDto, QUEUE_TYPES, QueueType } from './dto/list-approvals.dto';
+
+/**
+ * Yêu cầu ở trạng thái "đang duyệt" quá lâu là do máy chủ dừng giữa chừng: cho duyệt lại.
+ * Các bước duyệt đều chạy lại được (xem transferStudentBetweenClasses).
+ */
+export const TRANSFER_CLAIM_MS = 2 * 60_000;
+
+const alreadyProcessed = () =>
+  new ConflictException({
+    statusCode: 409,
+    code: 'REQUEST_ALREADY_PROCESSED',
+    message: 'Yêu cầu này đã được xử lý hoặc đang được admin khác xử lý',
+  });
+
+const studentBusy = () =>
+  new ConflictException({
+    statusCode: 409,
+    code: 'STUDENT_TRANSFER_IN_PROGRESS',
+    message:
+      'Học sinh này đang được chuyển lớp ở một yêu cầu khác. Vui lòng duyệt xong yêu cầu đó rồi thử lại',
+  });
+
+/** Chờ duyệt, hoặc đang duyệt dở nhưng đã quá hạn giữ chỗ. */
+const claimable = (): FilterQuery<ApprovalRequestDocument> => ({
+  $or: [
+    { status: ApprovalStatus.Pending },
+    {
+      status: ApprovalStatus.Processing,
+      processingAt: { $lt: new Date(Date.now() - TRANSFER_CLAIM_MS) },
+    },
+  ],
+});
+
+type QueueRow = ApprovalRequest & {
+  _id: Types.ObjectId;
+  createdAt: Date;
+  updatedAt?: Date;
+};
+
+/** Một dòng trong hàng duyệt. Không có dữ liệu thì null (vd. tài khoản đã bị xoá). */
+export interface ApprovalQueueItem {
+  _id: string;
+  type: ApprovalType;
+  status: ApprovalStatus;
+  createdAt: Date;
+  userId: string | null;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  role: string | null;
+  contactType: string | null;
+  message: string | null;
+  resolvedAt: Date | null;
+  resolvedByName: string | null;
+  note: string | null;
+}
+
+export interface ApprovalQueuePage {
+  items: ApprovalQueueItem[];
+  total: number;
+  page: number;
+  limit: number;
+  pendingCounts: Record<QueueType | 'total', number>;
+}
 
 type TransferAuditLog = {
   action: 'requested' | 'approved' | 'rejected' | 'executed';
@@ -26,6 +101,8 @@ type TransferAuditLog = {
 
 @Injectable()
 export class ApprovalsService {
+  private readonly logger = new Logger(ApprovalsService.name);
+
   constructor(
     @InjectModel(ApprovalRequest.name)
     private readonly approvalModel: Model<ApprovalRequestDocument>,
@@ -79,13 +156,138 @@ export class ApprovalsService {
     });
   }
 
-  async listPending() {
-    return this.approvalModel
-      .find({
-        status: ApprovalStatus.Pending,
-        type: { $ne: ApprovalType.ClassTransfer },
-      })
-      .lean();
+  /** Hàng duyệt chung: liên hệ, quên mật khẩu, đăng ký (mới nhất trước). */
+  async listQueue(query: ListApprovalsDto): Promise<ApprovalQueuePage> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const status = query.status ?? ApprovalStatus.Pending;
+    const filter: FilterQuery<ApprovalRequestDocument> = {
+      type: { $in: query.type ?? QUEUE_TYPES },
+      ...(status === 'all' ? {} : { status }),
+    };
+    const q = query.q?.trim();
+    if (q) {
+      const rx = new RegExp(escapeRegex(q), 'i');
+      filter.$or = [
+        { userId: { $in: await this.usersService.findIdsByContact(rx) } },
+        ...['name', 'email', 'phone', 'message'].map((f) => ({
+          [`metadata.${f}`]: rx,
+        })),
+      ];
+    }
+    const [rows, total, pendingCounts] = await Promise.all([
+      this.approvalModel
+        .find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean<QueueRow[]>()
+        .exec(),
+      this.approvalModel.countDocuments(filter).exec(),
+      this.pendingCounts(),
+    ]);
+    return {
+      items: await this.toQueueItems(rows),
+      total,
+      page,
+      limit,
+      pendingCounts,
+    };
+  }
+
+  /** Số yêu cầu đang chờ theo loại, dùng cho huy hiệu ở menu. */
+  async pendingCounts(): Promise<Record<QueueType | 'total', number>> {
+    const rows = await this.approvalModel
+      .aggregate<{ _id: QueueType; count: number }>([
+        {
+          $match: {
+            type: { $in: [...QUEUE_TYPES] },
+            status: ApprovalStatus.Pending,
+          },
+        },
+        { $group: { _id: '$type', count: { $sum: 1 } } },
+      ])
+      .exec();
+    const counts = { contact: 0, password_reset: 0, register: 0, total: 0 };
+    for (const { _id, count } of rows) {
+      counts[_id] = count;
+      counts.total += count;
+    }
+    return counts;
+  }
+
+  /** Đóng yêu cầu liên hệ hoặc quên mật khẩu. */
+  async resolveRequest(
+    id: string,
+    adminId: string,
+    note?: string,
+  ): Promise<ApprovalQueueItem> {
+    const notFound = () => new NotFoundException('Không tìm thấy yêu cầu');
+    if (!isObjectIdString(id)) throw notFound();
+    const updated = await this.approvalModel
+      .findOneAndUpdate(
+        {
+          _id: id,
+          type: { $in: [ApprovalType.Contact, ApprovalType.PasswordReset] },
+          status: ApprovalStatus.Pending,
+        },
+        {
+          $set: {
+            status: ApprovalStatus.Resolved,
+            approvedBy: adminId,
+            resolvedAt: new Date(),
+            ...(note ? { note } : {}),
+          },
+        },
+        { new: true },
+      )
+      .lean<QueueRow>()
+      .exec();
+    if (updated) return (await this.toQueueItems([updated]))[0];
+
+    const current = await this.approvalModel.findById(id).lean().exec();
+    if (!current || !(QUEUE_TYPES as readonly string[]).includes(current.type)) {
+      throw notFound();
+    }
+    if (current.type === ApprovalType.Register) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: 'APPROVAL_TYPE_NOT_RESOLVABLE',
+        message: 'Yêu cầu đăng ký phải duyệt hoặc từ chối',
+      });
+    }
+    throw alreadyProcessed();
+  }
+
+  private async toQueueItems(rows: QueueRow[]): Promise<ApprovalQueueItem[]> {
+    const users = await this.usersService.findBriefByIds(
+      rows.flatMap((r) => [r.userId, r.approvedBy]),
+    );
+    return rows.map((r) => {
+      const meta = r.metadata ?? {};
+      const user = r.userId ? users.get(r.userId) : undefined;
+      const text = (v: unknown) => (typeof v === 'string' && v ? v : null);
+      return {
+        _id: String(r._id),
+        type: r.type,
+        status: r.status,
+        createdAt: r.createdAt,
+        userId: r.userId ?? null,
+        name: user?.name ?? text(meta.name),
+        email: user?.email ?? text(meta.email),
+        phone: user?.phone ?? text(meta.phone),
+        role: user?.role ?? null,
+        contactType: text(meta.type),
+        message: text(meta.message),
+        // Yêu cầu xử lý trước khi có resolvedAt: lấy lần sửa cuối.
+        resolvedAt:
+          r.resolvedAt ??
+          (r.status === ApprovalStatus.Pending ? null : (r.updatedAt ?? null)),
+        resolvedByName:
+          (r.approvedBy && users.get(r.approvedBy)?.name) || null,
+        note: r.note ?? null,
+      };
+    });
   }
 
   async createClassTransferRequest(
@@ -102,8 +304,9 @@ export class ApprovalsService {
       this.classesService.findOne(dto.toClassId),
     ]);
 
+    // findOne trả studentIds đã populate nên phải lấy _id, không so trực tiếp.
     const inFromClass = fromClass.studentIds?.some(
-      (id: any) => id.toString() === dto.studentId,
+      (s: any) => String(s?._id ?? s) === dto.studentId,
     );
     if (!inFromClass) {
       throw new BadRequestException('Học sinh không thuộc lớp hiện tại');
@@ -111,7 +314,7 @@ export class ApprovalsService {
 
     const duplicatedPending = await this.approvalModel.findOne({
       type: ApprovalType.ClassTransfer,
-      status: ApprovalStatus.Pending,
+      status: { $in: [ApprovalStatus.Pending, ApprovalStatus.Processing] },
       'metadata.studentId': dto.studentId,
       'metadata.fromClassId': dto.fromClassId,
       'metadata.toClassId': dto.toClassId,
@@ -159,11 +362,14 @@ export class ApprovalsService {
   async listClassTransferRequests(status?: ApprovalStatus, keyword?: string) {
     const query: Record<string, any> = { type: ApprovalType.ClassTransfer };
     if (status) {
-      query.status = status;
+      query.status =
+        status === ApprovalStatus.Pending
+          ? { $in: [ApprovalStatus.Pending, ApprovalStatus.Processing] }
+          : status;
     }
 
     if (keyword?.trim()) {
-      const kw = keyword.trim();
+      const kw = escapeRegex(keyword.trim());
       query.$or = [
         { 'metadata.studentName': { $regex: kw, $options: 'i' } },
         { 'metadata.fromClassName': { $regex: kw, $options: 'i' } },
@@ -171,28 +377,155 @@ export class ApprovalsService {
       ];
     }
 
-    return this.approvalModel.find(query).sort({ createdAt: -1 }).lean();
+    const rows = await this.approvalModel
+      .find(query)
+      .sort({ createdAt: -1 })
+      .lean();
+    // Client chỉ biết 3 trạng thái: đang duyệt dở vẫn là "chờ duyệt".
+    return rows.map((r) =>
+      r.status === ApprovalStatus.Processing
+        ? { ...r, status: ApprovalStatus.Pending }
+        : r,
+    );
   }
 
+  /**
+   * DAT-04: duyệt chuyển lớp đúng một lần, kể cả khi 2 admin bấm cùng lúc.
+   * 1. Giữ chỗ: pending -> processing (có điều kiện). Không giữ được thì 409.
+   * 2. Chuyển lớp. Lỗi thì trả yêu cầu về pending.
+   * 3. processing -> approved, rồi mới gửi thông báo (gửi lỗi không làm hỏng việc duyệt).
+   */
   async approveClassTransferRequest(requestId: string, adminId: string) {
-    const req = await this.approvalModel
-      .findOne({
-        _id: requestId,
-        type: ApprovalType.ClassTransfer,
-        status: ApprovalStatus.Pending,
-      })
-      .exec();
-
-    if (!req) {
-      throw new NotFoundException(
-        'Yêu cầu chuyển lớp không tồn tại hoặc đã xử lý',
-      );
-    }
+    const req = await this.claimTransfer(requestId);
+    const processingAt = req.processingAt!;
+    const claimFilter = {
+      _id: req._id,
+      status: ApprovalStatus.Processing,
+      processingAt,
+    };
 
     const studentId = req.metadata?.studentId as string;
     const fromClassId = req.metadata?.fromClassId as string;
     const toClassId = req.metadata?.toClassId as string;
 
+    let result: Awaited<ReturnType<typeof this.executeTransfer>>;
+    try {
+      result = await this.executeTransfer(studentId, fromClassId, toClassId);
+    } catch (error) {
+      await this.approvalModel
+        .updateOne(claimFilter, {
+          $set: { status: ApprovalStatus.Pending },
+          $unset: { processingAt: 1 },
+        })
+        .exec();
+      throw error;
+    }
+
+    const { student, fromClass, updatedClass, conflictCheck } = result;
+    const studentName: string =
+      req.metadata?.studentName || student.name || 'Một học sinh';
+    const messages = await this.transferMessages(
+      { studentId, email: student.email, name: studentName },
+      fromClass,
+      updatedClass,
+    );
+
+    const now = new Date();
+    const done = await this.approvalModel
+      .updateOne(claimFilter, {
+        $set: {
+          status: ApprovalStatus.Approved,
+          approvedBy: adminId,
+          'metadata.approvedAt': now,
+          'metadata.conflictAtApproval': conflictCheck,
+          'metadata.notifiedUsers': messages.map((m) => m.userId),
+        },
+        $unset: { processingAt: 1 },
+        $push: {
+          'metadata.auditLogs': {
+            $each: [
+              {
+                action: 'approved',
+                by: adminId,
+                at: now,
+              } satisfies TransferAuditLog,
+              {
+                action: 'executed',
+                by: adminId,
+                at: now,
+                note: `Chuyển ${studentName}: ${fromClass.name} -> ${updatedClass.name}`,
+              } satisfies TransferAuditLog,
+            ],
+          },
+        },
+      })
+      .exec();
+    // Mất chỗ giữ (xử lý quá lâu, admin khác đã duyệt lại): bên kia ghi kết quả và gửi thông báo.
+    if (done.modifiedCount === 0) throw alreadyProcessed();
+
+    for (const message of messages) {
+      try {
+        await this.notificationsService.createOnce(
+          { ...message, type: 'class_transfer' },
+          `class-transfer:${requestId}`,
+        );
+      } catch (error) {
+        this.logger.warn(
+          `Không gửi được thông báo chuyển lớp ${requestId}: ${(error as Error).message}`,
+        );
+      }
+    }
+
+    return {
+      requestId,
+      status: ApprovalStatus.Approved,
+      classId: toClassId,
+    };
+  }
+
+  /**
+   * Giữ chỗ yêu cầu để duyệt. 404 nếu không có, 409 nếu đã hoặc đang được xử lý, hoặc HS đang
+   * được chuyển ở yêu cầu khác (unique index uniq_processing_transfer_per_student).
+   */
+  private async claimTransfer(
+    requestId: string,
+  ): Promise<ApprovalRequestDocument> {
+    const base = { _id: requestId, type: ApprovalType.ClassTransfer };
+    const claimed = isObjectIdString(requestId)
+      ? await this.approvalModel
+          .findOneAndUpdate(
+            { ...base, ...claimable() },
+            {
+              $set: {
+                status: ApprovalStatus.Processing,
+                processingAt: new Date(),
+              },
+            },
+            { new: true },
+          )
+          .exec()
+          .catch((error: unknown) => {
+            throw isDuplicateKeyError(error) ? studentBusy() : error;
+          })
+      : null;
+    return claimed ?? this.throwNotClaimed(requestId);
+  }
+
+  private async throwNotClaimed(requestId: string): Promise<never> {
+    const exists =
+      isObjectIdString(requestId) &&
+      (await this.approvalModel
+        .exists({ _id: requestId, type: ApprovalType.ClassTransfer })
+        .exec());
+    if (exists) throw alreadyProcessed();
+    throw new NotFoundException('Yêu cầu chuyển lớp không tồn tại');
+  }
+
+  private async executeTransfer(
+    studentId: string,
+    fromClassId: string,
+    toClassId: string,
+  ) {
     if (!studentId || !fromClassId || !toClassId) {
       throw new BadRequestException('Dữ liệu yêu cầu chuyển lớp không hợp lệ');
     }
@@ -210,26 +543,11 @@ export class ApprovalsService {
       );
 
     if (conflictCheck.hasConflict) {
-      const dayNames = [
-        'Chủ nhật',
-        'Thứ 2',
-        'Thứ 3',
-        'Thứ 4',
-        'Thứ 5',
-        'Thứ 6',
-        'Thứ 7',
-      ];
-      const conflictDetails = conflictCheck.conflicts
-        .map((item) => {
-          const dayLabel = dayNames[item.dayOfWeek] || `Thứ ${item.dayOfWeek}`;
-          const subjectPart = item.subject ? ` - ${item.subject}` : '';
-          return `${item.className}${subjectPart} (${dayLabel} ${item.startTime}-${item.endTime})`;
-        })
-        .join('; ');
-
-      throw new BadRequestException(
-        `Không thể duyệt vì trùng lịch: ${conflictDetails}`,
-      );
+      throw new BadRequestException({
+        statusCode: 400,
+        code: STUDENT_SCHEDULE_CONFLICT,
+        message: `Không thể duyệt vì trùng lịch: ${conflictList(conflictCheck.conflicts)}`,
+      });
     }
 
     const updatedClass =
@@ -238,95 +556,42 @@ export class ApprovalsService {
         toClassId,
         studentId,
       );
+    return { student, fromClass, updatedClass, conflictCheck };
+  }
 
-    const existingLogs = (req.metadata?.auditLogs || []) as TransferAuditLog[];
-
-    const teacherIdRaw: any = (updatedClass as any).teacherId;
-    const teacherId =
-      typeof teacherIdRaw === 'object' && teacherIdRaw?._id
-        ? teacherIdRaw._id.toString()
-        : teacherIdRaw?.toString();
-
-    const fromTeacherRaw: any = (fromClass as any).teacherId;
-    const fromTeacherId =
-      typeof fromTeacherRaw === 'object' && fromTeacherRaw?._id
-        ? fromTeacherRaw._id.toString()
-        : fromTeacherRaw?.toString();
-
-    const parentUsers = await this.usersService.findParentsForStudent({
-      studentId,
-      email: student.email,
-    });
-
-    const studentName =
-      req.metadata?.studentName || student.name || 'Một học sinh';
-    const notifiedUsers = new Set<string>();
-
-    if (teacherId) {
-      await this.notificationsService.create({
-        userId: teacherId,
-        title: 'Học sinh mới tham gia lớp',
-        body: `${studentName} đã được duyệt chuyển vào lớp ${updatedClass.name}.`,
-        type: 'class_transfer',
-      });
-      notifiedUsers.add(teacherId);
-    }
-
-    if (fromTeacherId && !notifiedUsers.has(fromTeacherId)) {
-      await this.notificationsService.create({
-        userId: fromTeacherId,
-        title: 'Học sinh đã chuyển lớp',
-        body: `${studentName} đã được duyệt chuyển khỏi lớp ${fromClass.name}.`,
-        type: 'class_transfer',
-      });
-      notifiedUsers.add(fromTeacherId);
-    }
-
-    for (const parent of parentUsers) {
-      const parentId = (parent as any)._id?.toString();
-      if (!parentId || notifiedUsers.has(parentId)) continue;
-
-      await this.notificationsService.create({
-        userId: parentId,
-        title: 'Yêu cầu chuyển lớp đã được duyệt',
-        body: `${studentName} đã được chuyển từ lớp ${fromClass.name} sang lớp ${updatedClass.name}.`,
-        type: 'class_transfer',
-      });
-      notifiedUsers.add(parentId);
-    }
-
-    await this.approvalModel
-      .findByIdAndUpdate(req._id, {
-        status: ApprovalStatus.Approved,
-        approvedBy: adminId,
-        metadata: {
-          ...req.metadata,
-          approvedAt: new Date(),
-          conflictAtApproval: conflictCheck,
-          notifiedUsers: Array.from(notifiedUsers),
-          auditLogs: [
-            ...existingLogs,
-            {
-              action: 'approved',
-              by: adminId,
-              at: new Date(),
-            } satisfies TransferAuditLog,
-            {
-              action: 'executed',
-              by: adminId,
-              at: new Date(),
-              note: `Chuyển ${studentName}: ${fromClass.name} -> ${updatedClass.name}`,
-            } satisfies TransferAuditLog,
-          ],
-        },
-      })
-      .exec();
-
-    return {
-      requestId,
-      status: ApprovalStatus.Approved,
-      classId: toClassId,
+  /** Mỗi người nhận một thông báo: GV lớp mới, GV lớp cũ, phụ huynh. */
+  private async transferMessages(
+    student: { studentId: string; email: string; name: string },
+    fromClass: ClassEntity,
+    toClass: ClassEntity,
+  ): Promise<Array<{ userId: string; title: string; body: string }>> {
+    const teacherOf = (c: ClassEntity) => {
+      const raw = c.teacherId as unknown as { _id?: unknown } | undefined;
+      return toIdString(raw?._id ?? raw);
     };
+    const parents = await this.usersService.findParentsForStudent(student);
+    const messages = new Map<string, { title: string; body: string }>();
+    const add = (id: string | null, title: string, body: string) => {
+      if (id && !messages.has(id)) messages.set(id, { title, body });
+    };
+    add(
+      teacherOf(toClass),
+      'Học sinh mới tham gia lớp',
+      `${student.name} đã được duyệt chuyển vào lớp ${toClass.name}.`,
+    );
+    add(
+      teacherOf(fromClass),
+      'Học sinh đã chuyển lớp',
+      `${student.name} đã được duyệt chuyển khỏi lớp ${fromClass.name}.`,
+    );
+    for (const parent of parents) {
+      add(
+        toIdString((parent as unknown as { _id: unknown })._id),
+        'Yêu cầu chuyển lớp đã được duyệt',
+        `${student.name} đã được chuyển từ lớp ${fromClass.name} sang lớp ${toClass.name}.`,
+      );
+    }
+    return [...messages].map(([userId, m]) => ({ userId, ...m }));
   }
 
   async rejectClassTransferRequest(
@@ -334,42 +599,36 @@ export class ApprovalsService {
     adminId: string,
     reason?: string,
   ) {
-    const req = await this.approvalModel
-      .findOne({
-        _id: requestId,
-        type: ApprovalType.ClassTransfer,
-        status: ApprovalStatus.Pending,
-      })
-      .exec();
-
-    if (!req) {
-      throw new NotFoundException(
-        'Yêu cầu chuyển lớp không tồn tại hoặc đã xử lý',
-      );
-    }
-
-    const existingLogs = (req.metadata?.auditLogs || []) as TransferAuditLog[];
-
-    await this.approvalModel
-      .findByIdAndUpdate(req._id, {
-        status: ApprovalStatus.Rejected,
-        approvedBy: adminId,
-        metadata: {
-          ...req.metadata,
-          rejectedAt: new Date(),
-          rejectReason: reason,
-          auditLogs: [
-            ...existingLogs,
+    const now = new Date();
+    // Chỉ từ chối yêu cầu đang chờ. Yêu cầu duyệt dở có thể đã chuyển lớp rồi: phải duyệt lại.
+    const rejected = isObjectIdString(requestId)
+      ? await this.approvalModel
+          .updateOne(
             {
-              action: 'rejected',
-              by: adminId,
-              at: new Date(),
-              note: reason,
-            } satisfies TransferAuditLog,
-          ],
-        },
-      })
-      .exec();
+              _id: requestId,
+              type: ApprovalType.ClassTransfer,
+              status: ApprovalStatus.Pending,
+            },
+            {
+              $set: {
+                status: ApprovalStatus.Rejected,
+                approvedBy: adminId,
+                'metadata.rejectedAt': now,
+                ...(reason ? { 'metadata.rejectReason': reason } : {}),
+              },
+              $push: {
+                'metadata.auditLogs': {
+                  action: 'rejected',
+                  by: adminId,
+                  at: now,
+                  note: reason,
+                } satisfies TransferAuditLog,
+              },
+            },
+          )
+          .exec()
+      : null;
+    if (!rejected?.modifiedCount) await this.throwNotClaimed(requestId);
 
     return { requestId, status: ApprovalStatus.Rejected };
   }
@@ -436,23 +695,79 @@ export class ApprovalsService {
   }
 
   async approveRegister(userId: string, adminId: string) {
-    const req = await this.approvalModel
-      .findOne({
-        userId,
-        type: ApprovalType.Register,
-        status: ApprovalStatus.Pending,
-      })
-      .exec();
-    if (!req) throw new NotFoundException('Pending approval not found');
-    await this.usersService.update(userId, {
-      status: UserStatus.Active,
-    } as any);
-    await this.approvalModel
-      .findByIdAndUpdate(req._id, {
-        status: ApprovalStatus.Approved,
-        approvedBy: adminId,
-      })
-      .exec();
+    await this.decideRegister(
+      userId,
+      { status: ApprovalStatus.Approved, approvedBy: adminId },
+      UserStatus.Active,
+    );
     return { userId, status: ApprovalStatus.Approved };
+  }
+
+  /** Từ chối đăng ký: khoá tài khoản, người đăng ký không đăng nhập được. */
+  async rejectRegister(userId: string, adminId: string, reason: string) {
+    await this.decideRegister(
+      userId,
+      { status: ApprovalStatus.Rejected, approvedBy: adminId, note: reason },
+      UserStatus.Locked,
+    );
+    return { userId, status: ApprovalStatus.Rejected };
+  }
+
+  /**
+   * Chốt yêu cầu đăng ký trước (chỉ khi còn chờ, nên duyệt và từ chối cùng lúc chỉ một bên thắng),
+   * rồi mới đổi trạng thái tài khoản. Đổi tài khoản lỗi thì trả yêu cầu về chờ duyệt.
+   */
+  private async decideRegister(
+    userId: string,
+    decision: {
+      status: ApprovalStatus.Approved | ApprovalStatus.Rejected;
+      approvedBy: string;
+      note?: string;
+    },
+    accountStatus: UserStatus,
+  ): Promise<void> {
+    const mine = { userId, type: ApprovalType.Register };
+    const claimed = await this.approvalModel
+      .findOneAndUpdate(
+        { ...mine, status: ApprovalStatus.Pending },
+        { $set: { ...decision, resolvedAt: new Date() } },
+      )
+      .exec();
+    if (!claimed) {
+      const last = await this.approvalModel
+        .findOne(mine)
+        .sort({ createdAt: -1 })
+        .lean()
+        .exec();
+      if (!last) throw new NotFoundException('Không tìm thấy yêu cầu đăng ký');
+      // Lần trước đã chốt cùng quyết định nhưng dừng trước khi đổi tài khoản: làm nốt.
+      const user = await this.usersService.findById(userId);
+      const unfinished =
+        last.status === decision.status && user?.status === UserStatus.Pending;
+      if (!unfinished) throw alreadyProcessed();
+    }
+    try {
+      await this.usersService.update(userId, { status: accountStatus } as any);
+    } catch (err) {
+      // Tài khoản đã bị xoá hoặc lưu trữ: vẫn từ chối được để yêu cầu không nằm mãi trong hàng chờ.
+      if (
+        (err instanceof NotFoundException || err instanceof ConflictException) &&
+        decision.status === ApprovalStatus.Rejected
+      ) {
+        return;
+      }
+      if (claimed) {
+        await this.approvalModel
+          .updateOne(
+            { _id: claimed._id, status: decision.status },
+            {
+              $set: { status: ApprovalStatus.Pending },
+              $unset: { approvedBy: 1, resolvedAt: 1, note: 1 },
+            },
+          )
+          .exec();
+      }
+      throw err;
+    }
   }
 }

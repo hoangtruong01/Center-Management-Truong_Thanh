@@ -125,6 +125,7 @@ export default function UsersTab({
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium text-gray-600">🏢 Cơ sở:</span>
                 <select
+                  aria-label="Lọc theo cơ sở"
                   value={selectedBranchFilter}
                   onChange={(e) => setSelectedBranchFilter(e.target.value)}
                   className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-45"
@@ -152,7 +153,7 @@ export default function UsersTab({
           {/* Thanh tìm kiếm */}
           <div className="w-full sm:w-auto text-sm">
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">🔍</span>
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">🔍</span>
               <Input
                 type="text"
                 placeholder="Tìm kiếm theo tên, email, SĐT..."
@@ -163,7 +164,7 @@ export default function UsersTab({
               {searchQuery && (
                 <button
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-600"
                 >
                   ✕
                 </button>
@@ -174,7 +175,7 @@ export default function UsersTab({
           <div className="flex gap-2">
             <Button
               variant="outline"
-              className="rounded-xl border-green-500 text-green-600 hover:bg-green-50"
+              className="rounded-xl border-green-600 text-green-700 hover:bg-green-50"
               onClick={() => setShowImportModal(true)}
             >
               📤 Import
@@ -241,6 +242,7 @@ export default function UsersTab({
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium text-gray-700">🎓 Học bổng:</span>
               <select
+                aria-label="Lọc theo học bổng"
                 value={scholarshipFilter}
                 onChange={(e) => setScholarshipFilter(e.target.value as any)}
                 className="nice-select rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm"
@@ -253,6 +255,7 @@ export default function UsersTab({
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium text-gray-700">Loại:</span>
               <select
+                aria-label="Lọc theo loại học bổng"
                 value={scholarshipTypeFilter}
                 onChange={(e) => setScholarshipTypeFilter(e.target.value as any)}
                 disabled={scholarshipFilter === "none"}
@@ -385,7 +388,7 @@ function UserRow({
         <div className="text-sm">
           <p className="font-bold text-gray-900">{user.name}</p>
           <p className="text-xs text-gray-500">{user.email}</p>
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-500">
             {user.phone || "—"} • {isStudent ? "MSHS" : isTeacher ? "MSGV" : "MSPH"}: {user.studentCode || user.teacherCode || user.parentCode || user._id?.slice(-6)}
           </p>
           {isStudent && user.hasScholarship && (

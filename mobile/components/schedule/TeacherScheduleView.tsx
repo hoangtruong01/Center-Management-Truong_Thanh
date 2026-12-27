@@ -12,6 +12,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import PendingAttendanceBanner from "@/components/PendingAttendanceBanner";
+import LeaveReason from "@/components/schedule/LeaveReason";
+import LessonDot from "@/components/schedule/LessonDot";
 import SessionStatusBadge from "@/components/schedule/SessionStatusBadge";
 import { styles } from "@/components/schedule/styles";
 import {
@@ -19,6 +21,7 @@ import {
   fullDaysOfWeek,
   type TimetableItem,
 } from "@/lib/schedule/constants";
+import { isSlotOver, subjectLine } from "@/lib/schedule/week-marks";
 import type { Class } from "@/lib/stores/classes-store";
 
 /**
@@ -39,6 +42,7 @@ interface Props {
   isToday: (date: Date) => boolean;
   formatDate: (date: Date) => string;
   timetable: TimetableItem[];
+  hasLessonOn: (date: Date) => boolean;
   classes: Class[];
   isWithinClassTime: (
     scheduleDate: Date,
@@ -62,6 +66,7 @@ export default function TeacherScheduleView({
   isToday,
   formatDate,
   timetable,
+  hasLessonOn,
   classes,
   isWithinClassTime,
   onOpenAttendance,
@@ -101,7 +106,7 @@ export default function TeacherScheduleView({
             style={styles.weekNavBtnSmall}
             onPress={onPrevWeek}
             accessibilityRole="button"
-            accessibilityLabel="Quay lại"
+            accessibilityLabel="Tuần trước"
           >
             <Ionicons name="chevron-back" size={18} color="#6B7280" />
           </TouchableOpacity>
@@ -121,7 +126,7 @@ export default function TeacherScheduleView({
           </Text>
           <TouchableOpacity
             style={styles.weekNavBtnSmall}
-            onPress={onNextWeek}
+            onPress={onNextWeek} accessibilityRole="button" accessibilityLabel="Tuần sau"
           >
             <Ionicons name="chevron-forward" size={18} color="#6B7280" />
           </TouchableOpacity>
@@ -172,6 +177,7 @@ export default function TeacherScheduleView({
                       {formatDate(date)}
                     </Text>
                   </View>
+                  {hasLessonOn(date) && <LessonDot selected={selected} today={today} />}
                 </TouchableOpacity>
               );
             })}
@@ -233,6 +239,7 @@ export default function TeacherScheduleView({
               const canAttend =
                 !isOff &&
                 isWithinClassTime(selectedDate, item.startTime, item.endTime);
+              const isOver = !canAttend && isSlotOver(selectedDate, item.endTime);
 
               return (
                 <View
@@ -270,37 +277,39 @@ export default function TeacherScheduleView({
                           {
                             backgroundColor: canAttend
                               ? "#D1FAE5"
-                              : "#DBEAFE",
+                              : isOver
+                                ? "#F3F4F6"
+                                : "#DBEAFE",
                           },
                         ]}
                       >
                         <Ionicons
                           name={canAttend ? "checkmark-circle" : "time"}
                           size={10}
-                          color={canAttend ? "#059669" : "#3B82F6"}
+                          color={canAttend ? "#059669" : isOver ? "#4B5563" : "#3B82F6"}
                         />
                         <Text
                           style={[
                             styles.statusText,
-                            { color: canAttend ? "#059669" : "#3B82F6" },
+                            { color: canAttend ? "#059669" : isOver ? "#4B5563" : "#3B82F6" },
                           ]}
                         >
-                          {canAttend ? "Đang diễn ra" : "Sắp tới"}
+                          {canAttend ? "Đang diễn ra" : isOver ? "Đã kết thúc" : "Sắp tới"}
                         </Text>
                       </View>
                       )}
                       <SessionStatusBadge
                 status={item.sessionStatus}
                 cancelledSlot={item.isCancelledSlot}
-                reason={item.cancelReason}
               />
                     </View>
+                    <LeaveReason item={item} />
                     <Text
                       style={styles.subject}
                       numberOfLines={1}
                       ellipsizeMode="tail"
                     >
-                      {item.subject}
+                      {subjectLine(item)}
                     </Text>
 
                     {/* Class info */}
@@ -353,7 +362,7 @@ export default function TeacherScheduleView({
                           !canAttend && styles.attendanceButtonTextDisabled,
                         ]}
                       >
-                        {isOff ? "Nghỉ" : canAttend ? "Điểm danh" : "Chưa đến giờ"}
+                        {isOff ? "Nghỉ" : canAttend ? "Điểm danh" : isOver ? "Đã hết giờ điểm danh" : "Chưa đến giờ"}
                       </Text>
                     </TouchableOpacity>
                   </View>

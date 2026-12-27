@@ -1156,6 +1156,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                       <span>📋</span> Loại yêu cầu
                     </label>
                     <select
+                      aria-label="Loại yêu cầu"
                       value={contactType}
                       onChange={(e) =>
                         setContactType(

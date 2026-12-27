@@ -81,7 +81,7 @@ export default function ChatSelector({
         {/* Search */}
         <div className="p-4 border-b">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500 w-4 h-4" />
             <Input
               placeholder="Tìm kiếm..."
               value={searchTerm}
@@ -160,7 +160,7 @@ export default function ChatSelector({
                       <p className="text-sm text-gray-500 capitalize">
                         {conversation.otherUser.role}
                       </p>
-                      <p className="text-xs text-gray-400 truncate">
+                      <p className="text-xs text-gray-500 truncate">
                         {conversation.lastMessage?.content ||
                           "Không có tin nhắn"}
                       </p>

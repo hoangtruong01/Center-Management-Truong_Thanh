@@ -8,8 +8,9 @@ on:
 
 jobs:
   be-ci:
-    name: BE Lint + Build
+    name: BE Lint + Build + Test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: BE
@@ -24,15 +25,27 @@ jobs:
           cache: npm
           cache-dependency-path: BE/package-lock.json
 
+      # Tests start their own MongoDB (mongodb-memory-server), so no service container is needed.
+      - name: Cache MongoDB binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('BE/package-lock.json') }}
+
       - name: Install dependencies
         run: npm ci
 
       - name: Lint
-        run: npm run lint
-        continue-on-error: true
+        run: npm run lint:check
 
       - name: Build
         run: npm run build
+
+      - name: Unit tests
+        run: npm test
+
+      - name: E2E tests
+        run: npm run test:e2e
 
   fe-ci:
     name: FE Lint + Build

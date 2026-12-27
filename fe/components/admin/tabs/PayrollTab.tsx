@@ -92,6 +92,7 @@ export default function PayrollTab({
         <div className="flex-1 min-w-[200px]">
           <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Cơ sở</label>
           <select
+            aria-label="Cơ sở"
             value={selectedBranch}
             onChange={(e) => setSelectedBranch(e.target.value)}
             className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition-all"
@@ -106,6 +107,7 @@ export default function PayrollTab({
         <div className="w-32">
           <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Tháng</label>
           <select
+            aria-label="Tháng"
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(Number(e.target.value))}
             className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition-all"
@@ -119,6 +121,7 @@ export default function PayrollTab({
         <div className="w-32">
           <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Năm</label>
           <select
+            aria-label="Năm"
             value={selectedYear}
             onChange={(e) => setSelectedYear(Number(e.target.value))}
             className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition-all"
@@ -261,7 +264,7 @@ export default function PayrollTab({
                               {summary.blocks.map((block: PayrollBlock) => (
                                 <div key={block.blockNumber} className="bg-white p-4 rounded-xl border border-blue-100 shadow-sm flex flex-wrap justify-between items-center gap-4">
                                   <div className="space-y-1">
-                                    <p className="text-xs font-bold text-gray-400 uppercase tracking-tighter">Block {block.blockNumber}</p>
+                                    <p className="text-xs font-bold text-gray-500 uppercase tracking-tighter">Block {block.blockNumber}</p>
                                     <p className="text-sm font-bold text-gray-800">Buổi {block.sessionRange}</p>
                                   </div>
                                   
@@ -286,9 +289,9 @@ export default function PayrollTab({
                                     ) : block.payoutStatus === "notified" ? (
                                       <Badge className="bg-blue-100 text-blue-700 border-none italic">Đã báo GV - Đờ xác nhận</Badge>
                                     ) : (
-                                      <Badge className="bg-gray-100 text-gray-400 border-none">Chưa thanh toán</Badge>
+                                      <Badge className="bg-gray-100 text-gray-500 border-none">Chưa thanh toán</Badge>
                                     )}
-                                    <p className="text-[10px] text-gray-400">
+                                    <p className="text-[10px] text-gray-500">
                                       {getStatusBadge(block.paymentStatus)}
                                     </p>
                                   </div>
@@ -369,7 +372,7 @@ export default function PayrollTab({
             </TableHeader>
             <TableBody>
               <TableRow>
-                <TableCell className="text-center py-8 text-gray-400 italic" colSpan={6}>
+                <TableCell className="text-center py-8 text-gray-500 italic" colSpan={6}>
                   Đang phát triển tính năng theo dõi chi tiết danh sách học sinh cần bù...
                 </TableCell>
               </TableRow>

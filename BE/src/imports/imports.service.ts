@@ -314,19 +314,28 @@ export class ImportsService {
     }
 
     // Nếu có classId và role là student, thêm học sinh vào lớp
+    let enrolled: number | undefined;
+    let classError: string | undefined;
     if (
       dto.classId &&
       dto.role === UserRole.Student &&
       createdUserIds.length > 0
     ) {
       try {
-        await this.classesService.addStudentsToClass(
+        const res = await this.classesService.addStudentsToClass(
           dto.classId,
           createdUserIds,
         );
+        enrolled = res.added.length;
+        if (res.rejected.length > 0) {
+          classError = res.rejected
+            .map((r) => `${r.studentName}: ${r.message}`)
+            .join('\n');
+        }
       } catch (error: any) {
-        console.error('Error adding students to class:', error);
-        // Không throw error vì user đã được tạo thành công
+        // Tài khoản đã tạo xong nên không báo lỗi cả lượt import, chỉ báo phần thêm vào lớp.
+        enrolled = 0;
+        classError = error?.message || 'Không thêm được học sinh vào lớp';
       }
     }
 
@@ -336,6 +345,8 @@ export class ImportsService {
       failed,
       results,
       classId: dto.classId, // Trả về classId để frontend biết
+      ...(enrolled !== undefined && { enrolled }),
+      ...(classError && { classError }),
     };
   }
 

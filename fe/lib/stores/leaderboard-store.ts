@@ -66,7 +66,9 @@ export interface LeaderboardResponse {
 export interface MyRankResponse {
   scoreRank: number | null;
   attendanceRank: number | null;
-  totalStudents: number;
+  /** Số HS có mặt ở từng bảng; chưa có dữ liệu thì không vào bảng đó. */
+  scoreStudents?: number;
+  attendanceStudents?: number;
 }
 
 interface LeaderboardState {

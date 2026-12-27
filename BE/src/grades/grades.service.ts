@@ -4,6 +4,8 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { SessionStatus } from '../sessions/dto/create-session.dto';
+import { Session, SessionDocument } from '../sessions/schemas/session.schema';
 import { Model, Types } from 'mongoose';
 import { Grade, GradeDocument, GradeType } from './schemas/grade.schema';
 import {
@@ -24,6 +26,7 @@ import {
   clampLeaderboardLimit,
 } from './dto/leaderboard.dto';
 import { UserRole } from '../common/enums/role.enum';
+import { retryOnDuplicateKey } from '../common/mongo/duplicate-key';
 import { UserDocument, User } from '../users/schemas/user.schema';
 import {
   Submission,
@@ -73,6 +76,8 @@ export class GradesService {
     private readonly userModel: Model<UserDocument>,
     @InjectModel(Attendance.name)
     private readonly attendanceModel: Model<AttendanceDocument>,
+    @InjectModel(Session.name)
+    private readonly sessionModel: Model<SessionDocument>,
     private readonly authz: AccessPolicyService,
     private readonly assignmentNotifications: AssignmentNotificationsService,
   ) {}
@@ -231,47 +236,39 @@ export class GradesService {
       });
     }
 
-    const results: any[] = [];
-
     for (const gradeDto of dto.grades) {
-      // Check xem đã có grade chưa
-      const existingGrade = await this.gradeModel
-        .findOne({
-          studentId: new Types.ObjectId(gradeDto.studentId),
-          gradingSheetId: new Types.ObjectId(gradingSheetId),
-        })
-        .exec();
-
-      if (existingGrade) {
-        // Update existing grade
-        existingGrade.score = gradeDto.score;
-        existingGrade.feedback = gradeDto.feedback;
-        existingGrade.gradedAt = new Date();
-        await existingGrade.save();
-        results.push(existingGrade);
-      } else {
-        // Create new grade
-        const grade = new this.gradeModel({
-          studentId: new Types.ObjectId(gradeDto.studentId),
+      const key = {
+        studentId: new Types.ObjectId(gradeDto.studentId),
+        gradingSheetId: gradingSheet._id,
+      };
+      const set: Record<string, unknown> = {
+        score: gradeDto.score,
+        gradedAt: new Date(),
+      };
+      const update: Record<string, unknown> = {
+        $set: set,
+        $setOnInsert: {
           classId: gradingSheet.classId,
-          gradingSheetId: new Types.ObjectId(gradingSheetId),
-          score: gradeDto.score,
           maxScore: gradingSheet.maxScore,
           type: GradeType.Manual,
           category: gradingSheet.category,
           gradedBy: new Types.ObjectId(actor.id),
-          gradedAt: new Date(),
-          feedback: gradeDto.feedback,
-        });
-        await grade.save();
-        results.push(grade);
-      }
+        },
+      };
+      // Không gửi nhận xét = xoá nhận xét cũ (như trước).
+      if (gradeDto.feedback) set.feedback = gradeDto.feedback;
+      else update.$unset = { feedback: 1 };
+      await retryOnDuplicateKey(() =>
+        this.gradeModel
+          .updateOne(key, update, { upsert: true, runValidators: true })
+          .exec(),
+      );
     }
 
     return {
       success: true,
-      count: results.length,
-      message: `Successfully graded ${results.length} students`,
+      count: dto.grades.length,
+      message: `Successfully graded ${dto.grades.length} students`,
     };
   }
 
@@ -363,42 +360,34 @@ export class GradesService {
       studentId: submission.studentId,
       assignmentId: assignment._id,
     };
-    const existing = await this.gradeModel
-      .findOne(filter, { _id: 1, score: 1 })
-      .sort({ gradedAt: -1 })
-      .lean<{ _id: Types.ObjectId; score: number }>()
-      .exec();
-
     const now = new Date();
     const set: Record<string, unknown> = {
       classId: assignment.classId,
-      subjectId: assignment.subjectId,
       score: dto.score,
       maxScore: assignment.maxScore,
       type: GradeType.Assignment,
       gradedBy: new Types.ObjectId(actor.id),
       gradedAt: now,
     };
+    if (assignment.subjectId) set.subjectId = assignment.subjectId;
+    const update: Record<string, unknown> = { $set: set };
     const feedback = dto.feedback?.trim();
-    if (dto.feedback !== undefined) set.feedback = feedback || undefined;
+    if (feedback) set.feedback = feedback;
+    else if (dto.feedback !== undefined) update.$unset = { feedback: 1 };
 
-    let gradeId: Types.ObjectId;
-    if (existing) {
-      const update: Record<string, unknown> = { $set: set };
-      if (dto.feedback !== undefined && !feedback) {
-        delete set.feedback;
-        update.$unset = { feedback: 1 };
-      }
-      await this.gradeModel.updateOne({ _id: existing._id }, update).exec();
-      gradeId = existing._id;
-    } else {
-      const created = await this.gradeModel.create({
-        ...filter,
-        ...set,
-        feedback: feedback || undefined,
-      });
-      gradeId = created._id;
-    }
+    // Một lệnh duy nhất: có điểm rồi thì sửa (trả bản trước khi sửa), chưa có thì tạo.
+    const existing = await retryOnDuplicateKey(() =>
+      this.gradeModel
+        .findOneAndUpdate(filter, update, {
+          upsert: true,
+          new: false,
+          runValidators: true,
+          sort: { gradedAt: -1 },
+          projection: { _id: 1, score: 1 },
+        })
+        .lean<{ _id: Types.ObjectId; score: number } | null>()
+        .exec(),
+    );
 
     submission.graded = true;
     submission.grade = dto.score;
@@ -415,7 +404,7 @@ export class GradesService {
     });
 
     const grade = await this.gradeModel
-      .findById(gradeId)
+      .findOne(existing ? { _id: existing._id } : filter)
       .populate('studentId', 'name email')
       .populate('assignmentId', 'title type')
       .populate('classId', 'name')
@@ -678,7 +667,13 @@ export class GradesService {
     return {
       score: [],
       attendance: [],
-      summary: { totalStudents: 0, averageScore: 0, averageAttendanceRate: 0 },
+      summary: {
+        totalStudents: 0,
+        scoreStudents: 0,
+        attendanceStudents: 0,
+        averageScore: 0,
+        averageAttendanceRate: 0,
+      },
     };
   }
 
@@ -687,6 +682,8 @@ export class GradesService {
    * thay cho 2 truy vấn mỗi học sinh như trước.
    * - studentIds: giới hạn theo danh sách (lớp); null thì lấy HS đang hoạt động theo chi nhánh.
    * - gradeClassIds: chỉ tính điểm ở các lớp này (bảng của GV).
+   * Chỉ xếp hạng HS đã có dữ liệu (LRN-10): bảng điểm cần ít nhất 1 bài đã chấm, bảng chuyên
+   * cần cần ít nhất 1 buổi được tính (không tính buổi đã huỷ). Điểm 0 thật vẫn có hạng.
    */
   private async computeLeaderboard(
     studentIds: Types.ObjectId[] | null,
@@ -716,6 +713,9 @@ export class GradesService {
     if (students.length === 0) return this.emptyLeaderboard();
 
     const ids = students.map((s) => s._id);
+    const cancelledSessions = await this.sessionModel
+      .distinct('_id', { status: SessionStatus.Cancelled })
+      .exec();
     const [grades, attendance] = await Promise.all([
       this.gradeModel
         .find({
@@ -734,7 +734,12 @@ export class GradesService {
         .exec(),
       this.attendanceModel
         .aggregate<{ _id: Types.ObjectId; total: number; present: number }>([
-          { $match: { studentId: { $in: ids } } },
+          {
+            $match: {
+              studentId: { $in: ids },
+              sessionId: { $nin: cancelledSessions },
+            },
+          },
           {
             $group: {
               _id: '$studentId',
@@ -775,7 +780,7 @@ export class GradesService {
     // ===== TOP ĐIỂM =====
     let totalAvgScore = 0;
     let studentsWithGrades = 0;
-    const score: ScoreLeaderboardItem[] = students.map((student) => {
+    const allScores: ScoreLeaderboardItem[] = students.map((student) => {
       const list = gradesBy.get(student._id.toString()) ?? [];
       const averageScore = this.average10(list);
       if (list.length > 0) {
@@ -800,6 +805,7 @@ export class GradesService {
         className: names.join(', ') || undefined,
       };
     });
+    const score = allScores.filter((item) => item.totalGrades > 0);
     score.sort((a, b) => b.averageScore - a.averageScore);
     score.forEach((item, index) => (item.rank = index + 1));
 
@@ -807,7 +813,7 @@ export class GradesService {
     let totalAttendanceRate = 0;
     let studentsWithAttendance = 0;
     const now = Date.now();
-    const attendanceRows: AttendanceLeaderboardItem[] = students.map(
+    const allAttendance: AttendanceLeaderboardItem[] = students.map(
       (student) => {
         const a = attendanceBy.get(student._id.toString());
         const totalSessions = a?.total ?? 0;
@@ -839,6 +845,9 @@ export class GradesService {
         };
       },
     );
+    const attendanceRows = allAttendance.filter(
+      (item) => item.totalSessions > 0,
+    );
     attendanceRows.sort((a, b) =>
       b.attendanceRate !== a.attendanceRate
         ? b.attendanceRate - a.attendanceRate
@@ -850,7 +859,11 @@ export class GradesService {
       score,
       attendance: attendanceRows,
       summary: {
-        totalStudents: students.length,
+        totalStudents: new Set(
+          [...score, ...attendanceRows].map((item) => item.studentId),
+        ).size,
+        scoreStudents: score.length,
+        attendanceStudents: attendanceRows.length,
         averageScore:
           studentsWithGrades > 0
             ? parseFloat((totalAvgScore / studentsWithGrades).toFixed(2))
@@ -978,16 +991,24 @@ export class GradesService {
   }
 
   /**
-   * Thứ hạng của học sinh đang đăng nhập trong chi nhánh của mình.
+   * Thứ hạng của học sinh đang đăng nhập trong chi nhánh của mình; chưa có dữ liệu thì null.
    * Tính trên toàn bộ bảng (không bị cắt 100 dòng như trước).
    */
   async getStudentOverallRank(actor: Actor): Promise<{
     scoreRank: number | null;
     attendanceRank: number | null;
     totalStudents: number;
+    scoreStudents: number;
+    attendanceStudents: number;
   }> {
     if (!actor.branchId) {
-      return { scoreRank: null, attendanceRank: null, totalStudents: 0 };
+      return {
+        scoreRank: null,
+        attendanceRank: null,
+        totalStudents: 0,
+        scoreStudents: 0,
+        attendanceStudents: 0,
+      };
     }
     const board = await this.computeLeaderboard(null, actor.branchId);
     const scoreItem = board.score.find((item) => item.studentId === actor.id);
@@ -998,6 +1019,8 @@ export class GradesService {
       scoreRank: scoreItem?.rank || null,
       attendanceRank: attendanceItem?.rank || null,
       totalStudents: board.summary.totalStudents,
+      scoreStudents: board.summary.scoreStudents,
+      attendanceStudents: board.summary.attendanceStudents,
     };
   }
 }

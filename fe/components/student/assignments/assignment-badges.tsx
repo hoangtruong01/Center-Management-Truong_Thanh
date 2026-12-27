@@ -30,7 +30,7 @@ function badgeOf(item: StudentAssignmentItem): { label: string; className: strin
   const left = new Date(item.assignment.dueDate).getTime() - Date.now();
   if (left < 0) {
     const days = Math.floor(-left / DAY_MS);
-    return { label: days > 0 ? `Quá hạn ${days} ngày` : "Quá hạn", className: "bg-red-50 text-red-600" };
+    return { label: days > 0 ? `Quá hạn ${days} ngày` : "Quá hạn", className: "bg-red-50 text-red-700" };
   }
   if (item.state === "due_today") return { label: "Hạn hôm nay", className: "bg-amber-50 text-amber-800" };
   if (left < 3 * DAY_MS) {

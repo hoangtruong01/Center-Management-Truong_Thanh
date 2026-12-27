@@ -7,7 +7,7 @@ export function normalizeEmail(value: unknown): unknown {
   return typeof value === 'string' ? value.trim().toLowerCase() : value;
 }
 
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Regex khớp đúng email (không phân biệt hoa thường, cho phép khoảng trắng 2 đầu). */
 export function emailMatcher(email: string): RegExp {

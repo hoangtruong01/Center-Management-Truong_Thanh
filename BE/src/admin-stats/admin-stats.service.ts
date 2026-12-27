@@ -7,7 +7,10 @@ import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
 import { Attendance, AttendanceDocument } from '../attendance/schemas/attendance.schema';
 import { Grade, GradeDocument } from '../grades/schemas/grade.schema';
+import { NOT_ARCHIVED } from '../common/archive/archive';
 import { UserRole } from '../common/enums/role.enum';
+import { Session, SessionDocument } from '../sessions/schemas/session.schema';
+import { SessionStatus } from '../sessions/dto/create-session.dto';
 
 export interface OverviewStats {
   students: {
@@ -67,6 +70,7 @@ export class AdminStatsService {
     @InjectModel(ClassEntity.name) private classModel: Model<ClassDocument>,
     @InjectModel(Attendance.name) private attendanceModel: Model<AttendanceDocument>,
     @InjectModel(Grade.name) private gradeModel: Model<GradeDocument>,
+    @InjectModel(Session.name) private sessionModel: Model<SessionDocument>,
     private readonly revenueService: RevenueService,
   ) {}
 
@@ -116,6 +120,7 @@ export class AdminStatsService {
     const total = await this.userModel.countDocuments({
       role: UserRole.Student,
       status: { $ne: 'inactive' },
+      ...NOT_ARCHIVED,
       ...branchFilter,
     });
 
@@ -163,6 +168,7 @@ export class AdminStatsService {
   private async getTeacherStats(branchFilter: any) {
     const total = await this.userModel.countDocuments({
       role: UserRole.Teacher,
+      ...NOT_ARCHIVED,
       ...branchFilter,
     });
 
@@ -176,7 +182,10 @@ export class AdminStatsService {
   }
 
   private async getClassStats(branchFilter: any) {
-    const total = await this.classModel.countDocuments(branchFilter);
+    const total = await this.classModel.countDocuments({
+      ...branchFilter,
+      ...NOT_ARCHIVED,
+    });
     const active = await this.classModel.countDocuments({
       status: 'active',
       ...branchFilter,
@@ -219,7 +228,12 @@ export class AdminStatsService {
   }
 
   private async getOverallAttendanceRate(): Promise<number> {
+    // Buổi đã nghỉ hoặc đã lưu trữ không tính, như thống kê của từng học sinh.
+    const cancelled = await this.sessionModel
+      .distinct('_id', { status: SessionStatus.Cancelled })
+      .exec();
     const result = await this.attendanceModel.aggregate([
+      { $match: { sessionId: { $nin: cancelled } } },
       {
         $group: {
           _id: null,

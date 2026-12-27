@@ -5,6 +5,7 @@ import {
   ConflictException,
   Logger,
 } from '@nestjs/common';
+import { NOT_ARCHIVED, assertNotArchived } from '../common/archive/archive';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -24,6 +25,11 @@ import {
   MIN_PAYMENT_AMOUNT,
 } from './dto/create-class-payment-request.dto';
 import { vnMonthKey } from '../utils/vn-time';
+import {
+  isOverdueDebt,
+  overdueDebtByClassRequest,
+  riskWithOverdue,
+} from './overdue-debt';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
 import {
@@ -176,11 +182,12 @@ export class PaymentRequestsService {
     if (!classEntity) {
       throw new NotFoundException('Không tìm thấy lớp học');
     }
+    assertNotArchived('class', classEntity);
 
     const studentIds = classEntity.studentIds || [];
-    // 2. Lấy thông tin học sinh (bỏ id trỏ tới tài khoản không còn)
+    // 2. Lấy thông tin học sinh (bỏ tài khoản không còn hoặc đã lưu trữ)
     const students = studentIds.length
-      ? await this.userModel.find({ _id: { $in: studentIds } })
+      ? await this.userModel.find({ _id: { $in: studentIds }, ...NOT_ARCHIVED })
       : [];
     if (students.length === 0) {
       throw new BadRequestException({
@@ -343,12 +350,33 @@ export class PaymentRequestsService {
     if (classId) {
       query.classId = new Types.ObjectId(classId);
     }
-    return this.classRequestModel
+    const requests = await this.classRequestModel
       .find(query)
       .sort({ createdAt: -1 })
       .populate('classId', 'name subject')
       .populate('createdBy', 'name email')
       .populate('cancelledBy', 'name');
+    await this.applyLiveOverdue(requests);
+    return requests;
+  }
+
+  /** FIN-12: thay số nợ quá hạn đã lưu bằng số tính lúc đọc (chỉ trong bộ nhớ, không ghi DB). */
+  private async applyLiveOverdue(
+    requests: ClassPaymentRequestDocument[],
+  ): Promise<void> {
+    const withSnapshot = requests.filter((r) => r.financialSnapshot);
+    const overdue = await overdueDebtByClassRequest(
+      this.studentRequestModel,
+      withSnapshot.map((r) => r._id),
+    );
+    for (const r of withSnapshot) {
+      const snapshot = r.financialSnapshot!;
+      snapshot.overdueDebtAmount = overdue.get(String(r._id)) ?? 0;
+      snapshot.riskLevel = riskWithOverdue(
+        snapshot.riskLevel,
+        snapshot.overdueDebtAmount,
+      );
+    }
   }
 
   async getClassPaymentRequestById(id: string): Promise<ClassPaymentRequest> {
@@ -994,15 +1022,8 @@ export class PaymentRequestsService {
       .filter((r) => r.status === StudentPaymentRequestStatus.PAID)
       .reduce((sum, r) => sum + r.finalAmount, 0);
 
-    const now = new Date();
     const overdueDebtAmount = students
-      .filter(
-        (r) =>
-          r.status !== StudentPaymentRequestStatus.PAID &&
-          r.status !== StudentPaymentRequestStatus.CANCELLED &&
-          r.dueDate &&
-          r.dueDate < now,
-      )
+      .filter((r) => isOverdueDebt(r))
       .reduce((sum, r) => sum + r.finalAmount, 0);
 
     const snapshot = this.buildFinancialSnapshot(

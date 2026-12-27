@@ -34,31 +34,6 @@ const sameLocalDay = (a: Date, b: Date) =>
   a.getMonth() === b.getMonth() &&
   a.getDate() === b.getDate();
 
-const hhmm = (d: Date) =>
-  `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-
-/**
- * Buổi thật của lớp trong ngày `day`. Ưu tiên buổi có giờ bắt đầu trùng `startHHmm`
- * (lớp có 2 ca cùng ngày), không có thì lấy buổi bất kỳ của lớp trong ngày.
- */
-export function findOccurrenceSession<T extends OccurrenceSession>(
-  sessions: readonly T[] | undefined,
-  classId: string,
-  day: Date,
-  startHHmm?: string,
-): T | undefined {
-  const sameDay = (sessions || []).filter((s) => {
-    if (idOf(s.classId) !== classId) return false;
-    const start = new Date(s.startTime);
-    return !Number.isNaN(start.getTime()) && sameLocalDay(start, day);
-  });
-  if (startHHmm) {
-    const exact = sameDay.find((s) => hhmm(new Date(s.startTime)) === startHHmm);
-    if (exact) return exact;
-  }
-  return sameDay[0];
-}
-
 /** Trạng thái điểm danh của một ô lịch, xem quy tắc ở đầu file. */
 export function occurrenceAttendance(input: {
   session?: OccurrenceSession | null;

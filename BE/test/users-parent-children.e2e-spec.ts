@@ -126,7 +126,9 @@ describe('Con của phụ huynh: chỉ childrenIds + childEmail (e2e)', () => {
       phone: '0900000001',
       studentCode: 'HS0001',
       status: UserStatus.Active,
+      linkSource: 'email',
     });
+    expect(res.body[1].linkSource).toBe('admin');
   });
 
   it('PH đổi tên thành ".*" và SĐT trùng SĐT phụ huynh HS khác: vẫn chỉ thấy con mình', async () => {

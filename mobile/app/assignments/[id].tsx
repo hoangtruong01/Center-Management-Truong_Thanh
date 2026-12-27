@@ -16,6 +16,7 @@ import { useLocalSearchParams } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useChildrenStore } from "@/lib/stores/children-store";
+import { useEnsureChildren } from "@/lib/children/use-ensure-children";
 import { useNetworkStatus } from "@/lib/network-status";
 import { friendlyError, hasErrorCode } from "@/lib/errors";
 import {
@@ -56,6 +57,7 @@ export default function AssignmentDetailScreen() {
   const isParent = user?.role === "parent";
   const isStudent = user?.role === "student";
   const selectedChild = useChildrenStore((s) => s.selectedChild);
+  const waitingForChild = useEnsureChildren();
   const studentId = isParent ? selectedChild?._id : user?._id;
   const offline = useNetworkStatus((s) => s.offline);
 
@@ -73,7 +75,8 @@ export default function AssignmentDetailScreen() {
   const attachments = useSubmissionAttachments(user?._id, id, UPLOAD_ENABLED && isStudent);
 
   const load = useCallback(async () => {
-    if (!id) return;
+    // Without the child we cannot tell whether the work was handed in
+    if (!id || waitingForChild) return;
     try {
       setError(null);
       const [a, s] = await Promise.all([
@@ -92,7 +95,7 @@ export default function AssignmentDetailScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [id, studentId]);
+  }, [id, studentId, waitingForChild]);
 
   useEffect(() => {
     load();
@@ -291,6 +294,10 @@ export default function AssignmentDetailScreen() {
             ownerLabel={isParent ? `Bài ${childName} đã nộp` : "Bài em đã nộp"}
             fileNames={fileNames}
           />
+        ) : isParent && !selectedChild ? (
+          <View style={ui.card}>
+            <Text style={local.meta}>Chưa xem được bài của con. Hãy kéo xuống để tải lại.</Text>
+          </View>
         ) : isParent ? (
           <View style={[ui.card, local.row]}>
             <Pill pill={pillFor({ assignment, state })} />

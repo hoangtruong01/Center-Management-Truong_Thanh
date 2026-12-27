@@ -134,7 +134,7 @@ export default function TeacherGradingTab() {
             {gradingSheets.length === 0 ? (
                 <Card className="p-12 text-center">
                     <svg
-                        className="mx-auto h-12 w-12 text-gray-400"
+                        className="mx-auto h-12 w-12 text-gray-500"
                         fill="none"
                         viewBox="0 0 24 24"
                         stroke="currentColor"
@@ -368,6 +368,7 @@ function CreateGradingSheetModal({
                                 Lớp <span className="text-red-500">*</span>
                             </label>
                             <select
+                              aria-label="Lớp"
                                 value={formData.classId}
                                 onChange={(e) => setFormData({ ...formData, classId: e.target.value })}
                                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -388,6 +389,7 @@ function CreateGradingSheetModal({
                                 Loại Bài <span className="text-red-500">*</span>
                             </label>
                             <select
+                              aria-label="Loại bài"
                                 value={formData.category}
                                 onChange={(e) => setFormData({ ...formData, category: e.target.value as GradeCategory })}
                                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -541,7 +543,7 @@ function GradingModal({
                         </div>
                         <button
                             onClick={onClose}
-                            className="text-gray-400 hover:text-gray-600"
+                            className="text-gray-500 hover:text-gray-600"
                         >
                             ✕
                         </button>

@@ -7,16 +7,18 @@ const fs = require("fs");
 const assert = require("assert");
 const ROOT = path.join(__dirname, "..");
 const ts = require(path.join(ROOT, "node_modules", "typescript"));
-const load = (rel) => {
+const load = (rel, stubs = {}) => {
   const js = ts.transpileModule(fs.readFileSync(path.join(ROOT, rel), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2019 },
   }).outputText;
   const mod = { exports: {} };
-  new Function("require", "module", "exports", js)(require, mod, mod.exports);
+  new Function("require", "module", "exports", js)((n) => stubs[n] || require(n), mod, mod.exports);
   return mod.exports;
 };
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
-const S = load("lib/payments/children-summary.ts");
+const S = load("lib/payments/children-summary.ts", {
+  "./overdue": load("lib/payments/overdue.ts", { "@/lib/format/date": load("lib/format/date.ts") }),
+});
 const P = load("lib/payments/payer.ts");
 
 let passed = 0;
@@ -31,7 +33,7 @@ const children = [
     { _id: "r2", studentId: "s1", status: "paid", finalAmount: 500000 },
   ] },
   { studentId: "s2", studentName: "Bình", requests: [
-    { _id: "r3", studentId: "s2", status: "overdue", finalAmount: 800000 },
+    { _id: "r3", studentId: "s2", status: "pending", dueDate: "2026-01-05T00:00:00.000Z", finalAmount: 800000 },
   ] },
   { studentId: "s3", studentName: "Chi", requests: [] }, // linked, no fee yet
 ];

@@ -18,6 +18,10 @@ import {
   ChildPaymentRequests,
 } from "@/lib/stores";
 import PaymentModal from "@/components/PaymentModal";
+import SavedCopyNote from "@/components/SavedCopyNote";
+import { useEnsureChildren } from "@/lib/children/use-ensure-children";
+import { useChildrenStore } from "@/lib/stores/children-store";
+import { shownFeeStatus } from "@/lib/payments/overdue";
 import {
   childrenSuffix,
   familySummary,
@@ -100,7 +104,7 @@ function PaymentRequestCard({
   request: StudentPaymentRequest;
   onPay?: (request: StudentPaymentRequest) => void;
 }) {
-  const statusConfig = getStatusConfig(request.status);
+  const statusConfig = getStatusConfig(shownFeeStatus(request));
   const isPending =
     request.status === "pending" || request.status === "overdue";
 
@@ -202,9 +206,11 @@ function PaymentRequestCard({
 // Child Section Component (for Parent view)
 function ChildPaymentSection({
   childData,
+  archived,
   onPay,
 }: {
   childData: ChildPaymentRequests;
+  archived: boolean;
   onPay?: (request: StudentPaymentRequest) => void;
 }) {
   const [expanded, setExpanded] = useState(true);
@@ -226,7 +232,10 @@ function ChildPaymentSection({
             <Ionicons name="person" size={20} color="#FFFFFF" />
           </LinearGradient>
           <View>
-            <Text style={styles.childName}>{childData.studentName}</Text>
+            <Text style={styles.childName}>
+              {childData.studentName}
+              {archived ? " (đã lưu trữ)" : ""}
+            </Text>
             <Text style={styles.childMeta}>
               {childData.requests.length} khoản phí
               {pendingCount > 0 && (
@@ -263,6 +272,8 @@ function ChildPaymentSection({
 
 export default function PaymentsScreen() {
   const { user } = useAuthStore();
+  const kids = useChildrenStore((s) => s.children);
+  useEnsureChildren();
   const {
     myRequests,
     childrenRequests,
@@ -327,13 +338,8 @@ export default function PaymentsScreen() {
 
   // Calculate summary stats
   const getStudentSummary = () => {
-    const pending = myRequests.filter(
-      (r) => r.status === "pending" || r.status === "overdue"
-    );
-    const totalPending = pending.reduce((sum, r) => sum + r.finalAmount, 0);
-    const overdue = myRequests.filter((r) => r.status === "overdue").length;
-
-    return { pending: pending.length, totalPending, overdue, suffix: "" };
+    const s = pendingSummary(myRequests);
+    return { pending: s.count, totalPending: s.amount, overdue: s.overdue, suffix: "" };
   };
 
   // Family total; each payment is still made per child (one section each).
@@ -360,6 +366,7 @@ export default function PaymentsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={["left", "right"]}>
+      <SavedCopyNote kind="fees" />
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
@@ -511,6 +518,7 @@ export default function PaymentsScreen() {
               childrenRequests.map((child) => (
                 <ChildPaymentSection
                   key={child.studentId}
+                  archived={kids.some((k) => k._id === child.studentId && !!k.archivedAt)}
                   childData={child}
                   onPay={(request) => handlePay(request, child.studentId)}
                 />

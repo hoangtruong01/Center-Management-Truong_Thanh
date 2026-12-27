@@ -92,12 +92,60 @@ export class Session {
   @Prop()
   slotKey?: string;
 
+  // ===== Dời khỏi lịch cố định (xem moved-slots.ts) =====
+
+  /**
+   * Có giá trị = ô này đã dời sang buổi có id này và buổi đó còn mở, nên không khôi phục được.
+   * Buổi đó bị nghỉ, lưu trữ hoặc xoá thì về null.
+   */
+  @Prop({ type: MongooseSchema.Types.ObjectId, default: null })
+  movedToSessionId?: Types.ObjectId | null;
+
+  /**
+   * Buổi thường đã dời mà vẫn còn trong ô lịch cố định của nó: giờ bắt đầu của ô đó. Lớp có hai
+   * ca liền nhau thì nhờ đây mới biết buổi thuộc ca nào. Đúng giờ của ô, ra khỏi ô, hoặc buổi cũ
+   * chưa ghi thì null hoặc không có.
+   */
+  @Prop({ type: Date, default: null })
+  fixedStart?: Date | null;
+
+  /**
+   * Buổi nghỉ này do hệ thống ghi vì buổi có id này đã dời khỏi ô. Giữ cả khi buổi đó đã nghỉ,
+   * không trả ra API. Không khai báo ref: buổi nghỉ không phải dữ liệu phát sinh, không đổi cách
+   * xoá hay lưu trữ của buổi đã dời.
+   */
+  @Prop({ type: MongooseSchema.Types.ObjectId, select: false })
+  oldSlotOf?: Types.ObjectId;
+
+  /** Ô cố định buổi đã rời đi nhưng giờ mới còn chờ duyệt. Không trả ra API. */
+  @Prop({
+    type: [{ _id: false, startTime: Date, endTime: Date }],
+    default: undefined,
+    select: false,
+  })
+  movedFrom?: Array<{ startTime: Date; endTime: Date }>;
+
   /** Điểm danh được gắn vào buổi này theo phỏng đoán, cần admin/giáo viên xem lại. */
   @Prop({ default: false })
   needsReview?: boolean;
 
   @Prop()
   reviewReason?: string;
+
+  // ===== Lưu trữ (DAT-03) =====
+  /** Không có hoặc null = đang hoạt động. */
+  @Prop({ type: Date })
+  archivedAt?: Date | null;
+
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
+  archivedBy?: Types.ObjectId;
+
+  @Prop({ type: String })
+  archiveReason?: string | null;
+
+  /** Trạng thái trước khi lưu trữ, để khôi phục lại đúng. */
+  @Prop({ type: String, select: false })
+  statusBeforeArchive?: string;
 }
 
 export const SessionSchema = SchemaFactory.createForClass(Session);
@@ -126,6 +174,18 @@ SessionSchema.index(
   },
 );
 SessionSchema.index({ classId: 1, startTime: 1 });
+// Cron điểm danh: buổi đã duyệt vừa kết thúc (ATT-03).
+SessionSchema.index({ status: 1, endTime: 1 });
+/** Mỗi ô chỉ có 1 buổi nghỉ cho mỗi buổi đã dời, kể cả khi dời song song. */
+export const MOVED_SLOT_INDEX_NAME = 'uniq_moved_slot';
+SessionSchema.index(
+  { oldSlotOf: 1, startTime: 1 },
+  {
+    unique: true,
+    name: MOVED_SLOT_INDEX_NAME,
+    partialFilterExpression: { oldSlotOf: { $exists: true } },
+  },
+);
 
 type SessionFields = Record<string, unknown>;
 

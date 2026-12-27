@@ -33,7 +33,11 @@ export function plainNumber(amount: unknown): string | null {
   return isNum(amount) ? new Intl.NumberFormat("vi-VN").format(amount) : null;
 }
 
-/** Fixed decimals ("8.5"), or "—" when missing. */
+/** Decimal comma, as written in Vietnamese: 8.5 → "8,5". */
+export const decimalText = (value: number, digits?: number): string =>
+  (digits === undefined ? String(value) : value.toFixed(digits)).replace(".", ",");
+
+/** Fixed decimals ("8,5"), or "—" when missing. */
 export function fixedOrDash(value: unknown, digits: number): string {
-  return isNum(value) ? value.toFixed(digits) : DASH;
+  return isNum(value) ? decimalText(value, digits) : DASH;
 }

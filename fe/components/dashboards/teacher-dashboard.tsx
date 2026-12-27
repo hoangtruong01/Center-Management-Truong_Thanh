@@ -29,12 +29,12 @@ import { useAuthStore } from "@/lib/stores/auth-store";
 import { useLeaderboardStore } from "@/lib/stores/leaderboard-store";
 import { useFinanceStore } from "@/lib/stores/finance-store";
 import api from "@/lib/api";
-import {
-  cancelledSlotIndex,
-  cancelledSlotLabel,
-  findCancelledSlot,
-  type CancelledSessionLike,
-} from "@/lib/schedule/cancelled-slots";
+import TeacherWeekGrid, {
+  type OpenLesson,
+} from "@/components/teacher/schedule/teacher-week-grid";
+import { isWithinClassTime } from "@/lib/schedule/class-time";
+import { useTeacherWeek } from "@/lib/schedule/use-teacher-week";
+import type { Lesson } from "@/lib/schedule/week-schedule";
 import {
   documentErrorMessage,
   openDocumentFile,
@@ -49,7 +49,16 @@ import {
   teacherGradingService,
   GRADE_CATEGORY_LABELS,
 } from "@/lib/services/teacher-grading.service";
-import { logError, logWarn } from "@/lib/log";
+import {
+  WEEKDAY_LABELS,
+  defaultWeekOfYear,
+  formatWeekRange,
+  getAvailableYears,
+  getStartOfWeek,
+  getWeeksInYear,
+  isSameWeek,
+} from "@/lib/schedule/week";
+import { logError } from "@/lib/log";
 
 // Leaderboard types
 // Grade item returned from API
@@ -66,6 +75,12 @@ interface GradeItem {
   };
 }
 
+/**
+ * Tạm ẩn tab "Tiền lương": bảng lương phía admin đang tắt (PAYROLL_TAB_ENABLED trong
+ * admin-dashboard), giáo viên mở ra chỉ thấy trống. Bật lại cùng lúc với admin.
+ */
+const PAYROLL_TAB_ENABLED = false;
+
 type RankingCategory = "score" | "attendance";
 
 const leaderboardOptions: Record<
@@ -79,93 +94,6 @@ const leaderboardOptions: Record<
 const leaderboardTabIcons: Record<RankingCategory, string> = {
   score: "🏆",
   attendance: "👥",
-};
-
-// Week navigation helper functions
-const getStartOfWeek = (date: Date): Date => {
-  const d = new Date(date);
-  const day = d.getDay();
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-  return new Date(d.setDate(diff));
-};
-
-const addDays = (date: Date, days: number): Date => {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
-};
-
-const formatWeekRange = (startOfWeek: Date): string => {
-  const endOfWeek = addDays(startOfWeek, 6);
-  const startDay = startOfWeek.getDate().toString().padStart(2, "0");
-  const startMonth = (startOfWeek.getMonth() + 1).toString().padStart(2, "0");
-  const endDay = endOfWeek.getDate().toString().padStart(2, "0");
-  const endMonth = (endOfWeek.getMonth() + 1).toString().padStart(2, "0");
-  const year = startOfWeek.getFullYear();
-  if (startOfWeek.getMonth() === endOfWeek.getMonth()) {
-    return `${startDay} - ${endDay}/${startMonth}/${year}`;
-  }
-  return `${startDay}/${startMonth} - ${endDay}/${endMonth}/${year}`;
-};
-
-const isSameWeek = (date1: Date, date2: Date): boolean => {
-  const start1 = getStartOfWeek(date1);
-  const start2 = getStartOfWeek(date2);
-  return start1.getTime() === start2.getTime();
-};
-
-const getWeeksInYear = (
-  year: number,
-  accountCreatedAt: Date,
-  currentDate: Date,
-): { value: string; label: string; startDate: Date }[] => {
-  const weeks: { value: string; label: string; startDate: Date }[] = [];
-  let date = new Date(year, 0, 1);
-  const day = date.getDay();
-  const diff = day === 0 ? 1 : day === 1 ? 0 : 8 - day;
-  date.setDate(date.getDate() + diff);
-  const accountStart = getStartOfWeek(accountCreatedAt);
-  accountStart.setHours(0, 0, 0, 0);
-  const currentWeekStart = getStartOfWeek(currentDate);
-  currentWeekStart.setHours(0, 0, 0, 0);
-  while (
-    date.getFullYear() === year ||
-    (date.getFullYear() === year + 1 &&
-      date.getMonth() === 0 &&
-      date.getDate() <= 7)
-  ) {
-    const weekStart = new Date(date);
-    weekStart.setHours(0, 0, 0, 0);
-    const weekEnd = addDays(weekStart, 6);
-    if (
-      weekStart.getTime() >= accountStart.getTime() &&
-      weekStart.getTime() <= currentWeekStart.getTime()
-    ) {
-      const startStr = `${weekStart.getDate().toString().padStart(2, "0")}/${(weekStart.getMonth() + 1).toString().padStart(2, "0")}`;
-      const endStr = `${weekEnd.getDate().toString().padStart(2, "0")}/${(weekEnd.getMonth() + 1).toString().padStart(2, "0")}`;
-      weeks.push({
-        value: weekStart.toISOString(),
-        label: `${startStr} - ${endStr}`,
-        startDate: weekStart,
-      });
-    }
-    date = addDays(date, 7);
-    if (weekStart.getTime() > currentWeekStart.getTime()) break;
-  }
-  return weeks;
-};
-
-const getAvailableYears = (
-  accountCreatedAt: Date,
-  currentDate: Date,
-): number[] => {
-  const years: number[] = [];
-  const startYear = accountCreatedAt.getFullYear();
-  const endYear = currentDate.getFullYear();
-  for (let year = endYear; year >= startYear; year--) {
-    years.push(year);
-  }
-  return years;
 };
 
 // Helper function to get file type from filename
@@ -586,42 +514,6 @@ function AttendanceModal({
   );
 }
 
-// Helper function to check if current time is within class schedule time
-function isWithinClassTime(
-  scheduleDate: Date,
-  startTime: string,
-  endTime: string,
-): boolean {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const schedDay = new Date(
-    scheduleDate.getFullYear(),
-    scheduleDate.getMonth(),
-    scheduleDate.getDate(),
-  );
-
-  // Check if same day
-  if (today.getTime() !== schedDay.getTime()) {
-    return false;
-  }
-
-  // Parse times
-  const [startHour, startMin] = startTime.split(":").map(Number);
-  const [endHour, endMin] = endTime.split(":").map(Number);
-
-  const currentHour = now.getHours();
-  const currentMin = now.getMinutes();
-
-  const currentMinutes = currentHour * 60 + currentMin;
-  const startMinutes = startHour * 60 + startMin;
-  const endMinutes = endHour * 60 + endMin;
-
-  // Allow 15 minutes before and after class time
-  return (
-    currentMinutes >= startMinutes - 15 && currentMinutes <= endMinutes + 15
-  );
-}
-
 function TimetableAttendanceModal({
   schedule,
   classData,
@@ -629,14 +521,7 @@ function TimetableAttendanceModal({
   onClose,
   onSave,
 }: {
-  schedule: {
-    classId: string;
-    className: string;
-    subject: string;
-    startTime: string;
-    endTime: string;
-    room?: string;
-  };
+  schedule: Lesson;
   classData: Class;
   fullDate: Date;
   onClose: () => void;
@@ -658,6 +543,11 @@ function TimetableAttendanceModal({
   // Fetch existing attendance records on mount
   useEffect(() => {
     const fetchExistingAttendance = async () => {
+      // Chưa có buổi thật thì chưa thể có điểm danh.
+      if (!schedule.sessionId) {
+        setIsLoadingExisting(false);
+        return;
+      }
       try {
         const response = await api.get("/attendance/by-class-date", {
           params: {
@@ -665,7 +555,12 @@ function TimetableAttendanceModal({
             date: fullDate.toISOString(),
           },
         });
-        const existingRecords = response.data || [];
+        // API trả mọi buổi của lớp trong ngày: chỉ lấy điểm danh của buổi đang mở.
+        const existingRecords = (response.data || []).filter(
+          (r: { sessionId?: string | { _id?: string } }) =>
+            (typeof r.sessionId === "string" ? r.sessionId : r.sessionId?._id) ===
+            schedule.sessionId,
+        );
 
         if (existingRecords.length > 0) {
           // Update rows with existing attendance status
@@ -692,7 +587,7 @@ function TimetableAttendanceModal({
     };
 
     fetchExistingAttendance();
-  }, [schedule.classId, fullDate]);
+  }, [schedule.classId, schedule.sessionId, fullDate]);
 
   const canEdit = isWithinClassTime(
     fullDate,
@@ -1005,7 +900,7 @@ function SettingsModal({
           </div>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 transition-colors"
+            className="text-gray-500 hover:text-gray-600 transition-colors"
           >
             <svg
               xmlns="http://www.w3.org/2000/svg"
@@ -1335,18 +1230,8 @@ export default function TeacherDashboard({
     session: Session;
     classData: Class;
   } | null>(null);
-  const [timetableAttendance, setTimetableAttendance] = useState<{
-    schedule: {
-      classId: string;
-      className: string;
-      subject: string;
-      startTime: string;
-      endTime: string;
-      room?: string;
-    };
-    classData: Class;
-    fullDate: Date;
-  } | null>(null);
+  const [timetableAttendance, setTimetableAttendance] =
+    useState<OpenLesson | null>(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -1472,22 +1357,32 @@ export default function TeacherDashboard({
     [selectedWeekStart],
   );
 
+  // Xem được cả tuần sau và các tuần đã xếp buổi học
+  const {
+    days: weekDays,
+    lastDate,
+    failed: weekFailed,
+    reload: reloadWeek,
+  } = useTeacherWeek(selectedWeekStart, classes);
+
   const availableYears = useMemo(
-    () => getAvailableYears(accountStartDate, new Date()),
-    [accountStartDate],
+    () => getAvailableYears(accountStartDate, lastDate),
+    [accountStartDate, lastDate],
   );
 
   const weeksInSelectedYear = useMemo(
-    () => getWeeksInYear(selectedYear, accountStartDate, new Date()),
-    [selectedYear, accountStartDate],
+    () => getWeeksInYear(selectedYear, accountStartDate, lastDate),
+    [selectedYear, accountStartDate, lastDate],
   );
 
   const handleYearChange = (year: number) => {
     setSelectedYear(year);
-    const weeksInYear = getWeeksInYear(year, accountStartDate, new Date());
-    if (weeksInYear.length > 0) {
-      setSelectedWeekStart(weeksInYear[weeksInYear.length - 1].startDate);
-    }
+    const now = new Date();
+    const week = defaultWeekOfYear(
+      getWeeksInYear(year, accountStartDate, lastDate),
+      now,
+    );
+    if (week) setSelectedWeekStart(week);
   };
 
   const handleWeekChange = (weekValue: string) => {
@@ -1533,7 +1428,7 @@ export default function TeacherDashboard({
     fetchTeacherLeaderboard({ limit: 10 });
 
     // Fetch my payouts
-    fetchMyPayouts();
+    if (PAYROLL_TAB_ENABLED) fetchMyPayouts();
   }, [
     user.id,
     fetchClasses,
@@ -1552,116 +1447,15 @@ export default function TeacherDashboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultClass]);
 
-  // Buổi bị huỷ (lớp nghỉ) trong tuần đang xem: ô cố định tương ứng hiện "Nghỉ · lý do".
-  // /sessions/teacher bỏ buổi huỷ nên lấy riêng qua /sessions/schedule (BE tự giới hạn theo GV).
-  // Lỗi mạng thì giữ danh sách cũ, không làm ô nghỉ hiện lại như buổi thường.
-  const [weekCancelledSessions, setWeekCancelledSessions] = useState<
-    CancelledSessionLike[]
-  >([]);
-  useEffect(() => {
-    const start = new Date(selectedWeekStart);
-    start.setHours(0, 0, 0, 0);
-    const end = new Date(start);
-    end.setDate(start.getDate() + 6);
-    end.setHours(23, 59, 59, 999);
-    let ignore = false;
-    api
-      .get("/sessions/schedule", {
-        params: {
-          startDate: start.toISOString(),
-          endDate: end.toISOString(),
-          status: "cancelled",
-        },
-      })
-      .then((res) => {
-        if (!ignore) setWeekCancelledSessions(Array.isArray(res.data) ? res.data : []);
-      })
-      .catch((err) => logWarn("Không tải được buổi nghỉ trong tuần:", err));
-    return () => {
-      ignore = true;
-    };
-  }, [selectedWeekStart]);
-  const cancelledSlots = useMemo(
-    () => cancelledSlotIndex(weekCancelledSessions),
-    [weekCancelledSessions],
-  );
-
-  // Build timetable from class schedules (thời khoá biểu)
-  const timetableByDay = useMemo(() => {
-    const weekStart = new Date(selectedWeekStart);
-
-    const days = [];
-    for (let i = 0; i < 7; i++) {
-      const date = new Date(weekStart);
-      date.setDate(weekStart.getDate() + i);
-      const dayIndex = date.getDay();
-
-      // Find all class schedules for this day
-      const daySchedules: Array<{
-        classId: string;
-        className: string;
-        subject: string;
-        startTime: string;
-        endTime: string;
-        room?: string;
-        /** Có khi ô này đã nghỉ ("" = huỷ không ghi lý do). */
-        cancelReason?: string;
-      }> = [];
-
-      classes
-        .filter((cls) => cls.status === "active")
-        .forEach((cls) => {
-          if (cls.schedule && cls.schedule.length > 0) {
-            cls.schedule.forEach((sch) => {
-              if (sch.dayOfWeek === dayIndex) {
-                const cancelled = findCancelledSlot(
-                  cancelledSlots,
-                  cls._id,
-                  date,
-                  sch.startTime,
-                );
-                daySchedules.push({
-                  classId: cls._id,
-                  className: cls.name,
-                  subject: cls.subject || "Chưa xác định",
-                  startTime: sch.startTime,
-                  endTime: sch.endTime,
-                  room: sch.room,
-                  ...(cancelled ? { cancelReason: cancelled.reason } : {}),
-                });
-              }
-            });
-          }
-        });
-
-      // Sort by start time
-      daySchedules.sort((a, b) => a.startTime.localeCompare(b.startTime));
-
-      days.push({
-        day: dayNames[dayIndex],
-        date: date.toLocaleDateString("vi-VN", {
-          day: "2-digit",
-          month: "2-digit",
-        }),
-        schedules: daySchedules,
-        fullDate: date,
-      });
-    }
-
-    // Reorder so Monday is first
-    const mondayIndex = days.findIndex((d) => d.day === "THỨ HAI");
-    return [...days.slice(mondayIndex), ...days.slice(0, mondayIndex)];
-  }, [classes, selectedWeekStart, cancelledSlots]);
-
   // Count total weekly sessions from timetable
   const totalWeeklySchedules = useMemo(() => {
     // Không đếm ô đang nghỉ.
-    return timetableByDay.reduce(
+    return weekDays.reduce(
       (sum, day) =>
-        sum + day.schedules.filter((s) => s.cancelReason === undefined).length,
+        sum + day.lessons.filter((l) => l.attendance !== "cancelled").length,
       0,
     );
-  }, [timetableByDay]);
+  }, [weekDays]);
 
   // Overview statistics
   const handleLogout = () => {
@@ -1721,15 +1515,15 @@ export default function TeacherDashboard({
 
   // Bar data for chart
   const barData = useMemo(() => {
-    return timetableByDay.slice(0, 5).map((d) => ({
-      day: d.day.replace("THỨ ", "T"),
-      students: d.schedules.reduce((sum, sch) => {
-        if (sch.cancelReason !== undefined) return sum;
-        const cls = classes.find((c) => c._id === sch.classId);
+    return weekDays.map((d, i) => ({
+      day: WEEKDAY_LABELS[i],
+      students: d.lessons.reduce((sum, lesson) => {
+        if (lesson.attendance === "cancelled") return sum;
+        const cls = classes.find((c) => c._id === lesson.classId);
         return sum + (cls?.studentIds?.length || 0);
       }, 0),
     }));
-  }, [timetableByDay, classes]);
+  }, [weekDays, classes]);
 
   // Handle attendance save
   const handleSaveAttendance = async (
@@ -1761,10 +1555,10 @@ export default function TeacherDashboard({
   ) => {
     if (!timetableAttendance) return;
 
-    const { schedule, classData, fullDate } = timetableAttendance;
+    const { lesson, classData, date } = timetableAttendance;
 
     // Check time restriction
-    if (!isWithinClassTime(fullDate, schedule.startTime, schedule.endTime)) {
+    if (!isWithinClassTime(date, lesson.startTime, lesson.endTime)) {
       alert(
         "❌ Đã hết giờ điểm danh!\n\nBạn chỉ có thể điểm danh trong khoảng thời gian buổi học (±15 phút).",
       );
@@ -1790,13 +1584,16 @@ export default function TeacherDashboard({
       // Thông báo vắng/muộn cho HS và PH do BE gửi (?notify=1 trong store), mỗi buổi 1 lần.
       await markTimetableAttendance({
         classId: classData._id,
-        date: fullDate.toISOString(),
+        date: date.toISOString(),
+        // Một ngày có thể có cả buổi thường và buổi bù: gửi giờ để BE ghi đúng buổi.
+        startTime: lesson.startTime,
         records: attendanceRecords,
         note: note || undefined,
       });
 
       alert("✅ Điểm danh thành công!");
       setTimetableAttendance(null);
+      reloadWeek();
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
       toast.error(error.response?.data?.message || "Lỗi khi điểm danh");
@@ -1844,7 +1641,7 @@ export default function TeacherDashboard({
               <h1 className="text-lg font-bold bg-linear-to-r from-blue-700 to-indigo-700 bg-clip-text text-transparent">
                 Trường Thành Education
               </h1>
-              <p className="text-xs text-gray-500">Dashboard Giáo viên</p>
+              <p className="text-xs text-gray-500">Trang giáo viên</p>
             </div>
           </div>
           <div className="flex items-center gap-2 md:gap-4">
@@ -1853,8 +1650,11 @@ export default function TeacherDashboard({
             <div className="relative ml-3" ref={dropdownRef}>
               {/* Avatar */}
               <button
+                type="button"
+                aria-label="Tài khoản của tôi"
+                aria-expanded={isProfileOpen}
                 onClick={() => setIsProfileOpen(!isProfileOpen)}
-                className="relative group focus:outline-none"
+                className="relative group rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
                 {/* Avatar chính */}
                 <div className="w-9 h-9 rounded-full bg-white text-gray-700 font-semibold text-sm shadow-md flex items-center justify-center transition-transform ring-2 ring-transparent group-focus:ring-gray-200 overflow-hidden">
@@ -2021,12 +1821,14 @@ export default function TeacherDashboard({
             >
               🏆 Xếp hạng
             </TabsTrigger>
+            {PAYROLL_TAB_ENABLED && (
             <TabsTrigger
               value="payroll"
               className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-emerald-600 data-[state=active]:to-teal-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
             >
               💰 Tiền lương
             </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="overview" className="mt-6 space-y-4">
@@ -2082,10 +1884,14 @@ export default function TeacherDashboard({
                           dataKey="day"
                           tick={{ fontSize: 12, fill: "#4b5563" }}
                         />
-                        <YAxis tick={{ fontSize: 12, fill: "#4b5563" }} />
+                        <YAxis
+                          allowDecimals={false}
+                          tick={{ fontSize: 12, fill: "#4b5563" }}
+                        />
                         <Tooltip />
                         <Bar
                           dataKey="students"
+                          name="Học sinh"
                           fill="#1d4ed8"
                           radius={[4, 4, 0, 0]}
                         />
@@ -2241,9 +2047,10 @@ export default function TeacherDashboard({
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {/* Year Selector */}
                   <select
+                    aria-label="Chọn năm"
                     value={selectedYear}
                     onChange={(e) => handleYearChange(Number(e.target.value))}
                     className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white hover:border-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent cursor-pointer"
@@ -2257,6 +2064,7 @@ export default function TeacherDashboard({
 
                   {/* Week Selector */}
                   <select
+                    aria-label="Chọn tuần"
                     value={
                       weeksInSelectedYear.find(
                         (w) =>
@@ -2279,7 +2087,7 @@ export default function TeacherDashboard({
                     variant="outline"
                     size="sm"
                     onClick={goToCurrentWeek}
-                    className="text-sm border-gray-200 hover:bg-gray-50"
+                    className="text-sm whitespace-nowrap border-gray-200 hover:bg-gray-50"
                   >
                     Tuần hiện tại
                   </Button>
@@ -2290,99 +2098,14 @@ export default function TeacherDashboard({
                   Đang tải lịch dạy...
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
-                  {timetableByDay.map((day) => (
-                    <div
-                      key={day.day}
-                      className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden flex flex-col"
-                    >
-                      <div className="bg-blue-600 text-white px-3 py-2 text-center">
-                        <p className="text-xs font-semibold leading-tight">
-                          {day.day}
-                        </p>
-                        <p className="text-[11px] opacity-80 leading-tight">
-                          {day.date}
-                        </p>
-                      </div>
-
-                      {day.schedules.length === 0 ? (
-                        <div className="flex-1 flex items-center justify-center text-sm text-gray-300 py-8">
-                          -
-                        </div>
-                      ) : (
-                        <div className="flex-1 p-3 space-y-3">
-                          {day.schedules.map((sch, idx) => {
-                            const classData = classes.find(
-                              (c) => c._id === sch.classId,
-                            );
-                            // Ô đã nghỉ: không mở điểm danh (lưu điểm danh sẽ tạo lại buổi cho ô này).
-                            const isCancelled = sch.cancelReason !== undefined;
-                            const canAttend =
-                              !isCancelled &&
-                              isWithinClassTime(
-                                day.fullDate,
-                                sch.startTime,
-                                sch.endTime,
-                              );
-
-                            return (
-                              <div
-                                key={`${sch.classId}-${idx}`}
-                                className={`rounded-lg border p-3 space-y-2 text-center shadow-sm transition-shadow ${isCancelled
-                                  ? "border-gray-200 bg-gray-50 opacity-80 cursor-default"
-                                  : "border-gray-200 bg-linear-to-br from-blue-50 to-indigo-50 cursor-pointer hover:shadow-md"
-                                  } ${canAttend ? "ring-2 ring-green-400" : ""}`}
-                                title={isCancelled ? cancelledSlotLabel(sch.cancelReason) : undefined}
-                                onClick={() => {
-                                  if (classData && !isCancelled) {
-                                    setTimetableAttendance({
-                                      schedule: sch,
-                                      classData,
-                                      fullDate: day.fullDate,
-                                    });
-                                  }
-                                }}
-                              >
-                                <div
-                                  className={`text-sm font-semibold ${isCancelled ? "text-gray-500 line-through" : "text-blue-700"}`}
-                                >
-                                  {sch.className}
-                                </div>
-                                {isCancelled && (
-                                  <div className="text-xs font-medium text-gray-700 bg-gray-200 rounded-md py-1 px-2 line-clamp-2">
-                                    {cancelledSlotLabel(sch.cancelReason)}
-                                  </div>
-                                )}
-                                <div className="text-xs text-gray-600">
-                                  {sch.subject}
-                                </div>
-                                {sch.room && (
-                                  <div className="text-xs text-gray-500">
-                                    📍 {sch.room}
-                                  </div>
-                                )}
-                                <div className="text-xs text-gray-800 font-medium bg-white rounded-md py-1 px-2">
-                                  🕐 {sch.startTime} - {sch.endTime}
-                                </div>
-                                {classData && (
-                                  <div className="text-xs text-gray-500">
-                                    👥 {classData.studentIds?.length || 0} học
-                                    sinh
-                                  </div>
-                                )}
-                                {canAttend && (
-                                  <div className="text-xs text-green-600 font-medium">
-                                    ✅ Đang trong giờ học
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                <TeacherWeekGrid
+                  days={weekDays}
+                  classes={classes}
+                  teacherName={user.name}
+                  failed={weekFailed}
+                  onRetry={reloadWeek}
+                  onOpen={setTimetableAttendance}
+                />
               )}
             </Card>
           </TabsContent>
@@ -2600,14 +2323,14 @@ export default function TeacherDashboard({
                   onClick={() => setShowUploadModal(true)}
                 >
                   <div className="text-center py-8">
-                    <UploadIcon className="h-12 w-12 text-gray-400 mx-auto mb-3" />
+                    <UploadIcon className="h-12 w-12 text-gray-500 mx-auto mb-3" />
                     <p className="text-gray-600 font-medium">
                       Kéo thả tài liệu vào đây
                     </p>
                     <p className="text-sm text-gray-500">
                       hoặc click để chọn file từ máy tính
                     </p>
-                    <p className="text-xs text-gray-400 mt-2">
+                    <p className="text-xs text-gray-500 mt-2">
                       Hỗ trợ: PDF, DOCX, PPTX, XLSX (tối đa 50MB)
                     </p>
                   </div>
@@ -2868,6 +2591,7 @@ export default function TeacherDashboard({
             </Card>
           </TabsContent>
 
+          {PAYROLL_TAB_ENABLED && (
           <TabsContent value="payroll" className="mt-6 space-y-4">
             <Card className="p-5">
               <div className="flex items-center justify-between mb-6">
@@ -2950,6 +2674,7 @@ export default function TeacherDashboard({
               </p>
             </div>
           </TabsContent>
+          )}
         </Tabs>
       </main>
 
@@ -2977,9 +2702,9 @@ export default function TeacherDashboard({
       )}
       {timetableAttendance && (
         <TimetableAttendanceModal
-          schedule={timetableAttendance.schedule}
+          schedule={timetableAttendance.lesson}
           classData={timetableAttendance.classData}
-          fullDate={timetableAttendance.fullDate}
+          fullDate={timetableAttendance.date}
           onClose={() => setTimetableAttendance(null)}
           onSave={handleSaveTimetableAttendance}
         />
@@ -3207,7 +2932,7 @@ function UploadDocumentModal({
                 <p className="text-gray-600 font-medium">
                   Kéo thả file vào đây hoặc click để chọn
                 </p>
-                <p className="text-sm text-gray-400 mt-1">
+                <p className="text-sm text-gray-500 mt-1">
                   Hỗ trợ: PDF, Word, Excel, PowerPoint, Ảnh, Video, Audio, ZIP
                   (tối đa 50MB)
                 </p>

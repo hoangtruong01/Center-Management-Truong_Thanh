@@ -7,12 +7,16 @@ const fs = require("fs");
 const assert = require("assert");
 const ROOT = path.join(__dirname, "..");
 const ts = require(path.join(ROOT, "node_modules", "typescript"));
-const js = ts.transpileModule(fs.readFileSync(path.join(ROOT, "lib/schedule/cancelled-slots.ts"), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2019 },
-}).outputText;
-const mod = { exports: {} };
-new Function("require", "module", "exports", js)(require, mod, mod.exports);
-const C = mod.exports;
+const load = (rel, stubs = {}) => {
+  const js = ts.transpileModule(fs.readFileSync(path.join(ROOT, rel), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2019 },
+  }).outputText;
+  const mod = { exports: {} };
+  new Function("require", "module", "exports", js)((id) => stubs[id] || require(id), mod, mod.exports);
+  return mod.exports;
+};
+const C = load("lib/schedule/cancelled-slots.ts");
+const M = load("lib/schedule/match-slots.ts", { "./cancelled-slots": C });
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 
 let passed = 0;
@@ -25,10 +29,10 @@ const day = new Date(2026, 11, 25); // Fri 25/12/2026 local
 const iso = (h, m) => new Date(2026, 11, 25, h, m).toISOString();
 
 const sessions = [
-  { classId: { _id: "c1", name: "Toán 9A" }, startTime: iso(18, 0), status: "cancelled", cancelReason: " Nghỉ lễ " },
-  { classId: "c2", startTime: iso(8, 0), status: "cancelled" }, // raw id, no reason
-  { classId: "c3", startTime: iso(9, 30), status: "approved" }, // not cancelled
-  { classId: "c4", startTime: iso(10, 0), status: "pending" },
+  { classId: { _id: "c1", name: "Toán 9A" }, startTime: iso(18, 0), endTime: iso(19, 30), status: "cancelled", cancelReason: " Nghỉ lễ " },
+  { classId: "c2", startTime: iso(8, 0), endTime: iso(9, 0), status: "cancelled" }, // raw id, no reason
+  { classId: "c3", startTime: iso(9, 30), endTime: iso(10, 30), status: "approved" }, // not cancelled
+  { classId: "c4", startTime: iso(10, 0), endTime: iso(11, 0), status: "pending" },
   { startTime: iso(11, 0), status: "cancelled" }, // no class → ignored
 ];
 
@@ -38,47 +42,45 @@ test("normalizes times", () => {
   assert.equal(C.normalizeHHMM("x"), "");
 });
 
-test("index holds only cancelled sessions with a class", () => {
-  const idx = C.cancelledSlotIndex(sessions);
-  assert.equal(idx.size, 2);
-  assert.equal(C.cancelledReason(idx, "c1", day, "18:00"), "Nghỉ lễ");
-  assert.equal(C.cancelledReason(idx, "c2", day, "8:00"), "");
-  assert.equal(C.cancelledReason(idx, "c3", day, "09:30"), undefined);
-  assert.equal(C.cancelledReason(idx, "c4", day, "10:00"), undefined);
+// One class per id, all meeting on that day at 18:00, 08:00, 09:30, 10:00
+const classes = [["c1", "18:00", "19:30"], ["c2", "8:00", "09:00"], ["c3", "09:30", "10:30"], ["c4", "10:00", "11:00"], ["c9", "18:00", "19:30"]]
+  .map(([_id, startTime, endTime]) => ({ _id, schedule: [{ dayOfWeek: day.getDay(), startTime, endTime }] }));
+const slotOf = (id, date = day) => M.slotFields(M.matchDay(date, classes, sessions).slots.find((x) => x.cls._id === id));
+
+test("only the slot of a cancelled session is off, with its reason", () => {
+  assert.equal(slotOf("c1").isCancelledSlot, true);
+  assert.equal(slotOf("c1").sessionStatus, "cancelled");
+  assert.equal(slotOf("c1").cancelReason, "Nghỉ lễ");
+  assert.equal(slotOf("c2").cancelReason, "");
+  assert.equal(slotOf("c2").isCancelledSlot, true);
+  assert.equal(slotOf("c3").isCancelledSlot, undefined);
+  assert.equal(slotOf("c4").isCancelledSlot, undefined);
+  assert.equal(slotOf("c9").isCancelledSlot, undefined, "other class");
+  assert.equal(slotOf("c1", new Date(2027, 0, 1)).isCancelledSlot, undefined, "a week later");
 });
 
-test("match is class + date + start time only", () => {
-  const idx = C.cancelledSlotIndex(sessions);
-  assert.equal(C.cancelledReason(idx, "c1", new Date(2026, 11, 26), "18:00"), undefined); // other day
-  assert.equal(C.cancelledReason(idx, "c1", day, "18:30"), undefined); // other start
-  assert.equal(C.cancelledReason(idx, "c9", day, "18:00"), undefined); // other class
-});
-
-test("labels and slot fields", () => {
+test("labels", () => {
   assert.equal(C.cancelledSlotLabel("Nghỉ lễ"), "Nghỉ · Nghỉ lễ");
   assert.equal(C.cancelledSlotLabel(""), "Nghỉ");
   assert.equal(C.cancelledSlotLabel(undefined), "Nghỉ");
-  assert.deepEqual(C.cancelledSlotFields(undefined), {});
-  assert.deepEqual(C.cancelledSlotFields("Nghỉ lễ"), {
-    sessionStatus: "cancelled", isCancelledSlot: true, cancelReason: "Nghỉ lễ",
-  });
-  assert.equal(C.cancelledSlotIndex(null).size, 0);
+  assert.deepEqual(M.matchDay(day, [], null), { slots: [], extras: [] });
 });
 
 test("schedule screen applies it for every role", () => {
   const src = read("app/(tabs)/schedule.tsx");
   // admin no longer hides the slot; teacher day/week, admin, student all mark it
   assert.ok(!/cancelledFixedOccurrenceKeys/.test(src));
-  const marks = src.match(/cancelledReason\(\s*cancelledIndex,/g) || [];
-  assert.ok(marks.length >= 4, "expected 4 builders to use the index, got " + marks.length);
+  assert.equal((src.match(/ matchDay\(selectedDate,/g) || []).length, 3, "admin, teacher, student and parent");
+  assert.equal((src.match(/slotFields\(match\)/g) || []).length, 3);
   // students/parents: /sessions/student skips cancelled → fetched separately
   assert.ok(src.includes('params: { startDate, endDate, status: "cancelled" }'));
-  assert.ok(src.includes("cancelled: cancelledIndex,"));
+  assert.ok(src.includes("[...sessions, ...weekCancelledSessions]"));
 });
 
 test("views show the label; teacher cannot open attendance on a cancelled slot", () => {
   assert.ok(read("components/schedule/SessionStatusBadge.tsx").includes("cancelledSlotLabel(reason)"));
-  assert.ok(read("components/schedule/StudentScheduleView.tsx").includes("cancelledSlotLabel(item.cancelReason)"));
+  for (const f of ["app/(tabs)/schedule.tsx", "components/schedule/StudentScheduleView.tsx", "components/schedule/TeacherScheduleView.tsx"])
+    assert.ok(read(f).includes("<LeaveReason item={item} />"), f);
   const t = read("components/schedule/TeacherScheduleView.tsx");
   assert.ok(t.includes("const isOff = !!item.isCancelledSlot;"));
   assert.ok(t.includes("if (!isOff) onOpenAttendance(item);"));

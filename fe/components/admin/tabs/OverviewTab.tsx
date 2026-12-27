@@ -172,25 +172,36 @@ export default function OverviewTab({
             </div>
           </div>
           <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={dashboardData?.studentsBySubject || []}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={100}
-                  innerRadius={60}
-                  label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                >
-                  {(dashboardData?.studentsBySubject || []).map((_: any, idx: number) => (
-                    <Cell key={idx} fill={pieColors[idx % pieColors.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
+            <div
+              className="h-full"
+              role="img"
+              aria-label={(dashboardData?.studentsBySubject || [])
+                .map((item: any) => `${item.name}: ${item.value} học sinh`)
+                .join(", ")}
+            >
+              <div className="h-full" aria-hidden="true">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart accessibilityLayer={false}>
+                    <Pie
+                      rootTabIndex={-1}
+                      data={dashboardData?.studentsBySubject || []}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      outerRadius={100}
+                      innerRadius={60}
+                      label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                    >
+                      {(dashboardData?.studentsBySubject || []).map((_: any, idx: number) => (
+                        <Cell key={idx} fill={pieColors[idx % pieColors.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
           </div>
         </Card>
       </div>

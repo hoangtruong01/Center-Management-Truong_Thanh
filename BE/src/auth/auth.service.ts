@@ -383,7 +383,7 @@ export class AuthService {
    */
   async forgotPassword(email: string) {
     const user = await this.usersService.findByEmail(email);
-    if (user) {
+    if (user && !user.archivedAt) {
       await this.approvalsService.createPasswordResetRequest(
         user._id.toString(),
         email,

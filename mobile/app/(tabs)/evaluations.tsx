@@ -16,6 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useUiStore } from "@/lib/stores/ui-store";
 import { formatDateVN } from "@/lib/format/date";
+import { decimalText } from "@/lib/format/numbers";
 import { useAuthStore } from "@/lib/stores";
 import {
   useFeedbackStore,
@@ -323,7 +324,7 @@ export default function EvaluationsScreen() {
                               isDark && styles.textDark,
                             ]}
                           >
-                            {value.toFixed(1)}
+                            {decimalText(value, 1)}
                           </Text>
                         </View>
                         <View style={styles.progressBarBg}>

@@ -57,6 +57,7 @@ import {
   formatScore,
   gradeBand,
 } from "@/lib/home/overview";
+import { monthRange } from "@/lib/schedule/week-marks";
 import { childLinkText } from "@/lib/children/link-status";
 import {
   childrenSuffix,
@@ -626,7 +627,7 @@ export default function HomeScreen() {
     fetchChildrenRequests,
   } = usePaymentRequestsStore();
   const { myIncidents, fetchMyIncidents } = useIncidentsStore();
-  const { sessions, fetchMySessions } = useScheduleStore();
+  const { sessions, fetchTeacherSchedule } = useScheduleStore();
   const { myRatings, fetchMyRatings } = useFeedbackStore();
   const {
     children,
@@ -849,7 +850,9 @@ export default function HomeScreen() {
     } else if (role === "teacher") {
       loadAbsenceAlerts();
       await fetchClasses();
-      await fetchMySessions();
+      // Whole month: /sessions/my-sessions only goes back 7 days
+      const month = monthRange();
+      if (user?._id) await fetchTeacherSchedule(user._id, month.startDate, month.endDate);
       await fetchMyRatings();
       await fetchMyIncidents();
       await fetchMyPayouts();
@@ -1228,7 +1231,7 @@ export default function HomeScreen() {
                   </View>
                   <View style={styles.childStatItem}>
                     <Text style={styles.childStatValue}>
-                      {averageScore || "-"}
+                      {formatScore(gradesData.length > 0 ? averageScore : null)}
                     </Text>
                     <Text style={styles.childStatLabel}>Điểm TB</Text>
                   </View>
@@ -1367,7 +1370,7 @@ export default function HomeScreen() {
                       ]}
                     />
                   </View>
-                  <Text style={styles.progressValue}>{averageScore}/10</Text>
+                  <Text style={styles.progressValue}>{formatScore(averageScore)}/10</Text>
                 </View>
 
                 {/* Xếp hạng tổng */}
@@ -1418,7 +1421,7 @@ export default function HomeScreen() {
                       />
                     </View>
                     <Text style={styles.progressValue}>
-                      {subject.average}/10
+                      {formatScore(subject.average)}/10
                     </Text>
                   </View>
                 ))}
@@ -1443,7 +1446,7 @@ export default function HomeScreen() {
                   <Text style={styles.teacherStatValue}>
                     {countTaughtSessions(sessions)}
                   </Text>
-                  <Text style={styles.teacherStatLabel}>Buổi đã dạy</Text>
+                  <Text style={styles.teacherStatLabel}>Đã dạy tháng này</Text>
                 </View>
                 <View style={styles.teacherStatItem}>
                   <LinearGradient
@@ -1463,9 +1466,7 @@ export default function HomeScreen() {
                     <Ionicons name="star" size={18} color="#FFFFFF" />
                   </LinearGradient>
                   <Text style={styles.teacherStatValue}>
-                    {myRatings?.stats?.averageRating
-                      ? myRatings.stats.averageRating.toFixed(1)
-                      : "—"}
+                    {formatRating(myRatings?.stats?.averageRating)}
                   </Text>
                   <Text style={styles.teacherStatLabel}>Đánh giá</Text>
                 </View>
@@ -1501,7 +1502,7 @@ export default function HomeScreen() {
                       ]}
                     />
                   </View>
-                  <Text style={styles.progressValue}>{averageScore}/10</Text>
+                  <Text style={styles.progressValue}>{formatScore(averageScore)}/10</Text>
                 </View>
 
                 {/* Xếp hạng tổng */}
@@ -1552,7 +1553,7 @@ export default function HomeScreen() {
                       />
                     </View>
                     <Text style={styles.progressValue}>
-                      {subject.average}/10
+                      {formatScore(subject.average)}/10
                     </Text>
                   </View>
                 ))}

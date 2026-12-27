@@ -11,7 +11,7 @@ import { SessionStatus } from './create-session.dto';
 
 export class UpdateSessionDto extends PartialType(CreateSessionDto) {
   @IsOptional()
-  @IsEnum(SessionStatus)
+  @IsEnum(SessionStatus, { message: 'Trạng thái buổi học không hợp lệ' })
   status?: SessionStatus;
 
   @IsOptional()

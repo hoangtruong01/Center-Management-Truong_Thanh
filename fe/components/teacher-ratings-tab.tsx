@@ -68,7 +68,7 @@ export default function TeacherRatingsTab() {
   };
 
   const getRatingColor = (rating: number | null): string => {
-    if (rating === null) return "text-gray-400";
+    if (rating === null) return "text-gray-500";
     if (rating >= 4.5) return "text-green-600";
     if (rating >= 4) return "text-blue-600";
     if (rating >= 3) return "text-yellow-600";
@@ -103,7 +103,7 @@ export default function TeacherRatingsTab() {
           <h3 className="text-lg font-medium text-gray-600 mb-2">
             Chưa có đánh giá
           </h3>
-          <p className="text-gray-400">
+          <p className="text-gray-500">
             Bạn sẽ nhận được đánh giá từ học sinh sau khi kết thúc đợt đánh giá.
           </p>
         </CardContent>

@@ -8,3 +8,7 @@
  */
 process.env.MONGODB_URI =
   'mongodb://127.0.0.1:9/e2e-phai-dung-mongodb-memory-server';
+
+// Cron quét điểm danh chạy mỗi 15 phút theo đồng hồ thật, chen vào giữa test thì kết quả sai.
+// Test cần cron thì tự bỏ biến này.
+process.env.DISABLE_CRON = 'true';

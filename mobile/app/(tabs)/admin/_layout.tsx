@@ -1,8 +1,8 @@
 import { Redirect, Stack } from "expo-router";
 import { TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
 import { useAuthStore } from "@/lib/stores";
+import { goBack } from "@/lib/navigation/go-back";
 
 export default function AdminLayout() {
   const role = useAuthStore((s) => s.user?.role);
@@ -15,7 +15,7 @@ export default function AdminLayout() {
 
   const BackButton = () => (
     <TouchableOpacity
-      onPress={() => router.replace("/(tabs)/admin")}
+      onPress={() => goBack("/(tabs)/admin")}
       style={{ marginLeft: 8, padding: 8 }}
       accessibilityRole="button"
       accessibilityLabel="Quay lại"
@@ -50,6 +50,14 @@ export default function AdminLayout() {
         options={{
           headerShown: true,
           title: "Quản lý tài khoản",
+          headerLeft: () => <BackButton />,
+        }}
+      />
+      <Stack.Screen
+        name="requests"
+        options={{
+          headerShown: true,
+          title: "Yêu cầu cần xử lý",
           headerLeft: () => <BackButton />,
         }}
       />

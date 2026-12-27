@@ -152,7 +152,7 @@ interface FinanceState {
   clearError: () => void;
 }
 
-export const useFinanceStore = create<FinanceState>((set) => ({
+export const useFinanceStore = create<FinanceState>((set, get) => ({
   dashboard: null,
   expenses: [],
   classHealth: [],
@@ -280,9 +280,6 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     set({ isLoading: true, error: null });
     try {
       await api.post(`/admin/finance/payroll/confirm/${payoutId}`);
-      // Refresh after confirmation
-      const response = await api.get("/admin/finance/payroll/my-payouts");
-      set({ myPayouts: response.data || [], isLoading: false });
     } catch (error: any) {
       set({
         isLoading: false,
@@ -290,6 +287,8 @@ export const useFinanceStore = create<FinanceState>((set) => ({
       });
       throw error;
     }
+    // Confirmed: a failed reload must not be reported as a failed confirmation
+    await get().fetchMyPayouts();
   },
 
   deleteExpense: async (id) => {

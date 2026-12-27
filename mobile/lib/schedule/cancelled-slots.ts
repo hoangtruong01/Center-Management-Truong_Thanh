@@ -1,10 +1,7 @@
 /**
- * Fixed timetable slots come from class.schedule (weekly), not from Session
- * documents. When a Session for that class, day and start time is cancelled
- * (admin cancel, "huỷ + học bù", later "Nghỉ buổi này"), the fixed slot must
- * show "Nghỉ · <lý do>" instead of looking like a normal lesson.
- * Match: classId + local date + start time (HH:MM). End time and room are not
- * compared (a moved room or shortened slot is still the same lesson).
+ * Cancelled lessons on the timetable: "Nghỉ · <lý do>" label, class + day +
+ * start time keys, and the week cache of cancelled sessions for students and
+ * parents. Pairing a cancelled session with its weekly slot: match-slots.ts.
  */
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -24,52 +21,10 @@ export function slotKey(classId: string, date: Date, startTime: string): string 
   return `${classId}|${localDateKey(date)}|${normalizeHHMM(startTime)}`;
 }
 
-const refId = (v: any): string =>
-  v && typeof v === "object" ? String(v._id ?? "") : v ? String(v) : "";
-
-export interface SessionLike {
-  _id?: unknown;
-  classId?: unknown;
-  startTime?: string;
-  status?: string | null;
-  cancelReason?: string | null;
-}
-
-/** slotKey → reason ("" when none) for every cancelled session with a class. */
-export function cancelledSlotIndex(sessions: SessionLike[] | undefined | null): Map<string, string> {
-  const index = new Map<string, string>();
-  for (const s of sessions ?? []) {
-    if (String(s?.status ?? "").toLowerCase() !== "cancelled") continue;
-    const classId = refId(s.classId);
-    const start = s.startTime ? new Date(s.startTime) : null;
-    if (!classId || !start || Number.isNaN(start.getTime())) continue;
-    const key = slotKey(classId, start, `${start.getHours()}:${start.getMinutes()}`);
-    index.set(key, (s.cancelReason ?? "").trim());
-  }
-  return index;
-}
-
-/** Reason when the slot is cancelled ("" = cancelled without reason), else undefined. */
-export function cancelledReason(
-  index: Map<string, string>,
-  classId: string,
-  date: Date,
-  startTime: string,
-): string | undefined {
-  return index.get(slotKey(classId, date, startTime));
-}
-
 /** "Nghỉ · Nghỉ lễ" or "Nghỉ". */
 export function cancelledSlotLabel(reason?: string | null): string {
   const r = (reason ?? "").trim();
   return r ? `Nghỉ · ${r}` : "Nghỉ";
-}
-
-/** Fields a fixed slot gets when its lesson is cancelled. */
-export function cancelledSlotFields(reason: string | undefined) {
-  return reason === undefined
-    ? {}
-    : { sessionStatus: "cancelled", isCancelledSlot: true, cancelReason: reason };
 }
 
 // ---- loading cancelled sessions for students / parents ----------------------
@@ -107,18 +62,4 @@ export async function loadCancelledSessions(
   } catch {
     return cache.get(key) ?? previous;
   }
-}
-
-/** slotKey → id of the cancelled session (for "Khôi phục buổi"). */
-export function cancelledSessionIdIndex(sessions: SessionLike[] | undefined | null): Map<string, string> {
-  const index = new Map<string, string>();
-  for (const s of sessions ?? []) {
-    if (String(s?.status ?? "").toLowerCase() !== "cancelled") continue;
-    const id = refId(s._id);
-    const classId = refId(s.classId);
-    const start = s.startTime ? new Date(s.startTime) : null;
-    if (!id || !classId || !start || Number.isNaN(start.getTime())) continue;
-    index.set(slotKey(classId, start, `${start.getHours()}:${start.getMinutes()}`), id);
-  }
-  return index;
 }

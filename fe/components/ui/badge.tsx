@@ -1,5 +1,5 @@
 import * as React from "react";
-import clsx from "clsx";
+import { cn } from "@/lib/utils";
 
 type BadgeProps = React.HTMLAttributes<HTMLSpanElement> & {
   variant?: "default" | "info" | "success" | "warning" | "destructive" | "outline";
@@ -20,7 +20,7 @@ export function Badge({
   };
   return (
     <span
-      className={clsx(
+      className={cn(
         "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold",
         styles[variant],
         className

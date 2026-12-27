@@ -107,7 +107,6 @@ interface ClassesState {
   fetchClasses: (branchId?: string, studentId?: string) => Promise<void>;
   fetchClassById: (id: string) => Promise<void>;
   createClass: (data: CreateClassData) => Promise<Class>;
-  deleteClass: (id: string) => Promise<void>;
   checkStudentScheduleConflicts: (
     classId: string,
     studentId: string,
@@ -236,23 +235,6 @@ export const useClassesStore = create<ClassesState>((set, get) => ({
       return newClass;
     } catch (error: any) {
       const errorMessage = translateErrorMessage(error, "Lỗi khi tạo lớp học");
-      set({ error: errorMessage, isLoading: false });
-      throw new Error(errorMessage);
-    }
-  },
-
-  deleteClass: async (id: string) => {
-    set({ isLoading: true, error: null });
-    try {
-      await api.delete(`/classes/${id}`);
-      set((state) => ({
-        classes: state.classes.filter((c) => c._id !== id),
-        currentClass:
-          state.currentClass?._id === id ? null : state.currentClass,
-        isLoading: false,
-      }));
-    } catch (error: any) {
-      const errorMessage = translateErrorMessage(error, "Lỗi khi xóa lớp học");
       set({ error: errorMessage, isLoading: false });
       throw new Error(errorMessage);
     }

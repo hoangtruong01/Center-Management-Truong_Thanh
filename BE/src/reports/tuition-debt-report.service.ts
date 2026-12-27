@@ -16,6 +16,7 @@ import {
   ClassPaymentRequestDocument,
   ClassPaymentRequestStatus,
 } from '../payment-requests/schemas/class-payment-request.schema';
+import { isOverdueDebt, UNPAID_STATUSES } from '../payment-requests/overdue-debt';
 import { branchIdVariants } from '../utils/branch-id';
 import { addDaysToDateKey, vnDateKey, vnDateTime } from '../utils/vn-time';
 import {
@@ -46,11 +47,6 @@ const STATUS_LABEL: Record<TuitionDebtStatusFilter, string> = {
   overdue: 'Quá hạn',
   paid: 'Đã đóng',
 };
-
-const UNPAID = [
-  StudentPaymentRequestStatus.PENDING,
-  StudentPaymentRequestStatus.OVERDUE,
-];
 
 const UNKNOWN_BRANCH = '(Chưa gán cơ sở)';
 const OVERDUE_FILL = 'FFFDE2E2';
@@ -178,7 +174,7 @@ export class TuitionDebtReportService {
 
     const filter: Record<string, unknown> = {};
     if (status === 'paid') filter.status = StudentPaymentRequestStatus.PAID;
-    else if (status === 'unpaid' || status === 'overdue') filter.status = { $in: UNPAID };
+    else if (status === 'unpaid' || status === 'overdue') filter.status = { $in: UNPAID_STATUSES };
     else filter.status = { $ne: StudentPaymentRequestStatus.CANCELLED };
     if (cancelledParents.length) filter.classPaymentRequestId = { $nin: cancelledParents };
     if (classScope) filter.classId = { $in: classScope };
@@ -236,11 +232,6 @@ export class TuitionDebtReportService {
     );
 
     // ----- Tính số liệu -----
-    const isOverdue = (i: ItemLite) =>
-      i.status !== StudentPaymentRequestStatus.PAID &&
-      !!i.dueDate &&
-      vnDateKey(i.dueDate) < todayKey;
-
     const groups = new Map<string, ClassGroup>();
     const rows = items.map((i) => {
       const key = i.classId.toString();
@@ -256,7 +247,7 @@ export class TuitionDebtReportService {
       groups.set(key, g);
       const amount = i.finalAmount ?? 0;
       const sid = i.studentId.toString();
-      const overdue = isOverdue(i);
+      const overdue = isOverdueDebt(i, now);
       g.due += amount;
       g.students.add(sid);
       if (i.status === StudentPaymentRequestStatus.PAID) g.paid += amount;

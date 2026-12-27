@@ -1,5 +1,5 @@
 import * as React from "react";
-import clsx from "clsx";
+import { cn } from "@/lib/utils";
 
 // Table
 interface TableProps extends React.HTMLAttributes<HTMLTableElement> {}
@@ -8,7 +8,7 @@ export function Table({ className, ...props }: TableProps) {
   return (
     <div className="relative w-full overflow-auto">
       <table
-        className={clsx("w-full caption-bottom text-sm", className)}
+        className={cn("w-full caption-bottom text-sm", className)}
         {...props}
       />
     </div>
@@ -19,7 +19,7 @@ export function Table({ className, ...props }: TableProps) {
 interface TableHeaderProps extends React.HTMLAttributes<HTMLTableSectionElement> {}
 
 export function TableHeader({ className, ...props }: TableHeaderProps) {
-  return <thead className={clsx("[&_tr]:border-b", className)} {...props} />;
+  return <thead className={cn("[&_tr]:border-b", className)} {...props} />;
 }
 
 // TableBody
@@ -28,7 +28,7 @@ interface TableBodyProps extends React.HTMLAttributes<HTMLTableSectionElement> {
 export function TableBody({ className, ...props }: TableBodyProps) {
   return (
     <tbody
-      className={clsx("[&_tr:last-child]:border-0", className)}
+      className={cn("[&_tr:last-child]:border-0", className)}
       {...props}
     />
   );
@@ -40,7 +40,7 @@ interface TableFooterProps extends React.HTMLAttributes<HTMLTableSectionElement>
 export function TableFooter({ className, ...props }: TableFooterProps) {
   return (
     <tfoot
-      className={clsx(
+      className={cn(
         "border-t bg-gray-100/50 font-medium [&>tr]:last:border-b-0",
         className,
       )}
@@ -55,7 +55,7 @@ interface TableRowProps extends React.HTMLAttributes<HTMLTableRowElement> {}
 export function TableRow({ className, ...props }: TableRowProps) {
   return (
     <tr
-      className={clsx(
+      className={cn(
         "border-b transition-colors hover:bg-gray-100/50 data-[state=selected]:bg-gray-100",
         className,
       )}
@@ -70,7 +70,7 @@ interface TableHeadProps extends React.ThHTMLAttributes<HTMLTableCellElement> {}
 export function TableHead({ className, ...props }: TableHeadProps) {
   return (
     <th
-      className={clsx(
+      className={cn(
         "h-12 px-4 text-left align-middle font-medium text-gray-500 [&:has([role=checkbox])]:pr-0",
         className,
       )}
@@ -85,7 +85,7 @@ interface TableCellProps extends React.TdHTMLAttributes<HTMLTableCellElement> {}
 export function TableCell({ className, ...props }: TableCellProps) {
   return (
     <td
-      className={clsx(
+      className={cn(
         "p-4 align-middle [&:has([role=checkbox])]:pr-0",
         className,
       )}
@@ -100,7 +100,7 @@ interface TableCaptionProps extends React.HTMLAttributes<HTMLTableCaptionElement
 export function TableCaption({ className, ...props }: TableCaptionProps) {
   return (
     <caption
-      className={clsx("mt-4 text-sm text-gray-500", className)}
+      className={cn("mt-4 text-sm text-gray-500", className)}
       {...props}
     />
   );

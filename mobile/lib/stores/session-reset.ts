@@ -11,10 +11,12 @@ import { useLeaderboardStore } from "./leaderboard-store";
 import { useNotificationsStore } from "./notifications-store";
 import { usePaymentRequestsStore } from "./payment-requests-store";
 import { usePaymentsStore } from "./payments-store";
+import { useRequestsStore } from "./requests-store";
 import { useScheduleStore } from "./schedule-store";
 import { useSessionsStore } from "./sessions-store";
 import { useUsersStore } from "./users-store";
 import { useOfflineAttendanceStore } from "../offline/attendance-queue";
+import { clearSavedCopies } from "../offline/saved-copy-status";
 import { usePendingPaymentsStore } from "../payments/pending-payments";
 
 type AnyStore = UseBoundStore<StoreApi<any>>;
@@ -55,6 +57,7 @@ export function resetSessionStores() {
     useNotificationsStore,
     usePaymentRequestsStore,
     usePaymentsStore,
+    useRequestsStore,
     useScheduleStore,
     useSessionsStore,
     useUsersStore,
@@ -67,6 +70,9 @@ export function resetSessionStores() {
       console.error("[session-reset] store reset failed", e);
     }
   }
+
+  // Copies of the timetable, fees and grades kept for offline reading
+  void clearSavedCopies();
 
   useOfflineAttendanceStore.getState().unload();
   // Pending PayOS ids stay on disk for that account, checked after next login

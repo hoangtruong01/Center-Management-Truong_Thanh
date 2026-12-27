@@ -11,6 +11,8 @@ export interface ChildInfo {
   studentCode?: string;
   dateOfBirth?: string;
   avatarUrl?: string;
+  /** Con đã lưu trữ: PH vẫn xem được lịch sử. */
+  archivedAt?: string;
 }
 
 export interface ChildClassInfo {
@@ -36,6 +38,12 @@ export interface ChildSession {
   date: string;
   startTime: string;
   endTime: string;
+  /** regular = buổi thường, makeup = học bù, exam = kiểm tra. */
+  type?: "regular" | "makeup" | "exam";
+  title?: string;
+  room?: string;
+  teacherId?: string | { _id: string; name: string };
+  cancelReason?: string;
   topic?: string;
   /** Trạng thái buổi ở BE. Store đã bỏ buổi "pending" nên thực tế chỉ còn approved/cancelled. */
   status: "pending" | "approved" | "cancelled";
@@ -60,9 +68,13 @@ export interface ChildGrade {
 }
 
 export interface ParentDashboardData {
+  /** Con đang xem. */
   child: ChildInfo | null;
+  /** Mọi con đã liên kết (admin gán hoặc khớp email). */
+  children: ChildInfo[];
   classes: ChildClassInfo[];
-  upcomingSessions: ChildSession[];
+  /** Mọi buổi đã duyệt hoặc đã huỷ (không gồm pending) của các lớp con đang học. */
+  scheduleSessions: ChildSession[];
   recentGrades: ChildGrade[];
   attendanceRecords: Array<{
     _id: string;
@@ -86,7 +98,7 @@ interface ParentDashboardState {
 }
 
 interface ParentDashboardActions {
-  fetchDashboardData: (parentId: string, childEmail?: string) => Promise<void>;
+  fetchDashboardData: (parentId: string) => Promise<void>;
   clearError: () => void;
 }
 
@@ -97,45 +109,31 @@ export const useParentDashboardStore = create<
   isLoading: false,
   error: null,
 
-  fetchDashboardData: async (parentId: string, childEmail?: string) => {
+  fetchDashboardData: async (parentId: string) => {
     set({ isLoading: true, error: null });
 
     try {
-      // First, get the child info
-      let childId: string | null = null;
-      let childInfo: ChildInfo | null = null;
-
-      if (childEmail) {
-        // If childEmail is provided, find the child using new endpoint
-        try {
-          const childRes = await api.get("/users/child-by-email", {
-            params: { email: childEmail },
-          });
-          if (childRes.data) {
-            const child = childRes.data;
-            childId = child._id;
-            childInfo = {
-              _id: child._id,
-              name: child.name,
-              email: child.email,
-              phone: child.phone,
-              studentCode: child.studentCode,
-              dateOfBirth: child.dateOfBirth,
-              avatarUrl: child.avatarUrl,
-            };
-          }
-        } catch (e) {
-          logError("Error fetching child info:", e);
-        }
+      let children: ChildInfo[];
+      try {
+        const res = await api.get<ChildInfo[]>(`/users/parent/${parentId}/children`);
+        children = res.data;
+      } catch (e) {
+        logError("Không tải được danh sách con:", e);
+        set({ data: null, isLoading: false, error: "Không tải được thông tin con. Vui lòng tải lại trang." });
+        return;
       }
 
-      if (!childId) {
+      // Chưa có ô chọn con: xem con đầu tiên còn học.
+      const child = children.find((c) => !c.archivedAt) ?? children[0] ?? null;
+
+      if (!child) {
         // No child found
         set({
           data: {
             child: null,
+            children: [],
             classes: [],
-            upcomingSessions: [],
+            scheduleSessions: [],
             recentGrades: [],
             attendanceRecords: [],
             attendanceStats: EMPTY_ATTENDANCE_STATS,
@@ -144,6 +142,8 @@ export const useParentDashboardStore = create<
         });
         return;
       }
+
+      const childId = child._id;
 
       // Fetch data for the child (similar to student dashboard)
       const [
@@ -193,7 +193,7 @@ export const useParentDashboardStore = create<
         logError("Error fetching attendance records:", e);
       }
 
-      const upcomingSessions = sessionsRaw.map((s: any) => {
+      const scheduleSessions = sessionsRaw.map((s: any) => {
         // Try to find attendance by sessionId first
         let attendanceRecord = attendanceRecords.find(
           (r: any) => r.sessionId === s._id || r.sessionId?._id === s._id,
@@ -226,6 +226,11 @@ export const useParentDashboardStore = create<
           date: s.date || s.startTime,
           startTime: s.startTime,
           endTime: s.endTime,
+          type: s.type,
+          title: s.title,
+          room: s.room,
+          teacherId: s.teacherId,
+          cancelReason: s.cancelReason,
           topic: s.topic,
           status: s.status,
           attendanceStatus: attendanceRecord?.status || null,
@@ -325,7 +330,8 @@ export const useParentDashboardStore = create<
 
       set({
         data: {
-          child: childInfo,
+          child,
+          children,
           classes: classes.map((c: any) => ({
             _id: c._id,
             name: c.name,
@@ -337,7 +343,7 @@ export const useParentDashboardStore = create<
             studentCount: c.studentIds?.length || 0,
             status: c.status || "active",
           })),
-          upcomingSessions,
+          scheduleSessions,
           recentGrades,
           attendanceRecords,
           attendanceStats,

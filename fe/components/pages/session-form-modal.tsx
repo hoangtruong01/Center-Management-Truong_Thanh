@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import ArchiveDialog from "@/components/admin/archive-dialog";
 import {
   useScheduleStore,
   Session,
@@ -10,6 +11,7 @@ import {
   CreateSessionData,
   UpdateSessionData,
   sessionErrorMessage,
+  sessionDisplayName,
   type StudentConflicts,
 } from "@/lib/stores/schedule-store";
 import StudentConflictList from "./student-conflict-list";
@@ -19,11 +21,15 @@ import { SUBJECT_LIST } from "@/lib/constants/subjects";
 import { toast } from "react-toastify";
 import { toLocalDateString } from "@/lib/date";
 import { logError } from "@/lib/log";
+import { toHHMM } from "@/lib/schedule/match-slots";
+import { sessionHoursErrors } from "@/lib/schedule/session-hours";
 
 interface SessionFormModalProps {
   session: Session | null;
   classes: Class[];
   branches?: Branch[];
+  /** Đã lưu: tải lại lịch, vì dời buổi có thể làm ô cũ thành buổi nghỉ. */
+  onSaved?: () => void;
   onClose: () => void;
 }
 
@@ -31,6 +37,7 @@ export default function SessionFormModal({
   session,
   classes: initialClasses,
   branches: initialBranches = [],
+  onSaved,
   onClose,
 }: SessionFormModalProps) {
   const {
@@ -48,6 +55,7 @@ export default function SessionFormModal({
   // Local state for data
   const [localBranches, setLocalBranches] = useState<Branch[]>(initialBranches);
   const [isLoadingData, setIsLoadingData] = useState(false);
+  const [showRemoveDialog, setShowRemoveDialog] = useState(false);
 
   // Fetch fresh data when modal opens
   useEffect(() => {
@@ -138,6 +146,9 @@ export default function SessionFormModal({
   const selectedClass = useMemo(() => {
     return classes.find((c) => c._id === formData.classId) || null;
   }, [classes, formData.classId]);
+
+  // Buổi cũ không có type cũng là buổi thường (như lib/schedule/match-slots.ts).
+  const isRegular = !!session && (session.type ?? SessionType.Regular) === SessionType.Regular;
 
   // Buổi đã điền form (lần đầu mở). Danh sách lớp tải xong sau đó chỉ được điền ô còn trống.
   const filledForRef = useRef<string | null>(null);
@@ -337,7 +348,7 @@ export default function SessionFormModal({
     if (!formData.classId) {
       newErrors.classId = "Vui lòng chọn lớp";
     }
-    if (!formData.title.trim()) {
+    if (!isRegular && !formData.title.trim()) {
       newErrors.title = "Vui lòng nhập tiêu đề buổi học";
     }
     if (!formData.date) {
@@ -361,31 +372,16 @@ export default function SessionFormModal({
       }
     }
 
-    const parseMinutes = (time: string) => {
-      const [h, m] = time.split(":").map(Number);
-      return h * 60 + m;
-    };
-    const MIN_START_MINUTES = 7 * 60;
-    const MAX_END_MINUTES = 20 * 60;
-
-    if (!newErrors.startTime && formData.startTime) {
-      const startMinutes = parseMinutes(formData.startTime);
-      if (startMinutes < MIN_START_MINUTES) {
-        newErrors.startTime = "Giờ bắt đầu phải từ 07:00 trở đi";
-      }
-      if (startMinutes > MAX_END_MINUTES) {
-        newErrors.startTime = "Giờ bắt đầu không được sau 20:00";
-      }
-    }
-
-    if (!newErrors.endTime && formData.endTime) {
-      const endMinutes = parseMinutes(formData.endTime);
-      if (endMinutes > MAX_END_MINUTES) {
-        newErrors.endTime = "Giờ kết thúc phải trước hoặc bằng 20:00";
-      }
-      if (endMinutes < MIN_START_MINUTES) {
-        newErrors.endTime = "Giờ kết thúc không được trước 07:00";
-      }
+    // Sửa buổi mà giữ nguyên giờ thì không xét khung giờ: lớp có lịch cố định ngoài khung
+    // vẫn đổi được phòng, ngày.
+    const keepsTimes =
+      !!session &&
+      formData.startTime === toHHMM(new Date(session.startTime)) &&
+      formData.endTime === toHHMM(new Date(session.endTime));
+    if (!keepsTimes) {
+      const hours = sessionHoursErrors(formData.startTime, formData.endTime);
+      if (hours.startTime) newErrors.startTime ??= hours.startTime;
+      if (hours.endTime) newErrors.endTime ??= hours.endTime;
     }
 
     setErrors(newErrors);
@@ -408,11 +404,12 @@ export default function SessionFormModal({
           classId: formData.classId || undefined,
           teacherId: formData.teacherId || undefined,
           subject: formData.subject || undefined,
-          title: formData.title || undefined,
+          // Buổi thường được để trống tiêu đề: gửi "" để xoá tiêu đề cũ.
+          title: isRegular ? formData.title.trim() : formData.title || undefined,
           room: formData.room || undefined,
           startTime: startDateTime.toISOString(),
           endTime: endDateTime.toISOString(),
-          type: formData.type,
+          type: isRegular ? undefined : formData.type,
           note: formData.note || undefined,
         };
         await updateSession(session._id, updateData);
@@ -439,6 +436,7 @@ export default function SessionFormModal({
 
       // Buổi học bù đã duyệt: server tự báo HS và PH (không gọi notify-makeup để tránh báo hai lần).
       toast.success(session ? "Cập nhật thành công" : "Tạo buổi học thành công");
+      onSaved?.();
       onClose();
     } catch (error) {
       logError("Error saving session:", error);
@@ -573,11 +571,12 @@ export default function SessionFormModal({
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Cơ sở <span className="text-red-500">*</span>
-              <span className="text-xs text-gray-400 ml-2">
+              <span className="text-xs text-gray-500 ml-2">
                 ({branches.length} cơ sở)
               </span>
             </label>
             <select
+              aria-label="Cơ sở"
               name="branchId"
               value={formData.branchId}
               onChange={handleChange}
@@ -606,6 +605,7 @@ export default function SessionFormModal({
               Môn học <span className="text-red-500">*</span>
             </label>
             <select
+              aria-label="Môn học"
               name="subject"
               value={formData.subject}
               onChange={handleChange}
@@ -634,11 +634,12 @@ export default function SessionFormModal({
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Khối lớp
-              <span className="text-xs text-gray-400 ml-2">
+              <span className="text-xs text-gray-500 ml-2">
                 (lọc theo khối)
               </span>
             </label>
             <select
+              aria-label="Khối"
               name="grade"
               value={formData.grade}
               onChange={handleChange}
@@ -662,11 +663,12 @@ export default function SessionFormModal({
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Lớp học <span className="text-red-500">*</span>
-              <span className="text-xs text-gray-400 ml-2">
+              <span className="text-xs text-gray-500 ml-2">
                 ({filteredClasses.length} lớp phù hợp)
               </span>
             </label>
             <select
+              aria-label="Lớp học"
               name="classId"
               value={formData.classId}
               onChange={handleChange}
@@ -728,7 +730,7 @@ export default function SessionFormModal({
           {/* Title */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Tiêu đề buổi học <span className="text-red-500">*</span>
+              Tiêu đề buổi học {!isRegular && <span className="text-red-500">*</span>}
             </label>
             <Input
               type="text"
@@ -819,17 +821,21 @@ export default function SessionFormModal({
               Loại buổi học
             </label>
             <select
+              aria-label="Loại buổi học"
               name="type"
-              value={formData.type}
+              value={isRegular ? SessionType.Regular : formData.type}
               onChange={handleChange}
-              className="nice-select w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              disabled={isRegular}
+              className="nice-select w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
             >
+              {isRegular && <option value={SessionType.Regular}>Buổi thường</option>}
               <option value={SessionType.Makeup}>🔄 Học bù</option>
               <option value={SessionType.Exam}>📝 Kiểm tra</option>
             </select>
             <p className="text-xs text-gray-500 mt-1">
-              Chỉ tạo buổi học bất thường tại đây. Buổi học thường được tự động
-              tạo từ lịch học của lớp.
+              {isRegular
+                ? "Không đổi được loại của buổi thường."
+                : "Chỉ tạo buổi học bất thường tại đây. Buổi học thường được tự động tạo từ lịch học của lớp."}
             </p>
           </div>
 
@@ -871,17 +877,7 @@ export default function SessionFormModal({
                 type="button"
                 variant="outline"
                 disabled={isLoading}
-                onClick={async () => {
-                  if (confirm("Bạn có chắc muốn xóa buổi học này?")) {
-                    try {
-                      await deleteSession(session._id);
-                      onClose();
-                    } catch (error) {
-                      logError("Error deleting session:", error);
-                      toast.error(sessionErrorMessage(error, "Không xoá được buổi học"));
-                    }
-                  }
-                }}
+                onClick={() => setShowRemoveDialog(true)}
                 className="rounded-xl border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
               >
                 🗑️ Xóa
@@ -898,6 +894,16 @@ export default function SessionFormModal({
           </div>
         </form>
       </Card>
+      {showRemoveDialog && session && (
+        <ArchiveDialog
+          kind="sessions"
+          id={session._id}
+          name={sessionDisplayName(session)}
+          onRemove={deleteSession}
+          onDone={onClose}
+          onClose={() => setShowRemoveDialog(false)}
+        />
+      )}
     </div>
   );
 }

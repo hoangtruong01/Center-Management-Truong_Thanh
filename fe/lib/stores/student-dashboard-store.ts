@@ -6,13 +6,18 @@ import { logWarn } from "@/lib/log";
 export interface Session {
   _id: string;
   id?: string;
-  classId: string;
-  date: string;
+  classId: string | { _id: string; name: string };
   startTime: string;
   endTime: string;
+  /** regular = buổi thường, makeup = học bù, exam = kiểm tra. */
+  type?: "regular" | "makeup" | "exam";
+  title?: string;
+  room?: string;
   topic?: string;
+  teacherId?: string | { _id: string; name: string };
   /** Trạng thái buổi học ở BE: pending = GV tạo, chờ admin duyệt. */
   status: "pending" | "approved" | "cancelled";
+  cancelReason?: string;
   createdAt?: string;
   // Populated
   class?: {
@@ -39,7 +44,6 @@ export interface StudentDashboardData {
     }>;
     studentCount: number;
   }>;
-  upcomingSessions: Session[];
   /** Mọi buổi đã duyệt hoặc đã huỷ (không gồm pending), dùng cho lịch tuần: buổi huỷ hiện "Nghỉ". */
   scheduleSessions: Session[];
   recentGrades: Array<{
@@ -98,8 +102,6 @@ export const useStudentDashboardStore = create<
             : classesRes.value.data.classes || []
           : [];
 
-      // Process sessions: chỉ buổi đã duyệt, chưa kết thúc, gần nhất trước.
-      // Buổi "pending" (GV tạo, chờ admin duyệt) chưa chắc diễn ra nên không hiện cho HS.
       if (sessionsRes.status === "rejected") {
         logWarn("Không tải được buổi học của học sinh:", sessionsRes.reason);
       }
@@ -109,18 +111,6 @@ export const useStudentDashboardStore = create<
             ? sessionsRes.value.data
             : sessionsRes.value.data.sessions || []
           : [];
-      const nowMs = Date.now();
-      const upcomingSessions = sessionsRaw
-        .filter(
-          (s) =>
-            s.status === "approved" &&
-            new Date(s.endTime).getTime() >= nowMs,
-        )
-        .sort(
-          (a, b) =>
-            new Date(a.startTime).getTime() - new Date(b.startTime).getTime(),
-        )
-        .slice(0, 10);
 
       // Process assessments
       const assessmentsRaw =
@@ -157,7 +147,7 @@ export const useStudentDashboardStore = create<
             studentCount: c.studentIds?.length || 0,
             status: c.status || "active",
           })),
-          upcomingSessions,
+          // Buổi "pending" (GV tạo, chờ admin duyệt) chưa chắc diễn ra nên không hiện cho HS
           scheduleSessions: sessionsRaw.filter((s) => s.status !== "pending"),
           recentGrades,
           attendanceStats,

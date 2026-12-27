@@ -15,6 +15,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useLeaderboardStore } from "@/lib/stores";
 import { useBranchesStore } from "@/lib/stores";
+import { decimalText } from "@/lib/format/numbers";
 
 const { width } = Dimensions.get("window");
 
@@ -109,7 +110,7 @@ export default function LeaderboardScreen() {
         rank: item.rank,
         name: item.studentName,
         className: item.className || `${item.totalGrades} bài kiểm tra`,
-        metric: item.averageScore.toFixed(1),
+        metric: decimalText(item.averageScore, 1),
         detail: "Top Điểm",
         avatar: item.studentName?.charAt(0) || "?",
       }));
@@ -118,7 +119,7 @@ export default function LeaderboardScreen() {
       rank: item.rank,
       name: item.studentName,
       className: `${item.presentCount}/${item.totalSessions} buổi`,
-      metric: `${item.attendanceRate}%`,
+      metric: `${decimalText(item.attendanceRate)}%`,
       detail: `Theo học ${item.daysEnrolled} ngày`,
       avatar: item.studentName?.charAt(0) || "?",
     }));
@@ -464,7 +465,7 @@ export default function LeaderboardScreen() {
                 >
                   <Ionicons name="star" size={24} color="#FFFFFF" />
                   <Text style={styles.statValue}>
-                    {summary.averageScore > 0 ? summary.averageScore.toFixed(1) : "—"}
+                    {summary.averageScore > 0 ? decimalText(summary.averageScore, 1) : "—"}
                   </Text>
                   <Text style={styles.statLabel}>Điểm TB</Text>
                 </LinearGradient>
@@ -476,7 +477,7 @@ export default function LeaderboardScreen() {
                 >
                   <Ionicons name="checkbox" size={24} color="#FFFFFF" />
                   <Text style={styles.statValue}>
-                    {summary.averageAttendanceRate > 0 ? `${summary.averageAttendanceRate}%` : "—"}
+                    {summary.averageAttendanceRate > 0 ? `${decimalText(summary.averageAttendanceRate)}%` : "—"}
                   </Text>
                   <Text style={styles.statLabel}>Chuyên cần</Text>
                 </LinearGradient>

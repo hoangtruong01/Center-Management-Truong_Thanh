@@ -1,13 +1,19 @@
 import {
+  ArrayMaxSize,
   IsArray,
   IsDateString,
+  IsIn,
   IsMongoId,
   IsNumber,
   IsOptional,
   IsString,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { emptyToUndefined } from '../../common/validation';
+
+export const CLASS_STATUSES = ['active', 'inactive', 'completed'] as const;
+export type ClassStatus = (typeof CLASS_STATUSES)[number];
 
 class ScheduleItemDto {
   @IsNumber()
@@ -40,12 +46,14 @@ export class CreateClassDto {
   @IsString()
   description?: string;
 
+  @Transform(emptyToUndefined)
   @IsOptional()
-  @IsString()
+  @IsMongoId({ message: 'Giáo viên không hợp lệ' })
   teacherId?: string;
 
+  @Transform(emptyToUndefined)
   @IsOptional()
-  @IsString()
+  @IsMongoId({ message: 'Cơ sở không hợp lệ' })
   branchId?: string;
 
   @IsOptional()
@@ -60,7 +68,8 @@ export class CreateClassDto {
 
   @IsOptional()
   @IsArray()
-  @IsMongoId({ each: true })
+  @ArrayMaxSize(500, { message: 'Tối đa 500 học sinh mỗi lần' })
+  @IsMongoId({ each: true, message: 'Học sinh không hợp lệ' })
   studentIds?: string[];
 
   @IsOptional()
@@ -71,7 +80,8 @@ export class CreateClassDto {
   @IsDateString()
   endDate?: string;
 
+  @Transform(({ value }: { value: unknown }) => value ?? undefined)
   @IsOptional()
-  @IsString()
-  status?: string;
+  @IsIn(CLASS_STATUSES, { message: 'Trạng thái lớp không hợp lệ' })
+  status?: ClassStatus;
 }

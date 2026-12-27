@@ -1,4 +1,4 @@
-import { errorCode, friendlyError } from "@/lib/errors";
+import { errorCode, firstServerText, friendlyError } from "@/lib/errors";
 
 /**
  * Errors of POST /sessions, /sessions/bulk and PATCH /sessions/:id
@@ -15,6 +15,13 @@ const SESSION_MESSAGES: Record<string, string> = {
 
 export function sessionErrorMessage(error: any, fallback: string): string {
   const code = errorCode(error);
+  if (code === "TEACHER_CONFLICT") {
+    const other = error?.response?.data?.conflicts?.[0]?.className;
+    return other
+      ? `Giáo viên đã có buổi của lớp ${other} vào giờ này.`
+      : // The server hides the other class from a teacher who may not see it.
+        (firstServerText(error) ?? "Giáo viên đã có buổi khác vào giờ này.");
+  }
   if (code && SESSION_MESSAGES[code]) return SESSION_MESSAGES[code];
   if (error?.response?.status === 404) {
     return "Không tìm thấy lớp hoặc buổi học, hoặc bạn không có quyền với lớp này.";

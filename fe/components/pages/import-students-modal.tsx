@@ -30,6 +30,10 @@ interface ImportResponse {
   failed: number;
   results: ImportResult[];
   classId?: string;
+  /** Số học sinh đã vào lớp; BE cũ không trả trường này. */
+  enrolled?: number;
+  /** Có khi tạo được tài khoản nhưng không thêm hết được vào lớp; có thể nhiều dòng. */
+  classError?: string;
 }
 
 /**
@@ -53,6 +57,8 @@ export default function ImportStudentsModal({
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<ImportResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Danh sách lớp tải lại sau khi import, lớp vừa lưu trữ sẽ không còn trong đó.
+  const [importedClassName, setImportedClassName] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Filter classes by selected branch - handle both string and object branchId
@@ -133,6 +139,7 @@ export default function ImportStudentsModal({
       );
 
       setResult(response.data);
+      setImportedClassName(selectedClass?.name ?? "");
       if (response.data.successful > 0) {
         onSuccess?.();
       }
@@ -151,6 +158,11 @@ export default function ImportStudentsModal({
   };
 
   const selectedClass = classes.find((c) => c._id === selectedClassId);
+  const className = importedClassName || selectedClass?.name || "";
+  const notAllEnrolled =
+    !!result &&
+    (!!result.classError ||
+      (result.enrolled !== undefined && result.enrolled < result.successful));
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -186,27 +198,45 @@ export default function ImportStudentsModal({
                 <div className="text-2xl font-bold text-blue-700">
                   {result.total}
                 </div>
-                <div className="text-xs text-blue-600">Tổng</div>
+                <div className="text-xs text-blue-700">Tổng</div>
               </div>
               <div className="p-2 bg-green-100 rounded">
                 <div className="text-2xl font-bold text-green-700">
                   {result.successful}
                 </div>
-                <div className="text-xs text-green-600">Thành công</div>
+                <div className="text-xs text-green-700">Thành công</div>
               </div>
               <div className="p-2 bg-red-100 rounded">
                 <div className="text-2xl font-bold text-red-700">
                   {result.failed}
                 </div>
-                <div className="text-xs text-red-600">Thất bại</div>
+                <div className="text-xs text-red-700">Thất bại</div>
               </div>
             </div>
+
+            {notAllEnrolled && (
+              <div
+                role="alert"
+                className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded text-sm text-amber-800"
+              >
+                <p className="font-medium">
+                  {result.enrolled !== undefined
+                    ? `Đã thêm ${result.enrolled}/${result.successful} học sinh vào lớp ${className}`
+                    : `Chưa thêm hết học sinh vào lớp ${className}`}
+                </p>
+                {result.classError && (
+                  <p className="mt-1 whitespace-pre-line">{result.classError}</p>
+                )}
+              </div>
+            )}
 
             {/* Show success details */}
             {result.results.filter((r) => r.success).length > 0 && (
               <div className="mt-3">
                 <h5 className="text-sm font-medium text-green-700 mb-1">
-                  ✅ Đã thêm vào lớp {selectedClass?.name}:
+                  {notAllEnrolled
+                    ? "✅ Tài khoản đã tạo:"
+                    : `✅ Đã thêm ${result.enrolled ?? result.successful} học sinh vào lớp ${className}:`}
                 </h5>
                 <div className="max-h-32 overflow-y-auto bg-green-50 rounded p-2">
                   {result.results
@@ -234,7 +264,7 @@ export default function ImportStudentsModal({
                     .filter((r) => !r.success)
                     .map((r, idx) => (
                       <div key={idx} className="text-xs text-red-800 py-0.5">
-                        • Dòng {r.row}: {r.error}
+                        • Dòng {r.row}: {r.error?.replace(/^Dòng \d+: /, "")}
                       </div>
                     ))}
                 </div>
@@ -252,6 +282,7 @@ export default function ImportStudentsModal({
                 Cơ sở <span className="text-red-500">*</span>
               </label>
               <select
+                aria-label="Cơ sở"
                 value={selectedBranchId}
                 onChange={(e) => {
                   setSelectedBranchId(e.target.value);
@@ -274,6 +305,7 @@ export default function ImportStudentsModal({
                 Lớp học <span className="text-red-500">*</span>
               </label>
               <select
+                aria-label="Lớp học"
                 value={selectedClassId}
                 onChange={(e) => setSelectedClassId(e.target.value)}
                 disabled={!selectedBranchId}

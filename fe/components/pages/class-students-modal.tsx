@@ -514,7 +514,7 @@ export default function ClassStudentsModal({
           {/* Actions Bar */}
           <div className="flex flex-col sm:flex-row gap-3 mb-4">
             <div className="flex-1 relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">
                 🔍
               </span>
               <Input
@@ -549,7 +549,7 @@ export default function ClassStudentsModal({
                   {/* Search Input for Adding Students */}
                   <div className="mb-3">
                     <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">
                         🔍
                       </span>
                       <Input
@@ -573,6 +573,7 @@ export default function ClassStudentsModal({
                   <div className="flex flex-col sm:flex-row gap-2">
                     <div className="flex-1 min-w-0">
                       <select
+                        aria-label="Chọn học sinh"
                         value={selectedStudentId}
                         onChange={(e) => setSelectedStudentId(e.target.value)}
                         className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 truncate"
@@ -890,6 +891,7 @@ export default function ClassStudentsModal({
                     Chọn lớp đích
                   </label>
                   <select
+                    aria-label="Chọn lớp đích"
                     value={targetClassId}
                     onChange={(e) => setTargetClassId(e.target.value)}
                     className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"

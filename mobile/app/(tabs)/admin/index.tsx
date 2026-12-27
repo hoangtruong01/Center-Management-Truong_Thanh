@@ -25,11 +25,13 @@ import {
   useBranchesStore,
   getUserDisplayName,
   useFinanceStore,
+  useRequestsStore,
 } from "@/lib/stores";
 import { router } from "expo-router";
 import { ADMIN_PAYROLL_ENABLED } from "@/lib/finance/flags";
 import { checkExpenseDate } from "@/lib/finance/expense";
 import ExpenseDateField from "@/components/finance/ExpenseDateField";
+import { RequestsBadge, RequestsHomeCard } from "@/components/approvals/HomeEntry";
 import {
   fetchAdminOverview,
   countText,
@@ -54,6 +56,14 @@ const adminMenuItems = [
     subtitle: "Quản lý lớp học",
     colors: ["#10B981", "#059669"],
     onPress: () => router.push("/(tabs)/classes"),
+  },
+  {
+    id: "requests",
+    icon: "file-tray-full" as const,
+    label: "Yêu cầu",
+    subtitle: "Liên hệ, mật khẩu, đăng ký",
+    colors: ["#F59E0B", "#D97706"],
+    onPress: () => router.push("/(tabs)/admin/requests" as any),
   },
   {
     id: "accounts",
@@ -229,6 +239,7 @@ export default function AdminDashboardScreen() {
         fetchIncidents(),
         fetchBranches(),
         fetchOverviewStats(),
+        useRequestsStore.getState().loadCounts(),
       ]);
     } catch (error) {
       console.error("Error loading admin data:", error);
@@ -431,6 +442,8 @@ export default function AdminDashboardScreen() {
           </View>
         </LinearGradient>
 
+        <RequestsHomeCard />
+
         {/* Overview Stats Cards */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>📊 Tổng quan hệ thống</Text>
@@ -593,6 +606,7 @@ export default function AdminDashboardScreen() {
                 </LinearGradient>
                 <Text style={styles.menuLabel}>{item.label}</Text>
                 <Text style={styles.menuSubtitle}>{item.subtitle}</Text>
+                {item.id === "requests" && <RequestsBadge />}
               </TouchableOpacity>
             ))}
           </View>

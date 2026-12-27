@@ -40,12 +40,19 @@ export class ClassesController {
   findAll(
     @CurrentActor() actor: Actor,
     @Query('studentId') studentId?: string,
+    @Query('includeArchived') includeArchived?: string,
+    @Query('archivedOnly') archivedOnly?: string,
   ) {
+    const archive = { includeArchived, archivedOnly };
     // Có studentId (vd. phụ huynh xem lớp của con): người gọi phải xem được học sinh đó
     if (studentId) {
-      return this.classesService.findByStudentForActor(actor, studentId);
+      return this.classesService.findByStudentForActor(
+        actor,
+        studentId,
+        archive,
+      );
     }
-    return this.classesService.findAllForActor(actor);
+    return this.classesService.findAllForActor(actor, archive);
   }
 
   @Get(':id')
@@ -58,12 +65,6 @@ export class ClassesController {
   @Roles(UserRole.Admin)
   update(@Param('id') id: string, @Body() dto: UpdateClassDto) {
     return this.classesService.update(id, dto);
-  }
-
-  @Delete(':id')
-  @Roles(UserRole.Admin)
-  remove(@Param('id') id: string) {
-    return this.classesService.remove(id);
   }
 
   // Thêm 1 học sinh vào lớp

@@ -11,6 +11,7 @@ import { AttendanceSchema } from '../attendance/schemas/attendance.schema';
 import { BranchSchema } from '../branches/schemas/branch.schema';
 import { ClassSchema } from '../classes/schemas/class.schema';
 import { ClassPaymentRequestSchema } from '../payment-requests/schemas/class-payment-request.schema';
+import { CounterSchema } from '../common/counters/counter.schema';
 import { DocumentSchema } from '../documents/schemas/document.schema';
 import { EvaluationPeriodSchema } from '../feedback/schemas/evaluation-period.schema';
 import { ExpenseSchema } from '../expenses/schemas/expense.schema';
@@ -49,6 +50,7 @@ export const MODEL_REGISTRY: RegisteredModel[] = [
   { name: 'Branch', schema: BranchSchema },
   { name: 'ClassEntity', schema: ClassSchema },
   { name: 'ClassPaymentRequest', schema: ClassPaymentRequestSchema },
+  { name: 'Counter', schema: CounterSchema },
   { name: 'DocumentEntity', schema: DocumentSchema },
   { name: 'EvaluationPeriod', schema: EvaluationPeriodSchema },
   { name: 'Expense', schema: ExpenseSchema },

@@ -217,6 +217,7 @@ export default function ImportUsersModal({
                   2. Chọn cơ sở
                 </label>
                 <select
+                  aria-label="Chọn cơ sở"
                   value={selectedBranch}
                   onChange={(e) => setSelectedBranch(e.target.value)}
                   className="w-full rounded-lg border border-gray-300 px-3 py-2"
