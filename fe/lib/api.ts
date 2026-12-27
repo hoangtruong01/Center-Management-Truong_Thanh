@@ -3,6 +3,15 @@ import axios, {
   AxiosHeaders,
   AxiosRequestConfig,
 } from "axios";
+import {
+  AUTH_STORAGE_KEY,
+  compareSaved,
+  oneTabAtATime,
+  readSavedSession,
+  withoutSaving,
+  type SavedSession,
+} from "@/lib/auth/shared-session";
+import { isTokenExpiring, tokenAccount } from "@/lib/auth/token";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
@@ -24,6 +33,8 @@ export interface AuthBridge {
   getAccessToken: () => string | null;
   getRefreshToken: () => string | null;
   setTokens: (accessToken: string, refreshToken: string) => void;
+  /** Nhận phiên mà tab khác vừa lưu (cùng tài khoản, hoặc tab này chưa đăng nhập). */
+  adoptSession: (saved: SavedSession) => void;
   /** Phiên hết hạn hẳn (refresh thất bại, hoặc phiên bị thu hồi). message: câu báo nếu có. */
   onSessionExpired: (message?: string) => void;
 }
@@ -34,29 +45,17 @@ export function registerAuthBridge(bridge: AuthBridge) {
   authBridge = bridge;
 }
 
-/** Dự phòng khi store chưa đăng ký (vd. module được dùng trước khi store nạp). */
-function readPersistedTokens(): {
-  accessToken: string | null;
-  refreshToken: string | null;
-} {
-  if (typeof window === "undefined") {
-    return { accessToken: null, refreshToken: null };
-  }
-  try {
-    const parsed = JSON.parse(localStorage.getItem("auth-storage") || "null");
-    return {
-      accessToken: parsed?.state?.accessToken ?? null,
-      refreshToken: parsed?.state?.refreshToken ?? null,
-    };
-  } catch {
-    return { accessToken: null, refreshToken: null };
-  }
-}
-
+// Store chưa đăng ký (vd. module được dùng trước khi store nạp) thì đọc thẳng bản đã lưu.
 export function getAccessToken(): string | null {
   return authBridge
     ? authBridge.getAccessToken()
-    : readPersistedTokens().accessToken;
+    : (readSavedSession()?.accessToken ?? null);
+}
+
+function getRefreshToken(): string | null {
+  return authBridge
+    ? authBridge.getRefreshToken()
+    : (readSavedSession()?.refreshToken ?? null);
 }
 
 // Create axios instance with default config
@@ -95,12 +94,56 @@ export function onAccessTokenRefreshed(
   };
 }
 
+function announceAccessToken(accessToken: string) {
+  tokenRefreshListeners.forEach((listener) => {
+    try {
+      listener(accessToken);
+    } catch {
+      // lỗi của một listener không được làm hỏng lần refresh
+    }
+  });
+}
+
 /**
- * Lấy access token mới bằng refresh token (dùng chung một lần gọi với interceptor).
- * Ném lỗi khi refresh thất bại; nơi gọi tự quyết định có gọi expireSession() hay không.
+ * Lấy phiên mới nhất mà các tab dùng chung. "ended": tab khác đã đăng xuất hoặc đăng nhập
+ * tài khoản khác, phiên của tab này không dùng tiếp được (nơi gọi quyết định rời trang).
  */
-export function refreshSession(): Promise<string> {
-  return refreshAccessToken();
+export function syncWithOtherTabs(): "kept" | "adopted" | "ended" {
+  if (!authBridge) return "kept";
+  const saved = readSavedSession();
+  const state = compareSaved(authBridge.getAccessToken(), saved);
+  if (state === "newer" && saved?.accessToken) {
+    withoutSaving(saved, authBridge.adoptSession);
+    announceAccessToken(saved.accessToken);
+    return "adopted";
+  }
+  return state === "ended" ? "ended" : "kept";
+}
+
+/**
+ * Lấy access token còn dùng được thay cho `rejected` (dùng chung một lần gọi với interceptor).
+ * Ném lỗi khi không lấy được; nơi gọi dùng isSessionOver() để biết có phải đăng nhập lại không.
+ */
+export function refreshSession(rejected: string | null): Promise<string> {
+  return refreshAccessToken(rejected);
+}
+
+/** Phiên của tab này không còn: hết refresh token, tab khác đăng xuất hoặc đổi tài khoản. */
+class SessionEndedError extends Error {
+  constructor() {
+    super("Phiên đăng nhập đã kết thúc");
+    this.name = "SessionEndedError";
+  }
+}
+
+/**
+ * Lỗi refresh có nghĩa là phải đăng nhập lại? Chỉ khi server từ chối token (400, 401, 403).
+ * Mất mạng, 5xx, 429 thì phiên vẫn còn, lần gọi sau thử lại.
+ */
+export function isSessionOver(error: unknown): boolean {
+  if (error instanceof SessionEndedError) return true;
+  const status = (error as AxiosError)?.response?.status;
+  return status === 400 || status === 401 || status === 403;
 }
 
 // ---- SEC-03 (3.2): phiên bị thu hồi (đổi mật khẩu, admin reset/khoá, đăng xuất mọi nơi) ----
@@ -121,15 +164,10 @@ export function isSessionRevoked(error: unknown): boolean {
  * refresh token cũng đã bị thu hồi).
  */
 export function revokedAction(
-  usedAuthorization: unknown,
-  currentAccessToken: string | null | undefined,
+  used: string | null,
+  currentAccessToken: string | null,
   alreadyRetried: boolean,
 ): "retry" | "expire" {
-  const m =
-    typeof usedAuthorization === "string"
-      ? /^Bearer\s+(.+)$/i.exec(usedAuthorization)
-      : null;
-  const used = m ? m[1] : null;
   if (!alreadyRetried && currentAccessToken && used && used !== currentAccessToken) {
     return "retry";
   }
@@ -153,7 +191,7 @@ export function expireSession(message?: string) {
   if (authBridge) {
     authBridge.onSessionExpired(message);
   } else if (typeof window !== "undefined") {
-    localStorage.removeItem("auth-storage");
+    localStorage.removeItem(AUTH_STORAGE_KEY);
   }
   if (typeof window !== "undefined") {
     if (message) {
@@ -167,49 +205,62 @@ export function expireSession(message?: string) {
   }
 }
 
-function refreshAccessToken(): Promise<string> {
+/** Chờ bản lưu của tab vừa giữ khoá truyền sang tab này (thường vài mili giây). */
+const SYNC_STEP_MS = 25;
+const SYNC_STEPS = 12;
+const REFRESH_TIMEOUT_MS = 15_000;
+
+function refreshAccessToken(rejected: string | null): Promise<string> {
   if (!refreshInFlight) {
-    refreshInFlight = (async () => {
-      const refreshToken = authBridge
-        ? authBridge.getRefreshToken()
-        : readPersistedTokens().refreshToken;
-      if (!refreshToken) throw new Error("Không có refresh token");
-
-      const { data } = await axios.post<{
-        accessToken: string;
-        refreshToken: string;
-      }>(`${API_BASE_URL}/auth/refresh`, { refreshToken });
-
-      if (authBridge) {
-        authBridge.setTokens(data.accessToken, data.refreshToken);
-      } else if (typeof window !== "undefined") {
-        // Store chưa nạp: ghi thẳng vào bản lưu của zustand persist.
-        try {
-          const parsed = JSON.parse(
-            localStorage.getItem("auth-storage") || "null",
-          );
-          if (parsed?.state) {
-            parsed.state.accessToken = data.accessToken;
-            parsed.state.refreshToken = data.refreshToken;
-            localStorage.setItem("auth-storage", JSON.stringify(parsed));
-          }
-        } catch {
-          // bỏ qua: lần sau sẽ refresh lại
-        }
-      }
-      tokenRefreshListeners.forEach((listener) => {
-        try {
-          listener(data.accessToken);
-        } catch {
-          // lỗi của một listener không được làm hỏng lần refresh
-        }
-      });
-      return data.accessToken;
-    })().finally(() => {
+    refreshInFlight = oneTabAtATime((waited) => refreshOnce(rejected, waited)).finally(() => {
       refreshInFlight = null;
     });
   }
   return refreshInFlight;
+}
+
+async function refreshOnce(rejected: string | null, waited: boolean): Promise<string> {
+  let state = syncWithOtherTabs();
+  for (let i = 0; waited && i < SYNC_STEPS; i++) {
+    if (state !== "kept" || getAccessToken() !== rejected) break;
+    await new Promise((resolve) => setTimeout(resolve, SYNC_STEP_MS));
+    state = syncWithOtherTabs();
+  }
+  if (state === "ended") throw new SessionEndedError();
+
+  // Tab khác hoặc request khác vừa làm mới xong: dùng luôn, không gọi server.
+  const current = getAccessToken();
+  if (current && current !== rejected && !isTokenExpiring(current)) return current;
+
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) throw new SessionEndedError();
+  const { data } = await axios.post<{ accessToken: string; refreshToken: string }>(
+    `${API_BASE_URL}/auth/refresh`,
+    { refreshToken },
+    { timeout: REFRESH_TIMEOUT_MS },
+  );
+  // Đã đăng xuất hoặc đổi tài khoản trong lúc chờ: bỏ token vừa nhận.
+  if (getRefreshToken() !== refreshToken) {
+    throw new Error("Phiên đăng nhập đã đổi trong lúc làm mới");
+  }
+
+  if (authBridge) {
+    authBridge.setTokens(data.accessToken, data.refreshToken);
+  } else if (typeof window !== "undefined") {
+    // Store chưa nạp: ghi thẳng vào bản lưu của zustand persist.
+    try {
+      const parsed = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || "null");
+      if (parsed?.state) {
+        parsed.state.accessToken = data.accessToken;
+        parsed.state.refreshToken = data.refreshToken;
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(parsed));
+      }
+    } catch {
+      // bỏ qua: lần sau sẽ refresh lại
+    }
+  }
+  announceAccessToken(data.accessToken);
+  return data.accessToken;
 }
 
 const NO_REFRESH_PATHS = ["/auth/login", "/auth/refresh", "/auth/register"];
@@ -218,6 +269,20 @@ type RetriableConfig = AxiosRequestConfig & {
   _retry?: boolean;
   _revokedRetry?: boolean;
 };
+
+/** Token mà request đã gửi đi. */
+function sentToken(config: RetriableConfig | undefined): string | null {
+  const value = AxiosHeaders.from((config?.headers ?? {}) as AxiosHeaders).get("Authorization");
+  return typeof value === "string" ? (/^Bearer\s+(.+)$/i.exec(value)?.[1] ?? null) : null;
+}
+
+/** Ghi đè token cũ của request (request interceptor không đè Authorization đã có). */
+function withToken(config: RetriableConfig, accessToken: string): AxiosHeaders {
+  return AxiosHeaders.from((config.headers ?? {}) as AxiosHeaders).set(
+    "Authorization",
+    `Bearer ${accessToken}`,
+  );
+}
 
 api.interceptors.response.use(
   (response) => response,
@@ -234,6 +299,16 @@ api.interceptors.response.use(
     }
 
     const url = originalRequest?.url || "";
+    const used = sentToken(originalRequest);
+
+    // Request của tài khoản trước trả về sau khi đã đăng nhập tài khoản khác: không gửi lại
+    // bằng token của người mới, cũng không kết thúc phiên của họ.
+    if (error.response?.status === 401 && used && !NO_REFRESH_PATHS.some((p) => url.includes(p))) {
+      const current = getAccessToken();
+      if (current && tokenAccount(current) !== tokenAccount(used)) {
+        return Promise.reject(error);
+      }
+    }
 
     // SEC-03 (3.2): phiên bị thu hồi: không refresh, kết thúc phiên kèm câu báo.
     if (
@@ -241,24 +316,16 @@ api.interceptors.response.use(
       originalRequest &&
       !NO_REFRESH_PATHS.some((p) => url.includes(p))
     ) {
-      const headers = AxiosHeaders.from(
-        (originalRequest.headers ?? {}) as AxiosHeaders,
-      );
+      // Tab khác vừa đổi mật khẩu thì đã lưu token mới.
+      const ended = syncWithOtherTabs() === "ended";
       const current = getAccessToken();
-      const action = revokedAction(
-        headers.get("Authorization"),
-        current,
-        !!originalRequest._revokedRetry,
-      );
-      if (action === "retry" && current) {
+      const action = revokedAction(used, current, !!originalRequest._revokedRetry);
+      if (!ended && action === "retry" && current) {
         originalRequest._revokedRetry = true;
-        originalRequest.headers = headers.set(
-          "Authorization",
-          `Bearer ${current}`,
-        );
+        originalRequest.headers = withToken(originalRequest, current);
         return api(originalRequest);
       }
-      expireSession(SESSION_REVOKED_MESSAGE);
+      expireSession(ended ? undefined : SESSION_REVOKED_MESSAGE);
       return Promise.reject(error);
     }
 
@@ -270,19 +337,18 @@ api.interceptors.response.use(
     ) {
       originalRequest._retry = true;
       try {
-        const accessToken = await refreshAccessToken();
-        // Ghi đè header cũ (request interceptor không đè Authorization đã có).
-        originalRequest.headers = AxiosHeaders.from(
-          originalRequest.headers as AxiosHeaders,
-        ).set("Authorization", `Bearer ${accessToken}`);
-        return api(originalRequest);
+        const accessToken = await refreshAccessToken(used);
+        originalRequest.headers = withToken(originalRequest, accessToken);
       } catch (refreshError) {
-        // Refresh thất bại: phiên hết hạn hẳn, đăng xuất và về trang đăng nhập.
-        expireSession(
-          isSessionRevoked(refreshError) ? SESSION_REVOKED_MESSAGE : undefined,
-        );
+        // Phiên hết hạn hẳn: đăng xuất và về trang đăng nhập. Mất mạng thì giữ phiên.
+        if (isSessionOver(refreshError)) {
+          expireSession(
+            isSessionRevoked(refreshError) ? SESSION_REVOKED_MESSAGE : undefined,
+          );
+        }
         return Promise.reject(refreshError);
       }
+      return api(originalRequest);
     }
 
     return Promise.reject(error);
