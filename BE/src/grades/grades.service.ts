@@ -548,26 +548,55 @@ export class GradesService {
     return max > 0 ? parseFloat(((total / max) * 10).toFixed(2)) : 0;
   }
 
-  private async computeClassRanking(classId: string) {
-    const classDoc = await this.classModel
-      .findById(classId)
-      .select('studentIds')
-      .lean<{ studentIds?: unknown[] }>()
+  /** Tổng điểm và tổng điểm tối đa theo từng cặp lớp - học sinh. */
+  private sumGrades(match: Record<string, unknown>) {
+    return this.gradeModel
+      .aggregate<{
+        _id: { classId?: Types.ObjectId; studentId: Types.ObjectId };
+        score: number;
+        maxScore: number;
+        count: number;
+      }>([
+        { $match: match },
+        {
+          $group: {
+            _id: { classId: '$classId', studentId: '$studentId' },
+            score: { $sum: '$score' },
+            maxScore: { $sum: '$maxScore' },
+            count: { $sum: 1 },
+          },
+        },
+      ])
       .exec();
-    if (!classDoc) this.notFound();
+  }
 
-    const studentOids = [
-      ...new Set(
-        (classDoc.studentIds ?? [])
-          .map((s) => toIdString(s))
-          .filter((s): s is string => !!s),
-      ),
-    ].map((id) => new Types.ObjectId(id));
-    if (studentOids.length === 0) return [];
+  /**
+   * Sĩ số và bảng hạng của các lớp; /ranking, /rank và /summary dùng chung hàm này.
+   * - Chỉ xếp HS đang học trong lớp đã có điểm (LRN-10); điểm 0 thật vẫn có hạng.
+   * - Bằng điểm thì cùng hạng, người sau nhảy hạng: 1, 2, 2, 4.
+   * - Sĩ số bỏ tài khoản đã xoá mà id còn trong lớp, như ở danh sách lớp.
+   */
+  private async rankClasses(classIds: string[]) {
+    const classes = await this.classModel
+      .find({ _id: { $in: classIds.map((id) => new Types.ObjectId(id)) } })
+      .select('studentIds')
+      .lean<Array<{ _id: Types.ObjectId; studentIds?: unknown[] }>>()
+      .exec();
+    const membersOf = new Map(
+      classes.map((c) => [
+        c._id.toString(),
+        new Set((c.studentIds ?? []).map((s) => toIdString(s))),
+      ]),
+    );
+    const memberIds = [
+      ...new Set([...membersOf.values()].flatMap((ids) => [...ids])),
+    ]
+      .filter((id): id is string => !!id)
+      .map((id) => new Types.ObjectId(id));
 
-    const [students, grades] = await Promise.all([
+    const [students, sums] = await Promise.all([
       this.userModel
-        .find({ _id: { $in: studentOids } })
+        .find({ _id: { $in: memberIds } })
         .select('name studentCode avatar')
         .lean<
           Array<{
@@ -578,39 +607,48 @@ export class GradesService {
           }>
         >()
         .exec(),
-      this.gradeModel
-        .find({
-          classId: new Types.ObjectId(classId),
-          studentId: { $in: studentOids },
-        })
-        .select('studentId score maxScore')
-        .lean<
-          Array<{ studentId: Types.ObjectId; score: number; maxScore: number }>
-        >()
-        .exec(),
+      this.sumGrades({
+        classId: { $in: classes.map((c) => c._id) },
+        studentId: { $in: memberIds },
+      }),
     ]);
+    const sumOf = new Map(
+      sums.map((s) => [`${s._id.classId}:${s._id.studentId}`, s]),
+    );
 
-    const byStudent = new Map<string, Array<{ score: number; maxScore: number }>>();
-    for (const g of grades) {
-      const key = g.studentId.toString();
-      const list = byStudent.get(key) ?? [];
-      list.push(g);
-      byStudent.set(key, list);
-    }
+    return new Map(
+      [...membersOf].map(([classId, members]) => {
+        const inClass = students.filter((s) => members.has(s._id.toString()));
+        const rows = inClass.flatMap((student) => {
+          const sum = sumOf.get(`${classId}:${student._id}`);
+          if (!sum || sum.maxScore <= 0) return [];
+          return {
+            studentId: student._id.toString(),
+            studentName: student.name,
+            studentCode: student.studentCode,
+            avatar: student.avatar,
+            averageScore: this.average10([sum]),
+            totalGrades: sum.count,
+            rank: 0,
+          };
+        });
+        rows.sort((a, b) => b.averageScore - a.averageScore);
+        rows.forEach((row, i) => {
+          const above = rows[i - 1];
+          row.rank =
+            above?.averageScore === row.averageScore ? above.rank : i + 1;
+        });
+        return [classId, { classSize: inClass.length, rows }] as const;
+      }),
+    );
+  }
 
-    const rankings = students.map((student) => {
-      const list = byStudent.get(student._id.toString()) ?? [];
-      return {
-        studentId: student._id,
-        studentName: student.name,
-        studentCode: student.studentCode,
-        avatar: student.avatar,
-        averageScore: this.average10(list),
-        totalGrades: list.length,
-      };
-    });
-    rankings.sort((a, b) => b.averageScore - a.averageScore);
-    return rankings.map((r, index) => ({ ...r, rank: index + 1 }));
+  /** Bảng hạng của một lớp; không có lớp thì 404. */
+  private async rankClass(classId: string) {
+    const id = toIdString(classId)!;
+    const ranking = (await this.rankClasses([id])).get(id);
+    if (!ranking) this.notFound();
+    return ranking;
   }
 
   /** HS: chỉ mình; PH: các con; GV/admin: null. Dùng để đánh dấu dòng "của tôi". */
@@ -623,24 +661,25 @@ export class GradesService {
   }
 
   /**
-   * Xếp hạng trong lớp: thành viên lớp mới xem được (404 nếu không).
+   * Xếp hạng trong lớp: thành viên lớp mới xem được (404 nếu không). Chỉ có HS đã có điểm.
    * HS/PH chỉ nhận hạng, tên, điểm TB và cờ isMe.
    */
   async getClassRanking(actor: Actor, classId: string) {
     if (!isObjectIdString(classId)) this.notFound();
     await this.authz.assertClassMember(actor, classId);
-    const rankings = await this.computeClassRanking(classId);
+    const { rows } = await this.rankClass(classId);
 
     const own = await this.viewerStudentIds(actor);
-    if (!own) return rankings;
-    return rankings.map((r) => ({
+    if (!own) return rows;
+    return rows.map((r) => ({
       rank: r.rank,
       studentName: r.studentName,
       averageScore: r.averageScore,
-      isMe: own.has(r.studentId.toString()),
+      isMe: own.has(r.studentId),
     }));
   }
 
+  /** Hạng của một HS trong lớp; chưa có điểm hoặc không học lớp này thì rank null. */
   async getStudentRankInClass(
     actor: Actor,
     studentId: string,
@@ -652,55 +691,22 @@ export class GradesService {
     await this.authz.assertClassMember(actor, classId);
     await this.authz.assertCanViewStudent(actor, studentId);
 
-    const rankings = await this.computeClassRanking(classId);
-    const studentRank = rankings.find(
-      (r) => r.studentId.toString() === toIdString(studentId),
-    );
-
-    if (!studentRank) {
-      return {
-        rank: null,
-        totalStudents: rankings.length,
-        averageScore: 0,
-        totalGrades: 0,
-      };
-    }
-
+    const { rows, classSize } = await this.rankClass(classId);
+    const own = rows.find((r) => r.studentId === toIdString(studentId));
     return {
-      rank: studentRank.rank,
-      totalStudents: rankings.length,
-      averageScore: studentRank.averageScore,
-      totalGrades: studentRank.totalGrades,
+      rank: own?.rank ?? null,
+      totalStudents: classSize,
+      averageScore: own?.averageScore ?? 0,
+      totalGrades: own?.totalGrades ?? 0,
     };
   }
 
   // ==================== TỔNG HỢP ĐIỂM CỦA HỌC SINH (LRN-02) ====================
 
-  /** Tổng điểm và tổng điểm tối đa theo từng cặp lớp - học sinh. */
-  private sumGrades(match: Record<string, unknown>) {
-    return this.gradeModel
-      .aggregate<{
-        _id: { classId?: Types.ObjectId; studentId: Types.ObjectId };
-        score: number;
-        maxScore: number;
-      }>([
-        { $match: match },
-        {
-          $group: {
-            _id: { classId: '$classId', studentId: '$studentId' },
-            score: { $sum: '$score' },
-            maxScore: { $sum: '$maxScore' },
-          },
-        },
-      ])
-      .exec();
-  }
-
   /**
    * Điểm TB chung, điểm TB và hạng ở từng lớp của một học sinh, trong một lần gọi.
    * - Quyền và phạm vi lớp như GET /grades/student/:id: GV chỉ thấy, chỉ tính lớp mình dạy.
-   * - Hạng chỉ so các HS đang học trong lớp đã có điểm (LRN-10); bằng điểm thì cùng hạng.
-   *   So bằng average10() để khớp thứ tự của bảng xếp hạng lớp.
+   * - Hạng và sĩ số lấy từ rankClasses().
    * - Lớp HS đã rời vẫn có điểm TB, còn rank và classSize là null.
    */
   async getStudentSummary(
@@ -717,45 +723,13 @@ export class GradesService {
       this.sumGrades(filter),
       this.authz.getEnrolledClassIds(own),
     ]);
-    const current = [...enrolled].filter((id) => !taught || taught.has(id));
-
-    const classes = await this.classModel
-      .find({ _id: { $in: current.map((id) => new Types.ObjectId(id)) } })
-      .select('studentIds')
-      .lean<Array<{ _id: Types.ObjectId; studentIds?: unknown[] }>>()
-      .exec();
-    const memberIds = [
-      ...new Set(
-        classes
-          .flatMap((c) => c.studentIds ?? [])
-          .map((s) => toIdString(s))
-          .filter((s): s is string => !!s),
-      ),
-    ].map((id) => new Types.ObjectId(id));
-    const [existing, classSums] = await Promise.all([
-      // Bỏ tài khoản đã xoá mà id còn trong lớp, như sĩ số ở danh sách lớp.
-      this.userModel.distinct('_id', { _id: { $in: memberIds } }).exec(),
-      this.sumGrades({
-        classId: { $in: classes.map((c) => c._id) },
-        studentId: { $in: memberIds },
-      }),
-    ]);
-    const existingIds = new Set(existing.map((id) => toIdString(id)));
-
-    const membersOf = new Map(
-      classes.map((c) => [
-        c._id.toString(),
-        new Set(
-          (c.studentIds ?? [])
-            .map((s) => toIdString(s))
-            .filter((s): s is string => !!s && existingIds.has(s)),
-        ),
-      ]),
+    const rankings = await this.rankClasses(
+      [...enrolled].filter((id) => !taught || taught.has(id)),
     );
     const ownIn = new Map(
       ownSums.map((s) => [toIdString(s._id.classId) ?? '', s]),
     );
-    const classIds = [...new Set([...membersOf.keys(), ...ownIn.keys()])]
+    const classIds = [...new Set([...rankings.keys(), ...ownIn.keys()])]
       .filter((id) => id !== '')
       .sort();
 
@@ -766,23 +740,15 @@ export class GradesService {
       ),
       byClass: classIds.map((classId) => {
         const mine = ownIn.get(classId);
-        const members = membersOf.get(classId);
-        const average10 = mine
-          ? gradeAverage(mine.score, mine.maxScore).average10
-          : null;
-        let rank: number | null = null;
-        if (members && mine && average10 !== null) {
-          const myScore = this.average10([mine]);
-          rank =
-            1 +
-            classSums.filter(
-              (s) =>
-                toIdString(s._id.classId) === classId &&
-                members.has(s._id.studentId.toString()) &&
-                this.average10([s]) > myScore,
-            ).length;
-        }
-        return { classId, average10, rank, classSize: members?.size ?? null };
+        const ranking = rankings.get(classId);
+        return {
+          classId,
+          average10: mine
+            ? gradeAverage(mine.score, mine.maxScore).average10
+            : null,
+          rank: ranking?.rows.find((r) => r.studentId === own)?.rank ?? null,
+          classSize: ranking?.classSize ?? null,
+        };
       }),
     };
   }
