@@ -2311,28 +2311,28 @@ export default function StudentDashboard({
                       return {
                         icon: "📕",
                         bg: "bg-red-100",
-                        color: "text-red-600",
+                        color: "text-red-800",
                       };
                     case "doc":
                     case "docx":
                       return {
                         icon: "📘",
                         bg: "bg-blue-100",
-                        color: "text-blue-600",
+                        color: "text-blue-800",
                       };
                     case "ppt":
                     case "pptx":
                       return {
                         icon: "📙",
                         bg: "bg-orange-100",
-                        color: "text-orange-600",
+                        color: "text-orange-800",
                       };
                     case "xls":
                     case "xlsx":
                       return {
                         icon: "📗",
                         bg: "bg-green-100",
-                        color: "text-green-600",
+                        color: "text-green-800",
                       };
                     case "jpg":
                     case "jpeg":
@@ -2342,7 +2342,7 @@ export default function StudentDashboard({
                       return {
                         icon: "🖼️",
                         bg: "bg-purple-100",
-                        color: "text-purple-600",
+                        color: "text-purple-800",
                       };
                     case "mp4":
                     case "webm":
@@ -2350,14 +2350,14 @@ export default function StudentDashboard({
                       return {
                         icon: "🎬",
                         bg: "bg-pink-100",
-                        color: "text-pink-600",
+                        color: "text-pink-800",
                       };
                     case "mp3":
                     case "wav":
                       return {
                         icon: "🎵",
                         bg: "bg-yellow-100",
-                        color: "text-yellow-600",
+                        color: "text-yellow-800",
                       };
                     case "zip":
                     case "rar":
@@ -2638,7 +2638,7 @@ function StudentDocumentsModal({
                       <p className="font-semibold text-gray-900">{doc.title}</p>
                       <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
                         {ext && (
-                          <span className="px-2 py-0.5 bg-gray-100 rounded uppercase">
+                          <span className="px-2 py-0.5 bg-gray-100 text-gray-600 rounded uppercase">
                             {ext}
                           </span>
                         )}

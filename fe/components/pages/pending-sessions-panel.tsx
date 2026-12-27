@@ -45,8 +45,11 @@ const TYPE_LABEL: Record<SessionType, string> = {
   [SessionType.Exam]: "Kiểm tra",
 };
 
-const teacherIdOf = (s: Session): string | undefined =>
-  !s.teacherId ? undefined : typeof s.teacherId === "string" ? s.teacherId : s.teacherId._id;
+/** Buổi không gán riêng ai thì giáo viên của lớp dạy. */
+const teacherIdOf = (s: Session): string | undefined => {
+  const teacher = s.teacherId || (typeof s.classId === "object" ? s.classId?.teacherId : undefined);
+  return typeof teacher === "string" ? teacher : teacher?._id;
+};
 const classIdOf = (s: Session): string | undefined =>
   !s.classId ? undefined : typeof s.classId === "string" ? s.classId : s.classId._id;
 
@@ -57,7 +60,10 @@ interface SessionConflicts {
 }
 const NO_CONFLICTS: SessionConflicts = { teacher: [], students: null };
 
-/** Trùng giờ của giáo viên và của HS trong lớp, theo id buổi (chỉ cảnh báo, không chặn duyệt). */
+/**
+ * Trùng giờ theo id buổi. Giáo viên trùng giờ thì server không cho duyệt (409 TEACHER_CONFLICT);
+ * học sinh trùng giờ chỉ là cảnh báo.
+ */
 async function findConflicts(list: Session[]): Promise<Record<string, SessionConflicts>> {
   const entries = await Promise.all(
     list.slice(0, CONFLICT_CHECK_LIMIT).map(async (s): Promise<[string, SessionConflicts]> => {
@@ -230,7 +236,7 @@ export default function PendingSessionsPanel({
                   {clash.length > 0 && (
                     <p className="flex items-center gap-1 text-sm text-amber-800">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                      Trùng giờ với {clash.join(", ")}
+                      Giáo viên trùng giờ với {clash.join(", ")}, cần dời hoặc từ chối
                     </p>
                   )}
                   {studentClash && studentClash.total > 0 && (

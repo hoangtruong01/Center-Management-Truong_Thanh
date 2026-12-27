@@ -11,6 +11,13 @@ const eslintConfig = defineConfig([
       "no-console": ["error", { allow: ["error", "warn"] }],
     },
   },
+  // UXW-02: hộp của trình duyệt không theo giao diện và chặn cả trang. Hỏi lại thì dùng useConfirm()
+  // (components/ui/confirm-dialog.tsx), báo tin thì dùng notify (lib/notify.ts).
+  {
+    rules: {
+      "no-alert": "error",
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

@@ -1,24 +1,26 @@
 "use client";
 
-/** Lịch dạy một tuần của giáo viên. Bấm vào buổi của lớp mình để mở điểm danh. */
+/** Lịch dạy một tuần của giáo viên. Bấm vào buổi, kể cả buổi dạy thay, để mở điểm danh. */
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { cancelledSlotLabel, localDateKey } from "@/lib/schedule/cancelled-slots";
 import { isWithinClassTime } from "@/lib/schedule/class-time";
 import { formatDayMonth } from "@/lib/schedule/week";
+import { canOpenAttendance, substituteOf } from "@/lib/schedule/substitute";
 import { lessonKindText, type Lesson, type ScheduleDay } from "@/lib/schedule/week-schedule";
 import type { Class } from "@/lib/stores/classes-store";
 
 export interface OpenLesson {
   lesson: Lesson;
-  classData: Class;
+  /** Không có khi dạy thay (server không cho xem lớp của người khác) hoặc chưa tải được lớp. */
+  classData: Class | undefined;
   date: Date;
 }
 
 interface TeacherWeekGridProps {
   days: ScheduleDay[];
   classes: Class[];
-  teacherName: string;
+  teacherId: string;
   /** Chưa tải được buổi thật: lịch chỉ gồm giờ cố định. */
   failed: boolean;
   onRetry: () => void;
@@ -28,7 +30,7 @@ interface TeacherWeekGridProps {
 export default function TeacherWeekGrid({
   days,
   classes,
-  teacherName,
+  teacherId,
   failed,
   onRetry,
   onOpen,
@@ -72,7 +74,7 @@ export default function TeacherWeekGrid({
                       lesson={lesson}
                       date={day.date}
                       classData={classData}
-                      teacherName={teacherName}
+                      teacherId={teacherId}
                       onOpen={onOpen}
                     />
                   );
@@ -90,30 +92,26 @@ function LessonCard({
   lesson,
   date,
   classData,
-  teacherName,
+  teacherId,
   onOpen,
 }: {
   lesson: Lesson;
   date: Date;
   classData: Class | undefined;
-  teacherName: string;
+  teacherId: string;
   onOpen: (open: OpenLesson) => void;
 }) {
-  // Buổi đã nghỉ không mở điểm danh: lưu điểm danh sẽ tạo lại buổi cho ô này.
   const isCancelled = lesson.attendance === "cancelled";
-  const isOpenable = !!classData && !isCancelled;
+  const isOpenable = canOpenAttendance(lesson);
   const isNow = isOpenable && isWithinClassTime(date, lesson.startTime, lesson.endTime);
   const kind = lessonKindText(lesson);
-  const otherTeacher =
-    classData && lesson.teacherName && lesson.teacherName !== teacherName
-      ? lesson.teacherName
-      : "";
+  const substitute = substituteOf(lesson, teacherId);
 
   return (
     <button
       type="button"
       disabled={!isOpenable}
-      onClick={() => classData && onOpen({ lesson, classData, date })}
+      onClick={() => onOpen({ lesson, classData, date })}
       className={cn(
         "block w-full space-y-2 rounded-lg border border-gray-200 p-3 text-center shadow-sm transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
         isCancelled ? "bg-gray-50" : "bg-linear-to-br from-blue-50 to-indigo-50",
@@ -138,11 +136,11 @@ function LessonCard({
       {classData?.subject && (
         <span className="block text-xs text-gray-600">{classData.subject}</span>
       )}
-      {!classData && (
+      {substitute === "me" && (
         <span className="block text-xs font-medium text-amber-800">Dạy thay</span>
       )}
-      {otherTeacher && (
-        <span className="block text-xs text-amber-800">{otherTeacher} dạy</span>
+      {substitute === "other" && (
+        <span className="block text-xs text-amber-800">{lesson.teacherName} dạy thay</span>
       )}
       {lesson.room && <span className="block text-xs text-gray-600">📍 {lesson.room}</span>}
       <span className="block text-xs text-gray-800 font-medium bg-white rounded-md py-1 px-2">

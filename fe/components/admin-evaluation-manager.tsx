@@ -477,6 +477,7 @@ export default function AdminEvaluationManager() {
                           variant="outline"
                           size="sm"
                           className="rounded-lg"
+                          aria-label={`Sửa đợt ${period.name}`}
                           onClick={() => openEditPeriodModal(period)}
                         >
                           <Edit className="w-4 h-4" />
@@ -485,6 +486,7 @@ export default function AdminEvaluationManager() {
                           variant="outline"
                           size="sm"
                           className="rounded-lg text-red-600 border-red-200 hover:bg-red-50"
+                          aria-label={`Xóa đợt ${period.name}`}
                           onClick={() => handleDeletePeriod(period._id)}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -767,10 +769,11 @@ export default function AdminEvaluationManager() {
 
           <div className="space-y-4">
             <div>
-              <Label>
+              <Label htmlFor="period-name">
                 Tên đợt đánh giá <span className="text-red-500">*</span>
               </Label>
               <Input
+                id="period-name"
                 value={periodForm.name}
                 onChange={(e) =>
                   setPeriodForm({ ...periodForm, name: e.target.value })
@@ -780,8 +783,9 @@ export default function AdminEvaluationManager() {
             </div>
 
             <div>
-              <Label>Mô tả</Label>
+              <Label htmlFor="period-description">Mô tả</Label>
               <Textarea
+                id="period-description"
                 value={periodForm.description}
                 onChange={(e) =>
                   setPeriodForm({ ...periodForm, description: e.target.value })
@@ -815,10 +819,11 @@ export default function AdminEvaluationManager() {
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label>
+                <Label htmlFor="period-start">
                   Ngày bắt đầu <span className="text-red-500">*</span>
                 </Label>
                 <Input
+                  id="period-start"
                   type="date"
                   value={periodForm.startDate}
                   onChange={(e) =>
@@ -827,10 +832,11 @@ export default function AdminEvaluationManager() {
                 />
               </div>
               <div>
-                <Label>
+                <Label htmlFor="period-end">
                   Ngày kết thúc <span className="text-red-500">*</span>
                 </Label>
                 <Input
+                  id="period-end"
                   type="date"
                   value={periodForm.endDate}
                   onChange={(e) =>

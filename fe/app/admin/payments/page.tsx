@@ -7,7 +7,9 @@ import { defaultPaymentsRange, usePaymentsStore } from "@/lib/stores/payments-st
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import RejectDialog from "@/components/ui/reject-dialog";
 import {
   Loader2,
   Plus,
@@ -139,6 +141,7 @@ export default function AdminPaymentRequestsPage() {
     confirmCashPayment,
     cancelCashPayment,
   } = usePaymentsStore();
+  const confirm = useConfirm();
   const [cancellingCash, setCancellingCash] =
     useState<PaymentWithStudent | null>(null);
   const { branches, fetchBranches } = useBranchesStore();
@@ -163,6 +166,8 @@ export default function AdminPaymentRequestsPage() {
   // FIN-01: hộp thoại huỷ khoản thu, hiện cả khoản đã huỷ
   const [resumingCancelId, setResumingCancelId] = useState<string | null>(null);
   const [cancellingRequest, setCancellingRequest] =
+    useState<ClassPaymentRequest | null>(null);
+  const [rejectingException, setRejectingException] =
     useState<ClassPaymentRequest | null>(null);
   const [showCancelled, setShowCancelled] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -366,7 +371,7 @@ export default function AdminPaymentRequestsPage() {
 
   const handleCreateRequest = async () => {
     if (!title) {
-      const msg = "Vui long nhap tieu de";
+      const msg = "Vui lòng nhập tiêu đề";
       setError(msg);
       notify.warning(msg);
       return;
@@ -378,7 +383,7 @@ export default function AdminPaymentRequestsPage() {
         : filteredClasses;
 
     if (classesToProcess.length === 0) {
-      const msg = "Vui long chon it nhat mot lop";
+      const msg = "Vui lòng chọn ít nhất một lớp";
       setError(msg);
       notify.warning(msg);
       return;
@@ -537,11 +542,17 @@ export default function AdminPaymentRequestsPage() {
     }
   };
 
-  const handleConfirmCash = async (paymentId: string) => {
-    if (!confirm("Xác nhận trung tâm đã nhận đủ tiền mặt cho khoản này?")) return;
+  const handleConfirmCash = async (payment: PaymentWithStudent) => {
+    const { name, studentCode } = payment.studentId ?? {};
+    const confirmed = await confirm({
+      title: `Trung tâm đã nhận đủ ${payment.amount.toLocaleString("vi-VN")} đ tiền mặt?`,
+      description: `Học sinh: ${name || "chưa rõ tên"}${studentCode ? ` (${studentCode})` : ""}. Xác nhận rồi thì không hủy được nữa.`,
+      confirmLabel: "Xác nhận đã nhận tiền",
+    });
+    if (!confirmed) return;
 
     try {
-      await confirmCashPayment(paymentId);
+      await confirmCashPayment(payment._id);
       notify.success("Đã xác nhận thanh toán tiền mặt");
       fetchPendingCashPayments();
     } catch (err) {
@@ -568,13 +579,16 @@ export default function AdminPaymentRequestsPage() {
     }
   };
 
-  const handleApproveException = async (id: string) => {
-    if (!confirm("Duyệt ngoại lệ học bổng cho yêu cầu này?")) {
-      return;
-    }
+  const handleApproveException = async (request: ClassPaymentRequest) => {
+    const confirmed = await confirm({
+      title: "Duyệt ngoại lệ học bổng cho khoản thu này?",
+      description: `${request.title} · ${request.className}`,
+      confirmLabel: "Duyệt ngoại lệ",
+    });
+    if (!confirmed) return;
 
     try {
-      await approveClassRequestException(id);
+      await approveClassRequestException(request._id);
       notify.success("Đã duyệt ngoại lệ thành công");
       fetchClassRequests(undefined, showCancelled);
     } catch (err) {
@@ -582,15 +596,12 @@ export default function AdminPaymentRequestsPage() {
     }
   };
 
-  const handleRejectException = async (id: string) => {
-    const reason =
-      prompt("Nhập lý do từ chối ngoại lệ (tuỳ chọn):") || undefined;
-    if (!confirm("Từ chối ngoại lệ và hủy yêu cầu này?")) {
-      return;
-    }
+  const handleRejectException = async (reason?: string) => {
+    if (!rejectingException) return;
+    setRejectingException(null);
 
     try {
-      await rejectClassRequestException(id, reason);
+      await rejectClassRequestException(rejectingException._id, reason);
       notify.success("Đã từ chối ngoại lệ và hủy yêu cầu");
       fetchClassRequests(undefined, showCancelled);
     } catch (err) {
@@ -664,9 +675,9 @@ export default function AdminPaymentRequestsPage() {
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b">
+        <div className="flex overflow-x-auto border-b">
           <button
-            className={`px-4 py-2 font-medium ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2 font-medium focus-visible:-outline-offset-2 ${
               activeTab === "requests"
                 ? "text-blue-600 border-b-2 border-blue-600"
                 : "text-gray-500"
@@ -676,7 +687,7 @@ export default function AdminPaymentRequestsPage() {
             📋 Yêu cầu đóng tiền
           </button>
           <button
-            className={`px-4 py-2 font-medium flex items-center gap-2 ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2 font-medium flex items-center gap-2 focus-visible:-outline-offset-2 ${
               activeTab === "cash"
                 ? "text-blue-600 border-b-2 border-blue-600"
                 : "text-gray-500"
@@ -691,7 +702,7 @@ export default function AdminPaymentRequestsPage() {
             )}
           </button>
           <button
-            className={`px-4 py-2 font-medium flex items-center gap-2 ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2 font-medium flex items-center gap-2 focus-visible:-outline-offset-2 ${
               activeTab === "history"
                 ? "text-blue-600 border-b-2 border-blue-600"
                 : "text-gray-500"
@@ -701,7 +712,7 @@ export default function AdminPaymentRequestsPage() {
             📜 Lịch sử giao dịch
           </button>
           <button
-            className={`px-4 py-2 font-medium flex items-center gap-2 ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2 font-medium flex items-center gap-2 focus-visible:-outline-offset-2 ${
               activeTab === "reconciliation"
                 ? "text-blue-600 border-b-2 border-blue-600"
                 : "text-gray-500"
@@ -970,8 +981,8 @@ export default function AdminPaymentRequestsPage() {
                           <>
                             <Button
                               size="sm"
-                              className="bg-green-600 hover:bg-green-700"
-                              onClick={() => handleApproveException(req._id)}
+                              className="bg-green-700 hover:bg-green-800"
+                              onClick={() => handleApproveException(req)}
                             >
                               Duyệt ngoại lệ
                             </Button>
@@ -979,7 +990,7 @@ export default function AdminPaymentRequestsPage() {
                               size="sm"
                               variant="outline"
                               className="text-red-700 border-red-300 hover:bg-red-50"
-                              onClick={() => handleRejectException(req._id)}
+                              onClick={() => setRejectingException(req)}
                             >
                               Từ chối ngoại lệ
                             </Button>
@@ -1021,7 +1032,7 @@ export default function AdminPaymentRequestsPage() {
                 {filteredPendingPayments.map((payment) => (
                   <div
                     key={payment._id}
-                    className="flex items-center justify-between p-4 border rounded-xl"
+                    className="flex flex-col gap-3 p-4 border rounded-xl sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div>
                       <p className="font-medium">
@@ -1035,20 +1046,20 @@ export default function AdminPaymentRequestsPage() {
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-4">
-                      <p className="text-xl font-bold">
+                    <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:gap-4">
+                      <p className="w-full text-xl font-bold sm:w-auto sm:whitespace-nowrap">
                         {payment.amount.toLocaleString("vi-VN")} đ
                       </p>
                       <Button
                         variant="outline"
                         onClick={() => setCancellingCash(payment)}
-                        className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700 mr-4"
+                        className="flex-1 whitespace-nowrap border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700 sm:mr-4 sm:flex-none"
                       >
                         Huỷ yêu cầu
                       </Button>
                       <Button
-                        onClick={() => handleConfirmCash(payment._id)}
-                        className="bg-green-600 hover:bg-green-700"
+                        onClick={() => handleConfirmCash(payment)}
+                        className="flex-1 whitespace-nowrap bg-green-700 hover:bg-green-800 sm:flex-none"
                       >
                         <CheckCircle className="w-4 h-4 mr-2" />
                         Xác nhận
@@ -1067,6 +1078,16 @@ export default function AdminPaymentRequestsPage() {
               />
             )}
           </Card>
+        )}
+
+        {rejectingException && (
+          <RejectDialog
+            title="Từ chối ngoại lệ và hủy khoản thu này?"
+            description={`${rejectingException.title} · ${rejectingException.className}. Các khoản học sinh chưa đóng cũng bị hủy và không khôi phục được.`}
+            confirmLabel="Từ chối và hủy khoản thu"
+            onClose={() => setRejectingException(null)}
+            onReject={handleRejectException}
+          />
         )}
 
         {cancellingRequest && (
@@ -1301,7 +1322,7 @@ export default function AdminPaymentRequestsPage() {
                         onClick={() => toggleGrade(grade as string)}
                         className={`px-3 py-1 rounded-full text-sm transition-colors ${
                           selectedGrades.includes(grade as string)
-                            ? "bg-green-600 text-white"
+                            ? "bg-green-700 text-white"
                             : "bg-white border border-gray-300 text-gray-700 hover:border-green-400"
                         }`}
                       >

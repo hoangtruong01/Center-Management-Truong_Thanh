@@ -25,6 +25,7 @@ import {
 } from "@/lib/overview/lessons";
 import { joinText } from "@/lib/overview/text";
 import { useLoad, type Loaded } from "@/lib/overview/use-load";
+import { canOpenAttendance, substituteOf } from "@/lib/schedule/substitute";
 import {
   teacherAssignmentService,
   type Assignment,
@@ -36,12 +37,12 @@ const loadAssignments = () => teacherAssignmentService.getMyAssignments();
 
 interface TeacherOverviewProps {
   classes: Class[];
-  teacherName: string;
+  teacherId: string;
   onAttend: (open: OpenLesson) => void;
 }
 
 /** Phần đầu Tổng quan của giáo viên: số liệu, buổi dạy hôm nay, bài chờ chấm (UXW-08). */
-export default function TeacherOverview({ classes, teacherName, onAttend }: TeacherOverviewProps) {
+export default function TeacherOverview({ classes, teacherId, onAttend }: TeacherOverviewProps) {
   const week = useLoad(fetchThisWeekSessions);
   const assignments = useLoad(loadAssignments);
   const source = useMemo(
@@ -75,7 +76,7 @@ export default function TeacherOverview({ classes, teacherName, onAttend }: Teac
           week={week}
           lessons={todayLessons(source)}
           classes={classes}
-          teacherName={teacherName}
+          teacherId={teacherId}
           onAttend={onAttend}
         />
         {hasCounts && <WaitingPapers assignments={assignments} waiting={waiting} />}
@@ -88,7 +89,7 @@ function TodayLessons({
   week,
   lessons,
   classes,
-  teacherName,
+  teacherId,
   onAttend,
 }: TeacherOverviewProps & { week: Loaded<unknown>; lessons: DatedLesson[] }) {
   return (
@@ -110,10 +111,7 @@ function TodayLessons({
           {lessons.map(({ date, lesson }) => {
             const classData = classes.find((c) => c._id === lesson.classId);
             const tag = lessonTag(lesson);
-            const other =
-              classData && lesson.teacherName && lesson.teacherName !== teacherName
-                ? `${lesson.teacherName} dạy`
-                : "";
+            const substitute = substituteOf(lesson, teacherId);
             return (
               <OverviewRow
                 key={lesson.key}
@@ -121,12 +119,13 @@ function TodayLessons({
                 title={lesson.className}
                 detail={joinText(
                   lesson.room && roomText(lesson.room),
-                  classData ? `${classData.studentIds?.length ?? 0} học sinh` : "Dạy thay",
-                  other,
+                  classData && `${classData.studentIds?.length ?? 0} học sinh`,
+                  substitute === "me" && "Dạy thay",
+                  substitute === "other" && `${lesson.teacherName} dạy thay`,
                 )}
               >
                 {tag && <Tag tone={tag.tone}>{tag.text}</Tag>}
-                {classData && lesson.attendance !== "cancelled" && (
+                {canOpenAttendance(lesson) && (
                   <ActionButton
                     label="Điểm danh"
                     target={`${lesson.className} ${lesson.startTime}`}
