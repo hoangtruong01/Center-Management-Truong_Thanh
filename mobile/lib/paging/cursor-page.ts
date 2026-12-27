@@ -38,5 +38,5 @@ export function joinNewest<T extends WithId>(loaded: T[], page: T[]): { list: T[
 /** Next older page at the end; an item already in the list is not repeated. Newest first. */
 export function addOlder<T extends WithId>(loaded: T[], page: T[]): T[] {
   const ids = new Set(loaded.map((x) => x._id));
-  return [...loaded, ...page.filter((x) => !ids.has(x._id))];
+  return [...loaded, ...page.filter((x) => !ids.has(x._id) && ids.add(x._id))];
 }

@@ -35,7 +35,7 @@ test("schedule tab: fetchUsers stays inside the isAdmin effect", () => {
 
 test("direct GET /users only in admin screens or admin-only blocks", () => {
   const allowed = new Set([
-    "app/(tabs)/admin/accounts.tsx", // admin screen
+    "lib/accounts/account-list.ts", // used only by admin/accounts.tsx (checked below)
     "app/(tabs)/classes.tsx", // "Thêm học sinh" button, inside {isAdmin && …}
     "lib/stores/users-store.ts", // called only behind isAdmin (tests above)
   ]);
@@ -43,6 +43,8 @@ test("direct GET /users only in admin screens or admin-only blocks", () => {
     (f) => !allowed.has(f) && /api\.get\(\s*["'`]\/users(["'`?]|\/\$\{)/.test(read(f)),
   );
   assert.deepEqual(offenders, []);
+  const users = [...walk("app"), ...walk("lib"), ...walk("components")].filter((f) => read(f).includes("accounts/account-list"));
+  assert.deepEqual(users, ["app/(tabs)/admin/accounts.tsx"]);
   const classes = read("app/(tabs)/classes.tsx");
   const at = classes.indexOf('api.get("/users"');
   const block = classes.lastIndexOf("{isAdmin && (", at);

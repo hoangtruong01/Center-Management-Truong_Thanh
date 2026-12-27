@@ -17,7 +17,9 @@ export interface Class {
   grade?: string;
   branchId: string;
   teacherId: string;
+  /** Missing in a list loaded page by page: only `studentCount` is there. */
   studentIds: string[];
+  studentCount?: number;
   schedule: ClassSchedule[];
   startDate: Date;
   endDate: Date;
@@ -149,7 +151,7 @@ interface ClassesState {
 }
 
 // Helper function to normalize class data
-const normalizeClass = (c: any): Class => {
+export const normalizeClass = (c: any): Class => {
   const normalized: any = { ...c };
 
   // Compute isActive from the status field returned by the backend

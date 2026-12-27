@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import api from "@/lib/api";
+import { AccountStatus, StatusFilter } from "@/lib/accounts/status";
+import { ListParams, SEARCH_WAIT_MS, searchParam, totalOf } from "@/lib/paging/page-list";
+import { useDebounced, usePagedList } from "@/lib/paging/use-paged-list";
+
+/**
+ * Accounts of the admin screen, 50 at a time. Role, status and search are
+ * applied by the server (GET /users?page=…); the numbers of the header and of
+ * the status chips are totals of the server, not of the loaded pages.
+ */
+export type AccountRole = "student" | "parent" | "teacher" | "admin";
+export type RoleFilter = AccountRole | "all";
+
+const ROLES: AccountRole[] = ["student", "parent", "teacher", "admin"];
+const STATUSES: AccountStatus[] = ["active", "locked", "pending"];
+const LIST_FAILED = "Không thể tải danh sách người dùng";
+
+const roleParam = (role: RoleFilter): ListParams => (role === "all" ? {} : { role });
+
+/** Same order as before paging: the oldest account first. */
+export const accountParams = (role: RoleFilter, status: StatusFilter, search: string): ListParams => ({
+  sort: "createdAt",
+  ...roleParam(role),
+  ...(status === "all" ? {} : { status }),
+  ...searchParam(search),
+});
+
+const getUsers = async (params: Record<string, string | number>) =>
+  (await api.get("/users", { params })).data;
+
+export type Counts<K extends string> = Partial<Record<K, number>>;
+
+/** One small request per key; a failed one has no number (shown as "—"). */
+async function countEach<K extends string>(keys: K[], paramsOf: (key: K) => ListParams): Promise<Counts<K>> {
+  const counts: Counts<K> = {};
+  await Promise.all(
+    keys.map(async (key) => {
+      const data = await getUsers({ ...paramsOf(key), page: 1, limit: 1 }).catch(() => null);
+      counts[key] = totalOf(data);
+    }),
+  );
+  return counts;
+}
+
+export const countRoles = () => countEach(ROLES, roleParam);
+export const countStatuses = (role: RoleFilter) =>
+  countEach(STATUSES, (status) => ({ ...roleParam(role), status }));
+
+/** Undefined as soon as one of the numbers is missing. */
+export function allRoles(roles: Counts<AccountRole>): number | undefined {
+  let sum = 0;
+  for (const role of ROLES) {
+    const n = roles[role];
+    if (n === undefined) return undefined;
+    sum += n;
+  }
+  return sum;
+}
+
+export function useAccountList<T extends { _id: string }>(role: RoleFilter, status: StatusFilter, search: string) {
+  const settled = useDebounced(search, SEARCH_WAIT_MS);
+  const list = usePagedList<T>(getUsers, [accountParams(role, status, settled)], LIST_FAILED);
+
+  const [roles, setRoles] = useState<Counts<AccountRole>>({});
+  const [statuses, setStatuses] = useState<Counts<AccountStatus>>({});
+  // Late numbers of an older load, or of another role, are dropped
+  const roleRun = useRef(0);
+  const statusRun = useRef(0);
+
+  const loadRoles = useCallback(async () => {
+    const id = ++roleRun.current;
+    const counts = await countRoles();
+    if (id === roleRun.current) setRoles(counts);
+  }, []);
+  const loadStatuses = useCallback(async () => {
+    const id = ++statusRun.current;
+    const counts = await countStatuses(role);
+    if (id === statusRun.current) setStatuses(counts);
+  }, [role]);
+
+  useEffect(() => {
+    void loadRoles();
+  }, [loadRoles]);
+  useEffect(() => {
+    setStatuses({});
+    void loadStatuses();
+  }, [loadStatuses]);
+
+  const total = allRoles(roles);
+  return {
+    ...list,
+    roles,
+    total,
+    statuses: { ...statuses, all: role === "all" ? total : roles[role] } as Counts<StatusFilter>,
+    /** Everything again from page 1. False: the list could not be loaded. */
+    reload() {
+      void loadRoles();
+      void loadStatuses();
+      return list.reload();
+    },
+  };
+}

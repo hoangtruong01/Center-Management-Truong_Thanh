@@ -24,6 +24,8 @@ import {
   MSG_CLASS_NAME_REQUIRED,
   MSG_CLASS_UPDATE_FAILED,
 } from "@/lib/classes/edit";
+import { ClassFilter, classSize, useAdminClassList } from "@/lib/classes/admin-class-list";
+import { countText } from "@/lib/admin/overview";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -40,6 +42,7 @@ import {
 } from "@/lib/constants/subjects";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
+import LoadMoreFooter from "@/components/LoadMoreFooter";
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
@@ -88,9 +91,7 @@ export default function ClassesScreen() {
   const { branches, fetchBranches } = useBranchesStore();
   const { users, fetchUsers } = useUsersStore();
   const { user } = useAuthStore();
-  const [activeFilter, setActiveFilter] = useState<
-    "all" | "active" | "inactive"
-  >("all");
+  const [activeFilter, setActiveFilter] = useState<ClassFilter>("all");
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
   const [isDetailVisible, setIsDetailVisible] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -144,6 +145,8 @@ export default function ClassesScreen() {
   const isAdmin = user?.role === "admin";
   const isParent = user?.role === "parent";
   const teachers = users.filter((u) => u.role === "teacher");
+  // Admin: loaded page by page. Other roles: the full list of the store.
+  const adminList = useAdminClassList(isAdmin, activeFilter);
 
   // Multi-child support for parent
   const { children, selectedChild, fetchChildren } = useChildrenStore();
@@ -158,7 +161,7 @@ export default function ClassesScreen() {
         } else {
           await fetchClasses();
         }
-      } else {
+      } else if (!isAdmin) {
         await fetchClasses();
       }
       fetchBranches();
@@ -176,15 +179,27 @@ export default function ClassesScreen() {
     }
   }, [selectedChild?._id]);
 
+  const reloadAdminList = async () => {
+    if (!(await adminList.reload())) Alert.alert("Lỗi", "Không thể tải danh sách lớp học");
+  };
+
   const onRefresh = async () => {
-    if (isParent && selectedChild?._id) {
+    if (isAdmin) {
+      await reloadAdminList();
+    } else if (isParent && selectedChild?._id) {
       await fetchClasses(undefined, selectedChild._id);
     } else {
       await fetchClasses();
     }
   };
 
-  const filteredClasses = classes.filter((c) => {
+  /** After a change: this list, and the full list other admin screens show. */
+  const reloadClasses = () => {
+    if (isAdmin) void reloadAdminList();
+    if (!isAdmin || classes.length > 0) fetchClasses();
+  };
+
+  const filteredClasses = isAdmin ? adminList.items : classes.filter((c) => {
     if (activeFilter === "active") return c.isActive;
     if (activeFilter === "inactive") return !c.isActive;
     return true;
@@ -283,7 +298,7 @@ export default function ClassesScreen() {
       });
       Alert.alert("Thành công", "Đã tạo lớp học mới");
       closeCreateModal();
-      fetchClasses();
+      reloadClasses();
     } catch (error: any) {
       Alert.alert("Lỗi", friendlyError(error, "Không thể tạo lớp học"));
     } finally {
@@ -312,7 +327,7 @@ export default function ClassesScreen() {
       }
       setShowAddStudentModal(false);
       setAddStudentSearch("");
-      fetchClasses();
+      reloadClasses();
     } catch (error: any) {
       Alert.alert(
         "Lỗi",
@@ -367,7 +382,7 @@ export default function ClassesScreen() {
     try {
       await api.patch(`/classes/${selectedClass._id}`, body);
       Alert.alert("Thành công", "Đã cập nhật thông tin lớp học");
-      fetchClasses();
+      reloadClasses();
       setIsEditing(false);
     } catch (error) {
       Alert.alert("Lỗi", friendlyError(error, MSG_CLASS_UPDATE_FAILED));
@@ -459,7 +474,7 @@ export default function ClassesScreen() {
               <Ionicons name="people-outline" size={14} color="#10B981" />
             </View>
             <Text style={styles.detailText}>
-              {classSizeText(item.studentIds?.length, item.maxStudents)} học sinh
+              {classSizeText(classSize(item), item.maxStudents)} học sinh
             </Text>
             {hasClassLimit(item.maxStudents) && (
               <View style={styles.progressBarBg}>
@@ -467,7 +482,7 @@ export default function ClassesScreen() {
                   style={[
                     styles.progressBar,
                     {
-                      width: `${classFillPercent(item.studentIds?.length, item.maxStudents)}%`,
+                      width: `${classFillPercent(classSize(item), item.maxStudents)}%`,
                     },
                   ]}
                 />
@@ -511,16 +526,16 @@ export default function ClassesScreen() {
   };
 
   const filters = [
-    { key: "all" as const, label: "Tất cả", count: classes.length },
+    { key: "all" as const, label: "Tất cả", count: isAdmin ? adminList.counts.all : classes.length },
     {
       key: "active" as const,
       label: "Đang học",
-      count: classes.filter((c) => c.isActive).length,
+      count: isAdmin ? adminList.counts.active : classes.filter((c) => c.isActive).length,
     },
     {
       key: "inactive" as const,
       label: "Đã kết thúc",
-      count: classes.filter((c) => !c.isActive).length,
+      count: isAdmin ? adminList.counts.inactive : classes.filter((c) => !c.isActive).length,
     },
   ];
 
@@ -565,7 +580,7 @@ export default function ClassesScreen() {
                     activeFilter === filter.key && styles.filterBadgeTextActive,
                   ]}
                 >
-                  {filter.count}
+                  {countText(filter.count)}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -579,10 +594,21 @@ export default function ClassesScreen() {
         renderItem={renderClassItem}
         contentContainerStyle={styles.listContent}
         refreshControl={
-          <RefreshControl refreshing={isLoading} onRefresh={onRefresh} />
+          <RefreshControl refreshing={isAdmin ? adminList.loading : isLoading} onRefresh={onRefresh} />
         }
         showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
+        onEndReached={isAdmin ? adminList.loadMore : undefined}
+        onEndReachedThreshold={0.5}
+        ListFooterComponent={
+          isAdmin ? (
+            <LoadMoreFooter
+              loading={adminList.loadingMore}
+              error={adminList.error || adminList.moreError}
+              onRetry={adminList.retry}
+            />
+          ) : null
+        }
+        ListEmptyComponent={isAdmin && (adminList.loading || adminList.error) ? null :
           <View style={styles.emptyContainer}>
             <LinearGradient
               colors={["#F3F4F6", "#E5E7EB"]}
@@ -1211,7 +1237,7 @@ export default function ClassesScreen() {
                           setStudentsList([]);
                         }
                       } catch (err) {
-                        console.error("Error fetching class students:", err);
+                        Alert.alert("Lỗi", friendlyError(err, "Không thể tải danh sách học sinh"));
                         setStudentsList(selectedClass.students || []);
                       } finally {
                         setLoadingStudents(false);
@@ -1233,9 +1259,7 @@ export default function ClassesScreen() {
                       <Text
                         style={{ fontSize: 13, color: "#6B7280", marginTop: 2 }}
                       >
-                        {selectedClass.students?.length ||
-                          selectedClass.studentIds?.length ||
-                          0}{" "}
+                        {classSize(selectedClass) ?? 0}{" "}
                         học sinh trong lớp
                       </Text>
                     </View>
@@ -1278,7 +1302,7 @@ export default function ClassesScreen() {
                       />
                       <Text style={styles.infoLabel}>Sĩ số</Text>
                       <Text style={styles.infoValue}>
-                        {classSizeText(selectedClass.studentIds?.length, selectedClass.maxStudents)}
+                        {classSizeText(classSize(selectedClass), selectedClass.maxStudents)}
                       </Text>
                     </View>
                   </View>
