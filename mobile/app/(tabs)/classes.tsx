@@ -36,7 +36,8 @@ import {
   useUsersStore,
   useChildrenStore,
 } from "@/lib/stores";
-import { getSubjectColors, getSubjectLabel, SUBJECTS } from "@/lib/constants/subjects";
+import { getSubjectLabel, getSubjectStyle, SUBJECTS } from "@/lib/constants/subjects";
+import { SubjectIcon, SubjectTile } from "@/components/ui/icons";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
 import LoadMoreFooter from "@/components/LoadMoreFooter";
@@ -391,7 +392,6 @@ export default function ClassesScreen() {
   };
 
   const renderClassItem = ({ item }: { item: Class }) => {
-    const subjectColors = getSubjectColors(item.subject);
     return (
       <TouchableOpacity
         style={styles.classCard}
@@ -399,16 +399,9 @@ export default function ClassesScreen() {
         onPress={() => openDetail(item)}
       >
         <View style={styles.classHeader}>
-          <LinearGradient
-            colors={item.isActive ? subjectColors : ["#E5E7EB", "#D1D5DB"]}
-            style={styles.subjectIcon}
-          >
-            <Ionicons
-              name="book"
-              size={22}
-              color={item.isActive ? "#FFFFFF" : "#9CA3AF"}
-            />
-          </LinearGradient>
+          <View style={styles.subjectIcon}>
+            <SubjectTile subject={item.subject} size={48} off={!item.isActive} />
+          </View>
           <View style={styles.classMainInfo}>
             <Text style={styles.className}>{item.name}</Text>
             <Text style={styles.classSubject}>
@@ -862,9 +855,9 @@ export default function ClassesScreen() {
             /* ===== STUDENT LIST VIEW (inside detail modal) ===== */
             <View style={{ flex: 1 }}>
               {/* Class info header */}
-              <LinearGradient
-                colors={getSubjectColors(selectedClass.subject)}
+              <View
                 style={{
+                  backgroundColor: getSubjectStyle(selectedClass.subject).color,
                   marginHorizontal: 16,
                   marginTop: 12,
                   borderRadius: 16,
@@ -874,7 +867,11 @@ export default function ClassesScreen() {
                   gap: 12,
                 }}
               >
-                <Ionicons name="book" size={24} color="#FFFFFF" />
+                <SubjectIcon
+                  subject={selectedClass.subject}
+                  size={24}
+                  color="#FFFFFF"
+                />
                 <View style={{ flex: 1 }}>
                   <Text
                     style={{
@@ -896,7 +893,7 @@ export default function ClassesScreen() {
                     {studentsList.length} học sinh
                   </Text>
                 </View>
-              </LinearGradient>
+              </View>
 
               {/* Add student button - admin only */}
               {isAdmin && (
@@ -1143,17 +1140,24 @@ export default function ClassesScreen() {
                 <>
                   {/* Class Header */}
                   <View style={styles.detailHeader}>
-                    <LinearGradient
-                      colors={getSubjectColors(selectedClass.subject)}
-                      style={styles.detailHeaderIconBg}
-                    >
-                      <Ionicons name="book" size={32} color="#FFFFFF" />
-                    </LinearGradient>
+                    <View style={styles.detailHeaderIconBg}>
+                      <SubjectTile subject={selectedClass.subject} size={72} />
+                    </View>
                     <Text style={styles.detailClassName}>
                       {selectedClass.name}
                     </Text>
-                    <View style={styles.detailSubjectBadge}>
-                      <Text style={styles.detailSubjectText}>
+                    <View
+                      style={[
+                        styles.detailSubjectBadge,
+                        { backgroundColor: getSubjectStyle(selectedClass.subject).soft },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.detailSubjectText,
+                          { color: getSubjectStyle(selectedClass.subject).color },
+                        ]}
+                      >
                         {getSubjectLabel(selectedClass.subject)}
                       </Text>
                     </View>
@@ -2097,11 +2101,6 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   subjectIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
     marginRight: 14,
   },
   classMainInfo: {
@@ -2283,11 +2282,6 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   detailHeaderIconBg: {
-    width: 72,
-    height: 72,
-    borderRadius: 24,
-    justifyContent: "center",
-    alignItems: "center",
     marginBottom: 16,
   },
   detailClassName: {
@@ -2298,7 +2292,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   detailSubjectBadge: {
-    backgroundColor: "#EFF6FF",
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
@@ -2307,7 +2300,6 @@ const styles = StyleSheet.create({
   detailSubjectText: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#3B82F6",
   },
   detailStatusBadge: {
     flexDirection: "row",

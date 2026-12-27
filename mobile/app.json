@@ -58,7 +58,7 @@
         {
           "defaultChannel": "default",
           "icon": "./assets/images/notification-icon.png",
-          "color": "#0E9548"
+          "color": "#0061FF"
         }
       ]
     ],

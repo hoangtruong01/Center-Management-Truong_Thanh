@@ -32,6 +32,8 @@ import { ADMIN_PAYROLL_ENABLED } from "@/lib/finance/flags";
 import { checkExpenseDate } from "@/lib/finance/expense";
 import ExpenseDateField from "@/components/finance/ExpenseDateField";
 import { RequestsBadge, RequestsHomeCard } from "@/components/approvals/HomeEntry";
+import { getSubjectStyle } from "@/lib/constants/subjects";
+import { SubjectTile } from "@/components/ui/icons";
 import {
   fetchAdminOverview,
   countText,
@@ -169,16 +171,6 @@ const formatFinanceCurrency = (amount: number): string => {
   }
   return amount.toLocaleString("vi-VN");
 };
-
-// Subject colors for pie chart
-const subjectColors = [
-  "#3B82F6", // Toán
-  "#10B981", // Lý
-  "#F59E0B", // Hóa
-  "#EF4444", // Văn
-  "#8B5CF6", // Anh
-  "#EC4899", // Sinh
-];
 
 export default function AdminDashboardScreen() {
   const insets = useSafeAreaInsets();
@@ -358,10 +350,10 @@ export default function AdminDashboardScreen() {
       subjectMap[subject] = (subjectMap[subject] || 0) + studentCount;
     });
 
-    const data = Object.entries(subjectMap).map(([subject, count], index) => ({
+    const data = Object.entries(subjectMap).map(([subject, count]) => ({
       subject,
       count,
-      color: subjectColors[index % subjectColors.length],
+      color: getSubjectStyle(subject).color,
     }));
 
     // Sort by count descending
@@ -945,25 +937,16 @@ export default function AdminDashboardScreen() {
               <Text style={styles.emptyText}>Chưa có lớp học nào</Text>
             </View>
           ) : (
-            classes.slice(0, 3).map((cls, index) => (
+            classes.slice(0, 3).map((cls) => (
               <TouchableOpacity
                 key={cls._id}
                 style={styles.classItem}
                 onPress={() => router.push("/(tabs)/classes")}
                 activeOpacity={0.7}
               >
-                <LinearGradient
-                  colors={
-                    index % 3 === 0
-                      ? ["#3B82F6", "#3B82F6"]
-                      : index % 3 === 1
-                        ? ["#10B981", "#10B981"]
-                        : ["#F59E0B", "#F59E0B"]
-                  }
-                  style={styles.classIcon}
-                >
-                  <Ionicons name="book" size={18} color="#FFFFFF" />
-                </LinearGradient>
+                <View style={styles.classIcon}>
+                  <SubjectTile subject={cls.subject} off={!cls.isActive} />
+                </View>
                 <View style={styles.classInfo}>
                   <Text style={styles.className}>{cls.name}</Text>
                   <Text style={styles.classSubject}>
@@ -1396,11 +1379,6 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   classIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    justifyContent: "center",
-    alignItems: "center",
     marginRight: 12,
   },
   classInfo: {

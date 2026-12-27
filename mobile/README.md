@@ -68,7 +68,7 @@ Thiếu một trong các bước này thì app vẫn chạy nhưng không nhận
 3. **iOS**: khi build lần đầu, chọn "Yes" lúc EAS hỏi tạo khoá Apple Push Notifications.
 4. Build bản `preview`, cài lên máy thật, đăng nhập, cho phép thông báo, rồi thử "bài tập mới" và "vắng học".
 
-Biểu tượng thông báo Android là `assets/images/notification-icon.png` (96×96, trắng trên nền trong suốt, tạo từ logo), màu `#0E9548`.
+Biểu tượng thông báo Android là `assets/images/notification-icon.png` (96×96, trắng trên nền trong suốt, tạo từ logo), màu `#0061FF`.
 
 ### Bước 3: build APK thử (Android)
 
@@ -112,6 +112,7 @@ eas update --channel production --environment production --message "<nội dung>
 
 - **Luôn ghi `--environment`**. Thiếu nó, bản cập nhật có thể không có `EXPO_PUBLIC_API_URL` và app của mọi người dùng sẽ không gọi được máy chủ.
 - App tải bản mới ngầm khi mở và dùng nó ở lần mở sau.
+- Biểu tượng app, màn chờ và biểu tượng thông báo nằm trong bản cài. Đổi ba thứ này thì phải build bản mới, cập nhật qua mạng không đổi được.
 - Bản cập nhật chỉ tới các máy có cùng `version` trong app.json. Thêm hoặc nâng thư viện native thì phải tăng `version` và build lại, không phát hành OTA.
 
 ### Ép nâng cấp và bảo trì

@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import { SubjectTile } from "@/components/ui/icons";
 import {
   useAuthStore,
   useNotificationsStore,
@@ -1157,22 +1158,15 @@ export default function HomeScreen() {
                 </Text>
               </View>
             ) : (
-              classes.slice(0, 3).map((classItem, index) => (
+              classes.slice(0, 3).map((classItem) => (
                 <TouchableOpacity
                   key={classItem._id}
                   style={styles.classCard}
                   activeOpacity={0.7}
                 >
-                  <LinearGradient
-                    colors={
-                      index % 2 === 0
-                        ? ["#3B82F6", "#2563EB"]
-                        : ["#10B981", "#059669"]
-                    }
-                    style={styles.classIconBg}
-                  >
-                    <Ionicons name="book" size={20} color="#FFFFFF" />
-                  </LinearGradient>
+                  <View style={styles.classIconBg}>
+                    <SubjectTile subject={classItem.subject} size={44} />
+                  </View>
                   <View style={styles.classInfo}>
                     <Text style={styles.className}>{classItem.name}</Text>
                     <Text style={styles.classSubject}>{classItem.subject}</Text>
@@ -1604,11 +1598,6 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   classIconBg: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    justifyContent: "center",
-    alignItems: "center",
     marginRight: 14,
   },
   classInfo: {

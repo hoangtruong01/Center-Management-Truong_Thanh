@@ -23,10 +23,9 @@ import { useBranchesStore } from "@/lib/stores/branches-store";
 import { checkExpenseDate } from "@/lib/finance/expense";
 import { paidRateText } from "@/lib/finance/class-health";
 import ExpenseDateField from "@/components/finance/ExpenseDateField";
+import { getSubjectStyle } from "@/lib/constants/subjects";
 
 const { width } = Dimensions.get("window");
-
-const SUBJECT_COLORS = ["#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899", "#14B8A6", "#F97316"];
 
 const getMonthName = (month: number): string => {
   const names = ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12"];
@@ -561,7 +560,7 @@ export default function FinanceScreen() {
                     {financeDashboard.revenueBySubject.map((item, index) => {
                       const total = financeDashboard.revenueBySubject.reduce((s, i) => s + i.amount, 0);
                       const percent = total > 0 ? ((item.amount / total) * 100) : 0;
-                      const color = SUBJECT_COLORS[index % SUBJECT_COLORS.length];
+                      const { color } = getSubjectStyle(item.subject);
                       return (
                         <View key={index} style={styles.subjectRow}>
                           <View style={styles.subjectInfo}>

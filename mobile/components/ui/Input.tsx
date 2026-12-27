@@ -9,6 +9,7 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { colors } from "@/lib/theme/colors";
 
 interface InputProps extends TextInputProps {
   label?: string;
@@ -55,7 +56,7 @@ export function Input({
           <Ionicons
             name={icon}
             size={20}
-            color={isFocused ? "#3B82F6" : "#6B7280"}
+            color={isFocused ? colors.brand : colors.muted}
             style={styles.icon}
           />
         )}
@@ -65,7 +66,7 @@ export function Input({
             icon && styles.inputWithIcon,
             props.multiline && styles.textMultiline,
           ]}
-          placeholderTextColor="#9CA3AF"
+          placeholderTextColor={colors.muted}
           accessibilityLabel={label}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
@@ -80,7 +81,7 @@ export function Input({
             <Ionicons
               name={showPassword ? "eye-outline" : "eye-off-outline"}
               size={20}
-              color="#6B7280"
+              color={colors.muted}
             />
           </TouchableOpacity>
         )}
@@ -88,7 +89,7 @@ export function Input({
       {hint && !error && <Text style={styles.hint}>{hint}</Text>}
       {error && (
         <View style={styles.errorContainer}>
-          <Ionicons name="alert-circle" size={14} color="#EF4444" />
+          <Ionicons name="alert-circle" size={14} color={colors.red} />
           <Text style={styles.errorText}>{error}</Text>
         </View>
       )}
@@ -108,10 +109,10 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
   },
   required: {
-    color: "#EF4444",
+    color: colors.red,
   },
   inputContainer: {
     flexDirection: "row",
@@ -124,12 +125,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   inputFocused: {
-    borderColor: "#3B82F6",
+    borderColor: colors.brand,
     backgroundColor: "#FFFFFF",
   },
   inputError: {
-    borderColor: "#EF4444",
-    backgroundColor: "#FEF2F2",
+    borderColor: colors.red,
+    backgroundColor: colors.redSoft,
   },
   inputMultiline: {
     height: 104,
@@ -142,7 +143,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     fontSize: 16,
-    color: "#1F2937",
+    color: colors.ink,
     fontWeight: "500",
   },
   textMultiline: {
@@ -157,7 +158,7 @@ const styles = StyleSheet.create({
   },
   hint: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 6,
     marginLeft: 4,
   },
@@ -170,7 +171,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 12,
-    color: "#EF4444",
+    color: colors.red,
     fontWeight: "500",
   },
 });
