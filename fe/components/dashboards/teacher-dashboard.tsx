@@ -23,7 +23,7 @@ import ChatWindow from "@/components/chat-window";
 import IncidentReportModal from "@/components/pages/incident-report-modal";
 import { useClassesStore, Class } from "@/lib/stores/classes-store";
 import { useScheduleStore } from "@/lib/stores/schedule-store";
-import { useDocumentsStore, UploadDocumentDto } from "@/lib/stores/documents-store";
+import { useDocumentsStore } from "@/lib/stores/documents-store";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useLeaderboardStore } from "@/lib/stores/leaderboard-store";
 import { useFinanceStore, type TeacherPayout } from "@/lib/stores/finance-store";
@@ -39,6 +39,7 @@ import {
 } from "@/lib/services/document-files";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import LessonAttendanceDialog from "@/components/teacher/attendance/lesson-attendance-dialog";
+import UploadDocumentDialog from "@/components/teacher/documents/upload-document-dialog";
 import TeacherOverview from "@/components/overview/teacher-overview";
 import TeacherGradingTab from "@/components/teacher-grading-tab";
 import TeacherAssignments from "@/components/teacher/assignments/teacher-assignments";
@@ -1509,23 +1510,24 @@ export default function TeacherDashboard({
               </div>
             )}
 
-            <Card
-              className="p-4 border-dashed border-2 border-gray-300 bg-gray-50 cursor-pointer hover:bg-gray-100 transition-colors"
+            <button
+              type="button"
+              className="w-full rounded-xl shadow-sm p-4 border-dashed border-2 border-gray-300 bg-gray-50 cursor-pointer hover:bg-gray-100 transition-colors"
               onClick={() => setShowUploadModal(true)}
             >
-              <div className="text-center py-8">
+              <span className="block text-center py-8">
                 <UploadIcon className="h-12 w-12 text-gray-500 mx-auto mb-3" />
-                <p className="text-gray-600 font-medium">
+                <span className="block text-gray-600 font-medium">
                   Kéo thả tài liệu vào đây
-                </p>
-                <p className="text-sm text-gray-500">
+                </span>
+                <span className="block text-sm text-gray-500">
                   hoặc click để chọn file từ máy tính
-                </p>
-                <p className="text-xs text-gray-500 mt-2">
+                </span>
+                <span className="block text-xs text-gray-500 mt-2">
                   Hỗ trợ: PDF, DOCX, PPTX, XLSX (tối đa 50MB)
-                </p>
-              </div>
-            </Card>
+                </span>
+              </span>
+            </button>
           </div>
         </Card>
       </Section>
@@ -1897,7 +1899,7 @@ export default function TeacherDashboard({
         />
       )}
       {showUploadModal && (
-        <UploadDocumentModal
+        <UploadDocumentDialog
           classes={classes}
           onClose={() => setShowUploadModal(false)}
           onUpload={async (file, data) => {
@@ -1914,305 +1916,5 @@ export default function TeacherDashboard({
         />
       )}
     </AppShell>
-  );
-}
-
-// Modal Upload Document với Drag & Drop
-function UploadDocumentModal({
-  classes,
-  onClose,
-  onUpload,
-}: {
-  classes: Class[];
-  onClose: () => void;
-  onUpload: (file: File, data: UploadDocumentDto) => Promise<void>;
-}) {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
-  const [visibility, setVisibility] = useState<"class" | "community">("class");
-  const [isLoading, setIsLoading] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleSubmit = async () => {
-    if (!title || !selectedFile) return; // nút "Tải lên" đã khoá khi còn thiếu
-
-    setIsLoading(true);
-    try {
-      await onUpload(selectedFile, {
-        title,
-        description,
-        classIds: selectedClassIds.length > 0 ? selectedClassIds : undefined,
-        visibility,
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const toggleClass = (classId: string) => {
-    setSelectedClassIds((prev) =>
-      prev.includes(classId)
-        ? prev.filter((id) => id !== classId)
-        : [...prev, classId],
-    );
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const file = e.dataTransfer.files[0];
-    if (file) {
-      setSelectedFile(file);
-      if (!title) {
-        // Auto-fill title from filename (without extension)
-        const nameWithoutExt = file.name.replace(/\.[^/.]+$/, "");
-        setTitle(nameWithoutExt);
-      }
-    }
-  };
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setSelectedFile(file);
-      if (!title) {
-        const nameWithoutExt = file.name.replace(/\.[^/.]+$/, "");
-        setTitle(nameWithoutExt);
-      }
-    }
-  };
-
-  const formatFileSize = (bytes: number) => {
-    if (bytes === 0) return "0 Bytes";
-    const k = 1024;
-    const sizes = ["Bytes", "KB", "MB", "GB"];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-  };
-
-  const getFileIcon = (fileName: string) => {
-    const ext = fileName.split(".").pop()?.toLowerCase();
-    switch (ext) {
-      case "pdf":
-        return "📄";
-      case "doc":
-      case "docx":
-        return "📝";
-      case "xls":
-      case "xlsx":
-        return "📊";
-      case "ppt":
-      case "pptx":
-        return "📽️";
-      case "jpg":
-      case "jpeg":
-      case "png":
-      case "gif":
-      case "webp":
-        return "🖼️";
-      case "mp4":
-      case "webm":
-      case "avi":
-        return "🎬";
-      case "mp3":
-      case "wav":
-        return "🎵";
-      case "zip":
-      case "rar":
-        return "📦";
-      default:
-        return "📎";
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center px-3">
-      <Card className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-bold text-gray-900">
-            Tải lên tài liệu mới
-          </h2>
-          <button
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-700 text-2xl"
-          >
-            ×
-          </button>
-        </div>
-
-        <div className="space-y-4">
-          {/* Drag & Drop Zone */}
-          <div
-            className={`border-2 border-dashed rounded-lg p-6 text-center transition-colors cursor-pointer ${isDragging
-              ? "border-blue-500 bg-blue-50"
-              : selectedFile
-                ? "border-green-500 bg-green-50"
-                : "border-gray-300 hover:border-gray-400"
-              }`}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              className="hidden"
-              onChange={handleFileSelect}
-              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.gif,.webp,.mp4,.webm,.mp3,.wav,.zip,.rar,.txt"
-            />
-            {selectedFile ? (
-              <div className="flex items-center justify-center gap-3">
-                <span className="text-3xl">
-                  {getFileIcon(selectedFile.name)}
-                </span>
-                <div className="text-left">
-                  <p className="font-medium text-gray-900 truncate max-w-62.5">
-                    {selectedFile.name}
-                  </p>
-                  <p className="text-sm text-gray-500">
-                    {formatFileSize(selectedFile.size)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setSelectedFile(null);
-                  }}
-                  className="ml-2 p-1 hover:bg-red-100 rounded text-red-500"
-                >
-                  ✕
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="text-4xl mb-2">📁</div>
-                <p className="text-gray-600 font-medium">
-                  Kéo thả file vào đây hoặc click để chọn
-                </p>
-                <p className="text-sm text-gray-500 mt-1">
-                  Hỗ trợ: PDF, Word, Excel, PowerPoint, Ảnh, Video, Audio, ZIP
-                  (tối đa 50MB)
-                </p>
-              </>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Tiêu đề <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="VD: Tài liệu Toán 10 - Chương 1"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Mô tả
-            </label>
-            <textarea
-              className="w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="Mô tả ngắn về tài liệu..."
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Chọn lớp chia sẻ
-            </label>
-            <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto p-2 border rounded-lg bg-gray-50">
-              {classes.length === 0 ? (
-                <p className="text-sm text-gray-500">Bạn chưa có lớp nào</p>
-              ) : (
-                classes.map((cls) => (
-                  <button
-                    key={cls._id}
-                    type="button"
-                    onClick={() => toggleClass(cls._id)}
-                    className={`px-3 py-1 rounded-full text-sm transition-colors ${selectedClassIds.includes(cls._id)
-                      ? "bg-blue-600 text-white"
-                      : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-100"
-                      }`}
-                  >
-                    {cls.name}
-                  </button>
-                ))
-              )}
-            </div>
-            <p className="text-xs text-gray-500 mt-1">
-              Không chọn = chia sẻ với tất cả lớp của bạn
-            </p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Phạm vi chia sẻ
-            </label>
-            <div className="flex gap-4">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="visibility"
-                  checked={visibility === "class"}
-                  onChange={() => setVisibility("class")}
-                  className="w-4 h-4 text-blue-600"
-                />
-                <span className="text-sm">🔒 Chỉ lớp học</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="visibility"
-                  checked={visibility === "community"}
-                  onChange={() => setVisibility("community")}
-                  className="w-4 h-4 text-purple-600"
-                />
-                <span className="text-sm">🌐 Cộng đồng (tất cả)</span>
-              </label>
-            </div>
-          </div>
-
-          <div className="flex gap-3 pt-4">
-            <Button
-              variant="outline"
-              className="flex-1"
-              onClick={onClose}
-              disabled={isLoading}
-            >
-              Huỷ
-            </Button>
-            <Button
-              className="flex-1 bg-blue-600 hover:bg-blue-700"
-              onClick={handleSubmit}
-              disabled={isLoading || !title || !selectedFile}
-            >
-              {isLoading ? "Đang tải..." : "Tải lên"}
-            </Button>
-          </div>
-        </div>
-      </Card>
-    </div>
   );
 }
