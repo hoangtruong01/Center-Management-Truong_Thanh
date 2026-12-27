@@ -1,3 +1,4 @@
+import { PickType } from '@nestjs/mapped-types';
 import { IsMongoId, IsOptional } from 'class-validator';
 import { CursorPageDto } from '../../common/pagination/cursor';
 
@@ -7,3 +8,8 @@ export class ListNotificationsDto extends CursorPageDto {
   @IsMongoId()
   studentId?: string;
 }
+
+/** "Đọc tất cả" và "xoá tất cả" trong phạm vi danh sách đang xem. */
+export class NotificationScopeDto extends PickType(ListNotificationsDto, [
+  'studentId',
+] as const) {}

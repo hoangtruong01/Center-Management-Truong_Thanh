@@ -353,6 +353,13 @@ export class NotificationsService {
     return { ...rest, read };
   }
 
+  /** PH xem theo con: thông báo của em này và thông báo không gắn với em nào. */
+  private aboutStudent(studentId?: string) {
+    return studentId
+      ? { studentId: { $in: [new Types.ObjectId(studentId), null] } }
+      : {};
+  }
+
   /** Có `limit` hoặc `before` thì trả `{items, nextCursor}`, không thì trả mảng như cũ. */
   async listForUser(user: UserDocument, query: ListNotificationsDto = {}) {
     const older = olderThan(query.before);
@@ -363,9 +370,7 @@ export class NotificationsService {
           { userId: user._id, ...older },
           { userId: null, ...older },
         ],
-        ...(query.studentId
-          ? { studentId: { $in: [new Types.ObjectId(query.studentId), null] } }
-          : {}),
+        ...this.aboutStudent(query.studentId),
       })
       .sort(NEWEST_FIRST)
       .limit(size + 1)
@@ -439,15 +444,19 @@ export class NotificationsService {
     return this.viewFor(doc.toObject(), user._id);
   }
 
-  async markAllRead(user: UserDocument) {
+  async markAllRead(user: UserDocument, studentId?: string) {
+    const scope = this.aboutStudent(studentId);
     // Thông báo riêng của người gọi + đánh dấu riêng người gọi đã đọc mọi thông báo chung.
     await Promise.all([
       this.model
-        .updateMany({ userId: user._id, read: { $ne: true } }, { read: true })
+        .updateMany(
+          { userId: user._id, read: { $ne: true }, ...scope },
+          { read: true },
+        )
         .exec(),
       this.model
         .updateMany(
-          { userId: null, readBy: { $ne: user._id } },
+          { userId: null, readBy: { $ne: user._id }, ...scope },
           { $addToSet: { readBy: user._id } },
         )
         .exec(),
@@ -464,9 +473,11 @@ export class NotificationsService {
     return { message: 'Xóa thông báo thành công' };
   }
 
-  async removeAll(user: UserDocument) {
+  async removeAll(user: UserDocument, studentId?: string) {
     // Chỉ xoá thông báo riêng của người gọi, không đụng thông báo chung.
-    await this.model.deleteMany({ userId: user._id }).exec();
+    await this.model
+      .deleteMany({ userId: user._id, ...this.aboutStudent(studentId) })
+      .exec();
     return { message: 'Xóa tất cả thông báo thành công' };
   }
 

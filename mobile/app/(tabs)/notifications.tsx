@@ -126,20 +126,14 @@ export default function NotificationsScreen() {
     if (target) setSelectedChild(target);
   };
 
-  // With the child filter, only mark what is on screen: read-all would also
-  // clear the other children's unread notifications without them being seen.
-  const handleMarkAllRead = () => {
-    if (!filterByChild) {
-      markAllAsRead();
-      return;
-    }
-    const unread = notifications.filter((n) => !n.isRead);
-    unread.forEach((n) => markAsRead(n._id));
-    const older = visibleUnread - unread.length;
-    if (nextCursor && older > 0) {
+  // With the child filter, the other children's unread ones stay unread
+  const handleMarkAllRead = async () => {
+    try {
+      await markAllAsRead(childFilter);
+    } catch (error) {
       Alert.alert(
-        "Đã đánh dấu các thông báo đang hiện",
-        `Còn ${older} thông báo cũ hơn chưa đọc. Kéo xuống cuối danh sách để xem tiếp.`,
+        "Chưa đánh dấu được",
+        friendlyError(error, "Không đánh dấu đã đọc được. Vui lòng thử lại."),
       );
     }
   };
@@ -167,24 +161,20 @@ export default function NotificationsScreen() {
   };
 
   // "Xóa hết" only removes the user's own notifications; general notifications
-  // from the center stay. With the child filter, only the ones on screen are
-  // deleted, one by one, so another child's unseen notifications are kept.
-  const personalVisible = notifications.filter((n) => !n.isBroadcast);
-  const personalCount = personalVisible.length;
+  // from the center stay. With the child filter, the ones about another child
+  // stay too; the parent's own ones (about no child) go for every child.
+  const personalCount = notifications.filter((n) => !n.isBroadcast).length;
   const hasBroadcasts = personalCount < notifications.length;
-  const canDeleteAll = personalCount > 0 || (!filterByChild && !!nextCursor);
+  const canDeleteAll = personalCount > 0 || !!nextCursor;
 
-  const deleteVisiblePersonal = async () => {
-    const results = await Promise.allSettled(
-      personalVisible.map((n) => deleteNotification(n._id)),
-    );
-    // Older ones take their place
-    fetchNotifications({ silent: true });
-    const failed = results.filter((r) => r.status === "rejected").length;
-    if (failed > 0) {
+  // The child named in the question, even if another one is selected meanwhile
+  const deleteAll = async (studentId: string | null) => {
+    try {
+      await deleteAllNotifications(studentId);
+    } catch (error) {
       Alert.alert(
-        "Chưa xóa hết được",
-        `Còn ${failed} thông báo chưa xóa được. Vui lòng thử lại.`,
+        "Chưa xóa được thông báo",
+        friendlyError(error, "Không thể xóa thông báo. Vui lòng thử lại."),
       );
     }
   };
@@ -194,8 +184,7 @@ export default function NotificationsScreen() {
 
     let message = "Bạn có chắc chắn muốn xóa tất cả thông báo không?";
     if (filterByChild) {
-      const name = selectedChild?.name;
-      message = `Xóa ${personalCount} thông báo đang hiện${name ? ` (của ${name} và của bạn)` : ""}? Thông báo của con khác và thông báo chung của trung tâm vẫn được giữ lại.`;
+      message = `Xóa tất cả thông báo của ${selectedChild?.name || "con đang chọn"}, kể cả thông báo cũ chưa tải? Thông báo riêng của bạn, không về con nào, cũng bị xóa và không còn hiện khi xem con khác.\n\nThông báo của con khác và thông báo chung của trung tâm vẫn được giữ lại.`;
     } else if (nextCursor) {
       message = "Xóa tất cả thông báo của bạn, cả những thông báo cũ chưa tải? Thông báo chung của trung tâm vẫn được giữ lại.";
     } else if (hasBroadcasts) {
@@ -207,8 +196,7 @@ export default function NotificationsScreen() {
       {
         text: "Xóa hết",
         style: "destructive",
-        onPress: () =>
-          filterByChild ? deleteVisiblePersonal() : deleteAllNotifications(),
+        onPress: () => deleteAll(childFilter),
       },
     ]);
   };

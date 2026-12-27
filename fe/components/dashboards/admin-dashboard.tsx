@@ -28,6 +28,7 @@ import ImportUsersModal from "@/components/pages/import-users-modal";
 import ImportStudentsModal from "@/components/pages/import-students-modal";
 import TempPasswordNotice from "@/components/pages/temp-password-notice";
 import ArchiveDialog from "@/components/admin/archive-dialog";
+import ArchiveView from "@/components/admin/archive/archive-view";
 import ParentChildren from "@/components/admin/parent-children";
 import ClassFormModal from "@/components/pages/class-form-modal";
 import ClassStudentsModal from "@/components/pages/class-students-modal";
@@ -2762,45 +2763,49 @@ export default function AdminDashboard({
             <RequestsView className="lg:h-[75vh] lg:min-h-[520px]" />
           </TabsContent>
           <TabsContent value="accounts" className="mt-6">
-            <UsersTab
-              isAdmin={isAdmin}
-              effectiveBranchFilter={effectiveBranchFilter}
-              getBranchName={getBranchName}
-              searchQuery={searchQuery}
-              setSearchQuery={setSearchQuery}
-              setShowImportModal={setShowImportModal}
-              setShowModal={setShowModal}
-              activeAccountTab={activeAccountTab}
-              setActiveAccountTab={setActiveAccountTab}
-              branches={branches}
-              selectedBranchFilter={selectedBranchFilter}
-              setSelectedBranchFilter={setSelectedBranchFilter}
-              scholarshipFilter={scholarshipFilter}
-              setScholarshipFilter={setScholarshipFilter}
-              scholarshipTypeFilter={scholarshipTypeFilter}
-              setScholarshipTypeFilter={setScholarshipTypeFilter}
-              apiStudents={apiStudents}
-              apiParents={apiParents}
-              apiTeachers={apiTeachers}
-              usersLoading={usersLoading}
-              setSelectedUserDetail={setSelectedUserDetail}
-            />
+            <ArchiveView kind="users" onRestored={() => void fetchUsers().catch(logError)}>
+              <UsersTab
+                isAdmin={isAdmin}
+                effectiveBranchFilter={effectiveBranchFilter}
+                getBranchName={getBranchName}
+                searchQuery={searchQuery}
+                setSearchQuery={setSearchQuery}
+                setShowImportModal={setShowImportModal}
+                setShowModal={setShowModal}
+                activeAccountTab={activeAccountTab}
+                setActiveAccountTab={setActiveAccountTab}
+                branches={branches}
+                selectedBranchFilter={selectedBranchFilter}
+                setSelectedBranchFilter={setSelectedBranchFilter}
+                scholarshipFilter={scholarshipFilter}
+                setScholarshipFilter={setScholarshipFilter}
+                scholarshipTypeFilter={scholarshipTypeFilter}
+                setScholarshipTypeFilter={setScholarshipTypeFilter}
+                apiStudents={apiStudents}
+                apiParents={apiParents}
+                apiTeachers={apiTeachers}
+                usersLoading={usersLoading}
+                setSelectedUserDetail={setSelectedUserDetail}
+              />
+            </ArchiveView>
           </TabsContent>
 
           <TabsContent value="courses" className="mt-6">
-            <ClassesTab
-              classes={classes}
-              setShowImportStudentsModal={setShowImportStudentsModal}
-              setEditingClass={setEditingClass}
-              setShowClassModal={setShowClassModal}
-              classBranchFilter={classBranchFilter}
-              setClassBranchFilter={setClassBranchFilter}
-              classSearchQuery={classSearchQuery}
-              setClassSearchQuery={setClassSearchQuery}
-              branches={branches}
-              setClassStudentsModal={setClassStudentsModal}
-              setClassDetailModal={setClassDetailModal}
-            />
+            <ArchiveView kind="classes" onRestored={() => void fetchClasses().catch(logError)}>
+              <ClassesTab
+                classes={classes}
+                setShowImportStudentsModal={setShowImportStudentsModal}
+                setEditingClass={setEditingClass}
+                setShowClassModal={setShowClassModal}
+                classBranchFilter={classBranchFilter}
+                setClassBranchFilter={setClassBranchFilter}
+                classSearchQuery={classSearchQuery}
+                setClassSearchQuery={setClassSearchQuery}
+                branches={branches}
+                setClassStudentsModal={setClassStudentsModal}
+                setClassDetailModal={setClassDetailModal}
+              />
+            </ArchiveView>
           </TabsContent>
 
           <TabsContent value="class-transfer" className="mt-6">
@@ -2915,7 +2920,9 @@ export default function AdminDashboard({
           </TabsContent>
 
           <TabsContent value="schedule" className="mt-6">
-            <ScheduleTab userId={user.id} userRole={user.role} />
+            <ArchiveView kind="sessions">
+              <ScheduleTab userId={user.id} userRole={user.role} />
+            </ArchiveView>
           </TabsContent>
         </Tabs>
       </main>

@@ -4,6 +4,7 @@
  * auth-store gọi file này bằng import() động để tránh vòng import.
  */
 import { useAdminStatsStore } from "./admin-stats-store";
+import { useArchivedStore } from "./archived-store";
 import { useAttendanceStore } from "./attendance-store";
 import { useBranchesStore } from "./branches-store";
 import { useChatStore } from "./chat-store";
@@ -29,6 +30,7 @@ interface ResettableStore {
 
 const STORES: ResettableStore[] = [
   useAdminStatsStore,
+  useArchivedStore,
   useAttendanceStore,
   useBranchesStore,
   useChatStore,

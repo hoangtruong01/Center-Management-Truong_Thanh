@@ -1,6 +1,11 @@
 # Triển khai Đợt 5 (Sprint 2, phần làm sau Đợt 4)
 
-> Trạng thái: **chưa deploy**. Chủ dự án cho phép riêng thì mới deploy.
+> Trạng thái: **đã deploy 27/12/2026** (`219ddfa`). Riêng `studentId` của `PATCH /notifications/read-all` và `DELETE /notifications` (`e5ef416`) lên ở lượt sau.
+>
+> **Bắt buộc làm đủ các bước trên database ở mục 1 trước khi nhập dữ liệu thật.**
+>
+> Thứ tự cho cả Đợt 3, 4, 5: sao lưu, gán kỳ thu cho khoản cũ ([Đợt 3](deploy-dot-3.md), mục 1.2), gộp điểm và bài nộp trùng ([Đợt 4](deploy-dot-4.md), mục 1.1), rồi chạy `db:indexes` một lần. Lệnh này tạo index của cả ba đợt.
+>
 > Task trong đợt (BE): ATT-05, CLS-10, NTF-02, lỗi còn lại của Đợt 4. Làm sau khi xong [Đợt 4](deploy-dot-4.md). Có thể deploy cùng lúc với Đợt 4, khi đó làm các bước của Đợt 4 trước.
 
 Không có biến môi trường mới. Không có script dữ liệu.
@@ -19,6 +24,8 @@ Index mới: `notifications.user_newest` (`userId`, `createdAt`, `_id`), cho dan
 
 Backend trước, web và mobile sau. Bản web và mobile đang chạy vẫn dùng được với backend mới.
 
+**Không phát hành bản app mới khi backend còn cũ.** Nút xoá tất cả thông báo của một con gửi kèm `studentId`. Backend cũ không hiểu tham số này nên sẽ xoá thông báo của mọi con, không lấy lại được.
+
 ## 3. Sau khi deploy — kiểm tra nhanh
 
 - [ ] Giáo viên xin dời một buổi thử chưa tới giờ. Admin mở "Buổi chờ duyệt", từ chối kèm lý do: buổi về giờ cũ, giáo viên nhận thông báo có lý do, học sinh không nhận gì.
@@ -27,6 +34,7 @@ Backend trước, web và mobile sau. Bản web và mobile đang chạy vẫn d�
 - [ ] Gán giáo viên dạy thay cho một buổi thử: giáo viên đó mở được danh sách học sinh và điểm danh, không thấy số điện thoại phụ huynh.
 - [ ] Admin A cấp lại mật khẩu cho một tài khoản thử, admin B cấp tiếp ngay: B thấy câu báo có tên A và giờ cấp.
 - [ ] Mở danh sách thông báo và một cuộc trò chuyện dài trên web, mobile: tin mới nhất hiện trước, không lỗi.
+- [ ] Phụ huynh thử có 2 con, đánh dấu đã đọc tất cả ở con thứ nhất: thông báo của con thứ hai vẫn chưa đọc.
 
 ## 4. Thay đổi hành vi cần báo người dùng
 
@@ -44,4 +52,4 @@ Backend trước, web và mobile sau. Bản web và mobile đang chạy vẫn d�
 - Mã lỗi mới: `SESSION_OLD_SLOT_RESTORED`, `PASSWORD_JUST_RESET`, `TRANSFER_ALREADY_DONE` (409), `CHAT_WITH_REQUIRED` (400).
 - Buổi học thêm trường ẩn `moveRequest` (giờ đã duyệt và người xin dời) và `restoredSlotOf`. Tài khoản thêm trường ẩn `passwordResetAt`, `passwordResetBy`. Dữ liệu cũ không có các trường này vẫn chạy như trước.
 - Yêu cầu dời giờ tạo trước khi deploy không nhớ giờ cũ: từ chối thì buổi nghỉ ở giờ xin dời như trước. Nên xử lý hết "Buổi chờ duyệt" trước khi deploy.
-- Nếu phải quay về bản backend cũ: từ chối yêu cầu dời lại thành huỷ buổi; các trường mới bị bỏ qua, không cần dọn.
+- Nếu phải quay về bản backend cũ: từ chối yêu cầu dời lại thành huỷ buổi; các trường mới bị bỏ qua, không cần dọn. App đã gửi `studentId` khi xoá tất cả thông báo thì sẽ xoá của mọi con (xem mục 2).

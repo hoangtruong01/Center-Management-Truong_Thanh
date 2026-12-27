@@ -12,7 +12,10 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { NotificationsService } from './notifications.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
-import { ListNotificationsDto } from './dto/list-notifications.dto';
+import {
+  ListNotificationsDto,
+  NotificationScopeDto,
+} from './dto/list-notifications.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -77,8 +80,11 @@ export class NotificationsController {
 
   @Patch('read-all')
   @AnyRole()
-  markAllRead(@CurrentUser() user: UserDocument) {
-    return this.notificationsService.markAllRead(user);
+  markAllRead(
+    @CurrentUser() user: UserDocument,
+    @Query() { studentId }: NotificationScopeDto,
+  ) {
+    return this.notificationsService.markAllRead(user, studentId);
   }
 
   @Delete(':id')
@@ -89,7 +95,10 @@ export class NotificationsController {
 
   @Delete()
   @AnyRole()
-  removeAll(@CurrentUser() user: UserDocument) {
-    return this.notificationsService.removeAll(user);
+  removeAll(
+    @CurrentUser() user: UserDocument,
+    @Query() { studentId }: NotificationScopeDto,
+  ) {
+    return this.notificationsService.removeAll(user, studentId);
   }
 }

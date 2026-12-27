@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api from "@/lib/api";
-import { shiftUnread, type Unread } from "@/lib/notifications/unread";
+import { shiftUnread, unreadFor, type Unread } from "@/lib/notifications/unread";
 import { addOlder, joinNewest, PAGE_SIZE, readPage } from "@/lib/paging/cursor-page";
 import { translateErrorMessage, useAuthStore } from "./auth-store";
 
@@ -48,10 +48,19 @@ interface NotificationsState extends Unread {
   /** A notification pushed by the server over the socket. */
   addIncoming: (raw: any) => void;
   markAsRead: (id: string) => Promise<void>;
-  markAllAsRead: () => Promise<void>;
+  /**
+   * `studentId`: only what that child's list has, pages not loaded included
+   * (its own and those not about a child). null: everything. Throws when refused.
+   */
+  markAllAsRead: (studentId: string | null) => Promise<void>;
   /** Throws when the server refuses (e.g. 403 on a general notification). */
   deleteNotification: (id: string) => Promise<void>;
-  deleteAllNotifications: () => Promise<void>;
+  /**
+   * Same scope as markAllAsRead; general ones always stay. A server older than
+   * e5ef416 ignores the child and deletes every child's notifications: this
+   * app must not be released before that server is.
+   */
+  deleteAllNotifications: (studentId: string | null) => Promise<void>;
   clearError: () => void;
 }
 
@@ -85,6 +94,9 @@ const mapNotification = (n: any): Notification => {
 
 const isFor = (studentId: string | null) => (n: Notification) =>
   !studentId || !n.studentId || n.studentId === studentId;
+
+// Empty is refused (400): left out when there is no child
+const scopeParams = (studentId: string | null) => ({ params: studentId ? { studentId } : {} });
 
 const pageParams = (studentId: string | null, before?: string) => ({
   params: { limit: PAGE_SIZE, ...(before ? { before } : {}), ...(studentId ? { studentId } : {}) },
@@ -243,18 +255,21 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
     }
   },
 
-  markAllAsRead: async () => {
-    try {
-      await api.patch("/notifications/read-all");
-      unreadChanges++;
-      set((s) => ({
-        notifications: s.notifications.map((n) => ({ ...n, isRead: true })),
-        unreadCount: 0,
-        unreadByStudent: {},
-      }));
-    } catch (error: any) {
-      console.error("Error marking all notifications as read:", error);
-    }
+  markAllAsRead: async (studentId) => {
+    await api.patch("/notifications/read-all", undefined, scopeParams(studentId));
+    unreadChanges++;
+    set((s) => {
+      const { others, otherIds } = unreadFor(s, studentId);
+      return {
+        notifications: s.notifications.map((n) =>
+          isFor(studentId)(n) ? { ...n, isRead: true } : n,
+        ),
+        // Only the other children's are left
+        unreadCount: others,
+        unreadByStudent: Object.fromEntries(otherIds.map((id) => [id, s.unreadByStudent[id]])),
+      };
+    });
+    await get().fetchUnreadCount();
   },
 
   deleteNotification: async (id: string) => {
@@ -266,16 +281,14 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
     }));
   },
 
-  deleteAllNotifications: async () => {
-    try {
-      // Server deletes the user's own notifications only; general ones stay.
-      await api.delete("/notifications");
-      unreadChanges++;
-      set((s) => ({ notifications: s.notifications.filter((n) => n.isBroadcast) }));
-      await get().fetchNotifications({ silent: true });
-    } catch (error: any) {
-      console.error("Error deleting all notifications:", error);
-    }
+  deleteAllNotifications: async (studentId) => {
+    await api.delete("/notifications", scopeParams(studentId));
+    unreadChanges++;
+    set((s) => ({
+      notifications: s.notifications.filter((n) => n.isBroadcast || !isFor(studentId)(n)),
+    }));
+    // General ones of older pages take their place; asks the unread numbers too
+    await get().fetchNotifications({ silent: true });
   },
 
   clearError: () => set({ error: null }),

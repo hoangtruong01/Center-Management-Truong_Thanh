@@ -27,6 +27,8 @@ export interface RequestItem {
   email: string | null;
   phone: string | null;
   role: string | null;
+  /** Cơ sở của tài khoản; null khi chưa có cơ sở, cơ sở đã xoá, hoặc yêu cầu liên hệ. */
+  branchName?: string | null;
   contactType: string | null;
   message: string | null;
   resolvedByName: string | null;
@@ -61,7 +63,7 @@ const CONTACT_LABEL: Record<string, string> = {
   support: "Hỗ trợ",
   other: "Khác",
 };
-const ROLE_LABEL: Record<string, string> = {
+export const ROLE_LABEL: Record<string, string> = {
   student: "Học sinh",
   parent: "Phụ huynh",
   teacher: "Giáo viên",
