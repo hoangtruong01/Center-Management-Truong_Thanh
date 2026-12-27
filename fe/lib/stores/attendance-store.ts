@@ -170,7 +170,7 @@ export const useAttendanceStore = create<AttendanceState & AttendanceActions>(
       } catch (error: any) {
         const message = error.response?.data?.message || "Lỗi khi điểm danh";
         set({ isLoading: false, error: message });
-        throw new Error(message);
+        throw new Error(message, { cause: error });
       }
     },
 

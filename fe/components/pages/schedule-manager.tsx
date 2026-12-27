@@ -317,8 +317,8 @@ export default function ScheduleManager({
   ]);
 
   /**
-   * Lọc giáo viên ở đây, không gửi teacherId lên API: API bỏ sót buổi dạy thay ở lớp của
-   * người khác. Giữ cả buổi của lớp mình do người khác dạy thay, như lịch của giáo viên.
+   * Lọc giáo viên trên các buổi đã tải: gồm buổi dạy thay ở lớp của người khác và buổi của
+   * lớp mình do người khác dạy thay, như lịch của giáo viên.
    */
   const matchesTeacherFilter = useCallback(
     (session: Session | undefined, event?: ClassScheduleEvent) => {

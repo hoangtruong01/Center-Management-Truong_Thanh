@@ -17,10 +17,16 @@ import { matchSessionsToSlots, refId, toHHMM } from "@/lib/schedule/match-slots"
 import { addDays, getStartOfWeek } from "@/lib/schedule/week";
 
 type NamedRef = string | { _id?: string; name?: string } | null | undefined;
+type SessionClassRef =
+  | string
+  | { _id?: string; name?: string; teacherId?: NamedRef }
+  | null
+  | undefined;
 
 export interface ScheduleClass {
   _id: string;
   name: string;
+  teacherId?: NamedRef;
   teacherName?: string;
   status?: string;
   schedule?: Array<{
@@ -33,7 +39,7 @@ export interface ScheduleClass {
 
 export interface ScheduleSession {
   _id: string;
-  classId?: NamedRef;
+  classId?: SessionClassRef;
   className?: string;
   class?: { _id?: string; name?: string; teacher?: { name?: string } };
   startTime: string;
@@ -52,9 +58,14 @@ export type LessonPhase = "past" | "in-progress" | "upcoming";
 
 export interface Lesson {
   key: string;
+  /** "" với buổi không gắn lớp (họp, tập huấn). */
   classId: string;
   className: string;
   teacherName: string;
+  /** Người được gán dạy buổi này; "" khi buổi không gán riêng, tức giáo viên của lớp dạy. */
+  teacherId: string;
+  /** Giáo viên phụ trách lớp; "" khi lớp chưa có giáo viên hoặc server không trả. */
+  classTeacherId: string;
   kind: LessonKind;
   title: string;
   /** "HH:mm" */
@@ -164,6 +175,8 @@ export function buildWeekSchedule(input: {
       const start = session ? new Date(session.startTime) : slot!.start;
       const end = session ? new Date(session.endTime) : slot!.end;
       const classId = cls?._id ?? refId(session?.classId);
+      const sessionClass = typeof session?.classId === "object" ? session.classId : undefined;
+      const title = session?.title?.trim() ?? "";
       return {
         key,
         classId,
@@ -172,11 +185,13 @@ export function buildWeekSchedule(input: {
           session?.class?.name ??
           session?.className ??
           refName(session?.classId) ??
-          "Lớp học",
+          (classId ? "Lớp học" : title || "Buổi không gắn lớp"),
         teacherName:
           refName(session?.teacherId) ?? cls?.teacherName ?? session?.class?.teacher?.name ?? "",
+        teacherId: refId(session?.teacherId),
+        classTeacherId: refId(cls?.teacherId ?? sessionClass?.teacherId),
         kind: toKind(session?.type),
-        title: session?.title?.trim() ?? "",
+        title,
         startTime: session ? toHHMM(start!) : normalizeHHMM(slot!.slot.startTime),
         endTime: session ? toHHMM(end!) : normalizeHHMM(slot!.slot.endTime),
         room: session?.room?.trim() || slot?.slot.room?.trim() || "",

@@ -21,8 +21,7 @@ import { Section } from "@/components/shell/section";
 import ChatWindow from "@/components/chat-window";
 import IncidentReportModal from "@/components/pages/incident-report-modal";
 import { useClassesStore, Class } from "@/lib/stores/classes-store";
-import { useScheduleStore, Session } from "@/lib/stores/schedule-store";
-import { useAttendanceStore } from "@/lib/stores/attendance-store";
+import { useScheduleStore } from "@/lib/stores/schedule-store";
 import { useDocumentsStore, UploadDocumentDto } from "@/lib/stores/documents-store";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useLeaderboardStore } from "@/lib/stores/leaderboard-store";
@@ -31,15 +30,14 @@ import api from "@/lib/api";
 import TeacherWeekGrid, {
   type OpenLesson,
 } from "@/components/teacher/schedule/teacher-week-grid";
-import { isWithinClassTime } from "@/lib/schedule/class-time";
 import { useTeacherWeek } from "@/lib/schedule/use-teacher-week";
-import type { Lesson } from "@/lib/schedule/week-schedule";
 import {
   documentErrorMessage,
   openDocumentFile,
   type DownloadableDocument,
 } from "@/lib/services/document-files";
 import { uploadToCloudinary } from "@/lib/cloudinary";
+import LessonAttendanceDialog from "@/components/teacher/attendance/lesson-attendance-dialog";
 import TeacherOverview from "@/components/overview/teacher-overview";
 import TeacherGradingTab from "@/components/teacher-grading-tab";
 import TeacherAssignments from "@/components/teacher/assignments/teacher-assignments";
@@ -335,443 +333,6 @@ function StudentDetailModal({
     </div>
   );
 }
-
-interface AttendanceRow {
-  studentId: string;
-  name: string;
-  email: string;
-  status: "present" | "absent" | "late" | "excused" | null;
-}
-
-function AttendanceModal({
-  session,
-  classData,
-  onClose,
-  onSave,
-}: {
-  session: Session;
-  classData: Class;
-  onClose: () => void;
-  onSave: (records: AttendanceRow[], note: string) => Promise<void>;
-}) {
-  const students = classData.students || [];
-  const [rows, setRows] = useState<AttendanceRow[]>(
-    students.map((s) => ({
-      studentId: s._id,
-      name: s.name,
-      email: s.email,
-      status: null,
-    })),
-  );
-  const [note, setNote] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-
-  const attended = rows.filter(
-    (r) => r.status === "present" || r.status === "late",
-  ).length;
-  const absent = rows.filter((r) => r.status === "absent").length;
-
-  const update = (studentId: string, value: AttendanceRow["status"]) => {
-    setRows(
-      rows.map((r) =>
-        r.studentId === studentId ? { ...r, status: value } : r,
-      ),
-    );
-  };
-
-  const handleSave = async () => {
-    setIsSaving(true);
-    try {
-      await onSave(rows, note);
-      onClose();
-    } catch (error) {
-      logError("Error saving attendance:", error);
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  // Format session time
-  const sessionTime = new Date(session.startTime).toLocaleString("vi-VN", {
-    weekday: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-  return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center px-3">
-      <Card className="w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6 bg-white">
-        <div className="flex justify-between items-start mb-4">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">Điểm danh</h2>
-            <p className="text-sm text-gray-600">
-              {classData.name} - {sessionTime}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-700 text-lg"
-          >
-            ×
-          </button>
-        </div>
-
-        <div className="grid grid-cols-3 gap-3 mb-4">
-          <Card className="p-3 bg-blue-50 border-blue-100 text-center">
-            <p className="text-sm text-gray-600">Tổng học sinh</p>
-            <p className="text-2xl font-bold text-gray-900">{rows.length}</p>
-          </Card>
-          <Card className="p-3 bg-green-50 border-green-100 text-center">
-            <p className="text-sm text-gray-600">Có mặt</p>
-            <p className="text-2xl font-bold text-green-700">{attended}</p>
-          </Card>
-          <Card className="p-3 bg-red-50 border-red-100 text-center">
-            <p className="text-sm text-gray-600">Vắng mặt</p>
-            <p className="text-2xl font-bold text-red-600">{absent}</p>
-          </Card>
-        </div>
-
-        {rows.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            Lớp học chưa có học sinh nào
-          </div>
-        ) : (
-          <div className="space-y-3 mb-4">
-            {rows.map((r) => (
-              <div
-                key={r.studentId}
-                className="flex items-center justify-between rounded-lg border border-gray-200 px-4 py-3"
-              >
-                <div className="space-y-1">
-                  <p className="font-medium text-gray-900">{r.name}</p>
-                  <p className="text-xs text-gray-500">{r.email}</p>
-                </div>
-                <div className="flex gap-2 text-sm">
-                  <Button
-                    variant={r.status === "present" ? "solid" : "outline"}
-                    className={
-                      r.status === "present"
-                        ? "bg-green-600 hover:bg-green-700"
-                        : ""
-                    }
-                    onClick={() => update(r.studentId, "present")}
-                  >
-                    ✓ Có mặt
-                  </Button>
-                  <Button
-                    variant={r.status === "absent" ? "solid" : "outline"}
-                    className={
-                      r.status === "absent" ? "bg-red-500 hover:bg-red-600" : ""
-                    }
-                    onClick={() => update(r.studentId, "absent")}
-                  >
-                    ✕ Vắng
-                  </Button>
-                  <Button
-                    variant={r.status === "late" ? "solid" : "outline"}
-                    className={
-                      r.status === "late"
-                        ? "bg-amber-500 hover:bg-amber-600"
-                        : ""
-                    }
-                    onClick={() => update(r.studentId, "late")}
-                  >
-                    Đi muộn
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="mb-4">
-          <p className="text-sm font-semibold text-gray-900 mb-2">
-            Ghi chú buổi học
-          </p>
-          <textarea
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-            rows={3}
-            placeholder="Ghi chú về buổi học, nội dung dạy, bài tập giao, v.v..."
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </div>
-
-        <div className="flex gap-3">
-          <Button
-            className="flex-1 bg-green-600 hover:bg-green-700"
-            onClick={handleSave}
-            disabled={isSaving || rows.length === 0}
-          >
-            {isSaving ? "Đang lưu..." : "Lưu điểm danh"}
-          </Button>
-          <Button variant="outline" className="flex-1" onClick={onClose}>
-            Hủy
-          </Button>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-function TimetableAttendanceModal({
-  schedule,
-  classData,
-  fullDate,
-  onClose,
-  onSave,
-}: {
-  schedule: Lesson;
-  classData: Class;
-  fullDate: Date;
-  onClose: () => void;
-  onSave: (records: AttendanceRow[], note: string) => Promise<void>;
-}) {
-  const students = classData.students || [];
-  const [rows, setRows] = useState<AttendanceRow[]>(
-    students.map((s) => ({
-      studentId: s._id,
-      name: s.name,
-      email: s.email,
-      status: null,
-    })),
-  );
-  const [note, setNote] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-  const [isLoadingExisting, setIsLoadingExisting] = useState(true);
-
-  // Fetch existing attendance records on mount
-  useEffect(() => {
-    const fetchExistingAttendance = async () => {
-      // Chưa có buổi thật thì chưa thể có điểm danh.
-      if (!schedule.sessionId) {
-        setIsLoadingExisting(false);
-        return;
-      }
-      try {
-        const response = await api.get("/attendance/by-class-date", {
-          params: {
-            classId: schedule.classId,
-            date: fullDate.toISOString(),
-          },
-        });
-        // API trả mọi buổi của lớp trong ngày: chỉ lấy điểm danh của buổi đang mở.
-        const existingRecords = (response.data || []).filter(
-          (r: { sessionId?: string | { _id?: string } }) =>
-            (typeof r.sessionId === "string" ? r.sessionId : r.sessionId?._id) ===
-            schedule.sessionId,
-        );
-
-        if (existingRecords.length > 0) {
-          // Update rows with existing attendance status
-          setRows((prevRows) =>
-            prevRows.map((row) => {
-              const existingRecord = existingRecords.find(
-                (r: Record<string, unknown>) =>
-                  r.studentId === row.studentId ||
-                  (r.studentId as Record<string, unknown>)?._id ===
-                  row.studentId,
-              );
-              if (existingRecord) {
-                return { ...row, status: existingRecord.status };
-              }
-              return row;
-            }),
-          );
-        }
-      } catch (error) {
-        logError("Error fetching existing attendance:", error);
-      } finally {
-        setIsLoadingExisting(false);
-      }
-    };
-
-    fetchExistingAttendance();
-  }, [schedule.classId, schedule.sessionId, fullDate]);
-
-  const canEdit = isWithinClassTime(
-    fullDate,
-    schedule.startTime,
-    schedule.endTime,
-  );
-
-  const attended = rows.filter(
-    (r) => r.status === "present" || r.status === "late",
-  ).length;
-  const absent = rows.filter((r) => r.status === "absent").length;
-
-  const update = (studentId: string, value: AttendanceRow["status"]) => {
-    if (!canEdit) return;
-    setRows(
-      rows.map((r) =>
-        r.studentId === studentId ? { ...r, status: value } : r,
-      ),
-    );
-  };
-
-  const handleSave = async () => {
-    if (!canEdit) return;
-    setIsSaving(true);
-    try {
-      await onSave(rows, note);
-      onClose();
-    } catch (error) {
-      logError("Error saving attendance:", error);
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  // Format date
-  const formattedDate = fullDate.toLocaleDateString("vi-VN", {
-    weekday: "long",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-
-  return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center px-3">
-      <Card className="w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6 bg-white">
-        <div className="flex justify-between items-start mb-4">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">Điểm danh</h2>
-            <p className="text-sm text-gray-600">
-              {schedule.className} - {formattedDate}
-            </p>
-            <p className="text-sm text-gray-500">
-              {schedule.startTime} - {schedule.endTime}
-              {schedule.room && ` | Phòng: ${schedule.room}`}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-700 text-lg"
-          >
-            ×
-          </button>
-        </div>
-
-        {isLoadingExisting && (
-          <div className="mb-4 p-4 flex items-center justify-center">
-            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600 mr-2"></div>
-            <span className="text-gray-600">Đang tải dữ liệu điểm danh...</span>
-          </div>
-        )}
-
-        {!canEdit && (
-          <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-            <p className="text-sm text-amber-800">
-              ⚠️ Chỉ có thể điểm danh trong thời gian học ({schedule.startTime}{" "}
-              - {schedule.endTime}). Hiện tại ngoài giờ học nên không thể chỉnh
-              sửa.
-            </p>
-          </div>
-        )}
-
-        <div className="grid grid-cols-3 gap-3 mb-4">
-          <Card className="p-3 bg-blue-50 border-blue-100 text-center">
-            <p className="text-sm text-gray-600">Tổng học sinh</p>
-            <p className="text-2xl font-bold text-gray-900">{rows.length}</p>
-          </Card>
-          <Card className="p-3 bg-green-50 border-green-100 text-center">
-            <p className="text-sm text-gray-600">Có mặt</p>
-            <p className="text-2xl font-bold text-green-700">{attended}</p>
-          </Card>
-          <Card className="p-3 bg-red-50 border-red-100 text-center">
-            <p className="text-sm text-gray-600">Vắng mặt</p>
-            <p className="text-2xl font-bold text-red-600">{absent}</p>
-          </Card>
-        </div>
-
-        {rows.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            Lớp học chưa có học sinh nào
-          </div>
-        ) : (
-          <div className="space-y-3 mb-4">
-            {rows.map((r) => (
-              <div
-                key={r.studentId}
-                className={`flex items-center justify-between rounded-lg border border-gray-200 px-4 py-3 ${!canEdit ? "opacity-60" : ""
-                  }`}
-              >
-                <div className="space-y-1">
-                  <p className="font-medium text-gray-900">{r.name}</p>
-                  <p className="text-xs text-gray-500">{r.email}</p>
-                </div>
-                <div className="flex gap-2 text-sm">
-                  <Button
-                    variant={r.status === "present" ? "solid" : "outline"}
-                    className={
-                      r.status === "present"
-                        ? "bg-green-600 hover:bg-green-700"
-                        : ""
-                    }
-                    onClick={() => update(r.studentId, "present")}
-                    disabled={!canEdit}
-                  >
-                    ✓ Có mặt
-                  </Button>
-                  <Button
-                    variant={r.status === "absent" ? "solid" : "outline"}
-                    className={
-                      r.status === "absent" ? "bg-red-500 hover:bg-red-600" : ""
-                    }
-                    onClick={() => update(r.studentId, "absent")}
-                    disabled={!canEdit}
-                  >
-                    ✕ Vắng
-                  </Button>
-                  <Button
-                    variant={r.status === "late" ? "solid" : "outline"}
-                    className={
-                      r.status === "late"
-                        ? "bg-amber-500 hover:bg-amber-600"
-                        : ""
-                    }
-                    onClick={() => update(r.studentId, "late")}
-                    disabled={!canEdit}
-                  >
-                    Đi muộn
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="mb-4">
-          <p className="text-sm font-semibold text-gray-900 mb-2">
-            Ghi chú buổi học
-          </p>
-          <textarea
-            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-            rows={3}
-            placeholder="Ghi chú về buổi học, nội dung dạy, bài tập giao, v.v..."
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            disabled={!canEdit}
-          />
-        </div>
-
-        <div className="flex gap-3">
-          <Button
-            className="flex-1 bg-green-600 hover:bg-green-700"
-            onClick={handleSave}
-            disabled={isSaving || rows.length === 0 || !canEdit}
-          >
-            {isSaving ? "Đang lưu..." : "Lưu điểm danh"}
-          </Button>
-          <Button variant="outline" className="flex-1" onClick={onClose}>
-            Đóng
-          </Button>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
 
 function SettingsModal({
   user,
@@ -1226,12 +787,10 @@ export default function TeacherDashboard({
   const [selectedStudent, setSelectedStudent] = useState<StudentItem | null>(
     null,
   );
-  const [attendanceSession, setAttendanceSession] = useState<{
-    session: Session;
-    classData: Class;
-  } | null>(null);
   const [timetableAttendance, setTimetableAttendance] =
     useState<OpenLesson | null>(null);
+  /** Đổi số này để "Buổi dạy hôm nay" ở Tổng quan tải lại. */
+  const [scheduleVersion, setScheduleVersion] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
 
@@ -1280,7 +839,6 @@ export default function TeacherDashboard({
   } = useClassesStore();
   const { fetchTeacherSchedule, isLoading: scheduleLoading } =
     useScheduleStore();
-  const { markAttendance, markTimetableAttendance } = useAttendanceStore();
   const {
     documents: teachingDocuments,
     fetchMyDocuments,
@@ -1459,81 +1017,6 @@ export default function TeacherDashboard({
     }));
   }, [weekDays, classes]);
 
-  // Handle attendance save
-  const handleSaveAttendance = async (
-    records: AttendanceRow[],
-    note: string,
-  ) => {
-    if (!attendanceSession) return;
-
-    const { session, classData } = attendanceSession;
-
-    // Lưu từng học sinh. Thông báo vắng/muộn cho HS và PH do BE gửi (?notify=1 trong store).
-    for (const record of records) {
-      if (record.status) {
-        await markAttendance({
-          studentId: record.studentId,
-          classId: classData._id,
-          sessionId: session._id,
-          status: record.status,
-          notes: note,
-        });
-      }
-    }
-  };
-
-  // Handle timetable attendance save
-  const handleSaveTimetableAttendance = async (
-    records: AttendanceRow[],
-    note: string,
-  ) => {
-    if (!timetableAttendance) return;
-
-    const { lesson, classData, date } = timetableAttendance;
-
-    // Check time restriction
-    if (!isWithinClassTime(date, lesson.startTime, lesson.endTime)) {
-      alert(
-        "❌ Đã hết giờ điểm danh!\n\nBạn chỉ có thể điểm danh trong khoảng thời gian buổi học (±15 phút).",
-      );
-      return;
-    }
-
-    try {
-      // Filter records that have status
-      const attendanceRecords = records
-        .filter((r) => r.status)
-        .map((r) => ({
-          studentId: r.studentId,
-          status: r.status!,
-        }));
-
-      if (attendanceRecords.length === 0) {
-        alert(
-          "⚠️ Vui lòng chọn trạng thái điểm danh cho ít nhất một học sinh.",
-        );
-        return;
-      }
-
-      // Thông báo vắng/muộn cho HS và PH do BE gửi (?notify=1 trong store), mỗi buổi 1 lần.
-      await markTimetableAttendance({
-        classId: classData._id,
-        date: date.toISOString(),
-        // Một ngày có thể có cả buổi thường và buổi bù: gửi giờ để BE ghi đúng buổi.
-        startTime: lesson.startTime,
-        records: attendanceRecords,
-        note: note || undefined,
-      });
-
-      alert("✅ Điểm danh thành công!");
-      setTimetableAttendance(null);
-      reloadWeek();
-    } catch (err: unknown) {
-      const error = err as { response?: { data?: { message?: string } } };
-      toast.error(error.response?.data?.message || "Lỗi khi điểm danh");
-    }
-  };
-
   const handleConfirmPayout = async (payoutId: string) => {
     try {
       if (confirm("Thầy/cô xác nhận đã nhận được khoản tiền này?")) {
@@ -1577,8 +1060,9 @@ export default function TeacherDashboard({
         ) : (
           <>
             <TeacherOverview
+              key={scheduleVersion}
               classes={classes}
-              teacherName={user.name}
+              teacherId={user.id}
               onAttend={setTimetableAttendance}
             />
 
@@ -1806,7 +1290,7 @@ export default function TeacherDashboard({
             <TeacherWeekGrid
               days={weekDays}
               classes={classes}
-              teacherName={user.name}
+              teacherId={user.id}
               failed={weekFailed}
               onRetry={reloadWeek}
               onOpen={setTimetableAttendance}
@@ -2375,21 +1859,19 @@ export default function TeacherDashboard({
           onClose={() => setSelectedStudent(null)}
         />
       )}
-      {attendanceSession && (
-        <AttendanceModal
-          session={attendanceSession.session}
-          classData={attendanceSession.classData}
-          onClose={() => setAttendanceSession(null)}
-          onSave={handleSaveAttendance}
-        />
-      )}
       {timetableAttendance && (
-        <TimetableAttendanceModal
-          schedule={timetableAttendance.lesson}
-          classData={timetableAttendance.classData}
-          fullDate={timetableAttendance.date}
+        <LessonAttendanceDialog
+          open={timetableAttendance}
+          teacherId={user.id}
           onClose={() => setTimetableAttendance(null)}
-          onSave={handleSaveTimetableAttendance}
+          onSaved={() => {
+            setTimetableAttendance(null);
+            reloadWeek();
+          }}
+          onOutdated={() => {
+            reloadWeek();
+            setScheduleVersion((n) => n + 1);
+          }}
         />
       )}
       {showSettings && (
