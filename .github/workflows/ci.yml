@@ -42,10 +42,10 @@ jobs:
         run: npm run build
 
       - name: Unit tests
-        run: npm test
+        run: npm test -- --reporters=default --reporters=github-actions
 
       - name: E2E tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --reporters=default --reporters=github-actions
 
   fe-ci:
     name: FE Lint + Build
