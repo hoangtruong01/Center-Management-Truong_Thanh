@@ -11,6 +11,10 @@ import socketService, {
   type NotificationRealtimePayload,
 } from "@/lib/socket";
 import { logError } from "@/lib/log";
+import { notify } from "@/lib/notify";
+
+const READ_FAILED = "Chưa đánh dấu đã đọc được, vui lòng thử lại";
+const DELETE_FAILED = "Chưa xóa được thông báo, vui lòng thử lại";
 
 export default function NotificationCenter({ userRole }: { userRole: string }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -91,6 +95,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
       await markAsRead(id);
     } catch (error) {
       logError("Failed to mark notification as read", error);
+      notify.error(READ_FAILED);
     }
   };
 
@@ -99,6 +104,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
       await deleteNotification(id);
     } catch (error) {
       logError("Failed to delete notification", error);
+      notify.error(DELETE_FAILED);
     }
   };
 
@@ -107,6 +113,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
       await markAllAsRead();
     } catch (error) {
       logError("Failed to mark all as read", error);
+      notify.error(READ_FAILED);
     }
   };
 
@@ -122,6 +129,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
       await clearAll();
     } catch (error) {
       logError("Failed to delete all notifications", error);
+      notify.error(DELETE_FAILED);
     }
   };
 

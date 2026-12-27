@@ -38,6 +38,45 @@ interface ActivePeriod {
   branchName: string;
 }
 
+/** Khai báo ngoài màn: đặt trong thì mỗi lần chọn sao các nút bị dựng lại và mất tiêu điểm bàn phím. */
+function StarRating({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (val: number) => void;
+}) {
+  const [hovered, setHovered] = useState(0);
+
+  return (
+    <div role="group" aria-label={label} className="flex gap-1">
+      {[1, 2, 3, 4, 5].map((star) => (
+        <button
+          key={star}
+          type="button"
+          aria-label={`${star} sao`}
+          aria-pressed={star === value}
+          className="rounded transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-blue-600"
+          onMouseEnter={() => setHovered(star)}
+          onMouseLeave={() => setHovered(0)}
+          onClick={() => onChange(star)}
+        >
+          <Star
+            aria-hidden
+            className={`w-7 h-7 ${
+              star <= (hovered || value)
+                ? "fill-yellow-400 text-yellow-400"
+                : "text-gray-300"
+            }`}
+          />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function StudentEvaluationTab({ userId }: { userId?: string }) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const _userId = userId;
@@ -135,39 +174,6 @@ export default function StudentEvaluationTab({ userId }: { userId?: string }) {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const StarRating = ({
-    value,
-    onChange,
-  }: {
-    value: number;
-    onChange: (val: number) => void;
-  }) => {
-    const [hovered, setHovered] = useState(0);
-
-    return (
-      <div className="flex gap-1">
-        {[1, 2, 3, 4, 5].map((star) => (
-          <button
-            key={star}
-            type="button"
-            className="focus:outline-none transition-transform hover:scale-110"
-            onMouseEnter={() => setHovered(star)}
-            onMouseLeave={() => setHovered(0)}
-            onClick={() => onChange(star)}
-          >
-            <Star
-              className={`w-7 h-7 ${
-                star <= (hovered || value)
-                  ? "fill-yellow-400 text-yellow-400"
-                  : "text-gray-300"
-              }`}
-            />
-          </button>
-        ))}
-      </div>
-    );
   };
 
   if (loading) {
@@ -286,10 +292,11 @@ export default function StudentEvaluationTab({ userId }: { userId?: string }) {
                 Object.keys(CRITERIA_LABELS) as Array<keyof EvaluationCriteria>
               ).map((key) => (
                 <div key={key} className="space-y-2">
-                  <Label className="text-sm font-medium">
+                  <p className="text-sm font-medium leading-none">
                     {CRITERIA_LABELS[key]}
-                  </Label>
+                  </p>
                   <StarRating
+                    label={CRITERIA_LABELS[key]}
                     value={criteria[key]}
                     onChange={(val) =>
                       setCriteria((prev) => ({ ...prev, [key]: val }))

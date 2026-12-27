@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import {
   useIncidentsStore,
@@ -14,6 +15,7 @@ import {
   type IncidentStatus,
 } from "@/lib/stores/incidents-store";
 import { logError } from "@/lib/log";
+import { notify } from "@/lib/notify";
 
 interface IncidentDetailModalProps {
   incident: Incident;
@@ -257,6 +259,7 @@ export default function IncidentsManager() {
     deleteIncident,
     isLoading,
   } = useIncidentsStore();
+  const confirm = useConfirm();
 
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(
     null,
@@ -278,13 +281,20 @@ export default function IncidentsManager() {
     fetchStatistics();
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Bạn có chắc muốn xóa sự cố này?")) return;
+  const handleDelete = async ({ _id, type, reporterName }: Incident) => {
+    const confirmed = await confirm({
+      title: "Xóa sự cố này?",
+      description: `${INCIDENT_TYPE_LABELS[type]}, ${reporterName} báo. Nội dung và ghi chú phản hồi sẽ bị xóa, không khôi phục được.`,
+      confirmLabel: "Xóa sự cố",
+      danger: true,
+    });
+    if (!confirmed) return;
     try {
-      await deleteIncident(id);
+      await deleteIncident(_id);
       handleRefresh();
     } catch (err) {
       logError(err);
+      notify.error(err instanceof Error ? err.message : "Không xóa được sự cố");
     }
   };
 
@@ -452,7 +462,7 @@ export default function IncidentsManager() {
                       variant="outline"
                       size="sm"
                       className="rounded-lg text-red-600 border-red-200 hover:bg-red-50"
-                      onClick={() => handleDelete(incident._id)}
+                      onClick={() => handleDelete(incident)}
                     >
                       🗑️
                     </Button>

@@ -19,6 +19,7 @@ import {
 } from "recharts";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Camera } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -1831,6 +1832,7 @@ function BranchModal({
   const [name, setName] = useState(branchName);
   const [address, setAddress] = useState(branchAddress);
   const [phone, setPhone] = useState(branchPhone);
+  const [formError, setFormError] = useState("");
 
   // Adjust state when branch/isOpen changes (React-recommended pattern)
   const [prevBranch, setPrevBranch] = useState(branch);
@@ -1841,6 +1843,7 @@ function BranchModal({
     setName(branchName);
     setAddress(branchAddress);
     setPhone(branchPhone);
+    setFormError("");
   }
 
   if (!isOpen) return null;
@@ -1848,9 +1851,10 @@ function BranchModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !address.trim()) {
-      alert("Vui lòng điền đầy đủ tên và địa chỉ cơ sở");
+      setFormError("Vui lòng điền đầy đủ tên và địa chỉ cơ sở");
       return;
     }
+    setFormError("");
     onSave({
       name: name.trim(),
       address: address.trim(),
@@ -1905,6 +1909,11 @@ function BranchModal({
               className="rounded-xl border-gray-200"
             />
           </div>
+          {formError && (
+            <p role="alert" className="text-sm text-red-600">
+              {formError}
+            </p>
+          )}
           <div className="flex gap-3 pt-2">
             <Button
               type="submit"
@@ -1935,6 +1944,7 @@ export default function AdminDashboard({
   const router = useRouter();
   const section = useSection();
   const requestCount = useRequestCount();
+  const confirm = useConfirm();
   const [activeAccountTab, setActiveAccountTab] = useState<
     "students" | "parents" | "teachers"
   >("students");
@@ -2292,7 +2302,14 @@ export default function AdminDashboard({
   };
 
   const handleDeleteExpense = async (id: string) => {
-    if (!confirm("Bạn có chắc muốn xóa chi phí này?")) return;
+    const expense = expenses.find((e) => e._id === id);
+    const confirmed = await confirm({
+      title: "Xóa chi phí này?",
+      description: `${expense ? `${expense.description} · ${expense.amount.toLocaleString("vi-VN")} đ. ` : ""}Xóa rồi không khôi phục được.`,
+      confirmLabel: "Xóa chi phí",
+      danger: true,
+    });
+    if (!confirmed) return;
 
     try {
       await deleteExpense(id);
@@ -2328,22 +2345,25 @@ export default function AdminDashboard({
   };
 
   const handleDeleteBranch = async (branchId: string) => {
-    if (
-      confirm(
-        "Bạn có chắc muốn xóa cơ sở này? Hành động này không thể hoàn tác.",
-      )
-    ) {
-      try {
-        await deleteBranch(branchId);
-      } catch (error) {
-        logError("Error deleting branch:", error);
-        // Store ném Error kèm câu BE trả về, vd 409 BRANCH_IN_USE: "Cơ sở còn lớp học hoặc tài khoản..."
-        toast.error(
-          error instanceof Error && error.message
-            ? error.message
-            : "Không xoá được cơ sở",
-        );
-      }
+    const name = branches.find((b) => b._id === branchId)?.name;
+    const confirmed = await confirm({
+      title: name ? `Xóa cơ sở "${name}"?` : "Xóa cơ sở này?",
+      description: "Tên, địa chỉ và số điện thoại của cơ sở sẽ bị xóa, không khôi phục được.",
+      confirmLabel: "Xóa cơ sở",
+      danger: true,
+    });
+    if (!confirmed) return;
+
+    try {
+      await deleteBranch(branchId);
+    } catch (error) {
+      logError("Error deleting branch:", error);
+      // Store ném Error kèm câu BE trả về, vd 409 BRANCH_IN_USE: "Cơ sở còn lớp học hoặc tài khoản..."
+      toast.error(
+        error instanceof Error && error.message
+          ? error.message
+          : "Không xoá được cơ sở",
+      );
     }
   };
 

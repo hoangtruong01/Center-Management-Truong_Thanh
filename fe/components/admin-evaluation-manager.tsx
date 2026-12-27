@@ -767,10 +767,11 @@ export default function AdminEvaluationManager() {
 
           <div className="space-y-4">
             <div>
-              <Label>
+              <Label htmlFor="period-name">
                 Tên đợt đánh giá <span className="text-red-500">*</span>
               </Label>
               <Input
+                id="period-name"
                 value={periodForm.name}
                 onChange={(e) =>
                   setPeriodForm({ ...periodForm, name: e.target.value })
@@ -780,8 +781,9 @@ export default function AdminEvaluationManager() {
             </div>
 
             <div>
-              <Label>Mô tả</Label>
+              <Label htmlFor="period-description">Mô tả</Label>
               <Textarea
+                id="period-description"
                 value={periodForm.description}
                 onChange={(e) =>
                   setPeriodForm({ ...periodForm, description: e.target.value })
@@ -815,10 +817,11 @@ export default function AdminEvaluationManager() {
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label>
+                <Label htmlFor="period-start">
                   Ngày bắt đầu <span className="text-red-500">*</span>
                 </Label>
                 <Input
+                  id="period-start"
                   type="date"
                   value={periodForm.startDate}
                   onChange={(e) =>
@@ -827,10 +830,11 @@ export default function AdminEvaluationManager() {
                 />
               </div>
               <div>
-                <Label>
+                <Label htmlFor="period-end">
                   Ngày kết thúc <span className="text-red-500">*</span>
                 </Label>
                 <Input
+                  id="period-end"
                   type="date"
                   value={periodForm.endDate}
                   onChange={(e) =>
