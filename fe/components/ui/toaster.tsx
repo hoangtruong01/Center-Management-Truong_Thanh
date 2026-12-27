@@ -4,9 +4,8 @@ import type { CSSProperties } from "react";
 import { X } from "lucide-react";
 import { ToastContainer, type CloseButtonProps } from "react-toastify";
 
-/** Chữ của trang thay cho chữ mặc định của thư viện, đậm hơn cho dễ đọc. */
+/** Đậm hơn màu chữ mặc định của thư viện cho dễ đọc. */
 const TEXT_STYLE = {
-  "--toastify-font-family": "inherit",
   "--toastify-text-color-light": "var(--color-gray-800)",
 } as CSSProperties;
 
@@ -20,6 +19,8 @@ export default function Toaster() {
     <ToastContainer
       aria-label="Thông báo nổi, bấm Alt + T để chuyển tới"
       limit={3}
+      // Font của trang; có "!" vì thư viện đặt font riêng cho từng thông báo
+      toastClassName="font-sans!"
       style={TEXT_STYLE}
       closeButton={CloseButton}
     />

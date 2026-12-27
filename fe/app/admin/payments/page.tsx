@@ -371,7 +371,7 @@ export default function AdminPaymentRequestsPage() {
 
   const handleCreateRequest = async () => {
     if (!title) {
-      const msg = "Vui long nhap tieu de";
+      const msg = "Vui lòng nhập tiêu đề";
       setError(msg);
       notify.warning(msg);
       return;
@@ -383,7 +383,7 @@ export default function AdminPaymentRequestsPage() {
         : filteredClasses;
 
     if (classesToProcess.length === 0) {
-      const msg = "Vui long chon it nhat mot lop";
+      const msg = "Vui lòng chọn ít nhất một lớp";
       setError(msg);
       notify.warning(msg);
       return;
@@ -675,9 +675,9 @@ export default function AdminPaymentRequestsPage() {
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b">
+        <div className="flex overflow-x-auto border-b">
           <button
-            className={`px-4 py-2 font-medium ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2 font-medium focus-visible:-outline-offset-2 ${
               activeTab === "requests"
                 ? "text-blue-600 border-b-2 border-blue-600"
                 : "text-gray-500"
@@ -687,7 +687,7 @@ export default function AdminPaymentRequestsPage() {
             📋 Yêu cầu đóng tiền
           </button>
           <button
-            className={`px-4 py-2 font-medium flex items-center gap-2 ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2 font-medium flex items-center gap-2 focus-visible:-outline-offset-2 ${
               activeTab === "cash"
                 ? "text-blue-600 border-b-2 border-blue-600"
                 : "text-gray-500"
@@ -702,7 +702,7 @@ export default function AdminPaymentRequestsPage() {
             )}
           </button>
           <button
-            className={`px-4 py-2 font-medium flex items-center gap-2 ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2 font-medium flex items-center gap-2 focus-visible:-outline-offset-2 ${
               activeTab === "history"
                 ? "text-blue-600 border-b-2 border-blue-600"
                 : "text-gray-500"
@@ -712,7 +712,7 @@ export default function AdminPaymentRequestsPage() {
             📜 Lịch sử giao dịch
           </button>
           <button
-            className={`px-4 py-2 font-medium flex items-center gap-2 ${
+            className={`shrink-0 whitespace-nowrap px-4 py-2 font-medium flex items-center gap-2 focus-visible:-outline-offset-2 ${
               activeTab === "reconciliation"
                 ? "text-blue-600 border-b-2 border-blue-600"
                 : "text-gray-500"
@@ -981,7 +981,7 @@ export default function AdminPaymentRequestsPage() {
                           <>
                             <Button
                               size="sm"
-                              className="bg-green-600 hover:bg-green-700"
+                              className="bg-green-700 hover:bg-green-800"
                               onClick={() => handleApproveException(req)}
                             >
                               Duyệt ngoại lệ
@@ -1032,7 +1032,7 @@ export default function AdminPaymentRequestsPage() {
                 {filteredPendingPayments.map((payment) => (
                   <div
                     key={payment._id}
-                    className="flex items-center justify-between p-4 border rounded-xl"
+                    className="flex flex-col gap-3 p-4 border rounded-xl sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div>
                       <p className="font-medium">
@@ -1046,20 +1046,20 @@ export default function AdminPaymentRequestsPage() {
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-4">
-                      <p className="text-xl font-bold">
+                    <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:gap-4">
+                      <p className="w-full text-xl font-bold sm:w-auto sm:whitespace-nowrap">
                         {payment.amount.toLocaleString("vi-VN")} đ
                       </p>
                       <Button
                         variant="outline"
                         onClick={() => setCancellingCash(payment)}
-                        className="border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700 mr-4"
+                        className="flex-1 whitespace-nowrap border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700 sm:mr-4 sm:flex-none"
                       >
                         Huỷ yêu cầu
                       </Button>
                       <Button
                         onClick={() => handleConfirmCash(payment)}
-                        className="bg-green-600 hover:bg-green-700"
+                        className="flex-1 whitespace-nowrap bg-green-700 hover:bg-green-800 sm:flex-none"
                       >
                         <CheckCircle className="w-4 h-4 mr-2" />
                         Xác nhận
@@ -1322,7 +1322,7 @@ export default function AdminPaymentRequestsPage() {
                         onClick={() => toggleGrade(grade as string)}
                         className={`px-3 py-1 rounded-full text-sm transition-colors ${
                           selectedGrades.includes(grade as string)
-                            ? "bg-green-600 text-white"
+                            ? "bg-green-700 text-white"
                             : "bg-white border border-gray-300 text-gray-700 hover:border-green-400"
                         }`}
                       >

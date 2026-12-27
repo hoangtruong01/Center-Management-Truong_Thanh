@@ -1824,7 +1824,8 @@ function BranchModal({
   isOpen: boolean;
   branch: BranchOption | null;
   onClose: () => void;
-  onSave: (data: { name: string; address: string; phone?: string }) => void;
+  /** Ném lỗi thì hộp giữ nguyên và hiện lý do. */
+  onSave: (data: { name: string; address: string; phone?: string }) => Promise<void>;
 }) {
   const branchName = branch?.name || "";
   const branchAddress = branch?.address || "";
@@ -1833,6 +1834,7 @@ function BranchModal({
   const [address, setAddress] = useState(branchAddress);
   const [phone, setPhone] = useState(branchPhone);
   const [formError, setFormError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   // Adjust state when branch/isOpen changes (React-recommended pattern)
   const [prevBranch, setPrevBranch] = useState(branch);
@@ -1848,18 +1850,30 @@ function BranchModal({
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return; // không khoá nút: khoá thì mất tiêu điểm bàn phím
     if (!name.trim() || !address.trim()) {
       setFormError("Vui lòng điền đầy đủ tên và địa chỉ cơ sở");
       return;
     }
     setFormError("");
-    onSave({
-      name: name.trim(),
-      address: address.trim(),
-      phone: phone.trim() || undefined,
-    });
+    setIsSaving(true);
+    try {
+      await onSave({
+        name: name.trim(),
+        address: address.trim(),
+        phone: phone.trim() || undefined,
+      });
+    } catch (error) {
+      setFormError(
+        error instanceof Error && error.message
+          ? error.message
+          : "Không lưu được cơ sở, vui lòng thử lại",
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -1919,7 +1933,7 @@ function BranchModal({
               type="submit"
               className="flex-1 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-lg shadow-blue-200"
             >
-              {branch ? "💾 Lưu thay đổi" : "➕ Thêm cơ sở"}
+              {isSaving ? "Đang lưu..." : branch ? "💾 Lưu thay đổi" : "➕ Thêm cơ sở"}
             </Button>
             <Button
               type="button"
@@ -2372,17 +2386,13 @@ export default function AdminDashboard({
     address: string;
     phone?: string;
   }) => {
-    try {
-      if (editingBranch) {
-        await updateBranch(editingBranch._id, data);
-      } else {
-        await createBranch(data);
-      }
-      setShowBranchModal(false);
-      setEditingBranch(null);
-    } catch (error) {
-      logError("Error saving branch:", error);
+    if (editingBranch) {
+      await updateBranch(editingBranch._id, data);
+    } else {
+      await createBranch(data);
     }
+    setShowBranchModal(false);
+    setEditingBranch(null);
   };
 
   // Handlers for import

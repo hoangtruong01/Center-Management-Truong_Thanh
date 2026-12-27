@@ -477,6 +477,7 @@ export default function AdminEvaluationManager() {
                           variant="outline"
                           size="sm"
                           className="rounded-lg"
+                          aria-label={`Sửa đợt ${period.name}`}
                           onClick={() => openEditPeriodModal(period)}
                         >
                           <Edit className="w-4 h-4" />
@@ -485,6 +486,7 @@ export default function AdminEvaluationManager() {
                           variant="outline"
                           size="sm"
                           className="rounded-lg text-red-600 border-red-200 hover:bg-red-50"
+                          aria-label={`Xóa đợt ${period.name}`}
                           onClick={() => handleDeletePeriod(period._id)}
                         >
                           <Trash2 className="w-4 h-4" />
