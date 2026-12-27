@@ -336,7 +336,7 @@ const tabBadgeStyles = StyleSheet.create({
     position: "absolute",
     top: -6,
     right: -10,
-    backgroundColor: "#EF4444",
+    backgroundColor: colors.red,
     borderRadius: 10,
     minWidth: 18,
     height: 18,
