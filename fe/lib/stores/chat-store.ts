@@ -63,6 +63,10 @@ interface ChatState {
   messages: { [conversationId: string]: Message[] };
   /** Không có khoá = NOT_LOADED. */
   older: { [conversationId: string]: OlderMessages };
+  /** `createdAt` của tin cuối người dùng đã xem. */
+  seenUpTo: { [conversationId: string]: string };
+  /** Như `seenUpTo`, phần server đã ghi nhận. */
+  reportedUpTo: { [conversationId: string]: string };
   currentConversation: string | null;
   availableUsers: ChatUser[];
   onlineUsers: string[];
@@ -78,6 +82,8 @@ interface ChatState {
   loadOlderMessages: (otherUserId: string) => Promise<void>;
   sendMessage: (receiverId: string, content: string) => Promise<void>;
   setCurrentConversation: (conversationId: string | null) => void;
+  /** Người dùng đang xem hội thoại này: các tin đang có tính là đã đọc. */
+  markAsRead: (otherUserId: string) => void;
   fetchAvailableUsers: () => Promise<void>;
   /** otherUserId: người còn lại trong cuộc trò chuyện chứa tin này. */
   addMessage: (otherUserId: string, message: Message) => void;
@@ -97,8 +103,11 @@ export const CHAT_MESSAGE_MAX_LENGTH = 2000;
 
 /** Huỷ các listener chat đã đăng ký, để gọi initializeSocket nhiều lần không bị trùng. */
 let unsubscribeChatEvents: (() => void) | null = null;
-/** Đã từng có kết nối: lần "connect" sau là nối lại. */
-let hasConnected = false;
+
+/** Báo đã đọc cho một hội thoại không dày hơn mức này, dù nhiều tin tới liền nhau. */
+const READ_REPORT_GAP_MS = 2_000;
+/** Hội thoại đang báo đã đọc; true = có tin được xem sau đó, cần báo thêm. */
+const readReports = new Map<string, boolean>();
 
 /** Câu lỗi tiếng Việt cho lần gửi dự phòng qua REST POST /chat/messages. */
 function restSendErrorText(error: unknown): string {
@@ -140,6 +149,14 @@ async function getMessages(otherUserId: string, before?: string): Promise<Cursor
   });
   return { items: [...data.items].reverse(), nextCursor: data.nextCursor };
 }
+
+/** Hội thoại đã xem tới tin cuối thì không còn tin chưa đọc, kể cả khi server chưa kịp ghi nhận. */
+const withSeen = (conversations: Conversation[], seenUpTo: ChatState["seenUpTo"]) =>
+  conversations.map((c) =>
+    c.unreadCount > 0 && c.lastMessage.createdAt <= (seenUpTo[c.otherUser._id] ?? "")
+      ? { ...c, unreadCount: 0 }
+      : c,
+  );
 
 /** Có kết nối lại: các hội thoại đã tải có thể thiếu tin sau tin cuối đang có. */
 const withGaps = (state: ChatState) =>
@@ -185,10 +202,40 @@ function withNewest(state: ChatState, otherUserId: string, page: CursorPage<Mess
   };
 }
 
+/** Báo server các tin đã xem. Lỗi thì thôi, lần xem sau báo lại. */
+async function reportRead(otherUserId: string) {
+  if (readReports.has(otherUserId)) {
+    readReports.set(otherUserId, true);
+    return;
+  }
+  readReports.set(otherUserId, false);
+  const upTo = useChatStore.getState().seenUpTo[otherUserId];
+  try {
+    await api.post("/chat/mark-as-read", { otherUserId });
+    useChatStore.setState((state) =>
+      // Đã đăng xuất trong lúc chờ thì bỏ qua.
+      otherUserId in state.seenUpTo
+        ? { reportedUpTo: { ...state.reportedUpTo, [otherUserId]: upTo } }
+        : {},
+    );
+  } catch (error: unknown) {
+    logError("Không báo được tin đã đọc:", error);
+  }
+  await new Promise((resolve) => setTimeout(resolve, READ_REPORT_GAP_MS));
+  const hasMore = readReports.get(otherUserId);
+  readReports.delete(otherUserId);
+  // Server ghi nhận cả hội thoại, nên có tin chưa xem thì để lần xem sau mới báo.
+  const { messages, seenUpTo } = useChatStore.getState();
+  const last = messages[otherUserId]?.at(-1);
+  if (hasMore && last && last.createdAt === seenUpTo[otherUserId]) void reportRead(otherUserId);
+}
+
 export const useChatStore = create<ChatState>((set, get) => ({
   conversations: [],
   messages: {},
   older: {},
+  seenUpTo: {},
+  reportedUpTo: {},
   currentConversation: null,
   availableUsers: [],
   onlineUsers: [],
@@ -199,8 +246,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
   fetchConversations: async () => {
     try {
       set({ isLoading: true, error: null });
-      const response = await api.get("/chat/conversations");
-      set({ conversations: response.data, isLoading: false });
+      const response = await api.get<Conversation[]>("/chat/conversations");
+      set((state) => ({
+        conversations: withSeen(response.data, state.seenUpTo),
+        isLoading: false,
+      }));
     } catch (error: unknown) {
       set({
         error: translateErrorMessage(error, "Không thể tải cuộc trò chuyện"),
@@ -317,6 +367,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ currentConversation: conversationId });
   },
 
+  markAsRead: (otherUserId: string) => {
+    const { messages, seenUpTo, reportedUpTo } = get();
+    const list = messages[otherUserId] ?? [];
+    const last = list.at(-1);
+    if (!last) return;
+    if (seenUpTo[otherUserId] !== last.createdAt) {
+      set((state) => {
+        const seen = { ...state.seenUpTo, [otherUserId]: last.createdAt };
+        return { seenUpTo: seen, conversations: withSeen(state.conversations, seen) };
+      });
+    }
+    const reported = reportedUpTo[otherUserId] ?? "";
+    const isUnread = (m: Message) =>
+      m.senderId?._id === otherUserId && !m.isRead && m.createdAt > reported;
+    if (list.some(isUnread)) void reportRead(otherUserId);
+  },
+
   fetchAvailableUsers: async () => {
     try {
       set({ isLoading: true, error: null });
@@ -401,12 +468,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
       socketService.subscribe("userOffline", (data: { userId: string }) => {
         get().setUserOnline(data.userId, false);
       }),
-      // Nối lại (vd. sau khi token hết hạn): server gửi lại danh sách online; vào lại
-      // phòng hội thoại đang mở và lấy các tin đã tới trong lúc mất kết nối.
+      // Vừa vào trang thì lấy số chưa đọc cho nút chat. Nối lại (vd. sau khi token hết hạn):
+      // server gửi lại danh sách online; vào lại phòng hội thoại đang mở và lấy các tin đã
+      // tới trong lúc mất kết nối.
       socketService.subscribe("connect", () => {
         set((state) => ({ onlineUsers: [], typingUsers: {}, older: withGaps(state) }));
-        if (hasConnected) void get().fetchConversations();
-        hasConnected = true;
+        void get().fetchConversations();
         const current = get().currentConversation;
         if (!current) return;
         socketService.joinConversation(current);

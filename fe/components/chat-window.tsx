@@ -58,6 +58,7 @@ export default function ChatWindow({
     loadOlderMessages,
     sendMessage,
     setCurrentConversation,
+    markAsRead,
     clearError,
   } = useChatStore();
   const [sendError, setSendError] = useState<string | null>(null);
@@ -103,6 +104,17 @@ export default function ChatWindow({
       setCurrentConversation(null);
     };
   }, [recipientId, setCurrentConversation, fetchMessages]);
+
+  // Thẻ trình duyệt đang ẩn thì chưa tính là đã đọc, quay lại mới tính.
+  useEffect(() => {
+    if (!recipientId) return;
+    const markSeen = () => {
+      if (document.visibilityState === "visible") markAsRead(recipientId);
+    };
+    markSeen();
+    document.addEventListener("visibilitychange", markSeen);
+    return () => document.removeEventListener("visibilitychange", markSeen);
+  }, [recipientId, conversationMessages, markAsRead]);
 
   // Mở hội thoại, hoặc đang xem các tin cuối thì cuộn xuống tin mới. Đang đọc tin cũ thì
   // giữ nguyên chỗ, kể cả khi trang cũ hơn được chèn lên trên.

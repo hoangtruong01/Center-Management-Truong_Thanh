@@ -205,7 +205,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                         {(n.userId || userRole === "admin") && (
                           <button
                             onClick={() => remove(n._id)}
-                            className="text-red-500 hover:text-red-700 transition-colors"
+                            className="text-red-700 hover:text-red-800 transition-colors"
                           >
                             Xóa
                           </button>
