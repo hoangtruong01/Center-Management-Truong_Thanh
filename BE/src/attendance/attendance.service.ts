@@ -63,6 +63,7 @@ import {
   idVariants,
   idVariantsOf,
   isObjectIdString,
+  sameId,
   toIdString,
 } from '../common/authz';
 import {
@@ -375,17 +376,7 @@ export class AttendanceService {
       teacherId: classDoc.teacherId,
       studentIds: classDoc.studentIds,
     });
-    if (!teachesClass) {
-      if (actor.role !== UserRole.Teacher) this.notFound();
-      const { start, end } = vnDayRange(dateKey);
-      const assigned = await this.sessionModel.exists({
-        classId: classDoc._id,
-        teacherId: new Types.ObjectId(actor.id),
-        startTime: { $gte: start, $lte: end },
-        status: { $ne: SessionStatus.Cancelled },
-      });
-      if (!assigned) this.notFound();
-    }
+    if (!teachesClass && actor.role !== UserRole.Teacher) this.notFound();
 
     // Học sinh không thuộc lớp: bỏ qua và báo lại, không từ chối cả lô
     // (hàng đợi offline của mobile coi 4xx là bị từ chối và bỏ dữ liệu).
@@ -409,6 +400,7 @@ export class AttendanceService {
       dateKey,
       requestedSlot,
       actor,
+      !teachesClass,
     );
     await this.assertCanMarkSession(actor, resolved.session);
 
@@ -453,12 +445,15 @@ export class AttendanceService {
    * - exact: có buổi đúng giờ startTime gửi lên (hoặc tạo mới đúng giờ đó).
    * - fallback: không khớp giờ / không gửi giờ, nhưng trong ngày chỉ có 1 lựa chọn hợp lý.
    * - ambiguous: nhiều lựa chọn; vẫn ghi nhận vào buổi đoán được và gắn needsReview.
+   * assignedOnly (GV dạy thay): chỉ chọn trong các buổi gán cho GV, không tạo buổi. Giờ gửi lên
+   * đúng buổi của GV khác thì 404, không ghi nhầm sang buổi của mình.
    */
   private async resolveTimetableSession(
     classDoc: ClassLike,
     dateKey: string,
     requestedSlot: string | null,
     actor: Actor,
+    assignedOnly: boolean,
   ): Promise<{
     session: SessionDocument;
     matchedBy: TimetableMatchedBy;
@@ -466,7 +461,7 @@ export class AttendanceService {
     reviewReason?: string;
   }> {
     const { start, end } = vnDayRange(dateKey);
-    const candidates = await this.sessionModel
+    const sessionsOfDay = await this.sessionModel
       .find({
         classId: classDoc._id,
         startTime: { $gte: start, $lte: end },
@@ -474,13 +469,20 @@ export class AttendanceService {
       })
       .sort({ startTime: 1 })
       .exec();
+    const candidates = assignedOnly
+      ? sessionsOfDay.filter((s) => sameId(s.teacherId, actor.id))
+      : sessionsOfDay;
+    if (assignedOnly && candidates.length === 0) this.notFound();
 
     const scheduleSlots = this.scheduleSlotsFor(classDoc, dateKey);
 
     if (requestedSlot) {
-      const exact = candidates.filter(
-        (s) => vnTimeKey(s.startTime) === requestedSlot,
-      );
+      const atSlot = (s: SessionDocument) =>
+        vnTimeKey(s.startTime) === requestedSlot;
+      const exact = candidates.filter(atSlot);
+      if (exact.length === 0 && assignedOnly && sessionsOfDay.some(atSlot)) {
+        this.notFound();
+      }
       if (exact.length > 0) {
         const regular = exact.find(
           (s) => (s.type ?? SessionType.Regular) === SessionType.Regular,
@@ -891,6 +893,76 @@ export class AttendanceService {
         }),
       ),
     ];
+  }
+
+  /**
+   * HS đang học của lớp kèm trạng thái ở buổi này, để điểm danh: admin, GV của lớp, GV được gán
+   * dạy thay. GV dạy thay không quản lý lớp nên chỉ có tên và mã HS, không có thông tin liên hệ.
+   * status null: chưa điểm danh. source 'auto': hệ thống tự ghi vắng.
+   */
+  async listStudentsForActor(actor: Actor, sessionId: string) {
+    if (!isObjectIdString(sessionId)) this.notFound();
+    const session = await this.sessionModel.findById(sessionId).exec();
+    if (!session || !session.classId) this.notFound();
+    await this.assertCanMarkSession(actor, session);
+
+    const cls = await this.classModel
+      .findById(session.classId, { studentIds: 1 })
+      .lean<Pick<ClassLike, 'studentIds'>>()
+      .exec();
+    const ids = (cls?.studentIds ?? [])
+      .map((s) => toIdString(s))
+      .filter((s): s is string => !!s);
+    const [users, records, gaps] = await Promise.all([
+      this.usersById(ids, 'name studentCode archivedAt'),
+      this.model
+        .find({ sessionId: session._id })
+        .select('studentId status source')
+        .lean()
+        .exec(),
+      this.findAutoAbsentGaps([session], new Date()),
+    ]);
+    const marks = new Map<
+      string,
+      { status: AttendanceStatus; source: AttendanceSource }
+    >([
+      ...gaps.map(
+        (g) =>
+          [
+            g.studentId,
+            { status: AttendanceStatus.Absent, source: AttendanceSource.Auto },
+          ] as const,
+      ),
+      ...records.map(
+        (r) =>
+          [
+            r.studentId.toString(),
+            {
+              status: r.status as AttendanceStatus,
+              source: r.source ?? AttendanceSource.Manual,
+            },
+          ] as const,
+      ),
+    ]);
+
+    return {
+      sessionId: session._id.toString(),
+      students: ids.flatMap((id) => {
+        const user = users.get(id);
+        const mark = marks.get(id);
+        // HS đã lưu trữ chỉ hiện khi buổi này đã có điểm danh của em đó.
+        if (!user || (user.archivedAt && !mark)) return [];
+        return [
+          {
+            _id: id,
+            name: user.name,
+            studentCode: user.studentCode ?? null,
+            status: mark?.status ?? null,
+            source: mark?.source ?? null,
+          },
+        ];
+      }),
+    };
   }
 
   /**

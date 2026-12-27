@@ -195,7 +195,9 @@ describe('Dời buổi khỏi lịch cố định (e2e)', () => {
           ['cancelled', id],
           ['approved', null],
         ]);
-        expect(JSON.stringify(body)).not.toMatch(/oldSlotOf|movedFrom/);
+        expect(JSON.stringify(body)).not.toMatch(
+          /oldSlotOf|restoredSlotOf|moveRequest/,
+        );
       }
     }
     expect(await m('Notification').countDocuments()).toBe(0);
@@ -303,7 +305,7 @@ describe('Dời buổi khỏi lịch cố định (e2e)', () => {
     expect(await seen()).toEqual([off('Nghỉ lễ'), off('Nghỉ lễ', to)]);
   });
 
-  it('GV dời: ô cũ chỉ nghỉ khi admin duyệt; không duyệt thì lớp vẫn học ô cũ', async () => {
+  it('GV dời: ô cũ chỉ nghỉ khi admin duyệt; không duyệt thì buổi về lại ô cũ', async () => {
     const to = at(8, '19:00', '20:30');
     const id = await session();
     await patch(id, to, gvToken).expect(200);
@@ -321,17 +323,16 @@ describe('Dời buổi khỏi lịch cố định (e2e)', () => {
     await patch(id, { status: 'approved' }).expect(200);
     expect(await seen()).toEqual([off(movedTo(9, '19:00')), open(again)]);
 
-    const other = await session(at(14, '18:00', '19:30'));
+    const slot14 = at(14, '18:00', '19:30');
+    const other = await session(slot14);
     await patch(other, at(15, '19:00', '20:30'), gvToken).expect(200);
     await patch(other, {
       status: 'cancelled',
       cancelReason: 'Hết phòng',
     }).expect(200);
     expect(
-      (await seen()).filter(
-        ([start]: string[]) => start === at(14, '18:00', '19:30').startTime,
-      ),
-    ).toEqual([]);
+      (await seen()).filter(([start]: string[]) => start >= slot14.startTime),
+    ).toEqual([open(slot14)]);
   });
 
   it('dời lỗi: buổi vẫn ở ô cũ và không có buổi nghỉ', async () => {
@@ -644,10 +645,11 @@ describe('Dời buổi khỏi lịch cố định (e2e)', () => {
       expect((await reopen(old)).body).toEqual(
         refused(id, `${when(9)} (đang chờ duyệt)`),
       );
-      // Không duyệt: buổi đã dời thành nghỉ, ô cũ khôi phục được.
+      // Không duyệt: buổi về giờ đã duyệt gần nhất, vẫn là đã dời khỏi ô cũ.
       await cancel(id);
-      expect(await pointer(old)).toBeNull();
-      await reopen(old).expect(200);
+      expect(await pointer(old)).toBe(id);
+      expect((await reopen(old)).body).toEqual(refused(id, when(8)));
+      expect(await seen()).toEqual([off(movedTo(8, '19:00')), open(to)]);
     });
 
     it('buổi đã dời bị nghỉ: khôi phục được, thành buổi thật và không còn đi theo buổi đã dời', async () => {
@@ -671,6 +673,59 @@ describe('Dời buổi khỏi lịch cố định (e2e)', () => {
       expect(await pointer(old)).toBe(id);
       expect((await reopen(old)).body).toEqual(refused(id, when(8)));
       expect((await seen())[0]).toEqual(off(movedTo(8, '19:00')));
+    });
+
+    it('ô cũ đã khôi phục: không mở lại được buổi đã dời, cho nghỉ một bên thì mở được bên kia', async () => {
+      const { id, old } = await moved();
+      await cancel(id);
+      await reopen(old).expect(200);
+      for (const body of [
+        { status: 'approved' },
+        { status: 'approved', ...at(9, '08:00', '09:00') },
+      ]) {
+        const res = await reopen(id, body);
+        expect(res.status).toBe(409);
+        expect(res.body).toEqual({
+          statusCode: 409,
+          code: 'SESSION_OLD_SLOT_RESTORED',
+          message: `Buổi này đã được xếp học lại lúc 18:00 ngày ${formatVnDate(day(7))}. Hãy cho nghỉ buổi đó trước khi mở lại buổi này.`,
+          sessionId: old,
+        });
+      }
+      const statuses = async () =>
+        (await seen()).map(([start, status]: string[]) => [start, status]);
+      expect(await statuses()).toEqual([
+        [SLOT.startTime, 'approved'],
+        [to.startTime, 'cancelled'],
+      ]);
+      // Ghi chú, lý do nghỉ vẫn sửa được.
+      await patch(id, { note: 'x' }).expect(200);
+
+      await cancel(old, 'GV ốm');
+      await reopen(id).expect(200);
+      const res = await reopen(old);
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual(refused(id, when(8)));
+      expect(await statuses()).toEqual([
+        [SLOT.startTime, 'cancelled'],
+        [to.startTime, 'approved'],
+      ]);
+    });
+
+    it('ô cũ đã khôi phục: POST restore của một trong hai buổi cũng không làm học cả hai giờ', async () => {
+      const { id, old } = await moved();
+      await call('post', `/sessions/${id}/archive`, {}).expect(200);
+      await reopen(old).expect(200);
+      let res = await call('post', `/sessions/${id}/restore`);
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('SESSION_OLD_SLOT_RESTORED');
+
+      await m('ClassEntity').updateOne({ _id: lop }, { schedule: [] });
+      await call('post', `/sessions/${old}/archive`, {}).expect(200);
+      await call('post', `/sessions/${id}/restore`).expect(200);
+      res = await call('post', `/sessions/${old}/restore`);
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('SESSION_MOVED');
     });
 
     it.each(['archive', 'delete'])(

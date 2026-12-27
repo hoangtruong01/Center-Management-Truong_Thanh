@@ -30,6 +30,7 @@ import {
 } from '../sessions/fixed-schedule';
 import {
   assertNotMoved,
+  assertOldSlotNotRestored,
   syncClassMovedSlots,
   syncMovedSlots,
 } from '../sessions/moved-slots';
@@ -91,6 +92,7 @@ type Raw = Record<string, unknown> & {
   classId?: unknown;
   teacherId?: unknown;
   oldSlotOf?: unknown;
+  restoredSlotOf?: unknown;
 };
 
 const conflict = (code: string, message: string, extra: object = {}) =>
@@ -530,8 +532,13 @@ export class ArchiveService {
       .lean<{ archivedAt?: Date | null; teacherId?: unknown }>()
       .exec();
     if (cls?.archivedAt) throw recordArchived('class');
-    await assertNotMoved(this.model(Session.name), doc);
-    if (doc.statusBeforeArchive === SessionStatus.Cancelled) return;
+    const cancelled = doc.statusBeforeArchive === SessionStatus.Cancelled;
+    await assertNotMoved(this.model(Session.name), {
+      classId: doc.classId,
+      oldSlotOf: doc.oldSlotOf ?? (cancelled ? undefined : doc.restoredSlotOf),
+    });
+    if (cancelled) return;
+    await assertOldSlotNotRestored(this.model(Session.name), doc);
     const other = await this.model(Session.name).exists({
       _id: { $ne: doc._id },
       classId: doc.classId,

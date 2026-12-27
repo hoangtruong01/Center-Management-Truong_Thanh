@@ -17,17 +17,23 @@ import type { Session, SessionDocument } from './schemas/session.schema';
 /**
  * Buổi thường dời khỏi ô lịch cố định thì ô cũ cần một buổi nghỉ "Đã dời sang ...", không thì
  * web và mobile dựng lại ô đó như vẫn học. Buổi nghỉ trỏ về buổi đã dời bằng `oldSlotOf`.
- * GV dời giờ phải chờ admin duyệt: trong lúc chờ, ô cũ chỉ được nhớ ở `movedFrom` của buổi.
+ * GV dời giờ phải chờ admin duyệt: trong lúc chờ, lớp vẫn học ở giờ đã duyệt (`moveRequest`).
  */
 const logger = new Logger('MovedSlots');
 const SYNC_MAX_PASSES = 5;
 
 export const SESSION_MOVED = 'SESSION_MOVED';
+export const OLD_SLOT_RESTORED = 'SESSION_OLD_SLOT_RESTORED';
 
 type MovedSession = SlottedSession &
   Pick<
     Session,
-    'classId' | 'type' | 'status' | 'cancelReason' | 'archivedAt' | 'movedFrom'
+    | 'classId'
+    | 'type'
+    | 'status'
+    | 'cancelReason'
+    | 'archivedAt'
+    | 'moveRequest'
   >;
 
 const whenOf = (startTime: Date) =>
@@ -88,6 +94,33 @@ export async function assertNotMoved(
     // Buổi nghỉ ở ô cũ cũng có thể bị dời đi: lần theo tới buổi thật.
     next = session.oldSlotOf;
   }
+}
+
+/**
+ * Chặn mở lại buổi đã dời khi ô cũ của nó đã được khôi phục thành buổi thật và còn mở (409
+ * SESSION_OLD_SLOT_RESTORED), không thì lớp học cả hai giờ.
+ */
+export async function assertOldSlotNotRestored(
+  model: Model<SessionDocument>,
+  session: { _id: unknown; classId?: unknown },
+): Promise<void> {
+  const restored = await model
+    .findOne({
+      restoredSlotOf: session._id,
+      classId: session.classId,
+      status: { $ne: SessionStatus.Cancelled },
+      ...NOT_ARCHIVED,
+    })
+    .select('startTime')
+    .lean()
+    .exec();
+  if (!restored) return;
+  throw new ConflictException({
+    statusCode: 409,
+    code: OLD_SLOT_RESTORED,
+    message: `Buổi này đã được xếp học lại lúc ${whenOf(restored.startTime)}. Hãy cho nghỉ buổi đó trước khi mở lại buổi này.`,
+    sessionId: String(restored._id),
+  });
 }
 
 /** Ghi buổi nghỉ ở các ô không còn buổi thường nào khác của lớp giữ (kể cả buổi đã nghỉ). */
@@ -168,18 +201,17 @@ function isBack(
   session: MovedSession | null,
   slot: TimeRange & { classId?: unknown },
 ): boolean {
-  if (!session) return false;
-  const waiting = session.movedFrom?.some(
-    (m) => m.startTime.getTime() === slot.startTime.getTime(),
-  );
+  if (!session || !sameId(session.classId, slot.classId)) return false;
+  // Về lại ô cũ dưới dạng học bù hay kiểm tra thì không giữ được ô.
+  const stays = (at: SlottedSession & { type?: SessionType }) =>
+    (at.type ?? SessionType.Regular) === SessionType.Regular &&
+    staysInSlot(at, slot);
+  // GV xin dời mà chưa duyệt: buổi vẫn ở giờ đã duyệt.
+  if (session.moveRequest) return stays(session.moveRequest);
   return (
-    waiting ||
-    (sameId(session.classId, slot.classId) &&
-      !session.archivedAt &&
-      // Về lại ô cũ dưới dạng học bù hay kiểm tra thì không giữ được ô.
-      (session.type ?? SessionType.Regular) === SessionType.Regular &&
-      session.status !== SessionStatus.Pending &&
-      staysInSlot(session, slot))
+    !session.archivedAt &&
+    session.status !== SessionStatus.Pending &&
+    stays(session)
   );
 }
 
@@ -192,7 +224,7 @@ async function syncOnce(
     model
       .findById(oldSlotOf)
       .select(
-        'classId type startTime endTime fixedStart status cancelReason archivedAt +movedFrom',
+        'classId type startTime endTime fixedStart status cancelReason archivedAt +moveRequest',
       )
       .lean<MovedSession | null>()
       .exec();
