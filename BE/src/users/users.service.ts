@@ -36,6 +36,7 @@ import {
   assertNotArchived,
 } from '../common/archive/archive';
 import type { ChildLinkSource } from './parent-child-view';
+import { UserExistsException, asUserExists } from './user-exists';
 import { emailMatcher, normalizeEmail } from '../common/email-match';
 import { vnTimeKey } from '../utils/vn-time';
 import { LoginAttemptsService } from '../auth/login-attempts/login-attempts.service';
@@ -124,21 +125,21 @@ export class UsersService {
   }
 
   async create(dto: CreateUserDto): Promise<User> {
-    const or: any[] = [{ email: dto.email }];
-    if (dto.phone) {
-      or.push({ phone: dto.phone });
-    }
-    const exists = await this.userModel.findOne({ $or: or }).lean();
-    if (exists) {
-      throw new ConflictException('User already exists');
-    }
-
     // Controller sinh mật khẩu tạm khi admin không nhập; tới đây phải luôn có mật khẩu.
     if (!dto.password) throw new BadRequestException('Thiếu mật khẩu');
+    // Băm trước khi kiểm trùng: đăng ký công khai bằng email đã có tài khoản không được trả lời
+    // nhanh hơn hẳn email mới.
+    const passwordHash = await bcrypt.hash(dto.password, 10);
+    const taken = await Promise.all([
+      this.userModel.exists({ email: dto.email }),
+      dto.phone ? this.userModel.exists({ phone: dto.phone }) : null,
+    ]);
+    const fields = (['email', 'phone'] as const).filter((_, i) => taken[i]);
+    if (fields.length > 0) throw new UserExistsException(fields);
+
     if (dto.childEmail !== undefined) {
       dto = { ...dto, childEmail: normalizeEmail(dto.childEmail) as string };
     }
-    const passwordHash = await bcrypt.hash(dto.password, 10);
 
     // Mã vừa cấp có thể đã có người dùng (dữ liệu nhập thẳng vào database, 2 PH cùng một con):
     // thử lại với mã mới thay vì lỗi 500.
@@ -163,7 +164,7 @@ export class UsersService {
         return await new this.userModel(userData).save();
       } catch (err) {
         const field = duplicateUserCodeField(err);
-        if (!field || attempt >= 3) throw err;
+        if (!field || attempt >= 3) throw asUserExists(err);
         await this.userCodes.syncWithExisting(field);
       }
     }
@@ -320,7 +321,10 @@ export class UsersService {
         { new: true },
       )
       .select('-passwordHash')
-      .exec();
+      .exec()
+      .catch((err: unknown) => {
+        throw asUserExists(err);
+      });
     if (!updated) throw new NotFoundException('User not found');
     // Phiên bị thu hồi: máy đã bị đăng xuất không được nhận thông báo đẩy nữa.
     if (revoke) await this.removePushTokens(id);

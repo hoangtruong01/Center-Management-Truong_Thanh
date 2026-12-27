@@ -90,6 +90,13 @@ export function pushTextFor(n: PushableNotification): { title: string; body: str
       body: 'Có cập nhật điểm danh. Mở ứng dụng để xem chi tiết.',
     };
   }
+  // Bài mới, đổi hạn, đã chấm: nội dung có tên bài. Tiêu đề là câu cố định nên giữ để biết loại nào.
+  if (key.startsWith('assignment:') || key.startsWith('grade:')) {
+    return {
+      title: n.title,
+      body: 'Có cập nhật về bài tập. Mở ứng dụng để xem chi tiết.',
+    };
+  }
   if (n.type === 'class_transfer') {
     return {
       title: 'Thông báo chuyển lớp',
