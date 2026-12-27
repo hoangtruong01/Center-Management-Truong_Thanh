@@ -8,7 +8,10 @@
 export const MSG_EMAIL_REQUIRED = "Vui lòng nhập email";
 export const MSG_EMAIL_INVALID = "Email không hợp lệ, ví dụ ten@gmail.com";
 export const MSG_PASSWORD_REQUIRED = "Vui lòng nhập mật khẩu";
-export const MSG_BAD_CREDENTIALS = "Email hoặc mật khẩu không đúng";
+export const MSG_BAD_CREDENTIALS = "Email hoặc mật khẩu không chính xác.";
+export const MSG_ACCOUNT_LOCKED = "Tài khoản đã bị khoá. Vui lòng liên hệ trung tâm.";
+export const MSG_ACCOUNT_PENDING = "Tài khoản đang chờ trung tâm duyệt.";
+/** Server without `code`: "User is not active" does not say which of the two. */
 export const MSG_ACCOUNT_DISABLED = "Tài khoản đang bị khoá hoặc chờ duyệt. Vui lòng liên hệ trung tâm.";
 
 export const normalizeEmail = (email: string | null | undefined) =>
@@ -32,10 +35,18 @@ export function loginInput(email: string, password: string): LoginInput {
   return { ok: true, email: e, password: p };
 }
 
+const LOGIN_401_MESSAGES: Record<string, string | undefined> = {
+  AUTH_INVALID_CREDENTIALS: MSG_BAD_CREDENTIALS,
+  AUTH_ACCOUNT_LOCKED: MSG_ACCOUNT_LOCKED,
+  AUTH_ACCOUNT_PENDING: MSG_ACCOUNT_PENDING,
+};
+
 /**
  * Message for a failed POST /auth/login, or null to let the caller use its
  * general translation (network, 5xx, rate limit…).
  * 403 AUTH_ROLE_MISMATCH / AUTH_BRANCH_MISMATCH = sai mục / sai cơ sở (mật khẩu đúng).
+ * 401 comes with a code (newer server); without one, the English text is read
+ * as before. LOCKED / PENDING are only sent when the password was right.
  * 400 = input refused by LoginDto (e.g. password shorter than 6): same answer
  * as wrong credentials, so it does not reveal anything more.
  */
@@ -57,6 +68,8 @@ export function loginErrorMessage(error: any): string | null {
   }
   if (status === 400) return MSG_BAD_CREDENTIALS;
   if (status === 401) {
+    const known = LOGIN_401_MESSAGES[String(error?.response?.data?.code ?? "")];
+    if (known) return known;
     const raw = error?.response?.data?.message;
     const text = (Array.isArray(raw) ? raw.join(" ") : String(raw ?? "")).toLowerCase();
     if (text.includes("not active")) return MSG_ACCOUNT_DISABLED;

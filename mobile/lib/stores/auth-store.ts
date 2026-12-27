@@ -199,7 +199,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       return user;
     } catch (error: any) {
-      // 400 (input refused by LoginDto) / 401 → "Email hoặc mật khẩu không đúng";
+      // 400 (input refused by LoginDto) / 401 → sai email hoặc mật khẩu, bị khoá, chờ duyệt;
       // 403 sai vai trò / sai cơ sở → câu của BE
       const errorMessage =
         loginErrorMessage(error) ??
