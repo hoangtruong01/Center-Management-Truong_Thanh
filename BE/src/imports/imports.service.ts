@@ -1,6 +1,7 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import * as ExcelJS from 'exceljs';
 import { UsersService } from '../users/users.service';
+import { UserExistsException } from '../users/user-exists';
 import { ClassesService } from '../classes/classes.service';
 import { BranchesService } from '../branches/branches.service';
 import { UserRole } from '../common/enums/role.enum';
@@ -305,9 +306,16 @@ export class ImportsService {
           row: rowIndex,
           email: String(row.email).trim(),
           name: String(row.name).trim(),
-          error: errorMessage.includes('already exists')
-            ? `Email đã tồn tại: ${row.email}`
-            : errorMessage,
+          error:
+            error instanceof UserExistsException
+              ? error.fields
+                  .map((field) =>
+                    field === 'email'
+                      ? `Email đã tồn tại: ${row.email}`
+                      : `Số điện thoại đã tồn tại: ${row.phone}`,
+                  )
+                  .join('; ')
+              : errorMessage,
         });
         failed++;
       }

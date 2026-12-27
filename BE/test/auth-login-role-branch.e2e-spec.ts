@@ -145,7 +145,8 @@ describe('POST /auth/login: kiểm vai trò và cơ sở (e2e)', () => {
       role: 'student',
       branchId: branchB,
     }).expect(401);
-    expect(res.body.code).toBeUndefined();
+    // Cùng mã với email không có, không phải mã sai vai trò hay sai cơ sở.
+    expect(res.body.code).toBe('AUTH_INVALID_CREDENTIALS');
     await login({
       email: 'khongco@login.test',
       password: 'SaiMatKhau1',

@@ -8,6 +8,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import type { JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import { randomUUID } from 'crypto';
 import { UsersService } from '../users/users.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -33,12 +34,15 @@ import {
   MSG_PASSWORD_PERSONAL,
 } from '../common/security/password-policy';
 
-/** SEC-03 (3.4): lỗi khi mật khẩu đúng nhưng chọn sai vai trò / cơ sở ở màn đăng nhập. */
 /** Câu trả lời duy nhất của POST /auth/forgot-password (email có hay không đều như nhau). */
 export const FORGOT_PASSWORD_MESSAGE =
   'Nếu email có trong hệ thống, yêu cầu đặt lại mật khẩu đã được gửi tới admin. Admin sẽ liên hệ với bạn qua email hoặc số điện thoại đăng ký.';
 
+/** Mã lỗi của POST /auth/login. Mọi mã trừ INVALID_CREDENTIALS chỉ trả khi mật khẩu đã đúng. */
 export const AUTH_ERROR = {
+  INVALID_CREDENTIALS: 'AUTH_INVALID_CREDENTIALS',
+  ACCOUNT_LOCKED: 'AUTH_ACCOUNT_LOCKED',
+  ACCOUNT_PENDING: 'AUTH_ACCOUNT_PENDING',
   ROLE_MISMATCH: 'AUTH_ROLE_MISMATCH',
   BRANCH_MISMATCH: 'AUTH_BRANCH_MISMATCH',
 } as const;
@@ -67,15 +71,20 @@ type UserIdentity = Pick<
   toObject?: () => Record<string, unknown>;
 };
 
-/** E11000 trên email hoặc SĐT (không gồm mã HS/GV sinh trùng). */
-function isDuplicateContact(error: unknown): boolean {
-  const e = error as { code?: number; keyPattern?: Record<string, unknown> };
-  return (
-    e?.code === 11000 &&
-    !!e.keyPattern &&
-    ('email' in e.keyPattern || 'phone' in e.keyPattern)
-  );
-}
+/** So với hash này khi email không có tài khoản, để thời gian trả lời không khác email có thật. */
+const NO_ACCOUNT_HASH = bcrypt.hashSync(randomUUID(), 10);
+
+/**
+ * 401 của màn đăng nhập. Client mới đọc `code`; giữ nguyên câu tiếng Anh vì bản app và web đang
+ * dùng còn dò theo chữ ("not active", "invalid credentials").
+ */
+const loginRefused = (code: string, message: string) =>
+  new UnauthorizedException({
+    statusCode: 401,
+    code,
+    message,
+    error: 'Unauthorized',
+  });
 
 @Injectable()
 export class AuthService {
@@ -172,13 +181,7 @@ export class AuthService {
         status: UserStatus.Pending,
       });
     } catch (error) {
-      // 11000: 2 đăng ký cùng email/SĐT cùng qua bước kiểm trùng một lúc.
-      if (
-        error instanceof ConflictException ||
-        isDuplicateContact(error)
-      ) {
-        return response;
-      }
+      if (error instanceof ConflictException) return response;
       throw error;
     }
     await this.approvalsService.createRegisterRequest(
@@ -192,11 +195,11 @@ export class AuthService {
     password: string,
   ): Promise<UserIdentity | null> {
     const user = await this.usersService.findByEmail(email);
-    if (!user) return null;
-    if (!user.passwordHash) return null;
-    const valid = await bcrypt.compare(password, user.passwordHash);
-    if (!valid) return null;
-    return user;
+    const valid = await bcrypt.compare(
+      password,
+      user?.passwordHash || NO_ACCOUNT_HASH,
+    );
+    return valid && user?.passwordHash ? user : null;
   }
 
   async login(dto: LoginDto) {
@@ -206,10 +209,16 @@ export class AuthService {
     if (!user) {
       // Email không có cũng đếm như sai mật khẩu. Lần sai thứ 5 ném 429.
       await this.loginAttempts.recordFailure(dto.email);
-      throw new UnauthorizedException('Invalid credentials');
+      throw loginRefused(AUTH_ERROR.INVALID_CREDENTIALS, 'Invalid credentials');
     }
+    // Chỉ báo bị khoá hay chờ duyệt khi mật khẩu đã đúng.
     if (user.status !== UserStatus.Active) {
-      throw new UnauthorizedException('User is not active');
+      throw loginRefused(
+        user.status === UserStatus.Pending
+          ? AUTH_ERROR.ACCOUNT_PENDING
+          : AUTH_ERROR.ACCOUNT_LOCKED,
+        'User is not active',
+      );
     }
     // SEC-03 (3.4): chỉ kiểm khi mật khẩu đã đúng => người không biết mật khẩu không dò được
     // vai trò/cơ sở. Câu báo không nêu vai trò hay cơ sở thật. App cũ không gửi 2 trường này.
@@ -328,13 +337,7 @@ export class AuthService {
       created = await this.usersService.create(createPayload);
     } catch (error) {
       await this.invitesService.release(inviteId, reservedAt);
-      // 11000: 2 đăng ký cùng email/SĐT cùng qua bước kiểm trùng một lúc.
-      if (
-        error instanceof ConflictException ||
-        isDuplicateContact(error)
-      ) {
-        return response;
-      }
+      if (error instanceof ConflictException) return response;
       throw error;
     }
     await this.invitesService.markUsed(inviteId, reservedAt);
