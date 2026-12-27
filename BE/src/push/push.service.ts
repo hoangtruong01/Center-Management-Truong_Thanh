@@ -140,6 +140,13 @@ export function pushTextFor(n: PushableNotification): { title: string; body: str
       body: truncatePushBody(`${stripReason(n.body)} Mở ứng dụng để xem lý do.`),
     };
   }
+  // Kết quả yêu cầu dời buổi (khoá session:<id>:move:…, gửi GV): có lý do admin ghi thì bỏ.
+  if (/^session:[^:]+:move:/.test(key) && n.body !== stripReason(n.body)) {
+    return {
+      title: n.title,
+      body: truncatePushBody(`${stripReason(n.body)} Mở ứng dụng để xem lý do.`),
+    };
+  }
   return { title: n.title, body: truncatePushBody(n.body) };
 }
 
