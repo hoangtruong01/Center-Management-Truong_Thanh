@@ -52,7 +52,7 @@ import ClassesTab from "@/components/admin/tabs/ClassesTab";
 import FinanceTab from "@/components/admin/tabs/FinanceTab";
 import PayrollTab from "@/components/admin/tabs/PayrollTab";
 import { useRequestCount } from "@/lib/approvals/use-request-count";
-import { pathOf } from "@/lib/navigation";
+import { HOME, pathOf } from "@/lib/navigation";
 import { logError, logWarn } from "@/lib/log";
 
 /**
@@ -2222,7 +2222,8 @@ export default function AdminDashboard({
   useEffect(() => {
     if (openedSection.current === section) return;
     openedSection.current = section;
-    if (section === "classes") fetchClasses().catch(logError);
+    if (section === HOME) fetchDashboardOverview().catch(logError);
+    else if (section === "classes") fetchClasses().catch(logError);
     else if (section === "users") fetchUsers().catch(logError);
     else if (section === "branches") fetchBranches().catch(logError);
     else if (section === "transfers") refreshTransferPendingCount().catch(logError);

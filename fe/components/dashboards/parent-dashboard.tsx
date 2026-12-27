@@ -25,11 +25,10 @@ import ChildSwitcher from "@/components/parent/child-switcher";
 import FeesPanel from "@/components/parent/fees-panel";
 import NoChildCard from "@/components/parent/no-child-card";
 import UnlinkedNotice from "@/components/parent/unlinked-notice";
-import { paymentUrl, totalOf, unpaidFees } from "@/lib/payments/fees";
+import { totalOf, unpaidFees } from "@/lib/payments/fees";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
 import {
   AlertTriangle,
-  ChevronRight,
   Camera,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth-store";
@@ -59,8 +58,10 @@ import {
 } from "@/lib/schedule/week-schedule";
 import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
 import { Bounce, toast } from "react-toastify";
-import { ATTENDANCE_RATE_HINT, EMPTY_ATTENDANCE_STATS, formatAttendanceRate } from "@/lib/attendance-rate";
+import ParentOverview from "@/components/overview/parent-overview";
+import { average10, scoreText } from "@/lib/overview/text";
 import { logError } from "@/lib/log";
+import { ALL_ITEMS } from "@/lib/navigation";
 
 interface ParentDashboardProps {
   user: {
@@ -73,14 +74,6 @@ interface ParentDashboardProps {
   };
   onLogout: () => void;
 }
-
-// Hiện khi chưa tải được dữ liệu: KHÔNG dùng số bịa.
-const overviewStats = [
-  { label: "Khóa học", value: "—", note: "Đang theo học", icon: "📚", color: "from-blue-500 to-blue-600" },
-  { label: "Điểm TB", value: "—", note: "Kết quả học tập", icon: "⭐", color: "from-emerald-500 to-emerald-600" },
-  { label: "Buổi học", value: "—", note: "Tổng buổi", icon: "📅", color: "from-amber-500 to-orange-500" },
-  { label: "Chuyên cần", value: "—", note: "Tỉ lệ tham gia", icon: "🏆", color: "from-purple-500 to-purple-600" },
-];
 
 // (Đã bỏ dữ liệu mẫu: con, khoá học, lịch tuần, nhận xét, danh bạ giáo viên bịa.)
 
@@ -862,13 +855,8 @@ export default function ParentDashboard({
     };
   }, [classRankings]);
 
-  // Dải nhắc học phí tính mọi con; thẻ học phí ở Tổng quan chỉ tính con đang xem.
   const pendingPayments = unpaidFees(childrenRequests);
   const totalPendingAmount = totalOf(pendingPayments);
-  const childPending = childId ? unpaidFees(childrenRequests, childId) : [];
-  const childPaid = (
-    childrenRequests.find((c) => c.studentId === childId)?.requests ?? []
-  ).filter((r) => r.status === "paid");
   const { user: authUser } = useAuthStore();
 
   // State to hold full user details including sensitive/personal info not in initial props
@@ -960,18 +948,7 @@ export default function ParentDashboard({
   const hasManyChildren = (dashboardData?.children.length ?? 0) > 1;
   const classesData = (dashboardData?.classes ?? []).map((c) => {
     // Điểm TB của lớp từ các bài đã chấm (thang 10); chưa có bài nào thì "—".
-    const graded = (dashboardData?.recentGrades ?? []).filter(
-      (g) =>
-        g.percentage != null &&
-        ((g.classId && g.classId === c._id) || g.className === c.name),
-    );
-    const score = graded.length
-      ? (
-          graded.reduce((acc, g) => acc + (g.percentage ?? 0), 0) /
-          graded.length /
-          10
-        ).toFixed(1)
-      : "—";
+    const score = scoreText(average10(childGrades.filter((g) => g.classId?._id === c._id)));
     return { key: c._id, subject: c.name, score, teacher: c.teacherName };
   });
 
@@ -990,57 +967,6 @@ export default function ParentDashboard({
         ]),
     ).values(),
   );
-
-  const attendanceStats = dashboardData?.attendanceStats || EMPTY_ATTENDANCE_STATS;
-
-  // Dynamic overview stats
-  const dynamicOverviewStats = dashboardData
-    ? [
-      {
-        label: "Khóa học",
-        value: dashboardData.classes.length,
-        note: "Đang theo học",
-        icon: "📚",
-        color: "from-blue-500 to-blue-600",
-      },
-      {
-        label: "Điểm TB",
-        value:
-          dashboardData.recentGrades.length > 0
-            ? (
-              dashboardData.recentGrades.reduce(
-                (acc, g) => acc + (g.percentage ?? 0),
-                0,
-              ) /
-              dashboardData.recentGrades.length /
-              10
-            ).toFixed(1)
-            : "—",
-        note: "Kết quả học tập",
-        icon: "⭐",
-        color: "from-emerald-500 to-emerald-600",
-      },
-      {
-        label: "Buổi học",
-        value: attendanceStats.total,
-        // Đi muộn vẫn tính là có tham dự, khớp cách BE tính tỉ lệ.
-        note: `${attendanceStats.present + attendanceStats.late} buổi tham dự`,
-        icon: "📅",
-        color: "from-amber-500 to-orange-500",
-      },
-      {
-        label: "Chuyên cần",
-        value: formatAttendanceRate(attendanceStats.rate),
-        note:
-          attendanceStats.total > 0
-            ? `Tỉ lệ tham gia · ${ATTENDANCE_RATE_HINT.toLowerCase()}`
-            : "Chưa có buổi điểm danh",
-        hint: ATTENDANCE_RATE_HINT,
-        icon: "🏆",
-        color: "from-purple-500 to-purple-600",
-      },
-    ]
-    : overviewStats;
 
   const weekSchedule = useMemo(
     () =>
@@ -1085,7 +1011,8 @@ export default function ParentDashboard({
       }
     >
       <UnlinkedNotice />
-      {pendingPayments.length > 0 && (
+      {/* Màn "Tất cả mục" đã có mục Học phí */}
+      {section !== ALL_ITEMS && pendingPayments.length > 0 && (
         <div
           onClick={() => (window.location.href = "/payment")}
           className="mb-4 bg-red-50 border-l-4 border-red-500 p-4 rounded-r cursor-pointer hover:bg-red-100 transition-colors shadow-sm"
@@ -1121,37 +1048,12 @@ export default function ParentDashboard({
       <Section name="overview">
         <ChildPanel>
           <div className="space-y-4">
-            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-              {dynamicOverviewStats.map((item) => (
-                <Card
-                  key={item.label}
-                  title={(item as { hint?: string }).hint}
-                  className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1"
-                >
-                  <div
-                    className={`absolute inset-0 bg-linear-to-br ${item.color} opacity-90`}
-                  />
-                  <div className="relative p-5 text-white">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <p className="text-white/80 text-sm font-medium">
-                          {item.label}
-                        </p>
-                        <p className="text-3xl font-bold mt-2">
-                          {item.value}
-                        </p>
-                        <p className="text-white/70 text-xs mt-1">
-                          {item.note}
-                        </p>
-                      </div>
-                      <span className="text-4xl opacity-80">
-                        {item.icon}
-                      </span>
-                    </div>
-                  </div>
-                </Card>
-              ))}
-            </div>
+            {dashboardData && (
+              <ParentOverview
+                data={dashboardData}
+                averageScore={average10(childGrades)}
+              />
+            )}
 
             <Card className="p-5 space-y-4">
               <div className="flex items-center justify-between">
@@ -1192,47 +1094,6 @@ export default function ParentDashboard({
               </div>
             </Card>
 
-            {/* Financial Summary Card */}
-            <Card className="rounded-2xl shadow-sm border border-gray-100 p-6 bg-white">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
-                  💰 {hasManyChildren ? `Học phí của ${childData?.name}` : "Thông tin học phí"}
-                </h2>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => (window.location.href = childId ? paymentUrl(childId) : "/payment")}
-                >
-                  Chi tiết <ChevronRight className="w-4 h-4 ml-1" />
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl bg-red-50 border border-red-100">
-                  <div className="flex items-center justify-between mb-1">
-                    <p className="text-sm text-gray-600">Cần thanh toán</p>
-                    <span className="text-xs bg-red-100 text-red-800 px-2 py-0.5 rounded-full font-medium">
-                      {childPending.length} khoản
-                    </span>
-                  </div>
-                  <p className="text-2xl font-bold text-red-600 truncate">
-                    {totalOf(childPending).toLocaleString("vi-VN")} đ
-                  </p>
-                </div>
-
-                <div className="p-4 rounded-xl bg-green-50 border border-green-100">
-                  <div className="flex items-center justify-between mb-1">
-                    <p className="text-sm text-gray-600">Đã thanh toán</p>
-                    <span className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded-full font-medium">
-                      {childPaid.length} khoản
-                    </span>
-                  </div>
-                  <p className="text-2xl font-bold text-green-600 truncate">
-                    {totalOf(childPaid).toLocaleString("vi-VN")} đ
-                  </p>
-                </div>
-              </div>
-            </Card>
           </div>
         </ChildPanel>
       </Section>

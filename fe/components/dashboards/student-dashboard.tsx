@@ -17,7 +17,7 @@ import { Bounce, toast } from "react-toastify";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import AppShell from "@/components/shell/app-shell";
-import { Section } from "@/components/shell/section";
+import { Section, useSection } from "@/components/shell/section";
 import StudentAssignmentsTab from "@/components/student/assignments/student-assignments-tab";
 import ChatWindow from "@/components/chat-window";
 import IncidentReportModal from "@/components/pages/incident-report-modal";
@@ -40,7 +40,8 @@ import {
   StudentRankInfo,
 } from "@/lib/services/student-grading.service";
 import { GRADE_CATEGORY_LABELS } from "@/lib/services/teacher-grading.service";
-import { ATTENDANCE_RATE_HINT, formatAttendanceRate } from "@/lib/attendance-rate";
+import StudentOverview from "@/components/overview/student-overview";
+import { average10 } from "@/lib/overview/text";
 import {
   WEEKDAY_LABELS,
   addDays,
@@ -53,13 +54,13 @@ import {
 } from "@/lib/schedule/week";
 import {
   buildWeekSchedule,
-  countRemainingLessons,
   lastScheduleDate,
   LESSON_PHASE_LABEL,
   lessonKindText,
 } from "@/lib/schedule/week-schedule";
 import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
 import { logError } from "@/lib/log";
+import { ALL_ITEMS } from "@/lib/navigation";
 
 interface StudentDashboardProps {
   user: {
@@ -76,14 +77,6 @@ interface StudentDashboardProps {
 }
 
 type RankingCategory = "score" | "attendance";
-
-// Hiện khi chưa tải được dữ liệu: KHÔNG dùng số bịa.
-const overviewCards = [
-  { label: "Khóa học", value: "—", note: "Đang theo học", icon: "📚", color: "from-blue-500 to-blue-600" },
-  { label: "Buổi học tới", value: "—", note: "Tuần này", icon: "📅", color: "from-emerald-500 to-emerald-600" },
-  { label: "Điểm TB", value: "—", note: "Kết quả học tập", icon: "⭐", color: "from-amber-500 to-orange-500" },
-  { label: "Chuyên cần", value: "—", note: "Tỉ lệ tham gia", icon: "✅", color: "from-purple-500 to-purple-600" },
-];
 
 // streakCards removed - now using dynamic attendance streak data
 
@@ -568,6 +561,7 @@ export default function StudentDashboard({
   user,
   onLogout,
 }: StudentDashboardProps) {
+  const section = useSection();
   const [avatarPreview, setAvatarPreview] = useState<string | null>(
     user.avatarUrl || null,
   );
@@ -1036,21 +1030,6 @@ export default function StudentDashboard({
     [selectedWeekStart, dashboardData, attendanceRecords],
   );
 
-  // Thẻ "Buổi học tới" đếm trên cùng dữ liệu với lịch tuần để hai chỗ luôn khớp.
-  const remainingThisWeek = useMemo(
-    () =>
-      countRemainingLessons(
-        buildWeekSchedule({
-          weekStart: new Date(),
-          classes: dashboardData?.classes,
-          sessions: dashboardData?.scheduleSessions,
-          records: attendanceRecords,
-        }),
-      ),
-    [dashboardData, attendanceRecords],
-  );
-
-
   useEffect(() => {
     // Fetch dashboard data when component mounts
     const studentId = authUser?._id || user.id;
@@ -1081,56 +1060,6 @@ export default function StudentDashboard({
     fetchAvailableUsers,
   ]);
 
-  // Compute dynamic overview cards based on real data
-  const dynamicOverviewCards = dashboardData
-    ? [
-        {
-          label: "Khóa học",
-          value: dashboardData.classes.length,
-          note: "Đang theo học",
-          icon: "📚",
-          color: "from-blue-500 to-blue-600",
-        },
-        {
-          label: "Buổi học tới",
-          value: remainingThisWeek,
-          note: "Tuần này",
-          icon: "📅",
-          color: "from-emerald-500 to-emerald-600",
-        },
-        {
-          label: "Điểm TB",
-          value:
-            dashboardData.recentGrades.length > 0
-              ? (
-                  dashboardData.recentGrades.reduce(
-                    (acc, g) => acc + g.percentage,
-                    0,
-                  ) / dashboardData.recentGrades.length
-                ).toFixed(1)
-              : "—",
-          note:
-            dashboardData.recentGrades.length > 0
-              ? "Đạt kết quả"
-              : "Chưa có điểm",
-          icon: "⭐",
-          color: "from-amber-500 to-orange-500",
-        },
-        {
-          label: "Chuyên cần",
-          value: formatAttendanceRate(dashboardData.attendanceStats.rate),
-          // Tử số khớp cách BE tính tỉ lệ: có mặt + đi muộn.
-          note:
-            dashboardData.attendanceStats.total > 0
-              ? `${dashboardData.attendanceStats.present + dashboardData.attendanceStats.late}/${dashboardData.attendanceStats.total} buổi · ${ATTENDANCE_RATE_HINT.toLowerCase()}`
-              : "Chưa có buổi điểm danh",
-          hint: ATTENDANCE_RATE_HINT,
-          icon: "✅",
-          color: "from-purple-500 to-purple-600",
-        },
-      ]
-    : overviewCards;
-
   return (
     <AppShell
       role="student"
@@ -1139,7 +1068,8 @@ export default function StudentDashboard({
       onOpenProfile={() => setShowSettings(true)}
       onLogout={handleLogout}
     >
-      {pendingPayments.length > 0 && (
+      {/* Màn "Tất cả mục" đã có mục Học phí */}
+      {section !== ALL_ITEMS && pendingPayments.length > 0 && (
         <div
           onClick={() => (window.location.href = "/payment")}
           className="mb-4 bg-red-50 border-l-4 border-red-500 p-4 rounded-r cursor-pointer hover:bg-red-100 transition-colors shadow-sm"
@@ -1186,37 +1116,15 @@ export default function StudentDashboard({
         {/* Overview Cards với gradient */}
         {!dashboardLoading && (
           <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {dynamicOverviewCards.map((card) => (
-                <Card
-                  key={card.label}
-                  title={(card as { hint?: string }).hint}
-                  className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1"
-                >
-                  <div
-                    className={`absolute inset-0 bg-linear-to-br ${card.color} opacity-90`}
-                  />
-                  <div className="relative p-5 text-white">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <p className="text-white/80 text-sm font-medium">
-                          {card.label}
-                        </p>
-                        <p className="text-3xl font-bold mt-2">
-                          {card.value}
-                        </p>
-                        <p className="text-white/70 text-xs mt-1">
-                          {card.note}
-                        </p>
-                      </div>
-                      <span className="text-4xl opacity-80">
-                        {card.icon}
-                      </span>
-                    </div>
-                  </div>
-                </Card>
-              ))}
-            </div>
+            <StudentOverview
+              source={{
+                classes: dashboardData?.classes,
+                sessions: dashboardData?.scheduleSessions,
+                records: attendanceRecords,
+              }}
+              averageScore={average10(studentGrades)}
+              attendanceRate={dashboardData?.attendanceStats.rate}
+            />
           </>
         )}
 

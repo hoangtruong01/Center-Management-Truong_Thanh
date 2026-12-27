@@ -6,6 +6,7 @@
  * có nút "← Danh sách" để quay lại.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Card } from "@/components/ui/card";
 import { logWarn } from "@/lib/log";
 import {
@@ -30,9 +31,11 @@ export default function StudentAssignmentsTab() {
   const [studentId, setStudentId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [group, setGroup] = useState<AssignmentGroup>("todo");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Mở từ "Bài cần nộp" ở Tổng quan (?bai=...) thì vào thẳng bài đó.
+  const wantedId = useSearchParams().get("bai");
+  const [selectedId, setSelectedId] = useState<string | null>(wantedId);
   // Khổ hẹp: true khi đang xem chi tiết.
-  const [showDetail, setShowDetail] = useState(false);
+  const [showDetail, setShowDetail] = useState(!!wantedId);
 
   const load = useCallback(async () => {
     try {
