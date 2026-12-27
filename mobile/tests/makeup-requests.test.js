@@ -141,6 +141,17 @@ const httpError = (status, code) => ({ response: { status, data: code ? { code }
     assert.equal(list[0].cancelled, true);
   });
 
+  await test("missed sessions: not the old slot of a moved lesson, unless that lesson is off too", async () => {
+    const old = { startTime: "2026-12-18T10:30:00Z", status: "cancelled" };
+    const list = M.missedSessions([
+      { ...old, _id: "moved", movedToSessionId: "new" },
+      { ...old, _id: "off", movedToSessionId: null },
+      { ...old, _id: "older server" },
+      { _id: "new", startTime: "2026-12-19T10:30:00Z", status: "approved" },
+    ], NOW);
+    assert.deepEqual(list.map((m) => m._id), ["new", "off", "older server"]);
+  });
+
   const TEACHER_CLASH = { hasConflict: true, conflicts: [{ classId: { name: "Toán 8B" }, startTime: "2026-12-24T10:30:00Z", endTime: "2026-12-24T12:00:00Z" }] };
 
   await test("conflict check sends the slot + classId (and the request itself is excluded when editing)", async () => {

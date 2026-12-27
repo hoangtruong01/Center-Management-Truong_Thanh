@@ -306,11 +306,15 @@ export interface MissedSession {
   cancelled: boolean;
 }
 
-/** Sessions of the class in the last 30 days that were cancelled or are over, newest first. */
+/**
+ * Sessions of the class in the last 30 days that were cancelled or are over,
+ * newest first. Not the old slot of a moved lesson: that one is taught at its
+ * new time (the server clears `movedToSessionId` when it no longer is).
+ */
 export function missedSessions(list: any[], now = new Date(), excludeId?: string): MissedSession[] {
   const from = now.getTime() - LOOKBACK_DAYS * 86400000;
   return (Array.isArray(list) ? list : [])
-    .filter((s) => s && s._id && String(s._id) !== excludeId && s.type !== "makeup")
+    .filter((s) => s && s._id && String(s._id) !== excludeId && s.type !== "makeup" && !s.movedToSessionId)
     .map((s) => ({ s, start: new Date(s.startTime), end: new Date(s.endTime) }))
     .filter(({ s, start }) => {
       const t = start.getTime();
