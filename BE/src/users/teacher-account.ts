@@ -1,24 +1,29 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Model } from 'mongoose';
+import { assertNotArchived } from '../common/archive/archive';
 import { isObjectIdString, toIdString } from '../common/authz';
 import { UserStatus } from '../common/enums/user-status.enum';
 import { UserRole } from '../common/enums/role.enum';
 import type { UserDocument } from './schemas/user.schema';
 
-/** Chỉ phân công được tài khoản giáo viên cho lớp và buổi học (DAT-11). */
+/** Chỉ phân công được tài khoản giáo viên chưa lưu trữ cho lớp và buổi học (DAT-11). */
 export async function assertTeacherAccount(
   users: Model<UserDocument>,
   userId: string,
 ): Promise<void> {
-  const found = await users
-    .exists({ _id: userId, role: UserRole.Teacher })
+  const teacher = await users
+    .findOne({ _id: userId, role: UserRole.Teacher })
+    .select('archivedAt')
+    .lean()
     .exec();
-  if (found) return;
-  throw new BadRequestException({
-    statusCode: 400,
-    code: 'INVALID_TEACHER',
-    message: 'Người được chọn không phải là giáo viên',
-  });
+  if (!teacher) {
+    throw new BadRequestException({
+      statusCode: 400,
+      code: 'INVALID_TEACHER',
+      message: 'Người được chọn không phải là giáo viên',
+    });
+  }
+  assertNotArchived('user', teacher);
 }
 
 /** Trước khi khôi phục hoặc bật lại lớp: giáo viên của lớp phải còn đăng nhập được. */

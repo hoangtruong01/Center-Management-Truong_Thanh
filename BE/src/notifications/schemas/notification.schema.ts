@@ -55,6 +55,12 @@ export class Notification {
 
 export const NotificationSchema = SchemaFactory.createForClass(Notification);
 
+/** Danh sách của một người, mới nhất trước, tải theo con trỏ (NTF-02). */
+NotificationSchema.index(
+  { userId: 1, createdAt: -1, _id: -1 },
+  { name: 'user_newest' },
+);
+
 /** Mỗi người nhận chỉ có 1 thông báo cho mỗi dedupeKey. */
 export const NOTIFICATION_DEDUPE_INDEX_NAME = 'uniq_user_dedupe_key';
 NotificationSchema.index(

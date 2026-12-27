@@ -11,6 +11,35 @@ import { vnDateKey, vnTimeKey } from '../../utils/vn-time';
 
 export type SessionDocument = HydratedDocument<Session>;
 
+/** Bản đã duyệt gần nhất của buổi mà GV đang xin dời, và người xin (xem sessions.service.ts). */
+export interface MoveRequest {
+  startTime: Date;
+  endTime: Date;
+  type?: SessionType;
+  room?: string;
+  fixedStart?: Date | null;
+  approvedBy?: Types.ObjectId;
+  approvedAt?: Date;
+  requestedBy: Types.ObjectId;
+  requestedAt: Date;
+}
+
+const userRef = { type: MongooseSchema.Types.ObjectId, ref: 'User' };
+const MoveRequestSchema = new MongooseSchema(
+  {
+    startTime: Date,
+    endTime: Date,
+    type: { type: String },
+    room: String,
+    fixedStart: Date,
+    approvedBy: userRef,
+    approvedAt: Date,
+    requestedBy: userRef,
+    requestedAt: Date,
+  },
+  { _id: false },
+);
+
 @Schema({ timestamps: true })
 export class Session {
   @Prop({
@@ -117,13 +146,16 @@ export class Session {
   @Prop({ type: MongooseSchema.Types.ObjectId, select: false })
   oldSlotOf?: Types.ObjectId;
 
-  /** Ô cố định buổi đã rời đi nhưng giờ mới còn chờ duyệt. Không trả ra API. */
-  @Prop({
-    type: [{ _id: false, startTime: Date, endTime: Date }],
-    default: undefined,
-    select: false,
-  })
-  movedFrom?: Array<{ startTime: Date; endTime: Date }>;
+  /**
+   * Buổi này từng là buổi nghỉ ở ô cũ của buổi có id này, đã khôi phục thành buổi thật. Nhờ đây
+   * không mở được cả hai buổi. Không trả ra API.
+   */
+  @Prop({ type: MongooseSchema.Types.ObjectId, select: false })
+  restoredSlotOf?: Types.ObjectId;
+
+  /** Chỉ có khi GV xin dời buổi đã duyệt và admin chưa xử lý. Chỉ trả cho admin và GV của buổi. */
+  @Prop({ type: MoveRequestSchema, default: undefined, select: false })
+  moveRequest?: MoveRequest;
 
   /** Điểm danh được gắn vào buổi này theo phỏng đoán, cần admin/giáo viên xem lại. */
   @Prop({ default: false })

@@ -20,6 +20,8 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8").replace(/\r\
 let db = [];
 let calls = [];
 let offline = false;
+let justReset = false;
+const JUST_RESET = "Admin Lan vừa cấp mật khẩu tạm cho tài khoản này lúc 10:05. Nếu cấp lại, mật khẩu đó sẽ hết dùng được.";
 let failOnce = null; // (method, url) => error | null
 const http = (status, data = {}) =>
   Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, response: { status, data } });
@@ -43,7 +45,7 @@ const api = {
     if (url === "/admin/approvals/pending-count") return { data: pendingCounts() };
     const all = db.filter(
       (r) =>
-        (params.status === "all" || r.status === params.status) &&
+        (params.status === "closed" ? r.status !== "pending" : r.status === params.status) &&
         (!params.type || r.type === params.type) &&
         (!params.q || [r.name, r.email, r.phone].join(" ").toLowerCase().includes(params.q.toLowerCase())),
     );
@@ -61,6 +63,7 @@ const api = {
     await hit("POST", url, body);
     if (url.endsWith("/reset-password")) {
       const userId = url.split("/")[2];
+      if (justReset && !body?.force) throw http(409, { code: "PASSWORD_JUST_RESET", message: JUST_RESET });
       for (const r of db) if (r.userId === userId && r.type === "password_reset") Object.assign(r, { status: "resolved", note: "Đã đặt lại mật khẩu" });
       return { data: { userId, tempPassword: "Tam-7K2M9", mustChangePassword: true } };
     }
@@ -92,7 +95,7 @@ let passed = 0;
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const start = async (rows, filter = NO_FILTER) => {
-  db = rows; calls = []; offline = false; failOnce = null;
+  db = rows; calls = []; offline = false; failOnce = null; justReset = false;
   useRequestsStore.setState(useRequestsStore.getInitialState(), true);
   await S().load(filter);
 };
@@ -164,12 +167,12 @@ test("new requests arriving meanwhile give no duplicates", async () => {
   assert.equal(ids.length, 30);
 });
 
-test("closed: keeps reading when the first pages hold only waiting ones", async () => {
-  await start([...many(120), ...many(3, { status: "resolved" }, 201)], { ...NO_FILTER, closed: true });
-  assert.deepEqual(S().items.map((r) => r._id), ["r201", "r202", "r203"]);
-  assert.equal(S().hasMore, false);
-  assert.equal(calls.length, 3);
-  assert.ok(calls.every((c) => c.params.status === "all"));
+test("closed: asked from the server, 20 at a time", async () => {
+  await start([...many(120), ...many(23, { status: "resolved" }, 201)], { ...NO_FILTER, closed: true });
+  assert.equal(S().items.length, 20);
+  assert.deepEqual(calls.map((c) => [c.params.status, c.params.limit]), [["closed", 20]]);
+  await S().loadMore();
+  assert.deepEqual([S().items.length, S().hasMore, S().counts.total], [23, false, 120]);
 });
 
 test("a list shorter than the screen still asks for its next page", () => {
@@ -272,6 +275,24 @@ test("password already given by another admin: no second one is made", async () 
   assert.equal(R.isTaken(error), true);
   assert.equal(calls.some((c) => c.method === "POST"), false);
   assert.equal(S().handleTaken(http(400)), false, "other errors stay on the request");
+});
+
+test("another admin has just given a password: said so, a second press replaces it", async () => {
+  await start([pw(1)]);
+  justReset = true;
+  const error = await R.issuePassword(db[0]).catch((e) => e);
+  assert.equal(T.isJustReset(error), true);
+  assert.equal(R.isTaken(error), false);
+  assert.equal(R.actionError(error, "reset"), JUST_RESET);
+  assert.equal(db[0].status, "pending");
+  calls = [];
+  assert.equal((await R.issuePassword(db[0], true)).password, "Tam-7K2M9");
+  assert.deepEqual(calls.map((c) => [c.url, c.body]), [["/users/u1/reset-password", { force: true }]]);
+  const screen = read("app/requests/[id].tsx");
+  assert.match(screen, /if \(isJustReset\(e\)\) setAgain\(true\);\n      else if \(action === "reset" && isRefused\(e\)\)/);
+  assert.match(screen, /issuePassword\(item, again\)/);
+  assert.match(read("components/approvals/ActionSheet.tsx"), /button: again \? RESET_AGAIN : "Cấp mật khẩu tạm"/);
+  assert.equal(T.RESET_AGAIN, "Vẫn cấp lại");
 });
 
 test("password refused by the server (archived account): its sentence, then it can be closed", async () => {

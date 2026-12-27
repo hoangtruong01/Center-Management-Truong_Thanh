@@ -114,6 +114,46 @@ test("two slots a day: each takes its own lesson; the off slot does not take its
   assert.equal(rows[0].isCancelledSlot, true);
   assert.equal(rows[1].startTime, "17:45");
 });
+// Two lessons back to back: 17:00–18:30 and 18:30–20:00
+const pairOf = { _id: "c1", schedule: [{ dayOfWeek: 1, startTime: "17:00", endTime: "18:30" }, { dayOfWeek: 1, startTime: "18:30", endTime: "20:00" }] };
+const at = (t) => new Date(2026, 11, 28, ...t.split(":").map(Number)).toISOString();
+const ids = (list, opts) => {
+  const p = plan(list, opts, [pairOf]);
+  return [...p.rows.map((r) => `${r.startTime}${r.isCancelledSlot ? " off" : ""}`), ...p.extras];
+};
+test("back to back: the second lesson moved earlier stays in its slot, without or with the first one", () => {
+  // 17:30–19:00 shares 60 minutes with the first slot, 30 with its own
+  const second = lesson("17:30", "19:00", { fixedStart: at("18:30") });
+  assert.deepEqual(ids([second]), ["17:00", "17:30"], "first lesson not created yet");
+  const first = lesson("17:00", "18:30");
+  for (const list of [[first, second], [second, first]]) assert.deepEqual(ids(list), ["17:00", "17:30"]);
+  const firstMoved = lesson("17:15", "18:45", { fixedStart: at("17:00") });
+  assert.deepEqual(ids([second, firstMoved]), ["17:15", "17:30"]);
+});
+test("back to back: the first is off, the second moved: each in its own slot", () => {
+  const off = lesson("17:00", "18:30", { status: "cancelled", cancelReason: "GV ốm" });
+  const second = lesson("17:30", "19:00", { fixedStart: at("18:30") });
+  for (const list of [[off, second], [second, off]]) assert.deepEqual(ids(list), ["17:00 off", "17:30"]);
+  // Off after it was moved inside its slot: only its own slot is off
+  const movedOff = lesson("17:30", "19:00", { fixedStart: at("18:30"), status: "cancelled", cancelReason: "GV ốm" });
+  assert.deepEqual(ids([movedOff]), ["17:00", "17:30 off"]);
+});
+test("a lesson of one slot never fills another: its slot taken → its own row", () => {
+  const second = lesson("17:30", "19:00", { fixedStart: at("18:30") });
+  const taken = lesson("18:30", "20:00");
+  assert.deepEqual(ids([second, taken]), ["17:00", "18:30", second._id]);
+  // The slot it came from is no longer in the timetable: like an older lesson
+  const p = plan([lesson("18:15", "19:45", { fixedStart: at("16:00") })]);
+  assert.equal(p.rows[0].startTime, "18:15");
+});
+test("older lesson without fixedStart: the slot it shares most time with, off slot last", () => {
+  for (const extra of [{}, { fixedStart: null }]) {
+    assert.deepEqual(ids([lesson("18:15", "19:45", extra)]), ["17:00", "18:15"]);
+    assert.deepEqual(ids([lesson("17:15", "18:45", extra)]), ["17:15", "18:30"]);
+    const off = lesson("17:00", "18:30", { status: "cancelled" });
+    assert.deepEqual(ids([off, lesson("17:15", "18:45", extra)]), ["17:00 off", "17:15"]);
+  }
+});
 test("other class, other day, same session twice, bad dates", () => {
   const s = lesson("18:30", "20:00");
   assert.equal(plan([{ ...s, classId: "c2" }]).rows[0].startTime, "18:00");
@@ -155,7 +195,8 @@ test("week dots: empty type is a regular lesson", () => {
 test("screen: attendance is sent with the time on the row, sheet filtered by session", () => {
   const src = fs.readFileSync(path.join(ROOT, "app/(tabs)/schedule.tsx"), "utf8");
   assert.ok(src.includes("startTime: selectedScheduleItem.startTime,"));
-  assert.ok(src.includes("recordsOfRow(response.data || [], item, teacherTimetable)"));
+  assert.ok(src.includes("item, dateForAttendance, teacherTimetable)"));
+  assert.ok(fs.readFileSync(path.join(ROOT, "lib/attendance/sheet-rows.ts"), "utf8").includes("recordsOfRow(data || [], row, dayRows)"));
   assert.ok(src.includes("hidePending: true,"));
 });
 

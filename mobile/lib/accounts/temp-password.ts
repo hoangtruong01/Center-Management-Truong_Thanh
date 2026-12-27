@@ -1,5 +1,5 @@
 import api from "@/lib/api";
-import { friendlyError } from "@/lib/errors";
+import { errorCode, friendlyError } from "@/lib/errors";
 import { statusOf } from "./status";
 
 /**
@@ -9,6 +9,8 @@ import { statusOf } from "./status";
  *   password and returns it once as `tempPassword`. The app never sends a
  *   password (not even "").
  * - POST /users/:id/reset-password (admin): { userId, tempPassword, mustChangePassword: true }.
+ *   Another admin gave one less than 10 minutes ago: 409 PASSWORD_JUST_RESET, says who
+ *   and when; { force: true } gives a new one all the same.
  * - The user must change it at the next sign-in.
  *
  * The password lives only in the screen's state while its box is open: never
@@ -87,6 +89,10 @@ export const isDisabledAccount = (u: { status?: unknown } | null | undefined) =>
 export const resetConfirmText = (name: string) =>
   `Cấp mật khẩu tạm mới cho ${name}? Mật khẩu hiện tại sẽ hết dùng được.`;
 
+/** Another admin has just given a password: ask before replacing it. */
+export const isJustReset = (error: unknown) => errorCode(error) === "PASSWORD_JUST_RESET";
+export const RESET_AGAIN = "Vẫn cấp lại";
+
 export function resetErrorMessage(error: any): string {
   if (error?.response?.status === 404) return MSG_USER_GONE;
   return friendlyError(error, "Chưa cấp lại được mật khẩu. Vui lòng thử lại.");
@@ -99,7 +105,7 @@ export async function createAccount(form: NewAccountForm): Promise<CreatedAccoun
   return readCreated(res.data, form);
 }
 
-export async function resetPassword(userId: string): Promise<string | null> {
-  const res = await api.post(`/users/${userId}/reset-password`);
+export async function resetPassword(userId: string, force = false): Promise<string | null> {
+  const res = await api.post(`/users/${userId}/reset-password`, force ? { force } : undefined);
   return tempPasswordOf(res.data);
 }

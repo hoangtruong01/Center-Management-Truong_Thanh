@@ -82,7 +82,7 @@ test("views show the label; teacher cannot open attendance on a cancelled slot",
   for (const f of ["app/(tabs)/schedule.tsx", "components/schedule/StudentScheduleView.tsx", "components/schedule/TeacherScheduleView.tsx"])
     assert.ok(read(f).includes("<LeaveReason item={item} />"), f);
   const t = read("components/schedule/TeacherScheduleView.tsx");
-  assert.ok(t.includes("const isOff = !!item.isCancelledSlot;"));
+  assert.ok(t.includes('const isOff = !!item.isCancelledSlot || item.sessionStatus === "cancelled";'));
   assert.ok(t.includes("if (!isOff) onOpenAttendance(item);"));
   assert.ok(t.includes('isOff ? "Nghỉ"'));
 });

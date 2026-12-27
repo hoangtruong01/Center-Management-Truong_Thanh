@@ -109,6 +109,44 @@ describe('DAT-11: kiểm id và enum (e2e)', () => {
     await call('patch', `/classes/${id}`, { teacherId: gv }).expect(200);
   });
 
+  it('gán giáo viên đã lưu trữ cho lớp, buổi => 409 RECORD_ARCHIVED; buổi đang có GV đó vẫn sửa được', async () => {
+    const left = String(
+      (
+        await m('User').create({
+          name: 'Đã nghỉ',
+          email: 'nghi@d11.test',
+          passwordHash: 'x',
+          role: 'teacher',
+          status: 'locked',
+          archivedAt: new Date(),
+        })
+      )._id,
+    );
+    const id = String((await m('ClassEntity').create({ name: 'Lớp' }))._id);
+    const ses = String(
+      (await m('Session').create({ classId: id, ...at(1) }))._id,
+    );
+    const before = await m('Session').countDocuments();
+    for (const [method, url, body] of [
+      ['post', '/classes', { name: 'A', teacherId: left }],
+      ['patch', `/classes/${id}`, { teacherId: left }],
+      ['post', '/sessions', { classId: id, teacherId: left, ...at(5) }],
+      ['patch', `/sessions/${ses}`, { teacherId: left }],
+    ] as const) {
+      const res = await call(method, url, body);
+      expect([res.status, res.body.code]).toEqual([409, 'RECORD_ARCHIVED']);
+    }
+    expect(await m('Session').countDocuments()).toBe(before);
+    expect((await m('Session').findById(ses).lean<any>()).teacherId).toBe(
+      undefined,
+    );
+    await m('Session').updateOne({ _id: ses }, { teacherId: left });
+    await call('patch', `/sessions/${ses}`, {
+      teacherId: left,
+      note: 'Đổi phòng',
+    }).expect(200);
+  });
+
   it('dữ liệu cũ: lớp có GV không còn là giáo viên vẫn sửa được nếu không đổi GV', async () => {
     const id = String(
       (await m('ClassEntity').create({ name: 'Lớp', teacherId: hs }))._id,

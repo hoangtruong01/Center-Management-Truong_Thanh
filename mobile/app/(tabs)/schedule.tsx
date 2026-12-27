@@ -14,6 +14,7 @@ import {
   Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useFocusEffect } from "expo-router";
 import { errorCode, friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -32,7 +33,7 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import { Platform } from "react-native";
 import { subjects } from "@/lib/constants/subjects";
-import { isAutoRecord } from "@/lib/attendance/auto";
+import { classSheetRows, keepSheets, sessionSheetRows, sheetErrorMessage, type SheetRow } from "@/lib/attendance/sheet-rows";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
 import LeaveReason from "@/components/schedule/LeaveReason";
@@ -47,9 +48,11 @@ import ClassDetailModal from "@/components/schedule/ClassDetailModal";
 import CreateSessionModal from "@/components/schedule/CreateSessionModal";
 import SessionStatusBadge from "@/components/schedule/SessionStatusBadge";
 import { extraKind, hasExtraSessionOn, hasStaffLessonOn, isExtraSession } from "@/lib/schedule/week-marks";
-import { matchDay, recordsOfRow, slotFields, toHHMM } from "@/lib/schedule/match-slots";
+import { extraFields, matchDay, slotFields, toHHMM } from "@/lib/schedule/match-slots";
+import { isSubstitute, substituteRows, substituteSessionIds } from "@/lib/schedule/substitute";
 import { confirmRemoveSession } from "@/lib/archive/confirm-remove-session";
 import { sessionErrorMessage } from "@/lib/schedule/session-errors";
+import { takeScheduleChanged } from "@/lib/schedule/changed";
 import {
   useOfflineAttendanceStore,
   attendanceErrorMessage,
@@ -116,16 +119,9 @@ export default function ScheduleScreen() {
   const [attendanceClassId, setAttendanceClassId] = useState<string | null>(
     null,
   );
-  const [attendanceRecords, setAttendanceRecords] = useState<
-    {
-      studentId: string;
-      name: string;
-      email: string;
-      status: "present" | "absent" | "late" | "excused" | null;
-      /** The server's automatic absence (display only, never sent). */
-      auto?: boolean;
-    }[]
-  >([]);
+  const [attendanceRecords, setAttendanceRecords] = useState<SheetRow[]>([]);
+  // Tapping another lesson while one is loading: only the last one opens
+  const openingSheet = useRef(0);
   const [attendanceNote, setAttendanceNote] = useState("");
   const [isSavingAttendance, setIsSavingAttendance] = useState(false);
   const submitOfflineAttendance = useOfflineAttendanceStore((s) => s.submit);
@@ -142,8 +138,8 @@ export default function ScheduleScreen() {
   const [weekSessions, setWeekSessions] = useState<any[]>([]);
   const weekLoad = useRef(0);
   const extraWeekSessions = useMemo(
-    () => weekSessions.filter((s) => isExtraSession(s, classes)),
-    [weekSessions, classes],
+    () => weekSessions.filter((s) => isExtraSession(s, classes) || isSubstitute(s, user?._id)),
+    [weekSessions, classes, user?._id],
   );
   // Student/parent: cancelled sessions of the week (/sessions/student has none).
   const [weekCancelledSessions, setWeekCancelledSessions] = useState<any[]>([]);
@@ -210,6 +206,13 @@ export default function ScheduleScreen() {
     loadSchedule();
   }, [user, weekOffset, selectedChild?._id]);
 
+  // Back from the make-up screens after a request was sent, moved or withdrawn
+  useFocusEffect(
+    useCallback(() => {
+      if (takeScheduleChanged()) loadSchedule(true);
+    }, [user, weekOffset, selectedChild?._id]),
+  );
+
   useEffect(() => {
     if (isAdmin) {
       fetchBranches();
@@ -237,9 +240,12 @@ export default function ScheduleScreen() {
         });
         // Late answer of a week the user already left
         if (seq !== weekLoad.current) return;
-        setWeekSessions(Array.isArray(res.data) ? res.data : []);
+        const list = Array.isArray(res.data) ? res.data : [];
+        setWeekSessions(list);
+        void keepSheets(substituteSessionIds(new Date(), list, user._id));
       } catch {
-        if (seq === weekLoad.current) setWeekSessions([]);
+        // Keep the list already shown: clearing it would hide the substitute
+        // lessons and show a lesson that is off as a normal one
       }
     } else if (user.role === "student") {
       // Fetch classes to get schedule for student
@@ -379,7 +385,9 @@ export default function ScheduleScreen() {
 
     const timetable: TimetableItem[] = [];
     // All classes are given, so a session of a class not listed here stays out
-    const day = matchDay(selectedDate, classes, weekSessions);
+    const own = weekSessions.filter((s) => !isSubstitute(s, user._id));
+    const day = matchDay(selectedDate, classes, own);
+    timetable.push(...substituteRows(selectedDate, weekSessions, user._id));
 
     day.slots.forEach((match) => {
       const cls = match.cls;
@@ -400,14 +408,7 @@ export default function ScheduleScreen() {
         classId,
         className: session.classId?.name || classObj?.name || "Buổi học bất thường",
         subject: session.classId?.subject || classObj?.subject || "Chưa xác định",
-        startTime: toHHMM(session.startTime),
-        endTime: toHHMM(session.endTime),
-        room: session.room,
-        sessionId: session._id,
-        sessionTitle: session.title,
-        sessionType: session.type,
-        isIrregular: true,
-        sessionStatus: session.status,
+        ...extraFields(session),
       });
     });
     timetable.sort((a, b) => a.startTime.localeCompare(b.startTime));
@@ -857,20 +858,13 @@ export default function ScheduleScreen() {
     scheduleDate?: Date,
   ) => {
     const classData = classes.find((c) => c._id === item.classId);
-    if (!classData) {
+    if (!classData && !item.isSubstitute) {
       Alert.alert("Lỗi", "Không tìm thấy thông tin lớp học");
-      return;
-    }
-
-    const students = classData.students || [];
-    if (students.length === 0) {
-      Alert.alert("Thông báo", "Lớp học này chưa có học sinh nào");
       return;
     }
 
     // Use scheduleDate if provided (from week view), otherwise use selectedDate
     const dateForAttendance = scheduleDate || selectedDate;
-    setAttendanceDate(dateForAttendance);
 
     // Check if within class time
     const canAttend = isWithinClassTime(
@@ -886,54 +880,29 @@ export default function ScheduleScreen() {
       return;
     }
 
+    const opening = ++openingSheet.current;
+    let rows: SheetRow[];
+    try {
+      rows =
+        item.isSubstitute && item.sessionId
+          ? await sessionSheetRows(item.sessionId)
+          : await classSheetRows(classData?.students || [], item, dateForAttendance, teacherTimetable);
+    } catch (error) {
+      if (opening === openingSheet.current)
+        Alert.alert("Chưa mở được điểm danh", sheetErrorMessage(error));
+      return;
+    }
+    if (opening !== openingSheet.current) return;
+    if (rows.length === 0) {
+      Alert.alert("Thông báo", "Lớp học này chưa có học sinh nào");
+      return;
+    }
+
+    setAttendanceDate(dateForAttendance);
     setAttendanceClassId(item.classId);
     setSelectedScheduleItem(item);
-
-    // Initialize attendance records
-    setAttendanceRecords(
-      students.map((s) => ({
-        studentId: s._id,
-        name: s.fullName || s.name || "Học sinh",
-        email: s.email,
-        status: null,
-      })),
-    );
+    setAttendanceRecords(rows);
     setAttendanceNote("");
-
-    // Try to fetch existing attendance for this class and date
-    try {
-      const response = await api.get("/attendance/by-class-date", {
-        params: {
-          classId: item.classId,
-          date: toLocalNoonISO(dateForAttendance),
-        },
-      });
-      // Only this lesson's records: the class can have another one that day
-      const existingRecords = recordsOfRow(response.data || [], item, teacherTimetable);
-
-      if (existingRecords.length > 0) {
-        setAttendanceRecords((prevRows) =>
-          prevRows.map((row) => {
-            const existingRecord = existingRecords.find(
-              (r: any) =>
-                r.studentId === row.studentId ||
-                r.studentId?._id === row.studentId,
-            );
-            if (existingRecord) {
-              return {
-                ...row,
-                status: existingRecord.status,
-                // Absence filled in by the server: labelled so the teacher can check it
-                auto: isAutoRecord(existingRecord),
-              };
-            }
-            return row;
-          }),
-        );
-      }
-    } catch {
-      // No saved attendance for this class/date yet: start from the blank list.
-    }
 
     // Attendance saved on the phone but not yet synced is newer than what the
     // server returned: show it so the teacher doesn't redo or overwrite it.
@@ -1396,7 +1365,7 @@ export default function ScheduleScreen() {
                 sessionErrorMessage(error, "Không khôi phục được buổi học"),
               );
               // Moved by someone else meanwhile: what is on screen is out of date
-              if (errorCode(error) === "SESSION_MOVED") {
+              if (["SESSION_MOVED", "SESSION_OLD_SLOT_RESTORED"].includes(errorCode(error) ?? "")) {
                 setShowClassDetailModal(false);
                 setSelectedScheduleItem(null);
                 await loadSchedule(true);

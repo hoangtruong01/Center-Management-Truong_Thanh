@@ -1,5 +1,6 @@
 import api from "@/lib/api";
 import { errorCode, friendlyError } from "@/lib/errors";
+import { markScheduleChanged } from "@/lib/schedule/changed";
 import { sessionErrorMessage } from "@/lib/schedule/session-errors";
 
 /**
@@ -15,7 +16,8 @@ import { sessionErrorMessage } from "@/lib/schedule/session-errors";
  *   cancelled or past, else 400 SESSION_INVALID_ORIGINAL). Off: the session
  *   being made up is written at the start of the note.
  * - WITHDRAW_ENABLED: the teacher may PATCH status "cancelled" on a pending
- *   request of their own.
+ *   request of their own. A lesson already approved whose new time is waiting
+ *   goes back to the approved time instead: the answer says "approved".
  * - GET /sessions/my-requests: the teacher's own requests, with createdBy and
  *   cancelledBy as ids (404 on an older server → the teacher's schedule, filtered).
  * - The server tells students and parents once a make-up session is approved.
@@ -54,15 +56,16 @@ const idOf = (v: any): string =>
 /**
  * pending → "Chờ duyệt"; approved → "Đã duyệt"; cancelled → refused by the
  * admin before approval ("Không duyệt"), withdrawn by the teacher ("Đã rút"),
- * or cancelled after approval ("Đã huỷ").
+ * or off after approval ("Đã huỷ"), also when the teacher withdrew a change of
+ * time and the approved time was already over.
  */
 export function requestStatusOf(raw: any): RequestStatus {
   const status = String(raw?.status || "").toLowerCase();
   if (status === "approved") return "approved";
   if (status !== "cancelled") return "pending";
+  if (raw?.approvedAt) return "cancelled";
   const by = idOf(raw?.cancelledBy);
-  if (by && by === idOf(raw?.createdBy)) return "withdrawn";
-  return raw?.approvedAt ? "cancelled" : "rejected";
+  return by && by === idOf(raw?.createdBy) ? "withdrawn" : "rejected";
 }
 
 export const tabOf = (s: RequestStatus): RequestTab =>
@@ -443,6 +446,8 @@ export function requestErrorMessage(error: any, fallback: string): RequestError 
   if (code === "SESSION_INVALID_ORIGINAL") return { message: MSG_INVALID_ORIGINAL, leave: false, field: "original" };
   if (code === "SESSION_IN_PAST" || code === "SESSION_INVALID_RANGE" || code === "TEACHER_CONFLICT")
     return { message: sessionErrorMessage(error, fallback), leave: false, field: "time" };
+  if (code === "RECORD_ARCHIVED" || code === "SESSION_OLD_SLOT_RESTORED")
+    return { message: friendlyError(error, fallback), leave: false };
   if (status === 409) return { message: MSG_SLOT_TAKEN, leave: false, field: "time" };
   if (status === 404) return { message: "Bạn không còn dạy lớp này, hoặc yêu cầu không còn.", leave: true };
   if (status === 403 && code === "SESSION_FIELD_ADMIN_ONLY")
@@ -506,16 +511,32 @@ export async function fetchRequest(id: string): Promise<MakeupRequest> {
 
 export async function createRequest(body: Record<string, unknown>): Promise<MakeupRequest> {
   const res = await api.post("/sessions", body);
+  markScheduleChanged();
   return normalizeRequest(res.data);
 }
 
 export async function updateRequest(id: string, body: Record<string, unknown>): Promise<MakeupRequest> {
   const res = await api.patch(`/sessions/${id}`, body);
+  markScheduleChanged();
   return normalizeRequest(res.data);
 }
 
-export async function withdrawRequest(id: string): Promise<void> {
-  await api.patch(`/sessions/${id}`, { status: "cancelled" });
+/** The lesson as the server left it: not always cancelled (see WITHDRAW_ENABLED above). */
+export async function withdrawRequest(id: string): Promise<MakeupRequest> {
+  const res = await api.patch(`/sessions/${id}`, { status: "cancelled" });
+  markScheduleChanged();
+  return normalizeRequest(res.data);
+}
+
+/**
+ * What to tell the teacher when the withdrawn request was a change of time of
+ * an approved lesson. null: a make-up request that never was approved.
+ */
+export function withdrawnMoveText(r: MakeupRequest): string | null {
+  const slot = slotLabel(r.startTime, r.endTime);
+  if (r.status === "approved") return `Buổi học vẫn diễn ra theo giờ đã duyệt: ${slot}.`;
+  if (r.status === "cancelled") return `Buổi ${slot} đã nghỉ, không học lại theo giờ cũ được.`;
+  return null;
 }
 
 // ---------- One-shot message for the list ----------

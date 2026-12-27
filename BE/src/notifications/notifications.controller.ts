@@ -6,11 +6,13 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { NotificationsService } from './notifications.service';
 import { CreateNotificationDto } from './dto/create-notification.dto';
+import { ListNotificationsDto } from './dto/list-notifications.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -54,8 +56,17 @@ export class NotificationsController {
   // thông báo chung chỉ admin xoá) kiểm trong NotificationsService.
   @Get()
   @AnyRole()
-  list(@CurrentUser() user: UserDocument) {
-    return this.notificationsService.listForUser(user);
+  list(
+    @CurrentUser() user: UserDocument,
+    @Query() query: ListNotificationsDto,
+  ) {
+    return this.notificationsService.listForUser(user, query);
+  }
+
+  @Get('unread-count')
+  @AnyRole()
+  unreadCount(@CurrentUser() user: UserDocument) {
+    return this.notificationsService.unreadCount(user);
   }
 
   @Patch(':id/read')

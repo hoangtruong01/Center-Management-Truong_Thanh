@@ -93,6 +93,16 @@ export class AttendanceController {
     return this.attendanceService.listBySessionForActor(actor, sessionId);
   }
 
+  /** Danh sách HS để điểm danh một buổi, dùng được cho GV dạy thay (không xem được lớp). */
+  @Get('session/:sessionId/students')
+  @Roles(UserRole.Admin, UserRole.Teacher)
+  getSessionStudents(
+    @CurrentActor() actor: Actor,
+    @Param('sessionId') sessionId: string,
+  ) {
+    return this.attendanceService.listStudentsForActor(actor, sessionId);
+  }
+
   @Get('by-class-date')
   @Roles(UserRole.Admin, UserRole.Teacher)
   getByClassAndDate(

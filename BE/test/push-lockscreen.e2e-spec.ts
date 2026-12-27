@@ -95,6 +95,8 @@ describe('Push: chữ trên màn hình khoá (e2e)', () => {
   });
 
   beforeEach(async () => {
+    // Bài trước có thể còn thông báo đang gửi: chờ xong để không lọt sang bài này.
+    await push.idle();
     await tokenModel.deleteMany({});
     await notifModel.deleteMany({});
     messages = [];

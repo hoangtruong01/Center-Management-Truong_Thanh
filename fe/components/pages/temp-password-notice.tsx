@@ -19,17 +19,8 @@ interface TempPasswordNoticeProps {
   onDone: () => void;
 }
 
-/**
- * Hiện mật khẩu tạm vừa tạo kèm nút Sao chép. Không lưu ở đâu: đóng là mất,
- * muốn cấp lại thì admin đặt lại mật khẩu.
- */
-export default function TempPasswordNotice({
-  title = "Đã tạo tài khoản",
-  name,
-  email,
-  password,
-  onDone,
-}: TempPasswordNoticeProps) {
+/** Mật khẩu tạm và nút Sao chép. */
+export function TempPasswordField({ password }: { password: string }) {
   const [copied, setCopied] = useState(false);
   const codeRef = useRef<HTMLElement>(null);
 
@@ -52,6 +43,32 @@ export default function TempPasswordNotice({
   };
 
   return (
+    <div className="flex items-center gap-2">
+      <code
+        ref={codeRef}
+        className="min-w-0 flex-1 break-all rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 font-mono text-lg tracking-wider text-gray-900 select-all"
+      >
+        {password}
+      </code>
+      <Button type="button" variant="outline" onClick={handleCopy}>
+        {copied ? "Đã sao chép" : "Sao chép"}
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * Hiện mật khẩu tạm vừa tạo kèm nút Sao chép. Không lưu ở đâu: đóng là mất,
+ * muốn cấp lại thì admin đặt lại mật khẩu.
+ */
+export default function TempPasswordNotice({
+  title = "Đã tạo tài khoản",
+  name,
+  email,
+  password,
+  onDone,
+}: TempPasswordNoticeProps) {
+  return (
     <div className="space-y-4">
       <div>
         <h2 className="text-xl font-bold text-gray-900">{title}</h2>
@@ -68,17 +85,7 @@ export default function TempPasswordNotice({
         <label className="text-sm font-medium text-gray-700">
           Mật khẩu tạm
         </label>
-        <div className="flex items-center gap-2">
-          <code
-            ref={codeRef}
-            className="flex-1 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 font-mono text-lg tracking-wider text-gray-900 select-all"
-          >
-            {password}
-          </code>
-          <Button type="button" variant="outline" onClick={handleCopy}>
-            {copied ? "Đã sao chép" : "Sao chép"}
-          </Button>
-        </div>
+        <TempPasswordField password={password} />
       </div>
 
       <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">

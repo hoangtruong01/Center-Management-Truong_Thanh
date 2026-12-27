@@ -2,6 +2,7 @@ import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
 import { ChatService } from './chat.service';
 import { ChatGateway } from './chat.gateway';
 import { MarkAsReadDto, SendMessageDto } from './dto/send-message.dto';
+import { ListMessagesDto } from './dto/list-messages.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -36,8 +37,8 @@ export class ChatController {
   }
 
   @Get('messages')
-  list(@CurrentActor() actor: Actor, @Query('with') withUserId?: string) {
-    return this.chatService.list(actor, withUserId);
+  list(@CurrentActor() actor: Actor, @Query() query: ListMessagesDto) {
+    return this.chatService.list(actor, query);
   }
 
   @Get('conversations')

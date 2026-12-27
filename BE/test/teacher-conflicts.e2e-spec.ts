@@ -347,7 +347,7 @@ describe('CLS-01: trùng lịch giáo viên (e2e)', () => {
     ] as const) {
       await session(lop, at(n + 1, '08:00', '09:00'), {
         status,
-        movedFrom: [at(n, '18:00', '19:30')],
+        moveRequest: at(n, '18:00', '19:30'),
       });
     }
     const res = await call('post', '/sessions/generate', {

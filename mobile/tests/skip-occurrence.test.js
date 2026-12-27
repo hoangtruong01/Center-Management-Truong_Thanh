@@ -100,7 +100,7 @@ test("restore refused with SESSION_MOVED: server's text, then reload", () => {
   const text = "Buổi này đã dời sang giờ khác nên không khôi phục được";
   assert.equal(M.sessionErrorMessage({ response: { status: 409, data: { code: "SESSION_MOVED", message: text } } }, "f"), text);
   const src = read("app/(tabs)/schedule.tsx").replace(/\r/g, "");
-  const branch = src.split('errorCode(error) === "SESSION_MOVED"')[1].slice(0, 200);
+  const branch = src.split('["SESSION_MOVED", "SESSION_OLD_SLOT_RESTORED"].includes(errorCode(error)')[1].slice(0, 200);
   assert.match(branch, /setShowClassDetailModal\(false\)[\s\S]*await loadSchedule\(true\)/);
 });
 

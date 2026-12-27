@@ -109,6 +109,20 @@ test("API: POST /users without password; POST /users/:id/reset-password with no 
   assert.equal(calls[1].body, undefined);
 });
 
+test("another admin just gave one: asked first, then sent with force", async () => {
+  const message = "Admin Lan vừa cấp mật khẩu tạm cho tài khoản này lúc 10:05. Nếu cấp lại, mật khẩu đó sẽ hết dùng được.";
+  const error = httpError(409, { code: "PASSWORD_JUST_RESET", message });
+  assert.equal(T.isJustReset(error), true);
+  assert.equal(T.isJustReset(httpError(409, { code: "RECORD_ARCHIVED" })), false);
+  assert.equal(T.resetErrorMessage(error), message);
+  calls.length = 0;
+  reply = { data: { tempPassword: "Qq7Rr8Ss" } };
+  await T.resetPassword("u2", true);
+  assert.deepEqual(calls[0].body, { force: true });
+  const src = fs.readFileSync(path.join(ROOT, "app/(tabs)/admin/accounts.tsx"), "utf8");
+  assert.match(src, /isJustReset\(error\)[\s\S]{0,260}onPress: \(\) => giveTempPassword\(user, true\)/);
+});
+
 (async () => {
   for (const [name, fn] of tests) {
     try {

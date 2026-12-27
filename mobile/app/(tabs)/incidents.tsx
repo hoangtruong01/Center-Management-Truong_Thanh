@@ -19,6 +19,7 @@ import { friendlyError } from "@/lib/errors";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import ComposerNote from "@/components/chat/ComposerNote";
+import { useOlderMessages } from "@/components/chat/older-messages";
 import { DASH, formatDateTimeVN, toDate } from "@/lib/format/date";
 import { CHAT_MAX_LENGTH, validateChatText } from "@/lib/chat/send";
 import {
@@ -147,6 +148,7 @@ function ChatDetailModal({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const scrollViewRef = useRef<FlatList>(null);
+  const olderMessages = useOlderMessages(recipient?._id);
 
   useEffect(() => {
     setSendError(null);
@@ -299,6 +301,7 @@ function ChatDetailModal({
                 contentContainerStyle={[styles.messagesList, { paddingBottom: 10 }]}
                 // Kích hoạt chế độ lộn ngược
                 inverted={true}
+                {...olderMessages}
                 showsVerticalScrollIndicator={false}
               // Xoá bỏ onContentSizeChange gây giật lag
               />

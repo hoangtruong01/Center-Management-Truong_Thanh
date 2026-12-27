@@ -8,6 +8,7 @@ import {
   StudentPaymentRequest,
 } from "@/lib/stores/payment-requests-store";
 import { usePaymentsStore } from "@/lib/stores/payments-store";
+import { isOverdue, isUnpaid } from "@/lib/payments/fees";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -59,6 +60,15 @@ export default function PaymentPage() {
 
   const isLoading = authLoading || requestsLoading || paymentLoading;
 
+  // Mở từ tab Học phí của phụ huynh: ?child= là con cần xem, ?request= là khoản chọn sẵn.
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const request = query.get("request");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- URL chỉ có ở trình duyệt
+    setSelectedChildId(query.get("child"));
+    if (request) setSelectedIds([request]);
+  }, []);
+
   useEffect(() => {
     // Đợi zustand hydrate từ localStorage
     const timer = setTimeout(() => {
@@ -81,33 +91,20 @@ export default function PaymentPage() {
     return () => clearTimeout(timer);
   }, [user, router, fetchMyRequests, fetchChildrenRequests, fetchMyPayments]);
 
-  // Lấy requests dựa trên role
-  const getAllRequests = (): StudentPaymentRequest[] => {
-    if (user?.role === "student") {
-      return myRequests;
-    } else if (user?.role === "parent") {
-      // Parent: lấy requests của con đầu tiên hoặc con đã chọn
-      if (childrenRequests.length === 0) return [];
-
-      if (selectedChildId) {
-        const child = childrenRequests.find(
-          (c) => c.studentId === selectedChildId,
-        );
-        return child?.requests || [];
-      }
-
-      // Mặc định chọn con đầu tiên
-      return childrenRequests[0]?.requests || [];
-    }
-    return [];
-  };
-
-  const allRequests = getAllRequests();
+  // Phụ huynh: con đã chọn; chưa chọn thì con đầu tiên còn khoản phải đóng.
+  const currentChild =
+    childrenRequests.find((c) => c.studentId === selectedChildId) ??
+    childrenRequests.find((c) => c.requests.some(isUnpaid)) ??
+    childrenRequests[0];
+  const allRequests: StudentPaymentRequest[] =
+    user?.role === "student"
+      ? myRequests
+      : user?.role === "parent"
+        ? (currentChild?.requests ?? [])
+        : [];
 
   // Filter pending requests
-  const pendingRequests = allRequests.filter(
-    (r) => r.status === "pending" || r.status === "overdue",
-  );
+  const pendingRequests = allRequests.filter(isUnpaid);
 
   // Calculate totals
   const selectedRequests = pendingRequests.filter((r) =>
@@ -137,7 +134,7 @@ export default function PaymentPage() {
   };
 
   const handlePayment = async (method: "PAYOS" | "CASH" | "FAKE") => {
-    if (selectedIds.length === 0) {
+    if (selectedRequests.length === 0) {
       const msg = "Vui lòng chọn ít nhất 1 yêu cầu";
       setError(msg);
       notify.warning(msg);
@@ -149,12 +146,10 @@ export default function PaymentPage() {
 
       // Nếu là parent, cần truyền studentId
       const studentId =
-        user?.role === "parent"
-          ? selectedChildId || childrenRequests[0]?.studentId
-          : undefined;
+        user?.role === "parent" ? currentChild?.studentId : undefined;
 
       const result = await createPayment({
-        requestIds: selectedIds,
+        requestIds: selectedRequests.map((r) => r._id),
         method,
         studentId,
       });
@@ -199,18 +194,15 @@ export default function PaymentPage() {
     }
   };
 
-  const getStatusBadge = (status: string, dueDate?: string) => {
-    const isOverdue =
-      dueDate && new Date(dueDate) < new Date() && status === "pending";
-
-    if (status === "paid") {
+  const getStatusBadge = (request: StudentPaymentRequest) => {
+    if (request.status === "paid") {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-100 text-green-800 text-xs rounded-full">
           <CheckCircle className="w-3 h-3" /> Đã thanh toán
         </span>
       );
     }
-    if (isOverdue || status === "overdue") {
+    if (isOverdue(request)) {
       return (
         <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-100 text-red-800 text-xs rounded-full">
           <AlertCircle className="w-3 h-3" /> Quá hạn
@@ -276,13 +268,14 @@ export default function PaymentPage() {
               {childrenRequests.map((child) => (
                 <button
                   key={child.studentId}
+                  type="button"
+                  aria-pressed={currentChild?.studentId === child.studentId}
                   onClick={() => {
                     setSelectedChildId(child.studentId);
                     setSelectedIds([]);
                   }}
                   className={`flex items-center gap-2 px-4 py-2 rounded-lg border-2 transition-all ${
-                    (selectedChildId || childrenRequests[0]?.studentId) ===
-                    child.studentId
+                    currentChild?.studentId === child.studentId
                       ? "border-blue-500 bg-blue-50 text-blue-700"
                       : "border-gray-200 hover:border-gray-300"
                   }`}
@@ -290,11 +283,7 @@ export default function PaymentPage() {
                   <User className="w-4 h-4" />
                   {child.studentName}
                   <span className="text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full">
-                    {
-                      child.requests.filter((r) => r.status === "pending")
-                        .length
-                    }{" "}
-                    chờ
+                    {child.requests.filter(isUnpaid).length} chờ
                   </span>
                 </button>
               ))}
@@ -328,7 +317,7 @@ export default function PaymentPage() {
                   </Card>
                   <Card className="p-4 bg-linear-to-br from-blue-500 to-indigo-600 text-white">
                     <p className="text-sm opacity-90">Đã chọn</p>
-                    <p className="text-2xl font-bold">{selectedIds.length}</p>
+                    <p className="text-2xl font-bold">{selectedRequests.length}</p>
                   </Card>
                   <Card className="p-4 bg-linear-to-br from-green-500 to-emerald-600 text-white col-span-2 sm:col-span-1">
                     <p className="text-sm opacity-90">Tổng thanh toán</p>
@@ -402,7 +391,7 @@ export default function PaymentPage() {
                               <p className="font-medium text-gray-900">
                                 {req.title}
                               </p>
-                              {getStatusBadge(req.status, req.dueDate)}
+                              {getStatusBadge(req)}
                             </div>
 
                             <p className="text-sm text-gray-500 mb-2">
@@ -454,12 +443,12 @@ export default function PaymentPage() {
                 </Card>
 
                 {/* Payment Summary & Actions */}
-                {selectedIds.length > 0 && (
+                {selectedRequests.length > 0 && (
                   <Card className="p-5 sticky bottom-4 shadow-lg border-2 border-blue-200">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div>
                         <p className="text-gray-600">
-                          Đã chọn: <strong>{selectedIds.length}</strong> yêu cầu
+                          Đã chọn: <strong>{selectedRequests.length}</strong> yêu cầu
                         </p>
                         {totalDiscount > 0 && (
                           <p className="text-sm text-green-600">

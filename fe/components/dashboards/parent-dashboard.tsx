@@ -20,14 +20,18 @@ import {
   useParentDashboardStore,
   type ChildInfo,
 } from "@/lib/stores/parent-dashboard-store";
-import ViewingChildNote from "@/components/parent/viewing-child-note";
+import ChildPanel from "@/components/parent/child-panel";
+import ChildSwitcher from "@/components/parent/child-switcher";
+import FeesPanel from "@/components/parent/fees-panel";
+import NoChildCard from "@/components/parent/no-child-card";
+import UnlinkedNotice from "@/components/parent/unlinked-notice";
+import { paymentUrl, totalOf, unpaidFees } from "@/lib/payments/fees";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
 import {
   AlertTriangle,
   ChevronRight,
   ChevronDown,
   Camera,
-  History,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import api from "@/lib/api";
@@ -81,6 +85,15 @@ const overviewStats = [
 ];
 
 // (Đã bỏ dữ liệu mẫu: con, khoá học, lịch tuần, nhận xét, danh bạ giáo viên bịa.)
+
+interface ChildGradeData {
+  childId: string;
+  grades: StudentGradeRecord[];
+  /** Xếp hạng theo mã lớp. */
+  rankings: Record<string, StudentRankInfo>;
+}
+const NO_GRADES: StudentGradeRecord[] = [];
+const NO_RANKINGS: Record<string, StudentRankInfo> = {};
 
 function SettingsModal({
   user,
@@ -653,6 +666,7 @@ export default function ParentDashboard({
   const [showDetail, setShowDetail] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [activeTab, setActiveTab] = useState("overview");
 
   // Week navigation state
   const [selectedYear, setSelectedYear] = useState<number>(() =>
@@ -680,8 +694,6 @@ export default function ParentDashboard({
   // Fetch real data from API
   const {
     data: dashboardData,
-    isLoading: dashboardLoading,
-    error: dashboardError,
     fetchDashboardData,
   } = useParentDashboardStore();
   const { childrenRequests, fetchChildrenRequests } = usePaymentRequestsStore();
@@ -690,22 +702,21 @@ export default function ParentDashboard({
     fetchChildrenRequests();
   }, [fetchChildrenRequests]);
 
-  // fetch child grades
-  const [childGrades, setChildGrades] = useState<StudentGradeRecord[]>([]);
-
-  // State cho xếp hạng theo từng lớp
-  const [classRankings, setClassRankings] = useState<
-    Record<string, StudentRankInfo>
-  >({});
+  // Điểm và xếp hạng theo lớp, kèm mã con để không lẫn điểm của con vừa xem trước đó.
+  const childId = dashboardData?.child?._id;
+  const [gradeData, setGradeData] = useState<ChildGradeData | null>(null);
+  const ownGradeData = gradeData?.childId === childId ? gradeData : null;
+  const childGrades = ownGradeData?.grades ?? NO_GRADES;
+  const classRankings = ownGradeData?.rankings ?? NO_RANKINGS;
 
   useEffect(() => {
+    let cancelled = false;
     const fetchGradesAndRankings = async () => {
-      if (dashboardData?.child?._id) {
+      if (childId) {
         try {
-          const grades = await studentGradingService.getMyGrades(
-            dashboardData.child._id,
-          );
-          setChildGrades(grades);
+          const grades = await studentGradingService.getMyGrades(childId);
+          if (cancelled) return;
+          setGradeData({ childId, grades, rankings: NO_RANKINGS });
 
           // Lấy xếp hạng cho từng lớp
           const classIds = [
@@ -717,7 +728,7 @@ export default function ParentDashboard({
             try {
               const rankInfo =
                 await studentGradingService.getStudentRankInClass(
-                  dashboardData.child._id,
+                  childId,
                   classId as string,
                 );
               rankings[classId as string] = rankInfo;
@@ -725,14 +736,17 @@ export default function ParentDashboard({
               logError(`Failed to fetch rank for class ${classId}`, err);
             }
           }
-          setClassRankings(rankings);
+          if (!cancelled) setGradeData({ childId, grades, rankings });
         } catch (err) {
           logError("Failed to fetch child grades", err);
         }
       }
     };
     fetchGradesAndRankings();
-  }, [dashboardData?.child?._id]);
+    return () => {
+      cancelled = true;
+    };
+  }, [childId]);
 
   // Tính progressData từ childGrades - biểu đồ điểm theo các bài kiểm tra
   const progressData = useMemo(() => {
@@ -866,20 +880,13 @@ export default function ParentDashboard({
     };
   }, [classRankings]);
 
-  const allRequests = childrenRequests.flatMap((c) => c.requests);
-  const pendingPayments = allRequests.filter(
-    (r) => r.status === "pending" || r.status === "overdue",
-  );
-  const paidPayments = allRequests.filter((r) => r.status === "paid");
-
-  const totalPendingAmount = pendingPayments.reduce(
-    (sum, r) => sum + r.finalAmount,
-    0,
-  );
-  const totalPaidAmount = paidPayments.reduce(
-    (sum, r) => sum + r.finalAmount,
-    0,
-  );
+  // Dải nhắc học phí tính mọi con; thẻ học phí ở Tổng quan chỉ tính con đang xem.
+  const pendingPayments = unpaidFees(childrenRequests);
+  const totalPendingAmount = totalOf(pendingPayments);
+  const childPending = childId ? unpaidFees(childrenRequests, childId) : [];
+  const childPaid = (
+    childrenRequests.find((c) => c.studentId === childId)?.requests ?? []
+  ).filter((r) => r.status === "paid");
   const { user: authUser } = useAuthStore();
 
   // State to hold full user details including sensitive/personal info not in initial props
@@ -967,9 +974,8 @@ export default function ParentDashboard({
   const childData = dashboardData?.child ?? null;
   const childStatusText = childData
     ? `${childData.name}${childData.studentCode ? ` (${childData.studentCode})` : ""}`
-    : dashboardData
-      ? "Chưa liên kết tài khoản con. Vui lòng liên hệ trung tâm."
-      : (dashboardError ?? "Đang tải…");
+    : "";
+  const hasManyChildren = (dashboardData?.children.length ?? 0) > 1;
   const classesData = (dashboardData?.classes ?? []).map((c) => {
     // Điểm TB của lớp từ các bài đã chấm (thang 10); chưa có bài nào thì "—".
     const graded = (dashboardData?.recentGrades ?? []).filter(
@@ -1205,15 +1211,12 @@ export default function ParentDashboard({
             </div>
           </div>
         </div>
+        {/* Học phí gộp mọi con và có bộ lọc riêng */}
+        {activeTab !== "payment" && <ChildSwitcher />}
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 space-y-6">
-        {childData && (
-          <ViewingChildNote
-            current={childData}
-            childCount={dashboardData?.children.length ?? 0}
-          />
-        )}
+        <UnlinkedNotice />
         {pendingPayments.length > 0 && (
           <div
             onClick={() => (window.location.href = "/payment")}
@@ -1229,7 +1232,7 @@ export default function ParentDashboard({
                   <p className="text-sm text-red-700">
                     Bạn có{" "}
                     <span className="font-bold">{pendingPayments.length}</span>{" "}
-                    khoản cần thanh toán cho con. Tổng tiền:{" "}
+                    khoản cần thanh toán cho {hasManyChildren ? "các con" : "con"}. Tổng tiền:{" "}
                     <span className="font-bold text-red-800">
                       {totalPendingAmount.toLocaleString("vi-VN")} đ
                     </span>
@@ -1260,7 +1263,7 @@ export default function ParentDashboard({
           </div>
         </div>
 
-        <Tabs defaultValue="overview" className="w-full">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <TabsList className="w-full overflow-x-auto flex gap-1 rounded-2xl bg-white p-1.5 shadow-sm border border-gray-100 justify-start md:justify-center">
             <TabsTrigger
               value="overview"
@@ -1300,14 +1303,9 @@ export default function ParentDashboard({
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="overview" className="mt-6 space-y-4">
-            {dashboardLoading ? (
-              <div className="flex items-center justify-center py-12">
-                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-                <span className="ml-3 text-gray-600">Đang tải dữ liệu...</span>
-              </div>
-            ) : (
-              <>
+          <TabsContent value="overview" className="mt-6">
+            <ChildPanel>
+              <div className="space-y-4">
                 <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
                   {dynamicOverviewStats.map((item) => (
                     <Card
@@ -1383,12 +1381,12 @@ export default function ParentDashboard({
                 <Card className="rounded-2xl shadow-sm border border-gray-100 p-6 bg-white">
                   <div className="flex items-center justify-between mb-4">
                     <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
-                      💰 Thông tin học phí
+                      💰 {hasManyChildren ? `Học phí của ${childData?.name}` : "Thông tin học phí"}
                     </h2>
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => (window.location.href = "/payment")}
+                      onClick={() => (window.location.href = childId ? paymentUrl(childId) : "/payment")}
                     >
                       Chi tiết <ChevronRight className="w-4 h-4 ml-1" />
                     </Button>
@@ -1399,11 +1397,11 @@ export default function ParentDashboard({
                       <div className="flex items-center justify-between mb-1">
                         <p className="text-sm text-gray-600">Cần thanh toán</p>
                         <span className="text-xs bg-red-100 text-red-800 px-2 py-0.5 rounded-full font-medium">
-                          {pendingPayments.length} khoản
+                          {childPending.length} khoản
                         </span>
                       </div>
                       <p className="text-2xl font-bold text-red-600 truncate">
-                        {totalPendingAmount.toLocaleString("vi-VN")} đ
+                        {totalOf(childPending).toLocaleString("vi-VN")} đ
                       </p>
                     </div>
 
@@ -1411,486 +1409,429 @@ export default function ParentDashboard({
                       <div className="flex items-center justify-between mb-1">
                         <p className="text-sm text-gray-600">Đã thanh toán</p>
                         <span className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded-full font-medium">
-                          {paidPayments.length} khoản
+                          {childPaid.length} khoản
                         </span>
                       </div>
                       <p className="text-2xl font-bold text-green-600 truncate">
-                        {totalPaidAmount.toLocaleString("vi-VN")} đ
+                        {totalOf(childPaid).toLocaleString("vi-VN")} đ
                       </p>
                     </div>
                   </div>
                 </Card>
-              </>
-            )}
+              </div>
+            </ChildPanel>
           </TabsContent>
 
           <TabsContent value="schedule" className="mt-6">
-            <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">📅</span>
-                  <div>
-                    <p className="font-bold text-gray-900 text-lg">
-                      {isCurrentWeek ? "Lịch học con tuần này" : "Lịch học con"}
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      {isCurrentWeek
-                        ? "Theo dõi các buổi học của con"
-                        : `Tuần ${formatWeekRange(selectedWeekStart)}`}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* Year Selector */}
-                  <select
-                    aria-label="Chọn năm"
-                    value={selectedYear}
-                    onChange={(e) => handleYearChange(Number(e.target.value))}
-                    className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white hover:border-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent cursor-pointer"
-                  >
-                    {availableYears.map((year) => (
-                      <option key={year} value={year}>
-                        {year}
-                      </option>
-                    ))}
-                  </select>
-
-                  {/* Week Selector */}
-                  <select
-                    aria-label="Chọn tuần"
-                    value={
-                      weeksInSelectedYear.find(
-                        (w) =>
-                          w.startDate.toDateString() ===
-                          selectedWeekStart.toDateString(),
-                      )?.value || ""
-                    }
-                    onChange={(e) => handleWeekChange(e.target.value)}
-                    className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white hover:border-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent cursor-pointer min-w-35"
-                  >
-                    {weeksInSelectedYear.map((week) => (
-                      <option key={week.value} value={week.value}>
-                        {week.label}
-                      </option>
-                    ))}
-                  </select>
-
-                  {/* Current Week Button */}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={goToCurrentWeek}
-                    className="text-sm whitespace-nowrap border-gray-200 hover:bg-gray-50"
-                  >
-                    Tuần hiện tại
-                  </Button>
-                </div>
-              </div>
-
-              {hasSchedule ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
-                  {weekSchedule.map((day, dayIndex) => {
-                    return (
-                      <div
-                        key={day.date.toISOString()}
-                        className={`rounded-2xl border-2 bg-white shadow-sm overflow-hidden flex flex-col transition-all duration-300 hover:shadow-md ${day.isToday
-                            ? "border-amber-400 ring-2 ring-amber-100"
-                            : day.isPast
-                              ? "border-gray-200"
-                              : "border-gray-100"
-                          }`}
-                      >
-                        <div
-                          className={`px-3 py-3 text-center text-white ${day.isToday
-                              ? "bg-linear-to-r from-amber-600 to-orange-600"
-                              : day.isPast
-                                ? "bg-linear-to-r from-gray-500 to-gray-600"
-                                : "bg-linear-to-r from-gray-700 to-gray-800"
-                            }`}
-                        >
-                          <p className="text-xs font-bold leading-tight">
-                            {WEEKDAY_LABELS[dayIndex]}
-                          </p>
-                          <p className="text-lg font-bold leading-tight">
-                            {day.date.getDate()}
-                          </p>
-                          {day.isToday && (
-                            <p className="text-[10px] mt-0.5">Hôm nay</p>
-                          )}
-                          {day.isPast && (
-                            <p className="text-[10px] mt-0.5">Đã qua</p>
-                          )}
-                        </div>
-
-                        {day.lessons.length === 0 ? (
-                          <div className="flex-1 flex flex-col items-center justify-center text-gray-500 py-8">
-                            <span className="text-xs">Không có lịch</span>
-                          </div>
-                        ) : (
-                          <div className="flex-1 p-2 space-y-2">
-                            {day.lessons.map((lesson) => (
-                              <div
-                                key={lesson.key}
-                                className="rounded-lg bg-linear-to-br from-amber-50 to-orange-50 border border-amber-100 p-2 space-y-1 hover:shadow-md transition-shadow"
-                              >
-                                <div className="text-xs font-bold text-amber-800 truncate">
-                                  {lesson.className}
-                                </div>
-                                {lesson.kind !== "regular" && (
-                                  <div className="text-[10px] font-semibold text-purple-700">
-                                    {lessonKindText(lesson)}
-                                  </div>
-                                )}
-                                <div className="text-[10px] font-medium text-gray-800">
-                                  ⏰ {lesson.startTime} - {lesson.endTime}
-                                </div>
-                                <div className="text-[10px] text-gray-600">
-                                  📍 {lesson.room || "Chưa xếp phòng"}
-                                </div>
-                                {lesson.teacherName && (
-                                  <div className="text-[10px] text-amber-800 truncate">
-                                    👨‍🏫 {lesson.teacherName}
-                                  </div>
-                                )}
-                                {/* Attendance / Session Status */}
-                                {lesson.attendance === "cancelled" ? (
-                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-gray-100 text-gray-700 border border-gray-200">
-                                    🚫 {cancelledSlotLabel(lesson.cancelReason)}
-                                  </div>
-                                ) : lesson.phase === "in-progress" ? (
-                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-green-100 text-green-800 border border-green-200">
-                                    🟢 Đang học
-                                  </div>
-                                ) : lesson.attendance ? (
-                                  <div
-                                    className={`w-full text-[10px] rounded-md py-1 px-1 font-medium text-center ${lesson.attendance === "present"
-                                        ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                                        : lesson.attendance === "absent"
-                                          ? "bg-red-100 text-red-800 border border-red-200"
-                                          : lesson.attendance === "late"
-                                            ? "bg-amber-100 text-amber-800 border border-amber-200"
-                                            : "bg-blue-100 text-blue-800 border border-blue-200"
-                                      }`}
-                                  >
-                                    {lesson.attendance === "present" &&
-                                      "✅ Có mặt"}
-                                    {lesson.attendance === "absent" && "❌ Vắng"}
-                                    {lesson.attendance === "late" &&
-                                      "⏰ Đi muộn"}
-                                    {lesson.attendance === "excused" &&
-                                      "📝 Nghỉ phép"}
-                                  </div>
-                                ) : (
-                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-gray-100 text-gray-700 border border-gray-200">
-                                    {LESSON_PHASE_LABEL[lesson.phase]}
-                                  </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="text-center py-12 text-gray-500">
-                  <p className="text-4xl mb-4">📅</p>
-                  <p className="font-medium">Chưa có lịch học</p>
-                  <p className="text-sm mt-2">
-                    Con chưa được xếp lịch học vào lớp nào
-                  </p>
-                </div>
-              )}
-            </Card>
-          </TabsContent>
-
-          <TabsContent value="progress" className="mt-6">
-            <div className="grid gap-6 lg:grid-cols-3">
-              <Card className="lg:col-span-2 p-6 bg-white border-0 shadow-lg">
-                <div className="flex items-center gap-3 mb-6">
-                  <span className="text-2xl">📈</span>
-                  <div>
-                    <p className="font-bold text-gray-900 text-lg">
-                      Tiến độ học tập con
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      Điểm số qua các bài kiểm tra
-                    </p>
-                  </div>
-                </div>
-                {progressData.length === 0 ? (
-                  <div className="h-72 flex items-center justify-center">
-                    <div className="text-center text-gray-500">
-                      <span className="text-4xl mb-3 block">📊</span>
-                      <p className="font-medium">Chưa có dữ liệu điểm</p>
-                      <p className="text-sm">
-                        Điểm số sẽ hiển thị sau khi giáo viên chấm bài
+            <ChildPanel>
+              <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <span className="text-2xl">📅</span>
+                    <div>
+                      <p className="font-bold text-gray-900 text-lg">
+                        {isCurrentWeek ? "Lịch học con tuần này" : "Lịch học con"}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {isCurrentWeek
+                          ? "Theo dõi các buổi học của con"
+                          : `Tuần ${formatWeekRange(selectedWeekStart)}`}
                       </p>
                     </div>
                   </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* Year Selector */}
+                    <select
+                      aria-label="Chọn năm"
+                      value={selectedYear}
+                      onChange={(e) => handleYearChange(Number(e.target.value))}
+                      className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white hover:border-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent cursor-pointer"
+                    >
+                      {availableYears.map((year) => (
+                        <option key={year} value={year}>
+                          {year}
+                        </option>
+                      ))}
+                    </select>
+
+                    {/* Week Selector */}
+                    <select
+                      aria-label="Chọn tuần"
+                      value={
+                        weeksInSelectedYear.find(
+                          (w) =>
+                            w.startDate.toDateString() ===
+                            selectedWeekStart.toDateString(),
+                        )?.value || ""
+                      }
+                      onChange={(e) => handleWeekChange(e.target.value)}
+                      className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white hover:border-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent cursor-pointer min-w-35"
+                    >
+                      {weeksInSelectedYear.map((week) => (
+                        <option key={week.value} value={week.value}>
+                          {week.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    {/* Current Week Button */}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={goToCurrentWeek}
+                      className="text-sm whitespace-nowrap border-gray-200 hover:bg-gray-50"
+                    >
+                      Tuần hiện tại
+                    </Button>
+                  </div>
+                </div>
+
+                {hasSchedule ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+                    {weekSchedule.map((day, dayIndex) => {
+                      return (
+                        <div
+                          key={day.date.toISOString()}
+                          className={`rounded-2xl border-2 bg-white shadow-sm overflow-hidden flex flex-col transition-all duration-300 hover:shadow-md ${day.isToday
+                              ? "border-amber-400 ring-2 ring-amber-100"
+                              : day.isPast
+                                ? "border-gray-200"
+                                : "border-gray-100"
+                            }`}
+                        >
+                          <div
+                            className={`px-3 py-3 text-center text-white ${day.isToday
+                                ? "bg-linear-to-r from-amber-600 to-orange-600"
+                                : day.isPast
+                                  ? "bg-linear-to-r from-gray-500 to-gray-600"
+                                  : "bg-linear-to-r from-gray-700 to-gray-800"
+                              }`}
+                          >
+                            <p className="text-xs font-bold leading-tight">
+                              {WEEKDAY_LABELS[dayIndex]}
+                            </p>
+                            <p className="text-lg font-bold leading-tight">
+                              {day.date.getDate()}
+                            </p>
+                            {day.isToday && (
+                              <p className="text-[10px] mt-0.5">Hôm nay</p>
+                            )}
+                            {day.isPast && (
+                              <p className="text-[10px] mt-0.5">Đã qua</p>
+                            )}
+                          </div>
+
+                          {day.lessons.length === 0 ? (
+                            <div className="flex-1 flex flex-col items-center justify-center text-gray-500 py-8">
+                              <span className="text-xs">Không có lịch</span>
+                            </div>
+                          ) : (
+                            <div className="flex-1 p-2 space-y-2">
+                              {day.lessons.map((lesson) => (
+                                <div
+                                  key={lesson.key}
+                                  className="rounded-lg bg-linear-to-br from-amber-50 to-orange-50 border border-amber-100 p-2 space-y-1 hover:shadow-md transition-shadow"
+                                >
+                                  <div className="text-xs font-bold text-amber-800 truncate">
+                                    {lesson.className}
+                                  </div>
+                                  {lesson.kind !== "regular" && (
+                                    <div className="text-[10px] font-semibold text-purple-700">
+                                      {lessonKindText(lesson)}
+                                    </div>
+                                  )}
+                                  <div className="text-[10px] font-medium text-gray-800">
+                                    ⏰ {lesson.startTime} - {lesson.endTime}
+                                  </div>
+                                  <div className="text-[10px] text-gray-600">
+                                    📍 {lesson.room || "Chưa xếp phòng"}
+                                  </div>
+                                  {lesson.teacherName && (
+                                    <div className="text-[10px] text-amber-800 truncate">
+                                      👨‍🏫 {lesson.teacherName}
+                                    </div>
+                                  )}
+                                  {/* Attendance / Session Status */}
+                                  {lesson.attendance === "cancelled" ? (
+                                    <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-gray-100 text-gray-700 border border-gray-200">
+                                      🚫 {cancelledSlotLabel(lesson.cancelReason)}
+                                    </div>
+                                  ) : lesson.phase === "in-progress" ? (
+                                    <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-green-100 text-green-800 border border-green-200">
+                                      🟢 Đang học
+                                    </div>
+                                  ) : lesson.attendance ? (
+                                    <div
+                                      className={`w-full text-[10px] rounded-md py-1 px-1 font-medium text-center ${lesson.attendance === "present"
+                                          ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                          : lesson.attendance === "absent"
+                                            ? "bg-red-100 text-red-800 border border-red-200"
+                                            : lesson.attendance === "late"
+                                              ? "bg-amber-100 text-amber-800 border border-amber-200"
+                                              : "bg-blue-100 text-blue-800 border border-blue-200"
+                                        }`}
+                                    >
+                                      {lesson.attendance === "present" &&
+                                        "✅ Có mặt"}
+                                      {lesson.attendance === "absent" && "❌ Vắng"}
+                                      {lesson.attendance === "late" &&
+                                        "⏰ Đi muộn"}
+                                      {lesson.attendance === "excused" &&
+                                        "📝 Nghỉ phép"}
+                                    </div>
+                                  ) : (
+                                    <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-gray-100 text-gray-700 border border-gray-200">
+                                      {LESSON_PHASE_LABEL[lesson.phase]}
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 ) : (
-                  <div className="h-72">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart
-                        data={progressData}
-                        margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
-                      >
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                        <XAxis
-                          dataKey="name"
-                          tick={{ fontSize: 10, fill: "#4b5563" }}
-                          angle={-20}
-                          textAnchor="end"
-                          height={60}
-                        />
-                        <YAxis
-                          domain={[0, 10]}
-                          tick={{ fontSize: 12, fill: "#4b5563" }}
-                        />
-                        <Tooltip
-                          contentStyle={{
-                            borderRadius: "12px",
-                            border: "none",
-                            boxShadow: "0 4px 20px rgba(0,0,0,0.1)",
-                          }}
-                          formatter={(value: number) => [
-                            `${value} điểm`,
-                            "Điểm",
-                          ]}
-                          labelFormatter={(label, payload) => {
-                            if (payload && payload[0]) {
-                              const data = payload[0].payload;
-                              return `${data.fullName || label} (${data.className}) - ${data.date}`;
-                            }
-                            return label;
-                          }}
-                        />
-                        <Line
-                          type="monotone"
-                          dataKey="score"
-                          stroke="#2563eb"
-                          strokeWidth={3}
-                          dot={{
-                            r: 6,
-                            fill: "#2563eb",
-                            stroke: "#fff",
-                            strokeWidth: 2,
-                          }}
-                        />
-                      </LineChart>
-                    </ResponsiveContainer>
+                  <div className="text-center py-12 text-gray-500">
+                    <p className="text-4xl mb-4">📅</p>
+                    <p className="font-medium">Chưa có lịch học</p>
+                    <p className="text-sm mt-2">
+                      Con chưa được xếp lịch học vào lớp nào
+                    </p>
                   </div>
                 )}
               </Card>
+            </ChildPanel>
+          </TabsContent>
 
-              <Card className="p-6 bg-white border-0 shadow-lg">
-                <p className="font-bold text-gray-900 text-lg mb-4">
-                  📊 Thống kê nhanh
-                </p>
-                <div className="space-y-4">
-                  <div className="p-4 rounded-xl bg-linear-to-r from-blue-50 to-indigo-50 border border-blue-100">
-                    <p className="text-xs text-blue-600 font-medium">
-                      Điểm trung bình
-                    </p>
-                    <p className="text-2xl font-bold text-blue-700">
-                      {averageScore > 0 ? averageScore : "—"}
-                    </p>
-                    {averageScore > 0 && lastWeekAverage > 0 && (
-                      <p
-                        className={`text-xs mt-1 ${averageScore >= lastWeekAverage ? "text-green-600" : "text-red-600"}`}
-                      >
-                        {averageScore >= lastWeekAverage ? "↑" : "↓"}{" "}
-                        {Math.abs(averageScore - lastWeekAverage).toFixed(1)} so
-                        với trước
+          <TabsContent value="progress" className="mt-6">
+            <ChildPanel>
+              <div className="grid gap-6 lg:grid-cols-3">
+                <Card className="lg:col-span-2 p-6 bg-white border-0 shadow-lg">
+                  <div className="flex items-center gap-3 mb-6">
+                    <span className="text-2xl">📈</span>
+                    <div>
+                      <p className="font-bold text-gray-900 text-lg">
+                        Tiến độ học tập con
                       </p>
-                    )}
+                      <p className="text-xs text-gray-500">
+                        Điểm số qua các bài kiểm tra
+                      </p>
+                    </div>
                   </div>
-                  <div className="p-4 rounded-xl bg-linear-to-r from-emerald-50 to-green-50 border border-emerald-100">
-                    <p className="text-xs text-emerald-600 font-medium">
-                      Số bài đã chấm
-                    </p>
-                    <p className="text-2xl font-bold text-emerald-700">
-                      {childGrades.length}
-                    </p>
-                    <p className="text-xs text-gray-500 mt-1">
-                      {progressBySubject.length} môn học
-                    </p>
-                  </div>
-                  <div className="p-4 rounded-xl bg-linear-to-r from-amber-50 to-orange-50 border border-amber-100">
-                    <p className="text-xs text-amber-800 font-medium">
-                      Xếp hạng trong lớp
-                    </p>
-                    <p className="text-2xl font-bold text-amber-700">
-                      {overallRanking
-                        ? `#${overallRanking.bestRank}/${overallRanking.totalStudents}`
-                        : "—"}
-                    </p>
-                    <p className="text-xs text-gray-500 mt-1">
-                      {overallRanking
-                        ? `Dựa trên điểm TB (${overallRanking.classCount} lớp)`
-                        : "Chưa có xếp hạng"}
-                    </p>
-                  </div>
-                </div>
-              </Card>
-            </div>
-
-            {/* Chi tiết điểm theo từng môn */}
-            {progressBySubject.length > 0 && (
-              <Card className="mt-6 p-6 bg-white border-0 shadow-lg">
-                <p className="font-bold text-gray-900 text-lg mb-4">
-                  📚 Chi tiết điểm theo môn học
-                </p>
-                <div className="space-y-4">
-                  {progressBySubject.map((subject, idx) => (
-                    <div
-                      key={idx}
-                      className="border border-gray-100 rounded-xl p-4"
-                    >
-                      <div className="flex items-center justify-between mb-3">
-                        <div>
-                          <p className="font-semibold text-gray-900">
-                            {subject.name}
-                          </p>
-                          {subject.rank && (
-                            <p className="text-xs text-amber-800 font-medium">
-                              🏆 Xếp hạng: #{subject.rank}/
-                              {subject.totalStudents}
-                            </p>
-                          )}
-                        </div>
-                        <span className="text-sm text-gray-500">
-                          {subject.data.length} bài kiểm tra
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-3">
-                        {subject.data.map((item, i) => (
-                          <div
-                            key={i}
-                            className={`px-3 py-2 rounded-lg text-sm ${item.score >= 8
-                                ? "bg-green-100 text-green-700"
-                                : item.score >= 6.5
-                                  ? "bg-blue-100 text-blue-700"
-                                  : item.score >= 5
-                                    ? "bg-yellow-100 text-yellow-700"
-                                    : "bg-red-100 text-red-700"
-                              }`}
-                            title={`${item.label} - ${item.date}`}
-                          >
-                            <span className="font-bold">{item.score}</span>
-                            <span className="text-xs ml-1">
-                              {item.label.length > 10
-                                ? item.label.substring(0, 10) + "..."
-                                : item.label}
-                            </span>
-                          </div>
-                        ))}
+                  {progressData.length === 0 ? (
+                    <div className="h-72 flex items-center justify-center">
+                      <div className="text-center text-gray-500">
+                        <span className="text-4xl mb-3 block">📊</span>
+                        <p className="font-medium">Chưa có dữ liệu điểm</p>
+                        <p className="text-sm">
+                          Điểm số sẽ hiển thị sau khi giáo viên chấm bài
+                        </p>
                       </div>
                     </div>
-                  ))}
-                </div>
-              </Card>
-            )}
+                  ) : (
+                    <div className="h-72">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart
+                          data={progressData}
+                          margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
+                        >
+                          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                          <XAxis
+                            dataKey="name"
+                            tick={{ fontSize: 10, fill: "#4b5563" }}
+                            angle={-20}
+                            textAnchor="end"
+                            height={60}
+                          />
+                          <YAxis
+                            domain={[0, 10]}
+                            tick={{ fontSize: 12, fill: "#4b5563" }}
+                          />
+                          <Tooltip
+                            contentStyle={{
+                              borderRadius: "12px",
+                              border: "none",
+                              boxShadow: "0 4px 20px rgba(0,0,0,0.1)",
+                            }}
+                            formatter={(value: number) => [
+                              `${value} điểm`,
+                              "Điểm",
+                            ]}
+                            labelFormatter={(label, payload) => {
+                              if (payload && payload[0]) {
+                                const data = payload[0].payload;
+                                return `${data.fullName || label} (${data.className}) - ${data.date}`;
+                              }
+                              return label;
+                            }}
+                          />
+                          <Line
+                            type="monotone"
+                            dataKey="score"
+                            stroke="#2563eb"
+                            strokeWidth={3}
+                            dot={{
+                              r: 6,
+                              fill: "#2563eb",
+                              stroke: "#fff",
+                              strokeWidth: 2,
+                            }}
+                          />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
+                </Card>
+
+                <Card className="p-6 bg-white border-0 shadow-lg">
+                  <p className="font-bold text-gray-900 text-lg mb-4">
+                    📊 Thống kê nhanh
+                  </p>
+                  <div className="space-y-4">
+                    <div className="p-4 rounded-xl bg-linear-to-r from-blue-50 to-indigo-50 border border-blue-100">
+                      <p className="text-xs text-blue-600 font-medium">
+                        Điểm trung bình
+                      </p>
+                      <p className="text-2xl font-bold text-blue-700">
+                        {averageScore > 0 ? averageScore : "—"}
+                      </p>
+                      {averageScore > 0 && lastWeekAverage > 0 && (
+                        <p
+                          className={`text-xs mt-1 ${averageScore >= lastWeekAverage ? "text-green-600" : "text-red-600"}`}
+                        >
+                          {averageScore >= lastWeekAverage ? "↑" : "↓"}{" "}
+                          {Math.abs(averageScore - lastWeekAverage).toFixed(1)} so
+                          với trước
+                        </p>
+                      )}
+                    </div>
+                    <div className="p-4 rounded-xl bg-linear-to-r from-emerald-50 to-green-50 border border-emerald-100">
+                      <p className="text-xs text-emerald-600 font-medium">
+                        Số bài đã chấm
+                      </p>
+                      <p className="text-2xl font-bold text-emerald-700">
+                        {childGrades.length}
+                      </p>
+                      <p className="text-xs text-gray-500 mt-1">
+                        {progressBySubject.length} môn học
+                      </p>
+                    </div>
+                    <div className="p-4 rounded-xl bg-linear-to-r from-amber-50 to-orange-50 border border-amber-100">
+                      <p className="text-xs text-amber-800 font-medium">
+                        Xếp hạng trong lớp
+                      </p>
+                      <p className="text-2xl font-bold text-amber-700">
+                        {overallRanking
+                          ? `#${overallRanking.bestRank}/${overallRanking.totalStudents}`
+                          : "—"}
+                      </p>
+                      <p className="text-xs text-gray-500 mt-1">
+                        {overallRanking
+                          ? `Dựa trên điểm TB (${overallRanking.classCount} lớp)`
+                          : "Chưa có xếp hạng"}
+                      </p>
+                    </div>
+                  </div>
+                </Card>
+              </div>
+
+              {/* Chi tiết điểm theo từng môn */}
+              {progressBySubject.length > 0 && (
+                <Card className="mt-6 p-6 bg-white border-0 shadow-lg">
+                  <p className="font-bold text-gray-900 text-lg mb-4">
+                    📚 Chi tiết điểm theo môn học
+                  </p>
+                  <div className="space-y-4">
+                    {progressBySubject.map((subject, idx) => (
+                      <div
+                        key={idx}
+                        className="border border-gray-100 rounded-xl p-4"
+                      >
+                        <div className="flex items-center justify-between mb-3">
+                          <div>
+                            <p className="font-semibold text-gray-900">
+                              {subject.name}
+                            </p>
+                            {subject.rank && (
+                              <p className="text-xs text-amber-800 font-medium">
+                                🏆 Xếp hạng: #{subject.rank}/
+                                {subject.totalStudents}
+                              </p>
+                            )}
+                          </div>
+                          <span className="text-sm text-gray-500">
+                            {subject.data.length} bài kiểm tra
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-3">
+                          {subject.data.map((item, i) => (
+                            <div
+                              key={i}
+                              className={`px-3 py-2 rounded-lg text-sm ${item.score >= 8
+                                  ? "bg-green-100 text-green-700"
+                                  : item.score >= 6.5
+                                    ? "bg-blue-100 text-blue-700"
+                                    : item.score >= 5
+                                      ? "bg-yellow-100 text-yellow-700"
+                                      : "bg-red-100 text-red-700"
+                                }`}
+                              title={`${item.label} - ${item.date}`}
+                            >
+                              <span className="font-bold">{item.score}</span>
+                              <span className="text-xs ml-1">
+                                {item.label.length > 10
+                                  ? item.label.substring(0, 10) + "..."
+                                  : item.label}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              )}
+            </ChildPanel>
           </TabsContent>
 
           <TabsContent value="payment" className="mt-6">
-            <Card className="p-6 border-0 shadow-lg rounded-2xl">
-              <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-xl bg-linear-to-br from-green-500 to-emerald-600 flex items-center justify-center text-white text-2xl shadow-lg shadow-green-200">
-                    💳
-                  </div>
-                  <div>
-                    <h2 className="text-xl font-bold text-gray-900">
-                      Thanh toán học phí
-                    </h2>
-                    <p className="text-sm text-gray-500">
-                      Xem và thanh toán các khoản phí cho con
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  onClick={() => (window.location.href = "/payment")}
-                  className="bg-linear-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 shadow-lg shadow-green-200"
-                >
-                  Vào trang thanh toán →
-                </Button>
-              </div>
-
-              {/* Quick Status */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div
-                  onClick={() => (window.location.href = "/payment")}
-                  className="p-5 rounded-xl bg-linear-to-r from-blue-50 to-indigo-50 border border-blue-100 cursor-pointer hover:shadow-lg transition-all"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-full bg-white shadow flex items-center justify-center text-xl">
-                      📋
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-gray-900">
-                        Danh sách yêu cầu
-                      </h3>
-                      <p className="text-sm text-gray-500">
-                        Kiểm tra các khoản cần đóng
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div
-                  onClick={() => (window.location.href = "/payment")}
-                  className="p-5 rounded-xl bg-linear-to-r from-orange-50 to-red-50 border border-orange-100 cursor-pointer hover:shadow-lg transition-all"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-full bg-white shadow flex items-center justify-center text-xl">
-                      <History className="w-5 h-5 text-orange-600" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-gray-900">
-                        Lịch sử giao dịch
-                      </h3>
-                      <p className="text-sm text-gray-500">
-                        Xem lại các khoản đã thanh toán
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </Card>
+            {dashboardData && !childData ? <NoChildCard /> : <FeesPanel />}
           </TabsContent>
 
           <TabsContent value="contact" className="mt-6">
-            <Card className="p-5 space-y-3">
-              <p className="font-semibold text-gray-900">
-                Liên hệ với giáo viên
-              </p>
-              {teacherContacts.length === 0 && (
-                <p className="text-sm text-gray-500">
-                  Chưa có giáo viên nào (con chưa được xếp lớp).
+            <ChildPanel>
+              <Card className="p-5 space-y-3">
+                <p className="font-semibold text-gray-900">
+                  Liên hệ với giáo viên
                 </p>
-              )}
-              {teacherContacts.map((c) => (
-                <div
-                  key={c.key}
-                  className="flex items-center justify-between rounded-lg border border-gray-200 px-4 py-3"
-                >
-                  <div>
-                    <p className="font-semibold text-gray-900">{c.name}</p>
-                    <p className="text-xs text-gray-500">{c.subject}</p>
-                  </div>
-                  <Button
-                    className="bg-blue-600 hover:bg-blue-700"
-                    onClick={() =>
-                      setChatWith({ name: c.name, role: "teacher" })
-                    }
+                {teacherContacts.length === 0 && (
+                  <p className="text-sm text-gray-500">
+                    Chưa có giáo viên nào (con chưa được xếp lớp).
+                  </p>
+                )}
+                {teacherContacts.map((c) => (
+                  <div
+                    key={c.key}
+                    className="flex items-center justify-between rounded-lg border border-gray-200 px-4 py-3"
                   >
-                    Chat
-                  </Button>
-                </div>
-              ))}
-            </Card>
+                    <div>
+                      <p className="font-semibold text-gray-900">{c.name}</p>
+                      <p className="text-xs text-gray-500">{c.subject}</p>
+                    </div>
+                    <Button
+                      className="bg-blue-600 hover:bg-blue-700"
+                      onClick={() =>
+                        setChatWith({ name: c.name, role: "teacher" })
+                      }
+                    >
+                      Chat
+                    </Button>
+                  </div>
+                ))}
+              </Card>
+            </ChildPanel>
           </TabsContent>
 
           <TabsContent value="incidents" className="mt-6">

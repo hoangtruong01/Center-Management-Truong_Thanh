@@ -15,6 +15,7 @@ import {
   STATUS_PILL,
   takeFlash,
   WITHDRAW_ENABLED,
+  withdrawnMoveText,
   withdrawRequest,
 } from "@/lib/makeup/requests";
 import { COLORS, LoadingState, MessageState, Pill, ScreenHeader, styles as ui } from "@/components/assignments/ui";
@@ -116,7 +117,13 @@ export default function MakeupRequestScreen() {
         onPress: async () => {
           setBusy(true);
           try {
-            await withdrawRequest(req._id);
+            const moved = withdrawnMoveText(await withdrawRequest(req._id));
+            if (moved) {
+              // The lesson itself stays: show it as the server left it
+              Alert.alert("Đã rút yêu cầu đổi giờ", moved);
+              await load();
+              return;
+            }
             setFlash("Đã rút yêu cầu buổi bù");
             router.back();
           } catch (e) {
@@ -160,7 +167,7 @@ export default function MakeupRequestScreen() {
         {refused && (
           <View style={[ui.card, local.refusedCard]}>
             <Text style={[local.label, { color: "#991B1B" }]}>
-              {req.status === "rejected" ? "Trung tâm không duyệt" : "Trung tâm đã huỷ buổi này"}
+              {req.status === "rejected" ? "Trung tâm không duyệt" : "Buổi này đã huỷ"}
             </Text>
             <Text style={[local.text, { color: "#991B1B" }]}>{req.cancelReason || "Không ghi lý do."}</Text>
           </View>

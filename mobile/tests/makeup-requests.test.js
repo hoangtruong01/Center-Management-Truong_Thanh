@@ -32,11 +32,13 @@ const fakeApi = {
   patch: (u, b) => reply("PATCH", u, b),
 };
 const E = load("lib/errors.ts", {});
+const CH = load("lib/schedule/changed.ts", {});
 const SE = load("lib/schedule/session-errors.ts", { "@/lib/errors": E });
 const M = load("lib/makeup/requests.ts", {
   "@/lib/api": { __esModule: true, default: fakeApi },
   "@/lib/errors": E,
   "@/lib/schedule/session-errors": SE,
+  "@/lib/schedule/changed": CH,
 });
 
 let passed = 0;
@@ -345,6 +347,39 @@ const httpError = (status, code) => ({ response: { status, data: code ? { code }
 
     routes["GET /sessions/my-requests"] = httpError(500);
     await assert.rejects(M.fetchRequest("old"));
+  });
+
+  await test("withdrawing a change of time: follows the status sent back, never says cancelled by itself", async () => {
+    // As BE returns it: classId not populated, back to the approved time
+    const back = { _id: "m", type: "makeup", classId: "c1", createdBy: ME, approvedAt: "2026-12-20T03:00:00Z", startTime: new Date(2026, 11, 28, 18, 0).toISOString(), endTime: new Date(2026, 11, 28, 19, 30).toISOString() };
+    routes["PATCH /sessions/m"] = { ...back, status: "approved" };
+    CH.takeScheduleChanged();
+    const on = await M.withdrawRequest("m");
+    assert.equal(on.status, "approved");
+    assert.equal(M.withdrawnMoveText(on), "Buổi học vẫn diễn ra theo giờ đã duyệt: T2 28/12 · 18:00–19:30.");
+    assert.equal(CH.takeScheduleChanged(), true, "the timetable loads again");
+    assert.equal(CH.takeScheduleChanged(), false, "once");
+
+    // The approved time is over: the lesson is off, with the server's reason
+    routes["PATCH /sessions/m"] = { ...back, status: "cancelled", cancelledBy: ME, cancelReason: "Giáo viên đã rút yêu cầu dời giờ" };
+    const off = await M.withdrawRequest("m");
+    assert.equal(off.status, "cancelled", "it was approved: not a withdrawn request");
+    assert.match(M.withdrawnMoveText(off), /T2 28\/12 · 18:00–19:30 đã nghỉ/);
+
+    // A make-up request never approved: withdrawn, as before
+    routes["PATCH /sessions/m"] = { ...back, status: "cancelled", cancelledBy: ME, approvedAt: null };
+    assert.equal(M.withdrawnMoveText(await M.withdrawRequest("m")), null);
+    const screen = fs.readFileSync(path.join(ROOT, "app/makeup/[id].tsx"), "utf8");
+    assert.ok(screen.includes("withdrawnMoveText(await withdrawRequest(req._id))"));
+    assert.ok(fs.readFileSync(path.join(ROOT, "app/(tabs)/schedule.tsx"), "utf8").includes("if (takeScheduleChanged()) loadSchedule(true);"));
+  });
+
+  await test("409 with a known reason shows it, not \"giờ này đã có buổi\"", () => {
+    for (const code of ["RECORD_ARCHIVED", "SESSION_OLD_SLOT_RESTORED"]) {
+      const text = "Giáo viên đã được lưu trữ, hãy chọn giáo viên khác";
+      const e = M.requestErrorMessage({ response: { status: 409, data: { code, message: text } } }, "f");
+      assert.deepEqual(e, { message: text, leave: false });
+    }
   });
 
   await test("withdraw refused after the centre acted (403 FIELD_ADMIN_ONLY)", () => {

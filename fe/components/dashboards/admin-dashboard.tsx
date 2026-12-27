@@ -28,6 +28,7 @@ import ImportUsersModal from "@/components/pages/import-users-modal";
 import ImportStudentsModal from "@/components/pages/import-students-modal";
 import TempPasswordNotice from "@/components/pages/temp-password-notice";
 import ArchiveDialog from "@/components/admin/archive-dialog";
+import ParentChildren from "@/components/admin/parent-children";
 import ClassFormModal from "@/components/pages/class-form-modal";
 import ClassStudentsModal from "@/components/pages/class-students-modal";
 import ClassDetailModal from "@/components/pages/class-detail-modal";
@@ -49,6 +50,8 @@ import UsersTab from "@/components/admin/tabs/UsersTab";
 import ClassesTab from "@/components/admin/tabs/ClassesTab";
 import FinanceTab from "@/components/admin/tabs/FinanceTab";
 import PayrollTab from "@/components/admin/tabs/PayrollTab";
+import RequestsTabLabel from "@/components/admin/requests/requests-tab-label";
+import RequestsView from "@/components/admin/requests/requests-view";
 import { logError, logWarn } from "@/lib/log";
 
 /**
@@ -182,30 +185,6 @@ function UserDetailModal({
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
-  const { fetchParentChildren } = useUsersStore();
-  const [children, setChildren] = useState<UserDetail[]>([]);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const [loadingChildren, setLoadingChildren] = useState(false);
-
-  // Fetch children if user is parent
-  useEffect(() => {
-    if (user.role === "parent" && user._id) {
-      let cancelled = false;
-      const loadChildren = async () => {
-        try {
-          const data = await fetchParentChildren(user._id);
-          if (!cancelled) setChildren(data);
-        } catch (err) {
-          logError("Error fetching children:", err);
-        }
-      };
-      loadChildren();
-      return () => {
-        cancelled = true;
-      };
-    }
-  }, [user._id, user.role, fetchParentChildren]);
-
   const getRoleLabel = (role: string) => {
     switch (role) {
       case "student":
@@ -436,59 +415,7 @@ function UserDetailModal({
             </div>
           )}
 
-          {/* Thông tin con (cho phụ huynh) */}
-          {user.role === "parent" && (
-            <div className="bg-indigo-50 rounded-xl p-4 space-y-3">
-              <h4 className="font-semibold text-indigo-800 flex items-center gap-2">
-                <span>👧</span> Thông tin con
-                <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-200 text-indigo-800">
-                  {loadingChildren ? "Đang tải..." : `${children.length} con`}
-                </span>
-              </h4>
-
-              {loadingChildren ? (
-                <div className="text-center py-4 text-gray-500">
-                  <span className="animate-spin inline-block mr-2">⏳</span>
-                  Đang tải thông tin...
-                </div>
-              ) : children.length === 0 ? (
-                <p className="text-sm text-gray-500 italic">
-                  Chưa tìm thấy học sinh liên kết với phụ huynh này
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {children.map((child, index) => (
-                    <div
-                      key={child._id}
-                      className="flex items-center justify-between p-3 bg-white rounded-lg border border-indigo-100"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 bg-linear-to-br from-blue-500 to-indigo-500 rounded-full flex items-center justify-center text-white font-bold">
-                          {child.name?.charAt(0) || "?"}
-                        </div>
-                        <div>
-                          <p className="font-semibold text-gray-900">
-                            {index + 1}. {child.name}
-                          </p>
-                          <p className="text-xs text-gray-500">{child.email}</p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
-                          {child.studentCode || "Chưa có mã"}
-                        </span>
-                        {child.status === "active" && (
-                          <span className="ml-2 px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
-                            Đang học
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          {user.role === "parent" && <ParentChildren parent={user} />}
 
           {/* Thông tin hệ thống */}
           <div className="bg-blue-50 rounded-xl p-4 space-y-3">
@@ -696,8 +623,8 @@ function EditUserModal({
     }
 
     if (isParent) {
-      updateData.childEmail =
-        formData.childEmail.trim().toLowerCase() || undefined;
+      // Gửi cả khi để trống: xoá email con là bỏ liên kết theo email.
+      updateData.childEmail = formData.childEmail.trim().toLowerCase();
     }
 
     await onSave(updateData);
@@ -2726,6 +2653,12 @@ export default function AdminDashboard({
               📊 Tổng quan
             </TabsTrigger>
             <TabsTrigger
+              value="requests"
+              className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
+            >
+              <RequestsTabLabel />
+            </TabsTrigger>
+            <TabsTrigger
               value="courses"
               className="whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-xl data-[state=active]:bg-linear-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
             >
@@ -2824,6 +2757,9 @@ export default function AdminDashboard({
               classes={classes}
               pieColors={pieColors}
             />
+          </TabsContent>
+          <TabsContent value="requests" className="mt-6">
+            <RequestsView className="lg:h-[75vh] lg:min-h-[520px]" />
           </TabsContent>
           <TabsContent value="accounts" className="mt-6">
             <UsersTab

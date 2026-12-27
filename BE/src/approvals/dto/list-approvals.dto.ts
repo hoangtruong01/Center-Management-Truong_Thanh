@@ -20,11 +20,17 @@ export const QUEUE_TYPES = [
 ] as const;
 export type QueueType = (typeof QUEUE_TYPES)[number];
 
-export const QUEUE_STATUSES = [
-  ApprovalStatus.Pending,
+/** Đã xử lý xong: đã đóng, đã duyệt hoặc đã từ chối. */
+export const CLOSED_STATUSES = [
   ApprovalStatus.Resolved,
   ApprovalStatus.Approved,
   ApprovalStatus.Rejected,
+] as const;
+
+export const QUEUE_STATUSES = [
+  ApprovalStatus.Pending,
+  ...CLOSED_STATUSES,
+  'closed',
   'all',
 ] as const;
 

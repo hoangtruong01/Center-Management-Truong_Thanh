@@ -9,6 +9,7 @@ import {
 import { UsersModule } from '../users/users.module';
 import { ClassesModule } from '../classes/classes.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     NotificationsModule,
     MongooseModule.forFeature([
       { name: ApprovalRequest.name, schema: ApprovalRequestSchema },
+      { name: Branch.name, schema: BranchSchema },
     ]),
   ],
   controllers: [ApprovalsController],

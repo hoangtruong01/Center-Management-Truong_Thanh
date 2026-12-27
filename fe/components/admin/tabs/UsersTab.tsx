@@ -4,7 +4,8 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import api from "@/lib/api";
-import { translateErrorMessage, useAuthStore } from "@/lib/stores/auth-store";
+import { errorText, isJustReset } from "@/lib/approvals/requests";
+import { useAuthStore } from "@/lib/stores/auth-store";
 import TempPasswordNotice from "@/components/pages/temp-password-notice";
 
 /** Trường tối thiểu để cấp lại mật khẩu cho 1 tài khoản. */
@@ -62,12 +63,15 @@ export default function UsersTab({
   const [resetTarget, setResetTarget] = useState<ResettableUser | null>(null);
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
+  /** Quản trị viên khác vừa cấp mật khẩu: bấm lần nữa thì vẫn cấp lại. */
+  const [justReset, setJustReset] = useState(false);
   const [resetResult, setResetResult] = useState<{ name?: string; email?: string; password: string } | null>(null);
 
   const canResetPassword = (user: ResettableUser) => isAdmin && !!user?._id && user._id !== currentUserId;
 
   const openReset = (user: ResettableUser) => {
     setResetError(null);
+    setJustReset(false);
     setResetTarget(user);
   };
 
@@ -82,11 +86,15 @@ export default function UsersTab({
     setResetting(true);
     setResetError(null);
     try {
-      const res = await api.post(`/users/${resetTarget._id}/reset-password`);
+      const res = await api.post(
+        `/users/${resetTarget._id}/reset-password`,
+        justReset ? { force: true } : {},
+      );
       setResetResult({ name: resetTarget.name, email: resetTarget.email, password: res.data.tempPassword });
       setResetTarget(null);
     } catch (err) {
-      setResetError(translateErrorMessage(err, "Không cấp lại được mật khẩu. Vui lòng thử lại"));
+      setJustReset(isJustReset(err));
+      setResetError(errorText(err, "Không cấp lại được mật khẩu. Vui lòng thử lại"));
     } finally {
       setResetting(false);
     }
@@ -335,7 +343,7 @@ export default function UsersTab({
                 Huỷ
               </Button>
               <Button type="button" className="bg-blue-600 hover:bg-blue-700" onClick={confirmReset} disabled={resetting}>
-                {resetting ? "Đang cấp..." : "Cấp lại"}
+                {resetting ? "Đang cấp..." : justReset ? "Vẫn cấp lại" : "Cấp lại"}
               </Button>
             </div>
           </Card>
