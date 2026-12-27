@@ -19,6 +19,7 @@ import { useOfflineAttendanceStore } from "../offline/attendance-queue";
 import { clearKeptSheets } from "../attendance/sheet-rows";
 import { clearSavedCopies } from "../offline/saved-copy-status";
 import { usePendingPaymentsStore } from "../payments/pending-payments";
+import { useArchivedSessionsStore } from "../archive/archived-sessions";
 
 type AnyStore = UseBoundStore<StoreApi<any>>;
 
@@ -48,6 +49,7 @@ export function resetSessionStores() {
   }
 
   const stores: AnyStore[] = [
+    useArchivedSessionsStore,
     useAttendanceStore,
     useChildrenStore,
     useClassesStore,

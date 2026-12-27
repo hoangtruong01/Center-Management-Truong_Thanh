@@ -18,10 +18,13 @@ interface ToastState {
   removeToast: (id: string) => void;
 }
 
+/** Đếm tăng dần: hai thông báo tạo cùng mili giây vẫn khác id. */
+let lastId = 0;
+
 export const useToastStore = create<ToastState>((set) => ({
   toasts: [],
   addToast: (type, message, duration = 3000) => {
-    const id = Date.now().toString();
+    const id = String(++lastId);
     set((state) => ({
       toasts: [...state.toasts, { id, type, message, duration }],
     }));
@@ -84,7 +87,7 @@ export function ToastContainer() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed top-5 right-5 z-[9999] flex flex-col gap-3 w-full max-w-[400px] pointer-events-none">
+    <div className="fixed top-5 inset-x-5 z-[9999] ml-auto flex flex-col gap-3 max-w-[400px] pointer-events-none">
       {toasts.map((toastItem) => {
         const variant = TOAST_VARIANTS[toastItem.type];
         const Icon = variant.icon;

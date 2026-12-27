@@ -1,5 +1,6 @@
 import type { Server } from 'http';
 import { NestApplication } from '@nestjs/core';
+import { MongoMemoryServer } from 'mongodb-memory-server';
 
 /**
  * Chạy trước mọi bộ test e2e (setupFiles trong jest-e2e.json).
@@ -32,4 +33,24 @@ NestApplication.prototype.init = async function (this: NestApplication) {
     });
   }
   return this;
+};
+
+/**
+ * mongodb-memory-server tìm cổng trống, nhả ra, rồi mới chạy mongod trên cổng đó. Các bộ test
+ * chạy song song có thể chiếm mất cổng trong khoảng hở này, cả bộ hỏng ngẫu nhiên với
+ * "Port ... already in use" (trên Windows: mongod thoát với mã 48). Gặp đúng lỗi đó thì mở
+ * lại, mỗi lần một cổng mới.
+ */
+const SO_LAN_MO_MONGO = 5;
+const LOI_TRUNG_CONG = /already in use|code "48"/;
+const taoMongo = MongoMemoryServer.create.bind(MongoMemoryServer);
+MongoMemoryServer.create = async (opts) => {
+  for (let lan = 1; ; lan++) {
+    try {
+      return await taoMongo(opts);
+    } catch (err) {
+      const trungCong = err instanceof Error && LOI_TRUNG_CONG.test(err.message);
+      if (!trungCong || lan === SO_LAN_MO_MONGO) throw err;
+    }
+  }
 };

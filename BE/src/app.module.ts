@@ -7,6 +7,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AppConfigController } from './app-config/app-config.controller';
+import { HealthController } from './health/health.controller';
 import { AuthModule } from './auth/auth.module';
 import { AuthzModule } from './common/authz/authz.module';
 import { UsersModule } from './users/users.module';
@@ -105,7 +106,7 @@ const isTestEnv = process.env.NODE_ENV === 'test';
     ReportsModule,
   ],
 
-  controllers: [AppController, AppConfigController],
+  controllers: [AppController, AppConfigController, HealthController],
   providers: [
     AppService,
     {

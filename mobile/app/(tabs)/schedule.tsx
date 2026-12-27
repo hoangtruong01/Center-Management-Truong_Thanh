@@ -51,6 +51,9 @@ import { extraKind, hasExtraSessionOn, hasStaffLessonOn, isExtraSession } from "
 import { extraFields, matchDay, slotFields, toHHMM } from "@/lib/schedule/match-slots";
 import { isSubstitute, substituteRows, substituteSessionIds } from "@/lib/schedule/substitute";
 import { confirmRemoveSession } from "@/lib/archive/confirm-remove-session";
+import { useArchivedSessionsStore } from "@/lib/archive/archived-sessions";
+import ArchiveFilter from "@/components/archive/ArchiveFilter";
+import ArchivedSessionsView from "@/components/archive/ArchivedSessionsView";
 import { sessionErrorMessage } from "@/lib/schedule/session-errors";
 import { takeScheduleChanged } from "@/lib/schedule/changed";
 import {
@@ -108,6 +111,8 @@ export default function ScheduleScreen() {
   const [selectedClass, setSelectedClass] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [showBranchPicker, setShowBranchPicker] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const loadArchived = useArchivedSessionsStore((s) => s.load);
   const [showClassPicker, setShowClassPicker] = useState(false);
   const [viewMode, setViewMode] = useState<"day" | "list">("day"); // Admin view modes
   const [selectedClassDetail, setSelectedClassDetail] = useState<any>(null);
@@ -217,6 +222,7 @@ export default function ScheduleScreen() {
     if (isAdmin) {
       fetchBranches();
       fetchUsers({ role: "teacher" });
+      void loadArchived();
     }
   }, [isAdmin]);
 
@@ -1390,12 +1396,22 @@ export default function ScheduleScreen() {
       onDone: async () => {
         setShowClassDetailModal(false);
         setSelectedScheduleItem(null);
+        void loadArchived();
         await loadSchedule();
       },
     });
   };
 
   // Admin View
+  if (isAdmin && showArchived) {
+    return (
+      <ArchivedSessionsView
+        onClose={() => setShowArchived(false)}
+        onRestored={() => void loadSchedule(true)}
+      />
+    );
+  }
+
   if (isAdmin) {
     return (
       <SafeAreaView style={styles.container} edges={["left", "right"]}>
@@ -1432,6 +1448,8 @@ export default function ScheduleScreen() {
               </TouchableOpacity>
             </View>
           </View>
+
+          <ArchiveFilter archived={false} onChange={setShowArchived} />
 
           {/* Search Bar */}
           <View style={styles.searchContainer}>

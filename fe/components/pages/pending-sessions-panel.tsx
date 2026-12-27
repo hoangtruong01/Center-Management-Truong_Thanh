@@ -3,12 +3,15 @@
 /**
  * "Buổi chờ duyệt" trong tab Lịch của admin.
  * Buổi do giáo viên tạo hoặc dời giờ ở trạng thái "pending" cho tới khi admin duyệt.
- * Duyệt: PATCH status "approved". Từ chối: PATCH status "cancelled" (+ cancelReason nếu có).
+ * Duyệt: PATCH status "approved". Từ chối: PATCH status "cancelled" (+ cancelReason nếu có);
+ * từ chối yêu cầu dời giờ thì kết quả đọc từ status API trả về (xem reviewNotice).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
+import { useModalFocus } from "@/components/ui/use-modal-focus";
 import api from "@/lib/api";
 import { notify } from "@/lib/notify";
 import {
@@ -21,6 +24,13 @@ import {
   sessionErrorMessage,
   type StudentConflicts,
 } from "@/lib/stores/schedule-store";
+import {
+  formatSlot,
+  hasStarted,
+  reviewNotice,
+  type MoveRequest,
+  type PendingSession,
+} from "@/lib/schedule/move-request";
 import StudentConflictList from "./student-conflict-list";
 import { logError } from "@/lib/log";
 
@@ -28,17 +38,7 @@ const LOOKBACK_DAYS = 30; // buổi chờ duyệt đã quá giờ vẫn hiện �
 const LOOKAHEAD_DAYS = 60;
 const CONFLICT_CHECK_LIMIT = 20;
 const REASON_MAX = 500;
-
-const WEEKDAYS = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
-const pad = (n: number) => String(n).padStart(2, "0");
-
-function formatSlot(s: Session): string {
-  const start = new Date(s.startTime);
-  const end = new Date(s.endTime);
-  return `${WEEKDAYS[start.getDay()]} ${pad(start.getDate())}/${pad(start.getMonth() + 1)}, ${pad(
-    start.getHours(),
-  )}:${pad(start.getMinutes())}–${pad(end.getHours())}:${pad(end.getMinutes())}`;
-}
+const NOTICE_MS = 5000; // câu báo có ngày giờ, cần đủ lâu để đọc
 
 const TYPE_LABEL: Record<SessionType, string> = {
   [SessionType.Regular]: "Buổi thường",
@@ -58,6 +58,36 @@ interface SessionConflicts {
 }
 const NO_CONFLICTS: SessionConflicts = { teacher: [], students: null };
 
+/** Trùng giờ của giáo viên và của HS trong lớp, theo id buổi (chỉ cảnh báo, không chặn duyệt). */
+async function findConflicts(list: Session[]): Promise<Record<string, SessionConflicts>> {
+  const entries = await Promise.all(
+    list.slice(0, CONFLICT_CHECK_LIMIT).map(async (s): Promise<[string, SessionConflicts]> => {
+      const teacherId = teacherIdOf(s);
+      const classId = classIdOf(s);
+      if (!teacherId && !classId) return [s._id, NO_CONFLICTS];
+      try {
+        const r = await checkSessionConflict({
+          ...(teacherId ? { teacherId } : {}),
+          ...(classId ? { classId } : {}),
+          startTime: s.startTime,
+          endTime: s.endTime,
+          excludeSessionId: s._id,
+        });
+        return [
+          s._id,
+          {
+            teacher: (r.conflicts ?? []).map(getSessionClassName),
+            students: r.studentConflicts ?? null,
+          },
+        ];
+      } catch {
+        return [s._id, NO_CONFLICTS];
+      }
+    }),
+  );
+  return Object.fromEntries(entries);
+}
+
 export default function PendingSessionsPanel({
   branchId,
   onChanged,
@@ -66,18 +96,20 @@ export default function PendingSessionsPanel({
   /** Gọi sau khi duyệt/từ chối để lịch bên dưới tải lại. */
   onChanged: () => void;
 }) {
-  const [items, setItems] = useState<Session[]>([]);
+  const [items, setItems] = useState<PendingSession[]>([]);
   const [conflicts, setConflicts] = useState<Record<string, SessionConflicts>>({});
-  const [loading, setLoading] = useState(true);
   const [collapsed, setCollapsed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [rejecting, setRejecting] = useState<Session | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  // Lấy từ danh sách để hộp từ chối theo dữ liệu mới, và tự đóng khi buổi đã được người khác xử lý.
+  const rejecting = items.find((s) => s._id === rejectingId);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  /** Trả danh sách mới; lỗi thì trả null. `keepOnError`: tải lại bị lỗi thì giữ danh sách đang hiện. */
+  const load = useCallback(async (keepOnError = false): Promise<PendingSession[] | null> => {
     try {
       const now = Date.now();
-      const res = await api.get<Session[]>("/sessions/schedule", {
+      const res = await api.get<PendingSession[]>("/sessions/schedule", {
         params: {
           startDate: new Date(now - LOOKBACK_DAYS * 86_400_000).toISOString(),
           endDate: new Date(now + LOOKAHEAD_DAYS * 86_400_000).toISOString(),
@@ -89,39 +121,12 @@ export default function PendingSessionsPanel({
         (s) => s.status === SessionStatus.Pending,
       );
       setItems(list);
-
-      // Cảnh báo trùng giờ của giáo viên và của HS trong lớp (chỉ cảnh báo, không chặn duyệt)
-      const entries = await Promise.all(
-        list.slice(0, CONFLICT_CHECK_LIMIT).map(async (s): Promise<[string, SessionConflicts]> => {
-          const teacherId = teacherIdOf(s);
-          const classId = classIdOf(s);
-          if (!teacherId && !classId) return [s._id, NO_CONFLICTS];
-          try {
-            const r = await checkSessionConflict({
-              ...(teacherId ? { teacherId } : {}),
-              ...(classId ? { classId } : {}),
-              startTime: s.startTime,
-              endTime: s.endTime,
-              excludeSessionId: s._id,
-            });
-            return [
-              s._id,
-              {
-                teacher: (r.conflicts ?? []).map(getSessionClassName),
-                students: r.studentConflicts ?? null,
-              },
-            ];
-          } catch {
-            return [s._id, NO_CONFLICTS];
-          }
-        }),
-      );
-      setConflicts(Object.fromEntries(entries));
+      void findConflicts(list).then(setConflicts);
+      return list;
     } catch (err) {
       logError("Không tải được buổi chờ duyệt:", err);
-      setItems([]);
-    } finally {
-      setLoading(false);
+      if (!keepOnError) setItems([]);
+      return null;
     }
   }, [branchId]);
 
@@ -129,17 +134,25 @@ export default function PendingSessionsPanel({
     load();
   }, [load]);
 
-  const decide = async (s: Session, status: SessionStatus, reason?: string) => {
+  /** Dòng đang đứng sắp biến mất: đưa bàn phím về đầu bảng, không để rơi ra đầu trang. */
+  const focusPanel = () => toggleRef.current?.focus({ preventScroll: true });
+
+  const decide = async (
+    s: PendingSession,
+    status: SessionStatus.Approved | SessionStatus.Cancelled,
+    reason?: string,
+  ) => {
+    if (busyId) return;
     setBusyId(s._id);
     try {
       const body: Record<string, unknown> = { status };
       if (reason) body.cancelReason = reason;
-      await api.patch(`/sessions/${s._id}`, body);
+      const { data } = await api.patch<Session>(`/sessions/${s._id}`, body);
+      const notice = reviewNotice(status, s, data);
+      toast[notice.kind](notice.message, NOTICE_MS);
+      focusPanel();
       setItems((prev) => prev.filter((x) => x._id !== s._id));
-      notify.success(
-        status === SessionStatus.Approved ? "Đã duyệt buổi học" : "Đã từ chối buổi học",
-      );
-      setRejecting(null);
+      setRejectingId(null);
       onChanged();
     } catch (err) {
       notify.error(
@@ -148,21 +161,24 @@ export default function PendingSessionsPanel({
           status === SessionStatus.Approved ? "Không duyệt được buổi học" : "Không từ chối được buổi học",
         ),
       );
-      // Có thể buổi đã được người khác xử lý: tải lại danh sách
-      if ((err as { response?: { status?: number } })?.response?.status === 404) load();
+      // Buổi vừa được người khác xử lý, hoặc lịch đã đổi: tải lại để thấy tình trạng mới.
+      const code = (err as { response?: { status?: number } })?.response?.status;
+      if (code === 404 || code === 409) {
+        onChanged();
+        const list = await load(true);
+        if (list && !list.some((x) => x._id === s._id)) focusPanel();
+      }
     } finally {
       setBusyId(null);
     }
   };
 
-  if (loading && items.length === 0) return null;
   if (items.length === 0) return null;
-
-  const now = Date.now();
 
   return (
     <Card className="border-amber-200 bg-amber-50/40 p-0">
       <button
+        ref={toggleRef}
         type="button"
         onClick={() => setCollapsed((v) => !v)}
         className="flex w-full items-center justify-between px-4 py-3 text-left"
@@ -180,10 +196,13 @@ export default function PendingSessionsPanel({
       {!collapsed && (
         <ul className="divide-y divide-amber-100 border-t border-amber-100">
           {items.map((s) => {
-            const started = new Date(s.startTime).getTime() <= now;
+            const started = hasStarted(s);
+            const move = s.moveRequest;
             const clash = conflicts[s._id]?.teacher ?? [];
             const studentClash = conflicts[s._id]?.students;
-            const creator = s.createdBy?.name;
+            const requester = move
+              ? move.requestedBy?.name && `${move.requestedBy.name} xin dời giờ`
+              : s.createdBy?.name && `Tạo bởi ${s.createdBy.name}`;
             const busy = busyId === s._id;
             return (
               <li key={s._id} className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:justify-between">
@@ -192,7 +211,12 @@ export default function PendingSessionsPanel({
                     <span className="font-medium text-gray-900">
                       {getSessionClassName(s)} · {getSessionTeacherName(s)}
                     </span>
-                    <span className="text-sm text-gray-700">{formatSlot(s)}</span>
+                    <span className="text-sm text-gray-700">
+                      {move && <>Dời từ {formatSlot(move)} sang </>}
+                      <span className={move ? "font-medium text-gray-900" : undefined}>
+                        {formatSlot(s)}
+                      </span>
+                    </span>
                     {started && (
                       <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">
                         Đã quá giờ
@@ -201,7 +225,7 @@ export default function PendingSessionsPanel({
                   </div>
                   <p className="text-sm text-gray-600">
                     {TYPE_LABEL[s.type] ?? "Buổi học"}
-                    {creator && ` · Tạo bởi ${creator}`}
+                    {requester && ` · ${requester}`}
                     {s.note && ` · Ghi chú: ${s.note}`}
                   </p>
                   {clash.length > 0 && (
@@ -219,7 +243,7 @@ export default function PendingSessionsPanel({
                     size="sm"
                     variant="outline"
                     disabled={busy}
-                    onClick={() => setRejecting(s)}
+                    onClick={() => setRejectingId(s._id)}
                     className="border-red-200 text-red-600 hover:bg-red-50"
                   >
                     Từ chối
@@ -227,11 +251,12 @@ export default function PendingSessionsPanel({
                   {!started && (
                     <Button
                       size="sm"
-                      disabled={busy}
+                      // Không dùng disabled: nút đang đứng mà bị khoá thì mất vị trí bàn phím.
+                      aria-disabled={busy}
                       onClick={() => decide(s, SessionStatus.Approved)}
-                      className="bg-blue-600 text-white hover:bg-blue-700"
+                      className="bg-blue-600 text-white hover:bg-blue-700 aria-disabled:opacity-60"
                     >
-                      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Duyệt"}
+                      {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-label="Đang duyệt" /> : "Duyệt"}
                     </Button>
                   )}
                 </div>
@@ -245,7 +270,7 @@ export default function PendingSessionsPanel({
         <RejectDialog
           session={rejecting}
           busy={busyId === rejecting._id}
-          onCancel={() => setRejecting(null)}
+          onCancel={() => setRejectingId(null)}
           onConfirm={(reason) => decide(rejecting, SessionStatus.Cancelled, reason)}
         />
       )}
@@ -259,19 +284,57 @@ function RejectDialog({
   onCancel,
   onConfirm,
 }: {
-  session: Session;
+  session: PendingSession;
   busy: boolean;
   onCancel: () => void;
   onConfirm: (reason?: string) => void;
 }) {
   const [reason, setReason] = useState("");
+  const move = session.moveRequest;
+  const keepRef = useModalFocus(() => {
+    if (!busy) onCancel();
+  });
+
+  /** Tab đi vòng trong hộp, không ra trang phía sau. */
+  const keepTabInside = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Tab") return;
+    const fields = e.currentTarget.querySelectorAll<HTMLElement>(
+      "textarea:not(:disabled), button:not(:disabled)",
+    );
+    const first = fields[0];
+    const last = fields[fields.length - 1];
+    if (document.activeElement !== (e.shiftKey ? first : last)) return;
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-      <Card className="w-full max-w-md p-6">
-        <h3 className="text-lg font-semibold text-gray-900">Từ chối buổi học</h3>
-        <p className="mt-1 text-sm text-gray-600">
-          {getSessionClassName(session)} · {formatSlot(session)}. Buổi sẽ chuyển sang &quot;Đã huỷ&quot;.
-        </p>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="reject-title"
+      aria-describedby="reject-effect"
+      onKeyDown={keepTabInside}
+    >
+      <Card className="max-h-full w-full max-w-md overflow-y-auto p-6">
+        <h3 id="reject-title" className="text-lg font-semibold text-gray-900">
+          {move ? "Từ chối yêu cầu dời giờ" : "Từ chối buổi học"}
+        </h3>
+        <div id="reject-effect" className="mt-1 space-y-2 text-sm text-gray-600">
+          {move ? (
+            <>
+              <p>
+                {getSessionClassName(session)} · xin dời sang {formatSlot(session)}.
+              </p>
+              <MoveRejectEffect move={move} />
+            </>
+          ) : (
+            <p>
+              {getSessionClassName(session)} · {formatSlot(session)}. Buổi sẽ chuyển sang &quot;Đã huỷ&quot;.
+            </p>
+          )}
+        </div>
         <label className="mt-4 block text-sm font-medium text-gray-700" htmlFor="reject-reason">
           Lý do (không bắt buộc)
         </label>
@@ -288,18 +351,40 @@ function RejectDialog({
           {reason.length}/{REASON_MAX}
         </p>
         <div className="mt-4 flex justify-end gap-2">
-          <Button variant="outline" onClick={onCancel} disabled={busy}>
+          <Button ref={keepRef} variant="outline" onClick={onCancel} disabled={busy}>
             Giữ lại
           </Button>
           <Button
             onClick={() => onConfirm(reason.trim() || undefined)}
-            disabled={busy}
-            className="bg-red-600 text-white hover:bg-red-700"
+            aria-disabled={busy}
+            className="bg-red-600 text-white hover:bg-red-700 aria-disabled:opacity-60"
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Từ chối buổi"}
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-label="Đang từ chối" />
+            ) : move ? (
+              "Từ chối dời giờ"
+            ) : (
+              "Từ chối buổi"
+            )}
           </Button>
         </div>
       </Card>
     </div>
+  );
+}
+
+/** Việc sẽ xảy ra với buổi học khi không cho dời. Kết quả thật do API quyết định. */
+function MoveRejectEffect({ move }: { move: MoveRequest }) {
+  const slot = <span className="font-medium text-gray-900">{formatSlot(move)}</span>;
+  return hasStarted(move) ? (
+    <p>
+      Giờ đã duyệt là {slot}, đã qua, nên buổi sẽ chuyển thành nghỉ. Nếu buổi đã được điểm danh thì
+      vẫn tính là đã học.
+    </p>
+  ) : (
+    <p>
+      Buổi sẽ về giờ đã duyệt: {slot}. Nếu giờ đó giáo viên hoặc lớp đã có buổi khác thì buổi chuyển
+      thành nghỉ.
+    </p>
   );
 }
