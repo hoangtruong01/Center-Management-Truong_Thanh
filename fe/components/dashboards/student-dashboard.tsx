@@ -13,8 +13,7 @@ import {
   Area,
 } from "recharts";
 import { Camera, ChevronRight } from "lucide-react";
-import { Bounce, ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { Bounce, toast } from "react-toastify";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import AppShell from "@/components/shell/app-shell";
@@ -1140,7 +1139,6 @@ export default function StudentDashboard({
       onOpenProfile={() => setShowSettings(true)}
       onLogout={handleLogout}
     >
-      <ToastContainer />
       {pendingPayments.length > 0 && (
         <div
           onClick={() => (window.location.href = "/payment")}

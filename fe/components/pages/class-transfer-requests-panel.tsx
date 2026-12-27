@@ -2,6 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   useClassesStore,
   type ClassTransferRequest,
@@ -37,6 +45,8 @@ export default function ClassTransferRequestsPanel({
   const [pageSize, setPageSize] = useState<10 | 20 | 50>(10);
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [isBulkRejecting, setIsBulkRejecting] = useState(false);
+  const confirm = useConfirm();
 
   const filteredRequests = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -145,13 +155,16 @@ export default function ClassTransferRequestsPanel({
     }
   }, [currentPage, paginated.totalPages]);
 
-  const handleApprove = async (requestId: string) => {
-    if (!confirm("Duyệt yêu cầu chuyển lớp này?")) {
-      return;
-    }
+  const handleApprove = async ({ _id, metadata }: ClassTransferRequest) => {
+    const confirmed = await confirm({
+      title: `Chuyển lớp cho ${metadata?.studentName || "học sinh này"}?`,
+      description: `${metadata?.fromClassName || "Lớp nguồn"} → ${metadata?.toClassName || "Lớp đích"}`,
+      confirmLabel: "Duyệt chuyển lớp",
+    });
+    if (!confirmed) return;
 
     try {
-      await approveClassTransferRequest(requestId);
+      await approveClassTransferRequest(_id);
       await reload();
       await onAfterDecision?.();
     } catch (err: unknown) {
@@ -227,7 +240,12 @@ export default function ClassTransferRequestsPanel({
 
   const handleBulkApprove = async () => {
     if (selectedIds.length === 0) return;
-    if (!confirm(`Duyệt ${selectedIds.length} yêu cầu đã chọn?`)) return;
+    const confirmed = await confirm({
+      title: `Duyệt ${selectedIds.length} yêu cầu chuyển lớp?`,
+      description: "Các học sinh đã chọn sẽ được chuyển sang lớp mới.",
+      confirmLabel: `Duyệt ${selectedIds.length} yêu cầu`,
+    });
+    if (!confirmed) return;
 
     try {
       const result = await bulkApproveClassTransferRequests(selectedIds);
@@ -239,15 +257,13 @@ export default function ClassTransferRequestsPanel({
     }
   };
 
-  const handleBulkReject = async () => {
-    if (selectedIds.length === 0) return;
-    const reason =
-      prompt("Nhập lý do từ chối cho các yêu cầu đã chọn (tuỳ chọn):") ||
-      undefined;
-    if (!confirm(`Từ chối ${selectedIds.length} yêu cầu đã chọn?`)) return;
-
+  const handleBulkReject = async (reason: string) => {
+    setIsBulkRejecting(false);
     try {
-      const result = await bulkRejectClassTransferRequests(selectedIds, reason);
+      const result = await bulkRejectClassTransferRequests(
+        selectedIds,
+        reason || undefined,
+      );
       const latest = await reload();
       showBulkFailures("từ chối", result, latest);
       await onAfterDecision?.();
@@ -353,7 +369,7 @@ export default function ClassTransferRequestsPanel({
             <Button
               size="sm"
               variant="outline"
-              onClick={handleBulkReject}
+              onClick={() => setIsBulkRejecting(true)}
               disabled={selectedIds.length === 0 || isLoading}
               className="border-red-300 text-red-700 hover:bg-red-50"
             >
@@ -430,7 +446,7 @@ export default function ClassTransferRequestsPanel({
                   <div className="flex items-center gap-2">
                     <Button
                       size="sm"
-                      onClick={() => handleApprove(request._id)}
+                      onClick={() => handleApprove(request)}
                       disabled={isLoading}
                       className="bg-green-600 hover:bg-green-700"
                     >
@@ -536,6 +552,59 @@ export default function ClassTransferRequestsPanel({
           )}
         </div>
       )}
+
+      {isBulkRejecting && (
+        <BulkRejectDialog
+          count={selectedIds.length}
+          onClose={() => setIsBulkRejecting(false)}
+          onReject={handleBulkReject}
+        />
+      )}
     </div>
+  );
+}
+
+function BulkRejectDialog({
+  count,
+  onClose,
+  onReject,
+}: {
+  count: number;
+  onClose: () => void;
+  onReject: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-md">
+        <DialogHeader className="pr-8 text-left">
+          <DialogTitle>Từ chối {count} yêu cầu chuyển lớp?</DialogTitle>
+        </DialogHeader>
+        <label className="mt-3 block text-sm text-gray-700">
+          Lý do từ chối (không bắt buộc)
+          <textarea
+            autoFocus
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+        </label>
+        <DialogFooter>
+          <Button type="button" variant="outline" className="min-h-10" onClick={onClose}>
+            Hủy
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            className="min-h-10"
+            onClick={() => onReject(reason.trim())}
+          >
+            Từ chối {count} yêu cầu
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

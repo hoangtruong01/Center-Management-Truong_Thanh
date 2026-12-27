@@ -10,7 +10,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
 import { useModalFocus } from "@/components/ui/use-modal-focus";
 import api from "@/lib/api";
 import { notify } from "@/lib/notify";
@@ -149,7 +148,7 @@ export default function PendingSessionsPanel({
       if (reason) body.cancelReason = reason;
       const { data } = await api.patch<Session>(`/sessions/${s._id}`, body);
       const notice = reviewNotice(status, s, data);
-      toast[notice.kind](notice.message, NOTICE_MS);
+      notify[notice.kind](notice.message, NOTICE_MS);
       focusPanel();
       setItems((prev) => prev.filter((x) => x._id !== s._id));
       setRejectingId(null);

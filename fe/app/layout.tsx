@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import type React from "react";
 import { Manrope, JetBrains_Mono } from "next/font/google";
-import { ToastContainer } from "@/components/ui/toast";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import Toaster from "@/components/ui/toaster";
 import ChatButton from "@/components/chat-button";
 import MustChangePasswordGate from "@/components/must-change-password-gate";
 import "./globals.css";
@@ -52,7 +53,8 @@ export default function RootLayout({
         {children}
         <ChatButton />
         <MustChangePasswordGate />
-        <ToastContainer />
+        <ConfirmDialog />
+        <Toaster />
       </body>
     </html>
   );

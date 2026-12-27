@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { Bell, CheckCircle, AlertCircle, Info } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import LoadMore from "@/components/load-more";
 import { useNotificationsStore, type Notification } from "@/lib/stores/notifications-store";
 import socketService, {
@@ -15,6 +16,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const bellRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const confirm = useConfirm();
 
   const {
     notifications,
@@ -109,12 +111,17 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
   };
 
   const handleDeleteAll = async () => {
-    if (window.confirm("Xóa tất cả thông báo của bạn? Thông báo chung của trung tâm vẫn được giữ lại.")) {
-      try {
-        await clearAll();
-      } catch (error) {
-        logError("Failed to delete all notifications", error);
-      }
+    const confirmed = await confirm({
+      title: "Xóa tất cả thông báo của bạn?",
+      description: "Thông báo chung của trung tâm vẫn được giữ lại.",
+      confirmLabel: "Xóa tất cả",
+      danger: true,
+    });
+    if (!confirmed) return;
+    try {
+      await clearAll();
+    } catch (error) {
+      logError("Failed to delete all notifications", error);
     }
   };
 

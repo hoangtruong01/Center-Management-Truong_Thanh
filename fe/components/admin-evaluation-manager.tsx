@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -67,6 +68,8 @@ interface ClassOption {
 }
 
 export default function AdminEvaluationManager() {
+  const confirm = useConfirm();
+
   // Data states
   const [branches, setBranches] = useState<Branch[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
@@ -245,7 +248,15 @@ export default function AdminEvaluationManager() {
   };
 
   const handleDeletePeriod = async (id: string) => {
-    if (!confirm("Bạn có chắc muốn xóa đợt đánh giá này?")) return;
+    const name = periods.find((period) => period._id === id)?.name;
+    const confirmed = await confirm({
+      title: name ? `Xóa đợt đánh giá "${name}"?` : "Xóa đợt đánh giá này?",
+      description:
+        "Mọi đánh giá học sinh đã gửi trong đợt này cũng bị xóa và không khôi phục được.",
+      confirmLabel: "Xóa đợt đánh giá",
+      danger: true,
+    });
+    if (!confirmed) return;
 
     try {
       await feedbackService.deleteEvaluationPeriod(id);

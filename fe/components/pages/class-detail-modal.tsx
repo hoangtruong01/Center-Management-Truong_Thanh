@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Class } from "@/lib/stores/classes-store";
 import { sessionErrorMessage } from "@/lib/stores/schedule-store";
 import { getSubjectColor } from "@/lib/constants/subjects";
@@ -68,6 +69,7 @@ export default function ClassDetailModal({
   const [skipReason, setSkipReason] = useState("");
   const [isSubmittingOccurrence, setIsSubmittingOccurrence] = useState(false);
   const [occurrenceError, setOccurrenceError] = useState("");
+  const confirm = useConfirm();
   const skipReasonLength = skipReason.trim().length;
 
   // "Thứ 4, 31/12/2026 · 18:00 - 19:30 · P2"
@@ -133,7 +135,12 @@ export default function ClassDetailModal({
 
   const handleRestoreOccurrence = async () => {
     if (!onRestoreOccurrence) return;
-    if (!window.confirm("Khôi phục buổi học này?")) return;
+    const confirmed = await confirm({
+      title: "Khôi phục buổi học này?",
+      description: occurrenceLine,
+      confirmLabel: "Khôi phục buổi",
+    });
+    if (!confirmed) return;
     setIsSubmittingOccurrence(true);
     setOccurrenceError("");
     try {

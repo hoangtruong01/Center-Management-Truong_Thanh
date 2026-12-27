@@ -1,8 +1,7 @@
 "use client";
 import AccountSecuritySection from "@/components/account/account-security-section";
 import { useState, useEffect, useRef } from "react";
-import { Bounce, ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { Bounce, toast } from "react-toastify";
 import api from "@/lib/api";
 import {
   BarChart,
@@ -2842,7 +2841,6 @@ export default function AdminDashboard({
           onClose={() => setShowSettings(false)}
         />
       )}
-      <ToastContainer />
     </AppShell>
   );
 }

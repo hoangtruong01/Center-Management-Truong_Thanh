@@ -1,8 +1,7 @@
 "use client";
 import AccountSecuritySection from "@/components/account/account-security-section";
 import { useEffect, useMemo, useState, useRef } from "react";
-import { Bounce, ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { Bounce, toast } from "react-toastify";
 import {
   BarChart,
   Bar,
@@ -1618,7 +1617,6 @@ export default function TeacherDashboard({
       onOpenProfile={() => setShowSettings(true)}
       onLogout={handleLogout}
     >
-      <ToastContainer />
 
       <Section name="overview" className="space-y-4">
         {classesLoading || scheduleLoading ? (

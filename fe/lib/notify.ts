@@ -1,8 +1,9 @@
-import { toast } from "@/components/ui/toast";
+import { toast } from "react-toastify";
 
+/** Thông báo nổi dùng chung. `ms`: thời gian hiện, để trống thì theo mức mặc định. */
 export const notify = {
-  success: (message: string) => toast.success(message),
-  error: (message: string) => toast.error(message, 5000), // 5s duration for errors
-  warning: (message: string) => toast.warning(message),
-  info: (message: string) => toast.info(message),
+  success: (message: string, ms = 3000) => toast.success(message, { autoClose: ms }),
+  error: (message: string, ms = 5000) => toast.error(message, { autoClose: ms }),
+  warning: (message: string, ms = 3000) => toast.warning(message, { autoClose: ms }),
+  info: (message: string, ms = 3000) => toast.info(message, { autoClose: ms }),
 };

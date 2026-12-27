@@ -58,8 +58,7 @@ import {
   lessonKindText,
 } from "@/lib/schedule/week-schedule";
 import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
-import { Bounce, ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { Bounce, toast } from "react-toastify";
 import { ATTENDANCE_RATE_HINT, EMPTY_ATTENDANCE_STATS, formatAttendanceRate } from "@/lib/attendance-rate";
 import { logError } from "@/lib/log";
 
@@ -1675,7 +1674,6 @@ export default function ParentDashboard({
           onClose={() => setShowSettings(false)}
         />
       )}
-      <ToastContainer />
     </AppShell>
   );
 }
