@@ -52,8 +52,8 @@ import {
 } from "@/lib/accounts/status";
 import { useAccountList } from "@/lib/accounts/account-list";
 import { countText } from "@/lib/admin/overview";
-import { SEARCH_MAX } from "@/lib/paging/page-list";
 import LoadMoreFooter from "@/components/LoadMoreFooter";
+import SearchBar from "@/components/SearchBar";
 import TempPasswordSheet, {
   TempPasswordInfo,
 } from "@/components/accounts/TempPasswordSheet";
@@ -376,27 +376,11 @@ export default function AccountsManagementScreen() {
       </ScrollView>
 
       {/* Search Bar */}
-      <View style={styles.searchContainer}>
-        <Ionicons
-          name="search"
-          size={20}
-          color="#9CA3AF"
-          style={styles.searchIcon}
-        />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Tìm kiếm theo tên, email hoặc SĐT..."
-          placeholderTextColor="#9CA3AF"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          maxLength={SEARCH_MAX}
-        />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery("")} accessibilityRole="button" accessibilityLabel="Đóng">
-            <Ionicons name="close-circle" size={20} color="#9CA3AF" />
-          </TouchableOpacity>
-        )}
-      </View>
+      <SearchBar
+        value={searchQuery}
+        onChange={setSearchQuery}
+        placeholder="Tìm kiếm theo tên, email hoặc SĐT..."
+      />
 
       {/* Role Tabs */}
       <ScrollView
@@ -966,31 +950,6 @@ const styles = StyleSheet.create({
     marginTop: 6,
     fontWeight: "500",
     textAlign: "center",
-  },
-  // Search
-  searchContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FFFFFF",
-    marginHorizontal: 16,
-    marginTop: 16,
-    marginBottom: 12,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    height: 50,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  searchIcon: {
-    marginRight: 10,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 15,
-    color: "#1F2937",
   },
   // Tabs
   tabsScrollView: {

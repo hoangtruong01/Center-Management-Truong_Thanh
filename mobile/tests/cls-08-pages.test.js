@@ -231,8 +231,8 @@ test("an older server answers a plain array: one complete list, no loop", async 
 });
 
 test("account query: only what is chosen is sent, search trimmed and at most 100 characters", () => {
-  assert.deepEqual(A.accountParams("all", "all", "   "), { sort: "createdAt" });
-  assert.deepEqual(A.accountParams("teacher", "locked", " lan "), { sort: "createdAt", role: "teacher", status: "locked", q: "lan" });
+  assert.deepEqual(A.accountParams("all", "all", "   "), { sort: "-createdAt" });
+  assert.deepEqual(A.accountParams("teacher", "locked", " lan "), { sort: "-createdAt", role: "teacher", status: "locked", q: "lan" });
   assert.equal(A.accountParams("all", "all", "x".repeat(150)).q.length, 100);
 });
 
@@ -261,7 +261,7 @@ test("typing: one search, 300 ms after the last letter", async () => {
   }
   assert.equal(calls.length, 0);
   await view.wait(320);
-  assert.deepEqual(calls.map((c) => c.params), [{ sort: "createdAt", q: "lan", page: 1, limit: 50 }]);
+  assert.deepEqual(calls.map((c) => c.params), [{ sort: "-createdAt", q: "lan", page: 1, limit: 50 }]);
   assert.deepEqual(view.result.items.map((u) => u._id), ["u900"]);
   await view.close();
 });
@@ -275,8 +275,8 @@ test("role and status change at once and start again from page 1; the numbers fo
   assert.equal(view.result.items.length, 100);
   calls = [];
   await view.render({ role: "teacher", status: "all", search: "" });
-  assert.deepEqual(listCalls().map((c) => c.params), [{ sort: "createdAt", role: "teacher", page: 1, limit: 50 }]);
-  assert.deepEqual(view.result.items.map((u) => u._id), ["u900", "u901"]);
+  assert.deepEqual(listCalls().map((c) => c.params), [{ sort: "-createdAt", role: "teacher", page: 1, limit: 50 }]);
+  assert.deepEqual(view.result.items.map((u) => u._id), ["u901", "u900"]);
   assert.deepEqual(view.result.statuses, { active: 1, locked: 1, pending: 0, all: 2 });
   assert.equal(view.result.total, 122);
   await view.render({ role: "teacher", status: "locked", search: "" });
@@ -301,7 +301,7 @@ test("after a change (lock, new account): list and numbers again, same filter", 
   const view = await mount(useAccounts, { role: "all", status: "active", search: "" });
   db["/users"][0].status = "locked";
   await view.run((r) => r.reload());
-  assert.deepEqual(view.result.items.map((u) => u._id), ["u2", "u3"]);
+  assert.deepEqual(view.result.items.map((u) => u._id), ["u3", "u2"]);
   assert.deepEqual(view.result.statuses, { active: 2, locked: 1, pending: 0, all: 3 });
   await view.close();
 });
@@ -318,7 +318,7 @@ test("screen closed before the answer: nothing is written", async () => {
   assert.equal(view.renders, renders);
 });
 
-const useClasses = (p) => C.useAdminClassList(p.enabled, p.filter);
+const useClasses = (p) => C.useAdminClassList(p.enabled, p.filter, p.search || "");
 
 test("classes: \"Đã kết thúc\" shows ended then paused classes, with no gap and no repeat", async () => {
   db["/classes"] = [
@@ -334,6 +334,7 @@ test("classes: \"Đã kết thúc\" shows ended then paused classes, with no gap
   assert.equal(ids.length, 125);
   assert.equal(new Set(ids).size, 125);
   assert.ok(view.result.items.every((c) => !c.isActive));
+  assert.deepEqual([ids[0], ids[69], ids[70], ids[124]], ["c170", "c101", "c355", "c301"]); // newest first in each group
   const asked = listCalls().length;
   await view.run((r) => r.loadMore());
   assert.equal(listCalls().length, asked);
@@ -344,6 +345,40 @@ test("classes: no ended class yet, the paused ones still show at once", async ()
   db["/classes"] = [cls(1), cls(2, { status: "inactive" })];
   const view = await mount(useClasses, { enabled: true, filter: "inactive" });
   assert.deepEqual(view.result.items.map((c) => c._id), ["c2"]);
+  await view.close();
+});
+
+test("a class just created is the first of the list", async () => {
+  db["/classes"] = many(60, cls);
+  const view = await mount(useClasses, { enabled: true, filter: "all" });
+  db["/classes"].push(cls(999));
+  await view.run((r) => r.reload());
+  assert.equal(view.result.items[0]._id, "c999");
+  assert.equal(view.result.counts.all, 61);
+  await view.close();
+});
+
+test("classes: one search 300 ms after the last letter, in both groups; the three numbers do not change", async () => {
+  db["/classes"] = [
+    cls(1, { name: "Toán A" }), cls(2), cls(3, { name: "Toán B", status: "completed" }),
+    cls(4, { name: "Toán C", status: "inactive" }), cls(5, { status: "completed" }),
+  ];
+  const view = await mount(useClasses, { enabled: true, filter: "inactive" });
+  const { counts } = view.result;
+  assert.deepEqual(counts, { all: 5, active: 2, inactive: 3 });
+  calls = [];
+  for (const search of ["t", "to", "toán"]) {
+    await view.render({ enabled: true, filter: "inactive", search });
+    await view.wait(60);
+  }
+  assert.equal(calls.length, 0);
+  await view.wait(320);
+  assert.deepEqual(calls.map((c) => c.params), [
+    { sort: "-createdAt", status: "completed", q: "toán", page: 1, limit: 50 },
+    { sort: "-createdAt", status: "inactive", q: "toán", page: 1, limit: 50 },
+  ]);
+  assert.deepEqual(view.result.items.map((c) => c._id), ["c3", "c4"]);
+  assert.deepEqual(view.result.counts, counts);
   await view.close();
 });
 
@@ -390,7 +425,8 @@ test("screens: no search or status filter left on the loaded part only", () => {
   assert.doesNotMatch(accounts, /api\.get\(|\.items\.filter|fetchUsers/);
   assert.match(accounts, /onEndReached=\{accounts\.loadMore\}/);
   const classes = read("app/(tabs)/classes.tsx");
-  assert.match(classes, /useAdminClassList\(isAdmin, activeFilter\)/);
+  assert.match(classes, /useAdminClassList\(isAdmin, activeFilter, searchQuery\)/);
+  assert.match(classes, /\{isAdmin && \(\s*<SearchBar/); // the other roles have few classes
   assert.doesNotMatch(classes, /studentIds\?\.length/);
 });
 

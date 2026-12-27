@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { Class, normalizeClass } from "@/lib/stores/classes-store";
-import { ListParams, totalOf } from "@/lib/paging/page-list";
-import { usePagedList } from "@/lib/paging/use-paged-list";
+import { ListParams, SEARCH_WAIT_MS, searchParam, totalOf } from "@/lib/paging/page-list";
+import { useDebounced, usePagedList } from "@/lib/paging/use-paged-list";
 
 /**
  * Class list of an admin, 50 at a time (GET /classes?page=…). Teachers,
@@ -11,14 +11,14 @@ import { usePagedList } from "@/lib/paging/use-paged-list";
 export type ClassFilter = "all" | "active" | "inactive";
 
 const LIST_FAILED = "Không thể tải danh sách lớp học";
-/** Same order as before paging: the oldest class first. */
-const SORT = { sort: "createdAt" };
+/** Newest first: a class just created is on the first page. */
+const SORT = { sort: "-createdAt" };
 
 /**
  * "Đã kết thúc" is every class that is not active, but the server takes one
  * status per request: the ended classes come first, then the paused ones.
  */
-export const CLASS_PARTS: Record<ClassFilter, ListParams[]> = {
+const CLASS_PARTS: Record<ClassFilter, ListParams[]> = {
   all: [SORT],
   active: [{ ...SORT, status: "active" }],
   inactive: [
@@ -26,6 +26,10 @@ export const CLASS_PARTS: Record<ClassFilter, ListParams[]> = {
     { ...SORT, status: "inactive" },
   ],
 };
+
+/** Search: class, teacher or branch name, on the server. */
+export const classParts = (filter: ClassFilter, search: string): ListParams[] =>
+  CLASS_PARTS[filter].map((part) => ({ ...part, ...searchParam(search) }));
 
 const getClasses = async (params: Record<string, string | number>) => {
   const { data } = await api.get("/classes", { params });
@@ -42,7 +46,7 @@ export type ClassCounts = Partial<Record<ClassFilter, number>>;
 const countClasses = async (params: ListParams) =>
   totalOf(await getClasses({ ...params, page: 1, limit: 1 }).catch(() => null));
 
-/** Numbers of the three tabs; a missing one is shown as "—". */
+/** Numbers of the three tabs, whatever is searched; a missing one is shown as "—". */
 export async function countByFilter(): Promise<ClassCounts> {
   const [all, active] = await Promise.all([countClasses({}), countClasses({ status: "active" })]);
   return {
@@ -52,8 +56,9 @@ export async function countByFilter(): Promise<ClassCounts> {
   };
 }
 
-export function useAdminClassList(enabled: boolean, filter: ClassFilter) {
-  const list = usePagedList<Class>(getClasses, enabled ? CLASS_PARTS[filter] : null, LIST_FAILED);
+export function useAdminClassList(enabled: boolean, filter: ClassFilter, search: string) {
+  const settled = useDebounced(search, SEARCH_WAIT_MS);
+  const list = usePagedList<Class>(getClasses, enabled ? classParts(filter, settled) : null, LIST_FAILED);
   const [counts, setCounts] = useState<ClassCounts>({});
   const run = useRef(0);
 

@@ -43,6 +43,7 @@ import {
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
 import LoadMoreFooter from "@/components/LoadMoreFooter";
+import SearchBar from "@/components/SearchBar";
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
@@ -92,6 +93,7 @@ export default function ClassesScreen() {
   const { users, fetchUsers } = useUsersStore();
   const { user } = useAuthStore();
   const [activeFilter, setActiveFilter] = useState<ClassFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
   const [isDetailVisible, setIsDetailVisible] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -146,7 +148,7 @@ export default function ClassesScreen() {
   const isParent = user?.role === "parent";
   const teachers = users.filter((u) => u.role === "teacher");
   // Admin: loaded page by page. Other roles: the full list of the store.
-  const adminList = useAdminClassList(isAdmin, activeFilter);
+  const adminList = useAdminClassList(isAdmin, activeFilter, searchQuery);
 
   // Multi-child support for parent
   const { children, selectedChild, fetchChildren } = useChildrenStore();
@@ -544,6 +546,14 @@ export default function ClassesScreen() {
       {/* Child Selector for Parent */}
       {isParent && <ChildSelector />}
 
+      {isAdmin && (
+        <SearchBar
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Tìm theo tên lớp, giáo viên, cơ sở..."
+        />
+      )}
+
       {/* Filter Tabs */}
       <View style={styles.filterContainer}>
         <ScrollView
@@ -616,9 +626,13 @@ export default function ClassesScreen() {
             >
               <Ionicons name="school-outline" size={48} color="#9CA3AF" />
             </LinearGradient>
-            <Text style={styles.emptyTitle}>Chưa có lớp học</Text>
+            <Text style={styles.emptyTitle}>
+              {searchQuery.trim() ? "Không tìm thấy lớp học" : "Chưa có lớp học"}
+            </Text>
             <Text style={styles.emptyText}>
-              Bạn chưa được phân công vào lớp học nào
+              {searchQuery.trim()
+                ? "Thử tìm với từ khóa khác"
+                : "Bạn chưa được phân công vào lớp học nào"}
             </Text>
           </View>
         }

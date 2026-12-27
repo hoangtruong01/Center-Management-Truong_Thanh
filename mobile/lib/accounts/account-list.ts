@@ -18,9 +18,9 @@ const LIST_FAILED = "Không thể tải danh sách người dùng";
 
 const roleParam = (role: RoleFilter): ListParams => (role === "all" ? {} : { role });
 
-/** Same order as before paging: the oldest account first. */
+/** Newest first: an account just created is on the first page. */
 export const accountParams = (role: RoleFilter, status: StatusFilter, search: string): ListParams => ({
-  sort: "createdAt",
+  sort: "-createdAt",
   ...roleParam(role),
   ...(status === "all" ? {} : { status }),
   ...searchParam(search),
