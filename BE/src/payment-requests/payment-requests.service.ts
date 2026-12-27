@@ -24,6 +24,9 @@ import {
   MAX_PAYMENT_AMOUNT,
   MIN_PAYMENT_AMOUNT,
 } from './dto/create-class-payment-request.dto';
+import { ListClassPaymentRequestsDto } from './dto/list-class-payment-requests.dto';
+import { Page, paginate } from '../common/pagination/page-query';
+import { searchIn } from '../common/pagination/search';
 import { vnMonthKey } from '../utils/vn-time';
 import {
   isOverdueDebt,
@@ -337,10 +340,7 @@ export class PaymentRequestsService {
     return { classRequest, studentCount: studentRequests.length };
   }
 
-  async getClassPaymentRequests(
-    classId?: string,
-    includeCancelled = false,
-  ): Promise<ClassPaymentRequest[]> {
+  private classRequestQuery(classId?: string, includeCancelled = false) {
     const statuses = [
       ClassPaymentRequestStatus.ACTIVE,
       ClassPaymentRequestStatus.PENDING_EXCEPTION,
@@ -350,14 +350,37 @@ export class PaymentRequestsService {
     if (classId) {
       query.classId = new Types.ObjectId(classId);
     }
-    const requests = await this.classRequestModel
+    return this.classRequestModel
       .find(query)
-      .sort({ createdAt: -1 })
       .populate('classId', 'name subject')
       .populate('createdBy', 'name email')
       .populate('cancelledBy', 'name');
+  }
+
+  async getClassPaymentRequests(
+    classId?: string,
+    includeCancelled = false,
+  ): Promise<ClassPaymentRequest[]> {
+    const requests = await this.classRequestQuery(
+      classId,
+      includeCancelled,
+    ).sort({ createdAt: -1 });
     await this.applyLiveOverdue(requests);
     return requests;
+  }
+
+  async getClassPaymentRequestPage(
+    query: ListClassPaymentRequestsDto,
+  ): Promise<Page<ClassPaymentRequest>> {
+    const page = await paginate(
+      this.classRequestQuery(
+        query.classId,
+        query.includeCancelled === 'true',
+      ).and([searchIn(query.q, ['title', 'className', 'classSubject'])]),
+      query,
+    );
+    await this.applyLiveOverdue(page.items);
+    return page;
   }
 
   /** FIN-12: thay số nợ quá hạn đã lưu bằng số tính lúc đọc (chỉ trong bộ nhớ, không ghi DB). */

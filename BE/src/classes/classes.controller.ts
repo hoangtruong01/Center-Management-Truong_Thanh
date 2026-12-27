@@ -20,6 +20,8 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
 import { CurrentActor, type Actor } from '../common/authz';
 import { AddStudentDto, AddStudentsDto } from './dto/enroll-students.dto';
+import { ListClassesDto } from './dto/list-classes.dto';
+import { PagedQuery } from '../common/pagination/page-query';
 
 // Đọc: kiểm theo bản ghi trong ClassesService (SEC-04). Ghi: chỉ admin.
 @ApiTags('Classes')
@@ -39,20 +41,17 @@ export class ClassesController {
   @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Student, UserRole.Parent)
   findAll(
     @CurrentActor() actor: Actor,
+    @PagedQuery(ListClassesDto) paged: ListClassesDto | undefined,
     @Query('studentId') studentId?: string,
     @Query('includeArchived') includeArchived?: string,
     @Query('archivedOnly') archivedOnly?: string,
   ) {
-    const archive = { includeArchived, archivedOnly };
-    // Có studentId (vd. phụ huynh xem lớp của con): người gọi phải xem được học sinh đó
-    if (studentId) {
-      return this.classesService.findByStudentForActor(
-        actor,
-        studentId,
-        archive,
-      );
-    }
-    return this.classesService.findAllForActor(actor, archive);
+    if (paged) return this.classesService.findPageForActor(actor, paged);
+    return this.classesService.findForActor(actor, {
+      studentId,
+      includeArchived,
+      archivedOnly,
+    });
   }
 
   @Get(':id')

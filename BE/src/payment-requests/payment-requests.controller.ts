@@ -15,6 +15,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { PaymentRequestsService } from './payment-requests.service';
 import { CreateClassPaymentRequestDto } from './dto/create-class-payment-request.dto';
 import { RejectExceptionDto } from './dto/reject-exception.dto';
+import { ListClassPaymentRequestsDto } from './dto/list-class-payment-requests.dto';
+import { PagedQuery } from '../common/pagination/page-query';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -47,10 +49,13 @@ export class PaymentRequestsController {
   @Get('class')
   @Roles(UserRole.Admin)
   async getClassPaymentRequests(
+    @PagedQuery(ListClassPaymentRequestsDto)
+    paged: ListClassPaymentRequestsDto | undefined,
     @Query('classId') classId?: string,
     // FIN-01.WEB: "true" thì trả cả khoản đã huỷ (kèm người huỷ, lý do). Mặc định như cũ.
     @Query('includeCancelled') includeCancelled?: string,
   ) {
+    if (paged) return this.service.getClassPaymentRequestPage(paged);
     return this.service.getClassPaymentRequests(
       classId,
       includeCancelled === 'true',

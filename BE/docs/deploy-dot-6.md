@@ -2,15 +2,42 @@
 
 > Trạng thái: **chưa deploy**. Chủ dự án cho phép riêng thì mới deploy.
 >
-> Task trong đợt (BE): PLT-07 (chỉ `GET /health`). Làm sau khi xong [Đợt 5](deploy-dot-5.md).
+> Task trong đợt (BE): PLT-07 (chỉ `GET /health`), CLS-08 (danh sách lớn chia trang). Làm sau khi xong [Đợt 5](deploy-dot-5.md).
 
 Không có biến môi trường mới. `RENDER_GIT_COMMIT` do Render tự đặt.
 
-## 1. Sau khi deploy — kiểm tra nhanh
+## 1. Trước khi deploy
+
+```bash
+npm run build
+npm run db:indexes -- --check
+npm run db:indexes
+```
+
+Index mới, cho danh sách tải theo trang và lọc theo giáo viên, cơ sở:
+
+- `users`: `{ role, branchId }`
+- `classes`: `{ teacherId }` và `{ branchId, status }`
+- `sessions`: `{ teacherId, startTime }`
+
+Không có unique index nên không cần gộp dữ liệu trước. Thiếu các index này thì backend vẫn chạy đúng, chỉ chậm hơn. Chưa chạy `db:indexes` cho Đợt 3, 4, 5 thì làm theo thứ tự ghi ở đầu [Đợt 5](deploy-dot-5.md); lần chạy đó tạo luôn index của Đợt 6.
+
+## 2. Deploy
+
+Backend trước, web và mobile sau. Bản web và mobile đang chạy vẫn dùng được với backend mới.
+
+**Chỉ phát hành bản web, app gọi danh sách theo trang khi `/health` đã trả đúng commit có CLS-08.** Backend cũ bỏ qua `page` và trả về cả danh sách, nên bản mới sẽ đọc sai.
+
+## 3. Sau khi deploy — kiểm tra nhanh
 
 - [ ] Mở `<địa chỉ API>/health`: trả `{"status":"ok","commit":"<7 ký tự>"}`. `commit` phải trùng commit mới nhất trên `main`. Chỉ phát hành app sau khi đã trùng.
+- [ ] Mở `<địa chỉ API>/branches?page=1&limit=1`: trả `{"items":[...],"total":...,"page":1,"limit":1}`. Mở `<địa chỉ API>/branches`: vẫn trả danh sách như cũ.
+- [ ] Trên web và app đang dùng: danh sách tài khoản, lớp, lịch học, sự cố, học phí vẫn hiện đủ.
 
 ## Ghi chú nội bộ (cho dev)
 
+- Bảy danh sách có thêm cách gọi theo trang (`?page&limit&q&sort`): `/users`, `/classes`, `/sessions`, `/branches`, `/incidents`, `/payments/my`, `/payment-requests/class`. Không gửi `page` thì trả như trước, thêm header `X-Deprecated-Unpaged: true`. Khi mọi client đã gửi `page` mới bỏ cách gọi cũ.
+- `/sessions` có `page`: admin xem cả trung tâm mà không gửi `from`, `to` thì chỉ nhận 30 ngày kể từ hôm nay.
+- Quay về bản backend cũ: không cần dọn gì trên database, nhưng bản web, app đã gọi theo trang sẽ không đọc được danh sách.
 - `GET /health` công khai. Database không trả lời trong 2 giây thì trả 503 `{"status":"unavailable","commit":...}`.
 - Muốn đặt `/health` làm Health Check Path trên Render thì cân nhắc trước: khi database mất kết nối, Render sẽ coi backend là hỏng và khởi động lại liên tục, dù khởi động lại không sửa được database.

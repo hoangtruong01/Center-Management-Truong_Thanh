@@ -21,6 +21,8 @@ import {
 } from './dto/schedule-query.dto';
 import { CancelAndMakeupSessionDto } from './dto/cancel-and-makeup-session.dto';
 import { SkipOccurrenceDto } from './dto/skip-occurrence.dto';
+import { ListSessionsDto } from './dto/list-sessions.dto';
+import { PagedQuery } from '../common/pagination/page-query';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -174,11 +176,13 @@ export class SessionsController {
   @Roles(...ALL_ROLES)
   find(
     @CurrentActor() actor: Actor,
+    @PagedQuery(ListSessionsDto) paged: ListSessionsDto | undefined,
     @Query('classId') classId?: string,
     @Query('studentId') studentId?: string,
     @Query('includeArchived') includeArchived?: string,
     @Query('archivedOnly') archivedOnly?: string,
   ) {
+    if (paged) return this.sessionsService.findPageForActor(actor, paged);
     return this.sessionsService.findForActor(actor, {
       classId,
       studentId,

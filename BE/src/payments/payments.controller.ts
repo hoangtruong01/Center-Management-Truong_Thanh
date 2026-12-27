@@ -24,6 +24,8 @@ import {
   CancelCashPaymentDto,
   AdminPaymentsQueryDto,
 } from './dto/payment.dto';
+import { ListMyPaymentsDto } from './dto/list-my-payments.dto';
+import { PagedQuery } from '../common/pagination/page-query';
 import type { PayosWebhook } from './gateways/payos.gateway';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -198,7 +200,17 @@ export class PaymentsController {
   @Get('my')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.Student, UserRole.Parent)
-  async getMyPayments(@Request() req) {
+  async getMyPayments(
+    @Request() req,
+    @PagedQuery(ListMyPaymentsDto) paged: ListMyPaymentsDto | undefined,
+  ) {
+    if (paged) {
+      return this.paymentsService.findPageByUser(
+        req.user._id,
+        req.user.role,
+        paged,
+      );
+    }
     return this.paymentsService.findByUser(req.user._id, req.user.role);
   }
 

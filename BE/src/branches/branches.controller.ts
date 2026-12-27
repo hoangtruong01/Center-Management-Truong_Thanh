@@ -12,6 +12,8 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { BranchesService } from './branches.service';
 import { CreateBranchDto } from './dto/create-branch.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
+import { ListBranchesDto } from './dto/list-branches.dto';
+import { PagedQuery } from '../common/pagination/page-query';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -32,7 +34,8 @@ export class BranchesController {
 
   // Public endpoint - no auth required for listing branches
   @Get()
-  findAll() {
+  findAll(@PagedQuery(ListBranchesDto) paged: ListBranchesDto | undefined) {
+    if (paged) return this.branchesService.findPage(paged);
     return this.branchesService.findAll();
   }
 

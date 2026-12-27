@@ -22,6 +22,9 @@ import { UserCodeField, UserCodesService } from './user-codes.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
+import { ListUsersDto } from './dto/list-users.dto';
+import { Page, paginate } from '../common/pagination/page-query';
+import { searchIn } from '../common/pagination/search';
 import { UserRole } from '../common/enums/role.enum';
 import { UserStatus } from '../common/enums/user-status.enum';
 import { SUBJECT_LIST } from '../common/enums/subject.enum';
@@ -165,7 +168,7 @@ export class UsersService {
     }
   }
 
-  findAll(filters?: FindAllFilters): Promise<User[]> {
+  private listFilter(filters?: FindAllFilters): FilterQuery<UserDocument> {
     const query: any = archiveFilter(filters);
 
     if (filters?.role) {
@@ -182,7 +185,41 @@ export class UsersService {
       query.subjects = { $in: [filters.subject] };
     }
 
-    return this.userModel.find(query).select('-passwordHash').exec();
+    return query;
+  }
+
+  findAll(filters?: FindAllFilters): Promise<User[]> {
+    return this.userModel
+      .find(this.listFilter(filters))
+      .select('-passwordHash')
+      .exec();
+  }
+
+  findPage(query: ListUsersDto): Promise<Page<UserDocument>> {
+    const { hasScholarship, scholarshipType } = query;
+    return paginate(
+      this.userModel
+        .find(this.listFilter(query))
+        .and([
+          hasScholarship
+            ? {
+                hasScholarship:
+                  hasScholarship === 'true' ? true : { $ne: true },
+              }
+            : {},
+          scholarshipType ? { scholarshipType } : {},
+          searchIn(query.q, [
+            'name',
+            'email',
+            'phone',
+            'studentCode',
+            'teacherCode',
+            'parentCode',
+          ]),
+        ])
+        .select('-passwordHash'),
+      query,
+    );
   }
 
   async findById(id: string): Promise<User> {

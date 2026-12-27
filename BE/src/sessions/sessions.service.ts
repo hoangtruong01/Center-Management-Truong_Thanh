@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { NotificationsService } from '../notifications/notifications.service';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { FilterQuery, Model, Types } from 'mongoose';
 import {
   MoveRequest,
   Session,
@@ -64,6 +64,10 @@ import {
   teacherConflictError,
 } from './teacher-conflicts';
 import { SkipOccurrenceDto } from './dto/skip-occurrence.dto';
+import { ListSessionsDto } from './dto/list-sessions.dto';
+import { Page, emptyPage, paginate } from '../common/pagination/page-query';
+import { searchIn, searchPattern } from '../common/pagination/search';
+import { vnDateRangeFilter } from '../common/vn-date-range';
 import { isDuplicateKeyError } from '../utils/mongo-errors';
 import { assertTeacherAccount } from '../users/teacher-account';
 import {
@@ -96,6 +100,14 @@ import {
   vnDayOfWeek,
   vnTimeKey,
 } from '../utils/vn-time';
+
+/** Số ngày khi admin xem buổi cả trung tâm theo trang mà không gửi đủ khoảng ngày. */
+const DEFAULT_RANGE_DAYS = 30;
+
+type SessionListQuery = {
+  classId?: string;
+  studentId?: string;
+} & ArchiveListQuery;
 
 const DUPLICATE_SLOT_MESSAGE =
   'Lớp đã có buổi học thường vào đúng ngày giờ này. Hãy sửa buổi có sẵn hoặc chọn giờ khác.';
@@ -1066,10 +1078,11 @@ export class SessionsService {
    * - Không tham số: admin tất cả; GV lớp mình + buổi được gán dạy thay;
    *   HS lớp mình học; PH lớp của các con.
    */
-  async findForActor(
+  /** Các buổi người gọi được xem, dùng chung cho cả hai cách gọi; `null` = không có buổi nào. */
+  private async visibleFilter(
     actor: Actor,
-    query: { classId?: string; studentId?: string } & ArchiveListQuery,
-  ) {
+    query: SessionListQuery,
+  ): Promise<FilterQuery<SessionDocument> | null> {
     const archived = archiveFilter(
       this.authz.isAdmin(actor) ? query : undefined,
     );
@@ -1078,43 +1091,84 @@ export class SessionsService {
       if (!(await this.canViewSession(actor, { classId: query.classId }))) {
         this.notFound();
       }
-      return this.model
-        .find({ classId: new Types.ObjectId(query.classId), ...archived })
-        .sort({ startTime: 1 })
-        .exec();
+      return { classId: new Types.ObjectId(query.classId), ...archived };
     }
 
     if (query.studentId) {
       const classIds = await this.studentClassIdsFor(actor, query.studentId);
-      if (classIds.length === 0) return [];
-      return this.model
-        .find({ classId: { $in: this.toObjectIds(classIds) }, ...archived })
-        .sort({ startTime: 1 })
-        .exec();
+      if (classIds.length === 0) return null;
+      return { classId: { $in: this.toObjectIds(classIds) }, ...archived };
     }
 
-    if (this.authz.isAdmin(actor)) {
-      return this.model.find(archived).sort({ startTime: 1 }).exec();
-    }
+    if (this.authz.isAdmin(actor)) return archived;
     if (actor.role === UserRole.Teacher) {
       const taught = await this.authz.getTaughtClassIds(actor);
-      return this.model
-        .find({
-          $or: [
-            { classId: { $in: this.toObjectIds(taught) } },
-            { teacherId: new Types.ObjectId(actor.id) },
-          ],
-          ...archived,
-        })
-        .sort({ startTime: 1 })
-        .exec();
+      return {
+        $or: [
+          { classId: { $in: this.toObjectIds(taught) } },
+          { teacherId: new Types.ObjectId(actor.id) },
+        ],
+        ...archived,
+      };
     }
     const classIds = await this.viewerClassIds(actor);
-    if (classIds.size === 0) return [];
-    return this.model
-      .find({ classId: { $in: this.toObjectIds(classIds) }, ...archived })
-      .sort({ startTime: 1 })
-      .exec();
+    if (classIds.size === 0) return null;
+    return { classId: { $in: this.toObjectIds(classIds) }, ...archived };
+  }
+
+  async findForActor(
+    actor: Actor,
+    query: SessionListQuery,
+  ): Promise<SessionDocument[]> {
+    const visible = await this.visibleFilter(actor, query);
+    if (!visible) return [];
+    return this.model.find(visible).sort({ startTime: 1 }).exec();
+  }
+
+  async findPageForActor(
+    actor: Actor,
+    query: ListSessionsDto,
+  ): Promise<Page<SessionDocument>> {
+    const startTime = this.pageRange(actor, query);
+    const visible = await this.visibleFilter(actor, query);
+    if (!visible) return emptyPage(query);
+    const name = searchPattern(query.q);
+    return paginate(
+      this.model.find(visible).and([
+        Object.keys(startTime).length > 0 ? { startTime } : {},
+        name
+          ? {
+              $or: [
+                searchIn(query.q, ['title', 'subject', 'room']),
+                {
+                  classId: {
+                    $in: await this.classModel.distinct('_id', { name }).exec(),
+                  },
+                },
+              ],
+            }
+          : {},
+      ]),
+      query,
+    );
+  }
+
+  /**
+   * Admin xem buổi của cả trung tâm luôn có khoảng ngày: thiếu cả hai đầu thì 30 ngày kể từ
+   * hôm nay, thiếu một đầu thì đủ 30 ngày tính từ đầu kia. Còn lại chỉ lọc theo ngày đã gửi.
+   */
+  private pageRange(actor: Actor, { from, to, ...query }: ListSessionsDto) {
+    const given = vnDateRangeFilter({ from, to });
+    const wholeCenter =
+      this.authz.isAdmin(actor) && !query.classId && !query.studentId;
+    if (!wholeCenter || (from && to)) return given;
+    const span = DEFAULT_RANGE_DAYS - 1;
+    const first =
+      from ?? (to ? addDaysToDateKey(to, -span) : vnDateKey(new Date()));
+    return vnDateRangeFilter({
+      from: first,
+      to: to ?? addDaysToDateKey(first, span),
+    });
   }
 
   /**

@@ -162,6 +162,9 @@ export class User {
 
 export const UserSchema = SchemaFactory.createForClass(User);
 
+// Danh sách tài khoản theo vai trò và cơ sở (CLS-08).
+UserSchema.index({ role: 1, branchId: 1 });
+
 // Tìm phụ huynh của học sinh (ACC-01).
 UserSchema.index(
   { childrenIds: 1 },
