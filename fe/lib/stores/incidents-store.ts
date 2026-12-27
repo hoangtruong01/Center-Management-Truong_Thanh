@@ -62,10 +62,11 @@ export interface IncidentStatistics {
 }
 
 interface IncidentsState {
-  incidents: Incident[];
   myIncidents: Incident[];
   selectedIncident: Incident | null;
   statistics: IncidentStatistics | null;
+  /** Tăng mỗi khi một sự cố vừa sửa hoặc xoá, để danh sách đang mở tải lại. */
+  version: number;
   isLoading: boolean;
   error: string | null;
 }
@@ -83,11 +84,6 @@ interface UpdateIncidentData {
 }
 
 interface IncidentsActions {
-  fetchIncidents: (filters?: {
-    status?: IncidentStatus;
-    type?: string;
-    reporterId?: string;
-  }) => Promise<void>;
   fetchMyIncidents: () => Promise<void>;
   fetchIncidentById: (id: string) => Promise<Incident>;
   createIncident: (data: CreateIncidentData) => Promise<Incident>;
@@ -140,34 +136,14 @@ const normalizeIncident = (incident: any): Incident => ({
 export const useIncidentsStore = create<IncidentsState & IncidentsActions>(
   (set, get) => ({
     // State
-    incidents: [],
     myIncidents: [],
     selectedIncident: null,
     statistics: null,
+    version: 0,
     isLoading: false,
     error: null,
 
     // Actions
-    fetchIncidents: async (filters) => {
-      set({ isLoading: true, error: null });
-      try {
-        const response = await api.get("/incidents", { params: filters });
-        const incidents = Array.isArray(response.data)
-          ? response.data
-          : response.data.incidents || [];
-
-        set({
-          incidents: incidents.map(normalizeIncident),
-          isLoading: false,
-        });
-      } catch (error: any) {
-        const message =
-          error.response?.data?.message || "Lỗi khi tải danh sách sự cố";
-        set({ isLoading: false, error: message });
-        throw new Error(message);
-      }
-    },
-
     fetchMyIncidents: async () => {
       set({ isLoading: true, error: null });
       try {
@@ -230,9 +206,7 @@ export const useIncidentsStore = create<IncidentsState & IncidentsActions>(
         const updatedIncident = normalizeIncident(response.data);
 
         set((state) => ({
-          incidents: state.incidents.map((i) =>
-            i._id === id ? updatedIncident : i
-          ),
+          version: state.version + 1,
           selectedIncident:
             state.selectedIncident?._id === id
               ? updatedIncident
@@ -255,7 +229,7 @@ export const useIncidentsStore = create<IncidentsState & IncidentsActions>(
         await api.delete(`/incidents/${id}`);
 
         set((state) => ({
-          incidents: state.incidents.filter((i) => i._id !== id),
+          version: state.version + 1,
           selectedIncident:
             state.selectedIncident?._id === id ? null : state.selectedIncident,
           isLoading: false,

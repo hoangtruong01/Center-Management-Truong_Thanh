@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import PagedList from "@/components/paged-list";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -13,20 +14,32 @@ import {
   INCIDENT_PLATFORM_LABELS,
   type Incident,
   type IncidentStatus,
+  type IncidentType,
 } from "@/lib/stores/incidents-store";
 import { logError } from "@/lib/log";
 import { notify } from "@/lib/notify";
+import {
+  MAX_SEARCH,
+  setUrlFilter,
+  useUrlFilter,
+  useUrlPage,
+  useUrlSearch,
+} from "@/lib/paging/url-query";
+import { usePagedList } from "@/lib/paging/use-paged-list";
 
 interface IncidentDetailModalProps {
   incident: Incident;
   onClose: () => void;
-  onUpdate: () => void;
 }
+
+const isStatus = (value: string): value is IncidentStatus =>
+  Object.hasOwn(INCIDENT_STATUS_LABELS, value);
+const isType = (value: string): value is IncidentType =>
+  Object.hasOwn(INCIDENT_TYPE_LABELS, value);
 
 function IncidentDetailModal({
   incident,
   onClose,
-  onUpdate,
 }: IncidentDetailModalProps) {
   const { updateIncident, isLoading } = useIncidentsStore();
   const [status, setStatus] = useState<IncidentStatus>(incident.status);
@@ -49,7 +62,6 @@ function IncidentDetailModal({
       // BE tự báo người đã báo sự cố khi đổi sang đang xử lý / đã giải quyết / từ chối
       // (kèm ghi chú; push trên màn hình khoá chỉ hiện câu chung). Web không tự gửi nữa.
       setSuccess("Cập nhật và gửi thông báo thành công!");
-      onUpdate();
       setTimeout(() => {
         setSuccess(null);
       }, 2000);
@@ -251,34 +263,26 @@ function IncidentDetailModal({
 }
 
 export default function IncidentsManager() {
-  const {
-    incidents,
-    statistics,
-    fetchIncidents,
-    fetchStatistics,
-    deleteIncident,
-    isLoading,
-  } = useIncidentsStore();
+  const { statistics, version, fetchStatistics, deleteIncident } = useIncidentsStore();
   const confirm = useConfirm();
 
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(
     null,
   );
-  const [filterStatus, setFilterStatus] = useState<IncidentStatus | "">("");
-  const [filterType, setFilterType] = useState<string>("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const { q, text: searchText, setText: setSearchText } = useUrlSearch();
+  const status = useUrlFilter("status", isStatus);
+  const type = useUrlFilter("type", isType);
+  const page = useUrlPage();
+  const list = usePagedList<Incident>("/incidents", { q, status, type, page }, version);
 
+  // Vừa sửa hoặc xoá thì các số đếm cũng đổi.
   useEffect(() => {
-    fetchIncidents();
-    fetchStatistics();
-  }, [fetchIncidents, fetchStatistics]);
+    fetchStatistics().catch(logError);
+  }, [fetchStatistics, version]);
 
   const handleRefresh = () => {
-    fetchIncidents({
-      status: filterStatus || undefined,
-      type: filterType || undefined,
-    });
-    fetchStatistics();
+    list.retry();
+    fetchStatistics().catch(logError);
   };
 
   const handleDelete = async ({ _id, type, reporterName }: Incident) => {
@@ -291,27 +295,11 @@ export default function IncidentsManager() {
     if (!confirmed) return;
     try {
       await deleteIncident(_id);
-      handleRefresh();
     } catch (err) {
       logError(err);
       notify.error(err instanceof Error ? err.message : "Không xóa được sự cố");
     }
   };
-
-  // Filter incidents
-  const filteredIncidents = incidents.filter((incident) => {
-    if (filterStatus && incident.status !== filterStatus) return false;
-    if (filterType && incident.type !== filterType) return false;
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      return (
-        incident.reporterName.toLowerCase().includes(query) ||
-        incident.reporterEmail.toLowerCase().includes(query) ||
-        incident.description.toLowerCase().includes(query)
-      );
-    }
-    return true;
-  });
 
   return (
     <div className="space-y-6">
@@ -357,15 +345,17 @@ export default function IncidentsManager() {
           <div className="flex-1">
             <Input
               placeholder="Tìm kiếm theo tên, email, mô tả..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Tìm kiếm theo tên, email, mô tả"
+              maxLength={MAX_SEARCH}
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
               className="rounded-xl border border-gray-200 px-4 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
           <select
             aria-label="Lọc theo trạng thái"
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value as IncidentStatus)}
+            value={status}
+            onChange={(e) => setUrlFilter({ status: e.target.value })}
             className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-45"
           >
             <option value="">Tất cả trạng thái</option>
@@ -376,8 +366,8 @@ export default function IncidentsManager() {
           </select>
           <select
             aria-label="Lọc theo loại sự cố"
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
+            value={type}
+            onChange={(e) => setUrlFilter({ type: e.target.value })}
             className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-45"
           >
             <option value="">Tất cả loại</option>
@@ -399,79 +389,77 @@ export default function IncidentsManager() {
       {/* Incidents List */}
       <Card className="p-4">
         <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
-          🐛 Danh sách sự cố ({filteredIncidents.length})
+          🐛 Danh sách sự cố{list.data && ` (${list.data.total.toLocaleString("vi-VN")})`}
         </h3>
 
-        {isLoading ? (
-          <div className="text-center py-8 text-gray-500">
-            <span className="animate-spin inline-block mr-2">⏳</span>
-            Đang tải...
-          </div>
-        ) : filteredIncidents.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            <span className="text-4xl block mb-2">✅</span>
-            <p>Không có sự cố nào</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {filteredIncidents.map((incident) => (
-              <div
-                key={incident._id}
-                className="border border-gray-200 rounded-xl p-4 hover:border-orange-200 hover:shadow-sm transition-all"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-2">
-                      <span
-                        className={`px-2 py-1 rounded-full text-xs font-medium ${INCIDENT_STATUS_COLORS[incident.status]
-                          }`}
-                      >
-                        {INCIDENT_STATUS_LABELS[incident.status]}
-                      </span>
-                      <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded-full">
-                        {INCIDENT_TYPE_LABELS[incident.type]}
-                      </span>
-                      <span className="text-xs text-gray-500">
-                        {INCIDENT_PLATFORM_LABELS[incident.platform]}
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-700 line-clamp-2 mb-2">
-                      {incident.description}
-                    </p>
-                    <div className="flex items-center gap-4 text-xs text-gray-500">
-                      <span>👤 {incident.reporterName}</span>
-                      <span>📧 {incident.reporterEmail}</span>
-                      <span>
-                        🕐{" "}
-                        {new Date(incident.createdAt).toLocaleDateString(
-                          "vi-VN",
-                        )}
-                      </span>
-                    </div>
+        <PagedList
+          list={list}
+          page={page}
+          empty={
+            <>
+              <span className="text-4xl block mb-2">✅</span>
+              <p>Không có sự cố nào</p>
+            </>
+          }
+        >
+          {(incident) => (
+            <div
+              key={incident._id}
+              className="border border-gray-200 rounded-xl p-4 hover:border-orange-200 hover:shadow-sm transition-all"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 mb-2">
+                    <span
+                      className={`px-2 py-1 rounded-full text-xs font-medium ${INCIDENT_STATUS_COLORS[incident.status]
+                        }`}
+                    >
+                      {INCIDENT_STATUS_LABELS[incident.status]}
+                    </span>
+                    <span className="text-xs text-gray-600 bg-gray-100 px-2 py-1 rounded-full">
+                      {INCIDENT_TYPE_LABELS[incident.type]}
+                    </span>
+                    <span className="text-xs text-gray-500">
+                      {INCIDENT_PLATFORM_LABELS[incident.platform]}
+                    </span>
                   </div>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="rounded-lg"
-                      onClick={() => setSelectedIncident(incident)}
-                    >
-                      👁️ Xem
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="rounded-lg text-red-600 border-red-200 hover:bg-red-50"
-                      onClick={() => handleDelete(incident)}
-                    >
-                      🗑️
-                    </Button>
+                  <p className="text-sm text-gray-700 line-clamp-2 mb-2">
+                    {incident.description}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
+                    <span>👤 {incident.reporterName}</span>
+                    <span>📧 {incident.reporterEmail}</span>
+                    <span>
+                      🕐{" "}
+                      {new Date(incident.createdAt).toLocaleDateString(
+                        "vi-VN",
+                      )}
+                    </span>
                   </div>
                 </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-lg h-10 sm:h-auto"
+                    onClick={() => setSelectedIncident(incident)}
+                  >
+                    👁️ Xem
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-lg h-10 sm:h-auto text-red-600 border-red-200 hover:bg-red-50"
+                    aria-label="Xóa sự cố"
+                    onClick={() => handleDelete(incident)}
+                  >
+                    🗑️
+                  </Button>
+                </div>
               </div>
-            ))}
-          </div>
-        )}
+            </div>
+          )}
+        </PagedList>
       </Card>
 
       {/* Detail Modal */}
@@ -479,7 +467,6 @@ export default function IncidentsManager() {
         <IncidentDetailModal
           incident={selectedIncident}
           onClose={() => setSelectedIncident(null)}
-          onUpdate={handleRefresh}
         />
       )}
     </div>
