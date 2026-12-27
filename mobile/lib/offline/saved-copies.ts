@@ -25,6 +25,7 @@ const ROUTES: { re: RegExp; kind: CopyKind | null }[] = [
   { re: /^\/users\/parent\/[^/]+\/children$/, kind: null },
   { re: /^\/payment-requests\/(my|my\/all|my-children)$/, kind: "fees" },
   { re: /^\/grades\/student\/[^/]+$/, kind: "grades" },
+  { re: /^\/grades\/student\/[^/]+\/summary$/, kind: null },
 ];
 
 export interface CopyStorage {

@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useRef, useState, useMemo } from "react";
+import { useEffect, useCallback, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -8,7 +8,6 @@ import {
   RefreshControl,
   Dimensions,
   Animated,
-  ActivityIndicator,
   Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -28,12 +27,10 @@ import {
 } from "@/lib/stores";
 import { router } from "expo-router";
 import api from "@/lib/api";
-import {
-  gradingService,
-  StudentGradeRecord,
-  StudentRankInfo,
-} from "@/lib/services/grading.service";
+import { averageText, NO_GRADE } from "@/lib/grades/summary";
+import { useStudentGrades } from "@/lib/grades/use-student-grades";
 import ChildSelector from "@/components/ChildSelector";
+import LearningProgress from "@/components/home/LearningProgress";
 import PushPromptCard from "@/components/push/PushPromptCard";
 import {
   fetchAttendanceStreak,
@@ -54,7 +51,6 @@ import {
   countSessionsThisMonth,
   countTaughtSessions,
   formatRating,
-  formatScore,
   gradeBand,
 } from "@/lib/home/overview";
 import { monthRange } from "@/lib/schedule/week-marks";
@@ -229,8 +225,9 @@ const getOverviewCards = (
     pendingChildren?: number;
     pendingPaymentAmount: number;
     incidentsCount: number;
-    /** Out of 10, null when there are no grades yet */
-    averageScore: number | null;
+    /** Out of 10; null: no grades yet; undefined: loading or could not be loaded */
+    averageScore: number | null | undefined;
+    gradesFailed: boolean;
     studentCount: number;
     teacherCount: number;
     activeClassCount: number;
@@ -240,10 +237,12 @@ const getOverviewCards = (
   },
 ) => {
   const band = gradeBand(data.averageScore);
+  const noBandNote =
+    data.averageScore === null ? NO_GRADE : data.gradesFailed ? "Chưa tải được" : "Đang tải";
   const scoreCard = {
     label: "Điểm TB",
-    value: formatScore(data.averageScore),
-    note: band ? `Xếp loại ${band}` : "Chưa có điểm",
+    value: data.averageScore == null ? NO_VALUE : averageText(data.averageScore),
+    note: band ? `Xếp loại ${band}` : noBandNote,
     icon: "star" as const,
     colors: ["#F59E0B", "#D97706"],
   };
@@ -302,7 +301,7 @@ const getOverviewCards = (
       {
         label: "Xếp loại",
         value: band ?? NO_VALUE,
-        note: band ? "Theo điểm TB" : "Chưa có điểm",
+        note: band ? "Theo điểm TB" : noBandNote,
         icon: "trophy" as const,
         colors: ["#8B5CF6", "#7C3AED"],
       },
@@ -641,13 +640,9 @@ export default function HomeScreen() {
 
   const role = user?.role || "student";
 
-  // State for grades data
-  const [gradesData, setGradesData] = useState<StudentGradeRecord[]>([]);
-  const gradesRequestSeq = useRef(0);
-  const [gradesLoading, setGradesLoading] = useState(false);
-  const [classRankings, setClassRankings] = useState<
-    Record<string, StudentRankInfo>
-  >({});
+  // Average and rank: one answer of the server (LRN-02)
+  const studentGrades = useStudentGrades();
+  const loadGrades = studentGrades.load;
 
   // Real attendance streak (student: self, parent: selected child).
   // Hidden when it can't be loaded — never a made-up number.
@@ -687,123 +682,6 @@ export default function HomeScreen() {
     return null;
   }, [role, user?._id]);
 
-  // Fetch grades for student or parent's child
-  const fetchGrades = useCallback(
-    async (studentId?: string) => {
-      const targetId =
-        studentId || (role === "student" ? user?._id : selectedChild?._id);
-      if (!targetId) return;
-
-      // Only the latest request may update state (parent switching child fast)
-      const requestId = ++gradesRequestSeq.current;
-      const isStale = () => requestId !== gradesRequestSeq.current;
-
-      setGradesLoading(true);
-      try {
-        const data = await gradingService.getMyGrades(targetId);
-        if (isStale()) return;
-        setGradesData(data);
-
-        // Lấy xếp hạng cho từng lớp
-        const classIds = [
-          ...new Set(data.map((g) => g.classId?._id).filter(Boolean)),
-        ];
-        const rankings: Record<string, StudentRankInfo> = {};
-
-        for (const classId of classIds) {
-          try {
-            const rankInfo = await gradingService.getStudentRankInClass(
-              targetId,
-              classId as string,
-            );
-            rankings[classId as string] = rankInfo;
-          } catch (err) {
-            console.error(`Failed to fetch rank for class ${classId}`, err);
-          }
-        }
-        if (isStale()) return;
-        setClassRankings(rankings);
-      } catch (error) {
-        console.error("Error fetching grades:", error);
-      } finally {
-        if (!isStale()) setGradesLoading(false);
-      }
-    },
-    [role, user?._id, selectedChild?._id],
-  );
-
-  // Calculate average score from grades
-  const averageScore = useMemo(() => {
-    if (!gradesData.length) return 0;
-    let totalScore = 0;
-    let totalMax = 0;
-    gradesData.forEach((g) => {
-      totalScore += g.score;
-      totalMax += g.maxScore;
-    });
-    if (totalMax === 0) return 0;
-    return parseFloat(((totalScore / totalMax) * 10).toFixed(1));
-  }, [gradesData]);
-
-  // Process grades by subject
-  const gradesBySubject = useMemo(() => {
-    if (!gradesData.length) return [];
-
-    const groups: Record<
-      string,
-      { name: string; classId: string; grades: StudentGradeRecord[] }
-    > = {};
-    gradesData.forEach((g) => {
-      const key = g.classId?._id || "unknown";
-      const name = g.classId?.name || "Lớp học";
-      if (!groups[key]) {
-        groups[key] = { name, classId: key, grades: [] };
-      }
-      groups[key].grades.push(g);
-    });
-
-    return Object.values(groups).map((group) => {
-      let totalScore = 0;
-      let totalMax = 0;
-      group.grades.forEach((g) => {
-        totalScore += g.score;
-        totalMax += g.maxScore;
-      });
-      const avg =
-        totalMax > 0
-          ? parseFloat(((totalScore / totalMax) * 10).toFixed(1))
-          : 0;
-
-      // Lấy thông tin xếp hạng của lớp này
-      const rankInfo = classRankings[group.classId];
-
-      return {
-        name: group.name,
-        classId: group.classId,
-        average: avg,
-        count: group.grades.length,
-        rank: rankInfo?.rank || null,
-        totalStudents: rankInfo?.totalStudents || 0,
-      };
-    });
-  }, [gradesData, classRankings]);
-
-  // Tính tổng xếp hạng (lớp có rank tốt nhất)
-  const overallRanking = useMemo(() => {
-    const ranks = Object.values(classRankings).filter((r) => r.rank !== null);
-    if (ranks.length === 0) return null;
-
-    const bestRank = Math.min(...ranks.map((r) => r.rank!));
-    const totalStudentsOfBestRank =
-      ranks.find((r) => r.rank === bestRank)?.totalStudents || 0;
-
-    return {
-      bestRank,
-      totalStudents: totalStudentsOfBestRank,
-      classCount: ranks.length,
-    };
-  }, [classRankings]);
-
   // Teacher tile "Cảnh báo vắng" (limit 1: only total is used).
   const [absenceAlerts, setAbsenceAlerts] = useState<AbsenceAlertsTile>({
     available: true,
@@ -835,16 +713,16 @@ export default function HomeScreen() {
       const isCurrentChild = () =>
         useChildrenStore.getState().selectedChild?._id === childId;
       if (childId) {
-        if (isCurrentChild()) await fetchClasses(undefined, childId);
-        if (isCurrentChild()) await fetchGrades(childId); // Fetch grades for child
+        if (isCurrentChild()) {
+          await Promise.all([fetchClasses(undefined, childId), loadGrades(childId)]);
+        }
       } else {
         await fetchClasses();
       }
       await fetchChildrenRequests();
       await fetchMyIncidents();
     } else if (role === "student") {
-      await fetchClasses();
-      await fetchGrades(user?._id); // Fetch grades for student
+      await Promise.all([fetchClasses(), user?._id ? loadGrades(user._id) : undefined]);
       await fetchMyRequests();
       await fetchMyIncidents();
     } else if (role === "teacher") {
@@ -859,13 +737,13 @@ export default function HomeScreen() {
     } else {
       await fetchClasses();
     }
-  }, [role, fetchChildrenData, fetchGrades, user?._id, loadAbsenceAlerts]);
+  }, [role, fetchChildrenData, loadGrades, user?._id, loadAbsenceAlerts]);
 
   // Re-fetch data when selected child changes
   useEffect(() => {
     if (role === "parent" && selectedChild?._id) {
       fetchClasses(undefined, selectedChild._id);
-      fetchGrades(selectedChild._id);
+      loadGrades(selectedChild._id);
     }
   }, [selectedChild?._id]);
 
@@ -898,7 +776,8 @@ export default function HomeScreen() {
     pendingPaymentAmount,
     pendingChildren: paymentSummary.childrenWithPending,
     incidentsCount: pendingIncidents,
-    averageScore: gradesData.length > 0 ? averageScore : null,
+    averageScore: studentGrades.average,
+    gradesFailed: studentGrades.failed,
     studentCount: countDistinctStudents(classes as any[]),
     teacherCount: countDistinctTeachers(classes as any[]),
     activeClassCount: classes.filter((c: any) => c.status === "active").length,
@@ -1230,8 +1109,13 @@ export default function HomeScreen() {
                     <Text style={styles.childStatLabel}>Lớp học</Text>
                   </View>
                   <View style={styles.childStatItem}>
-                    <Text style={styles.childStatValue}>
-                      {formatScore(gradesData.length > 0 ? averageScore : null)}
+                    <Text
+                      style={[
+                        styles.childStatValue,
+                        studentGrades.average === null && styles.childStatNoGrade,
+                      ]}
+                    >
+                      {averageText(studentGrades.average)}
                     </Text>
                     <Text style={styles.childStatLabel}>Điểm TB</Text>
                   </View>
@@ -1349,84 +1233,7 @@ export default function HomeScreen() {
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Tiến độ học tập</Text>
             </View>
-            {gradesLoading ? (
-              <View style={styles.progressCard}>
-                <ActivityIndicator size="small" color="#6366F1" />
-              </View>
-            ) : gradesData.length === 0 ? (
-              <View style={styles.progressCard}>
-                <Text style={styles.emptyText}>Chưa có dữ liệu điểm</Text>
-              </View>
-            ) : (
-              <View style={styles.progressCard}>
-                <View style={styles.progressItem}>
-                  <Text style={styles.progressLabel}>Điểm trung bình</Text>
-                  <View style={styles.progressBar}>
-                    <LinearGradient
-                      colors={["#10B981", "#059669"]}
-                      style={[
-                        styles.progressFill,
-                        { width: `${averageScore * 10}%` },
-                      ]}
-                    />
-                  </View>
-                  <Text style={styles.progressValue}>{formatScore(averageScore)}/10</Text>
-                </View>
-
-                {/* Xếp hạng tổng */}
-                {overallRanking && (
-                  <View style={styles.progressItem}>
-                    <Text style={[styles.progressLabel, { color: "#F59E0B" }]}>
-                      🏆 Xếp hạng: #{overallRanking.bestRank}/
-                      {overallRanking.totalStudents}
-                    </Text>
-                  </View>
-                )}
-
-                {/* Subject breakdown */}
-                {gradesBySubject.map((subject, index) => (
-                  <View key={index} style={styles.progressItem}>
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                      }}
-                    >
-                      <Text style={styles.progressLabel}>
-                        {subject.name} ({subject.count} bài)
-                      </Text>
-                      {subject.rank && (
-                        <Text
-                          style={[
-                            styles.progressLabel,
-                            { color: "#F59E0B", fontSize: 11 },
-                          ]}
-                        >
-                          #{subject.rank}/{subject.totalStudents}
-                        </Text>
-                      )}
-                    </View>
-                    <View style={styles.progressBar}>
-                      <LinearGradient
-                        colors={
-                          index % 2 === 0
-                            ? ["#3B82F6", "#2563EB"]
-                            : ["#F59E0B", "#D97706"]
-                        }
-                        style={[
-                          styles.progressFill,
-                          { width: `${subject.average * 10}%` },
-                        ]}
-                      />
-                    </View>
-                    <Text style={styles.progressValue}>
-                      {formatScore(subject.average)}/10
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
+            <LearningProgress grades={studentGrades} />
           </View>
         )}
 
@@ -1481,84 +1288,7 @@ export default function HomeScreen() {
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Tiến độ học tập</Text>
             </View>
-            {gradesLoading ? (
-              <View style={styles.progressCard}>
-                <ActivityIndicator size="small" color="#6366F1" />
-              </View>
-            ) : gradesData.length === 0 ? (
-              <View style={styles.progressCard}>
-                <Text style={styles.emptyText}>Chưa có dữ liệu điểm</Text>
-              </View>
-            ) : (
-              <View style={styles.progressCard}>
-                <View style={styles.progressItem}>
-                  <Text style={styles.progressLabel}>Điểm trung bình</Text>
-                  <View style={styles.progressBar}>
-                    <LinearGradient
-                      colors={["#10B981", "#059669"]}
-                      style={[
-                        styles.progressFill,
-                        { width: `${averageScore * 10}%` },
-                      ]}
-                    />
-                  </View>
-                  <Text style={styles.progressValue}>{formatScore(averageScore)}/10</Text>
-                </View>
-
-                {/* Xếp hạng tổng */}
-                {overallRanking && (
-                  <View style={styles.progressItem}>
-                    <Text style={[styles.progressLabel, { color: "#F59E0B" }]}>
-                      🏆 Xếp hạng: #{overallRanking.bestRank}/
-                      {overallRanking.totalStudents}
-                    </Text>
-                  </View>
-                )}
-
-                {/* Subject breakdown */}
-                {gradesBySubject.map((subject, index) => (
-                  <View key={index} style={styles.progressItem}>
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                      }}
-                    >
-                      <Text style={styles.progressLabel}>
-                        {subject.name} ({subject.count} bài)
-                      </Text>
-                      {subject.rank && (
-                        <Text
-                          style={[
-                            styles.progressLabel,
-                            { color: "#F59E0B", fontSize: 11 },
-                          ]}
-                        >
-                          #{subject.rank}/{subject.totalStudents}
-                        </Text>
-                      )}
-                    </View>
-                    <View style={styles.progressBar}>
-                      <LinearGradient
-                        colors={
-                          index % 2 === 0
-                            ? ["#3B82F6", "#2563EB"]
-                            : ["#F59E0B", "#D97706"]
-                        }
-                        style={[
-                          styles.progressFill,
-                          { width: `${subject.average * 10}%` },
-                        ]}
-                      />
-                    </View>
-                    <Text style={styles.progressValue}>
-                      {formatScore(subject.average)}/10
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
+            <LearningProgress grades={studentGrades} />
           </View>
         )}
       </ScrollView>
@@ -2050,42 +1780,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   // Parent Progress
-  progressCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 16,
-    padding: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  progressItem: {
-    marginBottom: 16,
-  },
-  progressLabel: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#374151",
-    marginBottom: 8,
-  },
-  progressBar: {
-    height: 8,
-    backgroundColor: "#E5E7EB",
-    borderRadius: 4,
-    overflow: "hidden",
-    marginBottom: 4,
-  },
-  progressFill: {
-    height: "100%",
-    borderRadius: 4,
-  },
-  progressValue: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#6B7280",
-    textAlign: "right",
-  },
   // Student Learning Materials
   categoryScroll: {
     marginBottom: 12,
@@ -2224,6 +1918,11 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#F59E0B",
     marginBottom: 4,
+  },
+  childStatNoGrade: {
+    fontSize: 13,
+    lineHeight: 29,
+    color: "#6B7280",
   },
   childStatLabel: {
     fontSize: 12,

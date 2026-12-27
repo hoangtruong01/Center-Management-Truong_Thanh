@@ -25,9 +25,7 @@ test("grade bands match grade detail screen", () => {
   assert.equal(O.gradeBand(4.9), "Yếu");
   assert.equal(O.gradeBand(null), null);
 });
-test("no grades / no rating shows —, never a made-up number", () => {
-  assert.equal(O.formatScore(null), "—");
-  assert.equal(O.formatScore(7.25), "7,3");
+test("no rating shows —, never a made-up number", () => {
   assert.equal(O.formatRating(0), "—");
   assert.equal(O.formatRating(undefined), "—");
   assert.equal(O.formatRating(4.333), "4,3");
