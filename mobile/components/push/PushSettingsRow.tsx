@@ -2,6 +2,7 @@ import { ActivityIndicator, Linking, StyleSheet, Switch, Text, TouchableOpacity,
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePushStore } from "@/lib/push/use-push";
+import { colors, dark } from "@/lib/theme/colors";
 
 /**
  * "Thông báo trên điện thoại" in Profile (approved draft). Renders nothing
@@ -30,19 +31,27 @@ export default function PushSettingsRow({ isDark }: { isDark?: boolean }) {
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: isDark ? "#111827" : "#FFFFFF" }]}>
+    <View style={[styles.card, { backgroundColor: isDark ? dark.card : colors.white }]}>
       <View style={styles.row}>
         <View style={styles.icon}>
-          <Ionicons name="notifications-outline" size={20} color="#2563EB" />
+          <Ionicons name="notifications-outline" size={20} color={colors.brand} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.label, { color: isDark ? "#E5E7EB" : "#374151" }]}>
+          <Text style={[styles.label, { color: isDark ? dark.text : colors.ink }]}>
             Thông báo trên điện thoại
           </Text>
-          <Text style={[styles.status, blocked && styles.statusBlocked]}>{status}</Text>
+          <Text
+            style={[
+              styles.status,
+              isDark && { color: dark.muted },
+              blocked && { color: isDark ? colors.sun : colors.amber },
+            ]}
+          >
+            {status}
+          </Text>
         </View>
         {busy ? (
-          <ActivityIndicator color="#2563EB" />
+          <ActivityIndicator color={colors.brand} />
         ) : blocked ? null : (
           <Switch
             value={on}
@@ -71,21 +80,20 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     alignItems: "center",
     justifyContent: "center",
   },
   label: { fontSize: 15, fontWeight: "600" },
-  status: { fontSize: 12, color: "#6B7280", marginTop: 2 },
-  statusBlocked: { color: "#B45309" },
+  status: { fontSize: 12, color: colors.muted, marginTop: 2 },
   settings: {
     minHeight: 44,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#BFDBFE",
-    backgroundColor: "#EFF6FF",
+    borderColor: colors.brandSoft,
+    backgroundColor: colors.brandSoft,
     alignItems: "center",
     justifyContent: "center",
   },
-  settingsText: { fontSize: 14, fontWeight: "600", color: "#1D4ED8" },
+  settingsText: { fontSize: 14, fontWeight: "600", color: colors.brandDark },
 });

@@ -19,7 +19,8 @@ const load = (rel, stubs = {}) => {
 };
 const glyphs = (font) => require(path.join(ROOT, `node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/${font}.json`));
 
-const { colors, tones } = load("lib/theme/colors.ts");
+const theme = load("lib/theme/colors.ts");
+const { colors, tones } = theme;
 const S = load("lib/constants/subjects.ts");
 
 const luminance = (hex) => {
@@ -57,6 +58,9 @@ test("words stay readable: 4.5 on the pale tile and for white on the colour", ()
   }
   assert.ok(contrast(colors.muted, colors.white) >= 4.5);
   assert.ok(contrast(colors.brandDark, colors.brandSoft) >= 4.5);
+  assert.ok(contrast(colors.white, colors.brand) >= 4.5);
+  for (const soft of [colors.page, colors.graySoft]) assert.ok(contrast(colors.muted, soft) >= 4.5, `muted on ${soft}`);
+  for (const text of [theme.dark.text, theme.dark.muted, colors.sun]) assert.ok(contrast(text, theme.dark.card) >= 4.5, `${text} on dark`);
 });
 
 // ---- the bottom bar, as the layout describes it for each role ----
@@ -86,7 +90,7 @@ const bar = (role, { overdue = 0, unread = 0, bottom = 0 } = {}) => {
     "@/lib/push/use-push": { usePushSetup: none },
     "@/components/ui/icons": { DuoIcon: "DuoIcon" },
     "@/components/navigation/TabPill": { TabPill },
-    "@/lib/theme/colors": { colors },
+    "@/lib/theme/colors": theme,
   }).default;
   const tabs = Layout();
   const screens = React.Children.toArray(tabs.props.children).map((s) => s.props);
@@ -168,6 +172,7 @@ test("no emoji left in the app: every icon is drawn", () => {
 const MOVED = [
   "app/(tabs)/payments.tsx", "components/PaymentModal.tsx", "components/SavedCopyNote.tsx",
   "app/(tabs)/schedule.tsx", "components/ChildSelector.tsx", "components/PendingAttendanceBanner.tsx",
+  "app/(tabs)/profile.tsx", "components/push/PushSettingsRow.tsx", "components/push/PushPromptCard.tsx",
   "app/(tabs)/notifications.tsx", "components/LoadMoreFooter.tsx", "lib/notifications/type-config.ts",
   ...fs.readdirSync(path.join(ROOT, "components/schedule")).map((f) => `components/schedule/${f}`),
   ...fs.readdirSync(path.join(ROOT, "lib/schedule")).map((f) => `lib/schedule/${f}`),
