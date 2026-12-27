@@ -3,13 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import RejectDialog from "@/components/ui/reject-dialog";
 import {
   useClassesStore,
   type ClassTransferRequest,
@@ -257,13 +251,10 @@ export default function ClassTransferRequestsPanel({
     }
   };
 
-  const handleBulkReject = async (reason: string) => {
+  const handleBulkReject = async (reason?: string) => {
     setIsBulkRejecting(false);
     try {
-      const result = await bulkRejectClassTransferRequests(
-        selectedIds,
-        reason || undefined,
-      );
+      const result = await bulkRejectClassTransferRequests(selectedIds, reason);
       const latest = await reload();
       showBulkFailures("từ chối", result, latest);
       await onAfterDecision?.();
@@ -554,57 +545,13 @@ export default function ClassTransferRequestsPanel({
       )}
 
       {isBulkRejecting && (
-        <BulkRejectDialog
-          count={selectedIds.length}
+        <RejectDialog
+          title={`Từ chối ${selectedIds.length} yêu cầu chuyển lớp?`}
+          confirmLabel={`Từ chối ${selectedIds.length} yêu cầu`}
           onClose={() => setIsBulkRejecting(false)}
           onReject={handleBulkReject}
         />
       )}
     </div>
-  );
-}
-
-function BulkRejectDialog({
-  count,
-  onClose,
-  onReject,
-}: {
-  count: number;
-  onClose: () => void;
-  onReject: (reason: string) => void;
-}) {
-  const [reason, setReason] = useState("");
-
-  return (
-    <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-md">
-        <DialogHeader className="pr-8 text-left">
-          <DialogTitle>Từ chối {count} yêu cầu chuyển lớp?</DialogTitle>
-        </DialogHeader>
-        <label className="mt-3 block text-sm text-gray-700">
-          Lý do từ chối (không bắt buộc)
-          <textarea
-            autoFocus
-            rows={3}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </label>
-        <DialogFooter>
-          <Button type="button" variant="outline" className="min-h-10" onClick={onClose}>
-            Hủy
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            className="min-h-10"
-            onClick={() => onReject(reason.trim())}
-          >
-            Từ chối {count} yêu cầu
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

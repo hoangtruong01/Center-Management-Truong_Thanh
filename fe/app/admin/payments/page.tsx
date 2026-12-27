@@ -7,7 +7,9 @@ import { defaultPaymentsRange, usePaymentsStore } from "@/lib/stores/payments-st
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import RejectDialog from "@/components/ui/reject-dialog";
 import {
   Loader2,
   Plus,
@@ -139,6 +141,7 @@ export default function AdminPaymentRequestsPage() {
     confirmCashPayment,
     cancelCashPayment,
   } = usePaymentsStore();
+  const confirm = useConfirm();
   const [cancellingCash, setCancellingCash] =
     useState<PaymentWithStudent | null>(null);
   const { branches, fetchBranches } = useBranchesStore();
@@ -163,6 +166,8 @@ export default function AdminPaymentRequestsPage() {
   // FIN-01: hộp thoại huỷ khoản thu, hiện cả khoản đã huỷ
   const [resumingCancelId, setResumingCancelId] = useState<string | null>(null);
   const [cancellingRequest, setCancellingRequest] =
+    useState<ClassPaymentRequest | null>(null);
+  const [rejectingException, setRejectingException] =
     useState<ClassPaymentRequest | null>(null);
   const [showCancelled, setShowCancelled] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -537,11 +542,17 @@ export default function AdminPaymentRequestsPage() {
     }
   };
 
-  const handleConfirmCash = async (paymentId: string) => {
-    if (!confirm("Xác nhận trung tâm đã nhận đủ tiền mặt cho khoản này?")) return;
+  const handleConfirmCash = async (payment: PaymentWithStudent) => {
+    const { name, studentCode } = payment.studentId ?? {};
+    const confirmed = await confirm({
+      title: `Trung tâm đã nhận đủ ${payment.amount.toLocaleString("vi-VN")} đ tiền mặt?`,
+      description: `Học sinh: ${name || "chưa rõ tên"}${studentCode ? ` (${studentCode})` : ""}. Xác nhận rồi thì không hủy được nữa.`,
+      confirmLabel: "Xác nhận đã nhận tiền",
+    });
+    if (!confirmed) return;
 
     try {
-      await confirmCashPayment(paymentId);
+      await confirmCashPayment(payment._id);
       notify.success("Đã xác nhận thanh toán tiền mặt");
       fetchPendingCashPayments();
     } catch (err) {
@@ -568,13 +579,16 @@ export default function AdminPaymentRequestsPage() {
     }
   };
 
-  const handleApproveException = async (id: string) => {
-    if (!confirm("Duyệt ngoại lệ học bổng cho yêu cầu này?")) {
-      return;
-    }
+  const handleApproveException = async (request: ClassPaymentRequest) => {
+    const confirmed = await confirm({
+      title: "Duyệt ngoại lệ học bổng cho khoản thu này?",
+      description: `${request.title} · ${request.className}`,
+      confirmLabel: "Duyệt ngoại lệ",
+    });
+    if (!confirmed) return;
 
     try {
-      await approveClassRequestException(id);
+      await approveClassRequestException(request._id);
       notify.success("Đã duyệt ngoại lệ thành công");
       fetchClassRequests(undefined, showCancelled);
     } catch (err) {
@@ -582,15 +596,12 @@ export default function AdminPaymentRequestsPage() {
     }
   };
 
-  const handleRejectException = async (id: string) => {
-    const reason =
-      prompt("Nhập lý do từ chối ngoại lệ (tuỳ chọn):") || undefined;
-    if (!confirm("Từ chối ngoại lệ và hủy yêu cầu này?")) {
-      return;
-    }
+  const handleRejectException = async (reason?: string) => {
+    if (!rejectingException) return;
+    setRejectingException(null);
 
     try {
-      await rejectClassRequestException(id, reason);
+      await rejectClassRequestException(rejectingException._id, reason);
       notify.success("Đã từ chối ngoại lệ và hủy yêu cầu");
       fetchClassRequests(undefined, showCancelled);
     } catch (err) {
@@ -971,7 +982,7 @@ export default function AdminPaymentRequestsPage() {
                             <Button
                               size="sm"
                               className="bg-green-600 hover:bg-green-700"
-                              onClick={() => handleApproveException(req._id)}
+                              onClick={() => handleApproveException(req)}
                             >
                               Duyệt ngoại lệ
                             </Button>
@@ -979,7 +990,7 @@ export default function AdminPaymentRequestsPage() {
                               size="sm"
                               variant="outline"
                               className="text-red-700 border-red-300 hover:bg-red-50"
-                              onClick={() => handleRejectException(req._id)}
+                              onClick={() => setRejectingException(req)}
                             >
                               Từ chối ngoại lệ
                             </Button>
@@ -1047,7 +1058,7 @@ export default function AdminPaymentRequestsPage() {
                         Huỷ yêu cầu
                       </Button>
                       <Button
-                        onClick={() => handleConfirmCash(payment._id)}
+                        onClick={() => handleConfirmCash(payment)}
                         className="bg-green-600 hover:bg-green-700"
                       >
                         <CheckCircle className="w-4 h-4 mr-2" />
@@ -1067,6 +1078,16 @@ export default function AdminPaymentRequestsPage() {
               />
             )}
           </Card>
+        )}
+
+        {rejectingException && (
+          <RejectDialog
+            title="Từ chối ngoại lệ và hủy khoản thu này?"
+            description={`${rejectingException.title} · ${rejectingException.className}. Các khoản học sinh chưa đóng cũng bị hủy và không khôi phục được.`}
+            confirmLabel="Từ chối và hủy khoản thu"
+            onClose={() => setRejectingException(null)}
+            onReject={handleRejectException}
+          />
         )}
 
         {cancellingRequest && (
