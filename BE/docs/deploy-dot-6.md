@@ -1,6 +1,6 @@
 # Triển khai Đợt 6
 
-> Trạng thái: **đã deploy 27/12/2026** (`da6658f`). **Chưa deploy**: môn học (mục 4), trùng lịch cố định và đổi giáo viên của lớp (CLS-09), từ chối điểm danh buổi đã nghỉ, điểm danh đúng ca cố định khi ngày đó có buổi khác, từ chối ngoại lệ học bổng thì huỷ khoản thu, câu lỗi tiếng Việt thay cho tiếng Anh.
+> Trạng thái: **đã deploy 27/12/2026** (`da6658f`). **Chưa deploy**: môn học (mục 4), trùng lịch cố định và đổi giáo viên của lớp (CLS-09), từ chối điểm danh buổi đã nghỉ, điểm danh đúng ca cố định khi ngày đó có buổi khác, từ chối ngoại lệ học bổng thì huỷ khoản thu, câu lỗi tiếng Việt thay cho tiếng Anh, ghi lần chạy của tác vụ tự động (PLT-07).
 >
 > Task trong đợt (BE): PLT-07 (chỉ `GET /health`), CLS-08 (danh sách lớn chia trang), CLS-09 (trùng lịch giáo viên với lịch cố định). Làm sau khi xong [Đợt 5](deploy-dot-5.md).
 
@@ -34,6 +34,7 @@ Backend trước, web và mobile sau. Bản web và mobile đang chạy vẫn d�
 - [ ] Mở `<địa chỉ API>/branches?page=1&limit=1`: trả `{"items":[...],"total":...,"page":1,"limit":1}`. Mở `<địa chỉ API>/branches`: vẫn trả danh sách như cũ.
 - [ ] Trên web và app đang dùng: danh sách tài khoản, lớp, lịch học, sự cố, học phí vẫn hiện đủ.
 - [ ] Xếp thử một buổi vào giờ cố định của lớp khác cùng giáo viên: web báo "Giáo viên đã có buổi dạy trùng giờ" kèm tên lớp, và không lưu buổi.
+- [ ] Sau ít nhất 15 phút, gọi `GET /admin/job-runs` bằng tài khoản admin: dòng `attendance-scan` có `status` là `success`, `isLate` là `false`. Dòng `class-auto-complete` là `never` cho tới lượt chạy đầu lúc 2 giờ sáng (theo giờ của server).
 - [ ] Khi bản web mới của trang học phí đã lên, bỏ hết bộ lọc: bốn số ở đầu trang phải bằng lúc trước khi đổi. Khi chọn cơ sở, danh sách và các số có thể khác trước vì nay lọc theo đúng cơ sở thay vì theo chữ trong tên lớp.
 
 ## 4. Sau khi deploy — đổi môn học cũ sang tên chuẩn
@@ -62,5 +63,6 @@ npm run db:normalize-subjects                                  # chạy lại: "
 - `GET /assignments` có thêm `ungradedCount` ở từng bài: số bài đã nộp mà chưa chấm.
 - `/sessions` có `page`: admin xem cả trung tâm mà không gửi `from`, `to` thì chỉ nhận 30 ngày kể từ hôm nay.
 - Quay về bản backend cũ: không cần dọn gì trên database, nhưng bản web, app đã gọi theo trang sẽ không đọc được danh sách.
+- Mỗi tác vụ tự động ghi lần chạy gần nhất vào collection `job_runs` (tự tạo, mỗi tác vụ một bản ghi, không có script). Thêm `@Cron` mới thì chạy qua `recordJobRun` và khai báo trong `src/job-runs/job-runs.ts`.
 - `GET /health` công khai. Database không trả lời trong 2 giây thì trả 503 `{"status":"unavailable","commit":...}`.
 - Muốn đặt `/health` làm Health Check Path trên Render thì cân nhắc trước: khi database mất kết nối, Render sẽ coi backend là hỏng và khởi động lại liên tục, dù khởi động lại không sửa được database.

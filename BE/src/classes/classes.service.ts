@@ -46,6 +46,7 @@ import {
   assertTeacherAccount,
 } from '../users/teacher-account';
 import { UserRole } from '../common/enums/role.enum';
+import { recordJobRun } from '../job-runs/job-runs';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { Session, SessionDocument } from '../sessions/schemas/session.schema';
 import {
@@ -320,6 +321,13 @@ export class ClassesService {
   @Cron(CronExpression.EVERY_DAY_AT_2AM)
   async handleExpiredClasses(): Promise<void> {
     if (process.env.DISABLE_CRON === 'true') return;
+    await recordJobRun(this.classModel.db, 'class-auto-complete', () =>
+      this.completeExpiredClasses(),
+    );
+  }
+
+  /** Một lớp lỗi thì vẫn làm hết các lớp còn lại, rồi mới báo lỗi cho cả lượt. */
+  private async completeExpiredClasses(): Promise<void> {
     const twoDaysAgo = new Date();
     twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
     twoDaysAgo.setHours(23, 59, 59, 999);
@@ -337,9 +345,10 @@ export class ClassesService {
       `Tìm thấy ${expiredClasses.length} khoá học hết hạn quá 2 ngày, đang chuyển sang trạng thái "đã kết thúc"...`,
     );
 
+    const failedIds: string[] = [];
     for (const cls of expiredClasses) {
+      const classId = String(cls._id);
       try {
-        const classId = (cls as any)._id.toString();
         await this.classModel
           .findByIdAndUpdate(classId, { status: 'completed' })
           .exec();
@@ -347,12 +356,18 @@ export class ClassesService {
           `Đã chuyển trạng thái khoá học: ${cls.name} (${classId}) → completed`,
         );
       } catch (error) {
+        failedIds.push(classId);
         this.logger.error(
-          `Lỗi khi cập nhật khoá học ${cls.name}: ${error.message}`,
+          `Lỗi khi cập nhật khoá học ${cls.name} (${classId}): ${error.message}`,
         );
       }
     }
 
+    if (failedIds.length > 0) {
+      throw new Error(
+        `Không đóng được ${failedIds.length}/${expiredClasses.length} khoá học hết hạn: ${failedIds.join(', ')}`,
+      );
+    }
     this.logger.log(
       `Hoàn tất cập nhật ${expiredClasses.length} khoá học hết hạn.`,
     );
