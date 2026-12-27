@@ -150,6 +150,12 @@ export default function RequestDetail({ item, password, onPassword }: RequestDet
             <dd className="text-gray-900">{role}</dd>
           </>
         )}
+        {item.branchName && (
+          <>
+            <dt className="text-gray-600">Cơ sở</dt>
+            <dd className="min-w-0 break-words text-gray-900">{item.branchName}</dd>
+          </>
+        )}
       </dl>
       {gone && (
         <p className="my-3 text-sm font-semibold text-amber-800">Tài khoản không còn tồn tại.</p>

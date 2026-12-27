@@ -33,6 +33,31 @@ export async function removeRecord(kind: ArchivableKind, id: string): Promise<Re
   return data;
 }
 
+/** Về trạng thái trước khi lưu trữ. */
+export async function restoreRecord(kind: ArchivableKind, id: string): Promise<void> {
+  await api.post(`/${kind}/${id}/restore`);
+}
+
+export interface TeacherBrief {
+  _id: string;
+  name: string;
+  subjects?: string[];
+  branchId?: string;
+}
+
+/** Giáo viên nhận lớp được: chưa lưu trữ (BE đã bỏ sẵn) và không bị khoá. */
+export async function fetchUsableTeachers(): Promise<TeacherBrief[]> {
+  const { data } = await api.get<Array<TeacherBrief & { status?: string }>>("/users", {
+    params: { role: "teacher" },
+  });
+  return data.filter((t) => t.status !== "locked");
+}
+
+/** Lớp đã lưu trữ chỉ nhận đúng một trường này, gửi thêm trường khác là bị từ chối. */
+export async function changeClassTeacher(classId: string, teacherId: string): Promise<void> {
+  await api.patch(`/classes/${classId}`, { teacherId });
+}
+
 interface ArchiveErrorBody {
   code?: string;
   message?: string | string[];

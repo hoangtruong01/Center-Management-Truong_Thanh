@@ -4,7 +4,7 @@
  * Hộp xác nhận thay cho nút "Xoá" của người dùng, lớp và buổi học.
  * Hỏi BE trước (GET /:id/delete-check) để ghi đúng việc sẽ xảy ra: lưu trữ hay xoá vĩnh viễn.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Archive, Trash2 } from "lucide-react";
 import { toast } from "react-toastify";
@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useModalFocus } from "@/components/ui/use-modal-focus";
 import CancelReasonField from "@/components/admin/cancel-reason-field";
 import { isValidSkipReason } from "@/lib/schedule/cancelled-slots";
 import {
@@ -26,6 +27,7 @@ import {
   type DeleteCheck,
   type RemoveResult,
 } from "@/lib/services/archive.service";
+import { useArchivedStore } from "@/lib/stores/archived-store";
 
 const TEXT: Record<ArchivableKind, { noun: string; effect: string }> = {
   users: {
@@ -77,7 +79,6 @@ export default function ArchiveDialog({
   const [inFixedSchedule, setInFixedSchedule] = useState(false);
   const [reason, setReason] = useState("");
   const [isRemoving, setIsRemoving] = useState(false);
-  const cancelRef = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(
     () =>
@@ -99,25 +100,11 @@ export default function ArchiveDialog({
     void load();
   }, [load]);
 
-  useEffect(() => {
-    const opener = document.activeElement;
-    cancelRef.current?.focus();
-    return () => {
-      if (opener instanceof HTMLElement) opener.focus();
-    };
-  }, []);
-
   const close = useCallback(() => {
     if (!isRemoving) onClose();
   }, [isRemoving, onClose]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [close]);
+  const cancelRef = useModalFocus(close);
 
   const retry = () => {
     setCheckFailed(false);
@@ -130,6 +117,7 @@ export default function ArchiveDialog({
     setError(null);
     try {
       const result = await onRemove(id);
+      if ("archived" in result) useArchivedStore.getState().refresh(kind);
       toast.success("archived" in result ? `Đã lưu trữ ${noun}` : `Đã xoá vĩnh viễn ${noun}`);
       onDone();
     } catch (err) {

@@ -1,4 +1,5 @@
 import api from "@/lib/api";
+import { plain } from "@/lib/text";
 
 /** Giới hạn do BE quyết định (ACC-01), web chỉ báo trước để admin khỏi thử. */
 export const MAX_CHILDREN_PER_PARENT = 10;
@@ -46,16 +47,6 @@ export async function fetchArchivedStudents(): Promise<StudentBrief[]> {
   const params = { role: "student", archivedOnly: "true" };
   return (await api.get<StudentBrief[]>("/users", { params })).data;
 }
-
-/** So không phân biệt hoa thường và dấu: gõ "nguyen an" ra "Nguyễn Ân". */
-const plain = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/gi, "d")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
 
 export function searchStudents(students: StudentBrief[], q: string): StudentBrief[] {
   const text = plain(q);
