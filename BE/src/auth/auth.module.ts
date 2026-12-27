@@ -9,6 +9,13 @@ import { InvitesModule } from '../invites/invites.module';
 import { ApprovalsModule } from '../approvals/approvals.module';
 import { getJwtConfig } from '../config/jwt.config';
 import { LoginAttemptsModule } from './login-attempts/login-attempts.module';
+import { MongooseModule } from '@nestjs/mongoose';
+import { PushModule } from '../push/push.module';
+import {
+  RefreshSession,
+  RefreshSessionSchema,
+} from './refresh-sessions/refresh-session.schema';
+import { RefreshSessionsService } from './refresh-sessions/refresh-sessions.service';
 
 @Module({
   imports: [
@@ -16,13 +23,17 @@ import { LoginAttemptsModule } from './login-attempts/login-attempts.module';
     InvitesModule,
     ApprovalsModule,
     LoginAttemptsModule,
+    PushModule,
+    MongooseModule.forFeature([
+      { name: RefreshSession.name, schema: RefreshSessionSchema },
+    ]),
     PassportModule,
     JwtModule.registerAsync({
       useFactory: () => getJwtConfig(),
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
+  providers: [AuthService, JwtStrategy, RefreshSessionsService],
   exports: [AuthService],
 })
 export class AuthModule {}

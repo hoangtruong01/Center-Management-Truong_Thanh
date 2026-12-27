@@ -14,6 +14,7 @@ import { TooManyLoginAttemptsException } from './login-attempts/login-attempts.s
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RefreshDto } from './dto/refresh.dto';
+import { LogoutDto } from './dto/logout.dto';
 import { RegisterByInviteDto } from './dto/register-by-invite.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { AllowWhenMustChangePassword } from '../common/decorators/allow-must-change-password.decorator';
@@ -82,11 +83,25 @@ export class AuthController {
 
   @Post('refresh')
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Lấy accessToken mới từ refreshToken' })
+  @ApiOperation({
+    summary:
+      'Lấy accessToken và refreshToken mới. Refresh token cũ hết dùng; dùng lại token đã qua hai lần đổi thì cả phiên bị thu hồi (401 AUTH_SESSION_REVOKED)',
+  })
   @ApiBearerAuth()
   @ApiBody({ type: RefreshDto })
   refresh(@Body() dto: RefreshDto) {
     return this.authService.refresh(dto);
+  }
+
+  @Post('logout')
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'Đăng xuất máy này: thu hồi refresh token, gỡ push token nếu gửi kèm. Không cần accessToken, gọi lại nhiều lần vẫn thành công',
+  })
+  @ApiBody({ type: LogoutDto })
+  logout(@Body() dto: LogoutDto) {
+    return this.authService.logout(dto);
   }
 
   @Post('change-password')

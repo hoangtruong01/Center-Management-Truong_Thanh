@@ -3,16 +3,18 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { UsersService } from '../users/users.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RefreshDto } from './dto/refresh.dto';
+import { LogoutDto } from './dto/logout.dto';
 import { UserRole } from '../common/enums/role.enum';
 import { UserStatus } from '../common/enums/user-status.enum';
 import { User } from '../users/schemas/user.schema';
@@ -29,6 +31,11 @@ import {
 } from './jwt.strategy';
 import { sameId } from '../common/authz';
 import { LoginAttemptsService } from './login-attempts/login-attempts.service';
+import {
+  type IssuedToken,
+  RefreshSessionsService,
+} from './refresh-sessions/refresh-sessions.service';
+import { PushService } from '../push/push.service';
 import {
   isPersonalPassword,
   MSG_PASSWORD_PERSONAL,
@@ -54,6 +61,13 @@ interface JwtPayload {
   branchId?: string;
   /** SEC-03 (3.2): tokenVersion lúc ký. */
   tv?: number;
+}
+
+/** Refresh token cấp trước DAT-08 không có sid, jti; vẫn nhận tới khi hết hạn. */
+interface RefreshPayload extends JwtPayload {
+  sid?: string;
+  jti?: string;
+  exp: number;
 }
 
 type UserIdentity = Pick<
@@ -86,6 +100,10 @@ const loginRefused = (code: string, message: string) =>
     error: 'Unauthorized',
   });
 
+/** Mã thay cho sid của refresh token kiểu cũ, để nhớ token đã đăng xuất mà không lưu token. */
+const legacySid = (token: string) =>
+  createHash('sha256').update(token).digest('hex');
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -94,6 +112,8 @@ export class AuthService {
     private readonly invitesService: InvitesService,
     private readonly approvalsService: ApprovalsService,
     private readonly loginAttempts: LoginAttemptsService,
+    private readonly refreshSessions: RefreshSessionsService,
+    private readonly push: PushService,
   ) {}
 
   private extractUserId(user: UserIdentity): string {
@@ -120,35 +140,55 @@ export class AuthService {
     throw new UnauthorizedException('Invalid user identifier');
   }
 
-  private signTokens(user: UserIdentity) {
-    const jwtSecret = process.env.JWT_SECRET;
-    const refreshJwtSecret = process.env.REFRESH_JWT_SECRET;
-
-    if (!jwtSecret) {
-      throw new Error('Missing required env JWT_SECRET');
-    }
-    if (!refreshJwtSecret) {
-      throw new Error('Missing required env REFRESH_JWT_SECRET');
-    }
-
-    const { JWT_EXPIRES_IN = '1h', REFRESH_JWT_EXPIRES_IN = '7d' } =
-      process.env;
-    const payload: JwtPayload = {
+  private tokenPayload(user: UserIdentity): JwtPayload {
+    return {
       sub: this.extractUserId(user),
       email: user.email,
       role: user.role,
       branchId: user.branchId,
       tv: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0,
     };
-    const accessToken = this.jwtService.sign(payload, {
-      secret: jwtSecret,
+  }
+
+  private signAccessToken(user: UserIdentity): string {
+    const { JWT_SECRET, JWT_EXPIRES_IN = '1h' } = process.env;
+    if (!JWT_SECRET) throw new Error('Missing required env JWT_SECRET');
+    return this.jwtService.sign(this.tokenPayload(user), {
+      secret: JWT_SECRET,
       expiresIn: JWT_EXPIRES_IN as JwtSignOptions['expiresIn'],
     });
-    const refreshToken = this.jwtService.sign(payload, {
-      secret: refreshJwtSecret,
-      expiresIn: REFRESH_JWT_EXPIRES_IN as JwtSignOptions['expiresIn'],
-    });
-    return { accessToken, refreshToken };
+  }
+
+  /** Cùng sid, jti và issuedAt thì ra cùng một token, nên ký lại được mà không cần lưu token. */
+  private signRefreshToken(
+    user: UserIdentity,
+    sid: string,
+    jti: string = randomUUID(),
+    issuedAt = new Date(),
+  ): IssuedToken & { token: string } {
+    const { REFRESH_JWT_SECRET, REFRESH_JWT_EXPIRES_IN = '7d' } = process.env;
+    if (!REFRESH_JWT_SECRET) {
+      throw new Error('Missing required env REFRESH_JWT_SECRET');
+    }
+    const iat = Math.floor(issuedAt.getTime() / 1000);
+    const token = this.jwtService.sign(
+      { ...this.tokenPayload(user), sid, jti, iat },
+      {
+        secret: REFRESH_JWT_SECRET,
+        expiresIn: REFRESH_JWT_EXPIRES_IN as JwtSignOptions['expiresIn'],
+      },
+    );
+    const { exp } = this.jwtService.decode<RefreshPayload>(token);
+    return { token, jti, issuedAt, expiresAt: new Date(exp * 1000) };
+  }
+
+  /** Mở phiên mới (DAT-08) và cấp cặp token đầu tiên. */
+  private async startSession(user: UserIdentity) {
+    const accessToken = this.signAccessToken(user);
+    const sid = randomUUID();
+    const refresh = this.signRefreshToken(user, sid);
+    await this.refreshSessions.start(sid, this.extractUserId(user), refresh);
+    return { accessToken, refreshToken: refresh.token };
   }
 
   private sanitize(user: UserIdentity) {
@@ -243,7 +283,7 @@ export class AuthService {
     }
     // Đăng nhập thành công: xoá bộ đếm. Sai vai trò/cơ sở ở trên không đếm, không xoá.
     await this.loginAttempts.clear(dto.email);
-    const tokens = this.signTokens(user);
+    const tokens = await this.startSession(user);
     const sanitizedUser = this.sanitize(user);
     return {
       user: sanitizedUser,
@@ -298,7 +338,7 @@ export class AuthService {
     const updated = await this.usersService.update(actorId, payload, {
       keepSessions: user.mustChangePassword === true,
     });
-    const tokens = this.signTokens(updated as UserIdentity);
+    const tokens = await this.startSession(updated as UserIdentity);
     return { message: 'Đổi mật khẩu thành công', ...tokens };
   }
 
@@ -355,29 +395,86 @@ export class AuthService {
       throw new UnauthorizedException('Server auth configuration missing');
     }
 
-    let revoked = false;
+    let payload: RefreshPayload;
     try {
-      const payload = this.jwtService.verify(dto.refreshToken, {
+      payload = this.jwtService.verify<RefreshPayload>(dto.refreshToken, {
         secret: refreshJwtSecret,
-      }) as JwtPayload;
-      const user = await this.usersService.findById(payload.sub);
-      if (!user) throw new UnauthorizedException('User not found');
-      // Tài khoản đã bị khoá hoặc chưa duyệt không được làm mới token.
-      if (isBlockedStatus(user.status)) {
-        throw new UnauthorizedException('User is not active');
-      }
-      // SEC-03 (3.2): refresh token của phiên đã thu hồi.
-      if (isTokenRevoked(payload, user)) {
-        revoked = true;
-        throw sessionRevokedError();
-      }
-      const userIdentity = user as UserIdentity;
-      const tokens = this.signTokens(userIdentity);
-      return { user: this.sanitize(userIdentity), ...tokens };
+      });
     } catch {
-      if (revoked) throw sessionRevokedError();
       throw new UnauthorizedException('Invalid refresh token');
     }
+    // Chỉ báo 401 khi token thật sự không dùng được. Lỗi database để nguyên 500: app giữ phiên
+    // khi gặp 5xx, còn 401 thì đăng xuất người dùng.
+    const user = (await this.usersService
+      .findById(payload.sub)
+      .catch((error: unknown) => {
+        if (error instanceof NotFoundException) return null;
+        throw error;
+      })) as UserIdentity | null;
+    // Tài khoản đã bị khoá hoặc chưa duyệt không được làm mới token.
+    if (!user || isBlockedStatus(user.status)) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+    // SEC-03 (3.2): refresh token của phiên đã thu hồi.
+    if (isTokenRevoked(payload, user)) throw sessionRevokedError();
+    const tokens = await this.rotateRefreshToken(
+      user,
+      payload,
+      dto.refreshToken,
+    );
+    return { user: this.sanitize(user), ...tokens };
+  }
+
+  /** DAT-08: đổi refresh token; phiên đã thu hồi hoặc token cũ bị dùng lại thì 401. */
+  private async rotateRefreshToken(
+    user: UserIdentity,
+    { sid, jti }: RefreshPayload,
+    token: string,
+  ) {
+    if (!sid) {
+      // Token kiểu cũ: mỗi lần làm mới là một phiên mới, để không ai văng khi deploy.
+      if (await this.refreshSessions.isRevoked(legacySid(token))) {
+        throw sessionRevokedError();
+      }
+      return this.startSession(user);
+    }
+    const next = this.signRefreshToken(user, sid);
+    const valid = await this.refreshSessions.rotate(sid, jti, next);
+    if (!valid) throw sessionRevokedError();
+    return {
+      accessToken: this.signAccessToken(user),
+      refreshToken:
+        valid.jti === next.jti
+          ? next.token
+          : this.signRefreshToken(user, sid, valid.jti, valid.issuedAt).token,
+    };
+  }
+
+  /**
+   * Đăng xuất máy này: thu hồi refresh token của phiên và gỡ push token nếu client gửi kèm.
+   * Không cần access token. Token hỏng, hết hạn hay đã đăng xuất rồi vẫn trả thành công.
+   * Access token đang có còn dùng được tới khi hết hạn.
+   */
+  async logout(dto: LogoutDto) {
+    const done = { message: 'Đã đăng xuất' };
+    let payload: RefreshPayload;
+    try {
+      payload = this.jwtService.verify<RefreshPayload>(dto.refreshToken, {
+        secret: process.env.REFRESH_JWT_SECRET,
+        ignoreExpiration: true,
+      });
+    } catch {
+      return done;
+    }
+    await this.refreshSessions.revoke(
+      payload.sid ?? legacySid(dto.refreshToken),
+      payload.sub,
+      new Date(payload.exp * 1000),
+    );
+    if (dto.pushToken) {
+      await this.push.unregister(payload.sub, dto.pushToken);
+    }
+    return done;
   }
 
   /**
