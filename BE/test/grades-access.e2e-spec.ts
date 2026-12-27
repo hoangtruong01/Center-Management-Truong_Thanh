@@ -495,5 +495,111 @@ describe('Grades access (e2e)', () => {
         expect(await ranks('huy')).toEqual([null, null]);
       });
     });
+
+    describe('bằng nhau thì cùng hạng, người sau nhảy hạng', () => {
+      const B4 = new Types.ObjectId();
+      // Điểm: b và c bằng nhau dù khác thang điểm. Chuyên cần: a và d cùng 100%, b và c cùng 50%.
+      const people = [
+        { name: 'a', score: 9, maxScore: 10, present: 1, absent: 0 },
+        { name: 'b', score: 8, maxScore: 10, present: 1, absent: 1 },
+        { name: 'c', score: 40, maxScore: 50, present: 2, absent: 2 },
+        { name: 'd', score: 7, maxScore: 10, present: 3, absent: 0 },
+        { name: 'e', score: 2, maxScore: 10, present: 0, absent: 1 },
+      ];
+      const SCORE_RANKS = { a: 1, b: 2, c: 2, d: 4, e: 5 };
+      const ATTENDANCE_RANKS = { d: 1, a: 1, c: 3, b: 3, e: 5 };
+      const ranksOf = (rows: Row[]) =>
+        Object.fromEntries(rows.map((r) => [r.studentName, r.rank]));
+
+      beforeAll(async () => {
+        const users = app.get<Model<UserDocument>>(getModelToken(User.name));
+        const classes = app.get<Model<ClassDocument>>(getModelToken(ClassEntity.name));
+        const [owner] = await users.find({ email: 'student1@grd-test.com' });
+        const day = 24 * 60 * 60 * 1000;
+        const created = await users.create(
+          people.map(({ name }, i) => ({
+            name,
+            email: `hang-${name}@grd-test.com`,
+            passwordHash: owner.passwordHash,
+            role: UserRole.Student,
+            status: UserStatus.Active,
+            branchId: B4,
+            // Người tạo sau có tài khoản lâu hơn, nên đứng dòng trên khi cùng chuyên cần.
+            createdAt: new Date(Date.now() - (i + 1) * 10 * day),
+          })),
+        );
+        const [cls] = await classes.create([
+          { name: 'Lớp hạng', teacherId: oid('teacherB'), studentIds: created.map((u) => u._id) },
+        ]);
+        ids.classRank = cls._id.toString();
+        await grades.create(
+          people.map(({ score, maxScore }, i) => ({
+            studentId: created[i]._id,
+            classId: cls._id,
+            score,
+            maxScore,
+            type: 'manual',
+            gradedBy: oid('admin'),
+            gradedAt: new Date(),
+          })) as never,
+        );
+        await grades.db.collection('attendances').insertMany(
+          people.flatMap(({ present, absent }, i) =>
+            [
+              ...Array<string>(present).fill('present'),
+              ...Array<string>(absent).fill('absent'),
+            ].map((status) => ({
+              sessionId: new Types.ObjectId(),
+              studentId: created[i]._id,
+              status,
+            })),
+          ),
+        );
+        for (const { name } of people) {
+          const res = await http()
+            .post('/auth/login')
+            .send({ email: `hang-${name}@grd-test.com`, password: PASSWORD })
+            .expect(201);
+          tokens[`hang-${name}`] = res.body.accessToken;
+        }
+      });
+
+      it.each([
+        ['admin', () => `/grades/leaderboard?branchId=${B4.toString()}`],
+        ['hang-a', () => '/grades/leaderboard'],
+        ['hang-a', () => `/grades/leaderboard?classId=${ids.classRank}`],
+        ['teacherB', () => `/grades/leaderboard/teacher?classId=${ids.classRank}`],
+      ])('%s xem bảng %#', async (who, url) => {
+        const { body } = await http().get(url()).set(as(who)).expect(200);
+        expect(ranksOf(body.score)).toEqual(SCORE_RANKS);
+        expect(ranksOf(body.attendance)).toEqual(ATTENDANCE_RANKS);
+        expect(body.score.map((r: Row) => r.rank)).toEqual([1, 2, 2, 4, 5]);
+        // Cùng tỉ lệ: tài khoản lâu hơn vẫn đứng dòng trên.
+        expect(body.attendance.map((r: Row) => r.studentName)).toEqual(['d', 'a', 'c', 'b', 'e']);
+      });
+
+      it('/my-rank khớp với bảng', async () => {
+        for (const { name } of people) {
+          const { body } = await http()
+            .get('/grades/leaderboard/my-rank')
+            .set(as(`hang-${name}`))
+            .expect(200);
+          expect([name, body.scoreRank, body.attendanceRank]).toEqual([
+            name,
+            SCORE_RANKS[name as 'a'],
+            ATTENDANCE_RANKS[name as 'a'],
+          ]);
+        }
+      });
+
+      it('cắt bớt dòng vẫn giữ đúng hạng', async () => {
+        const { body } = await http()
+          .get(`/grades/leaderboard?branchId=${B4.toString()}&limit=3`)
+          .set(as('admin'))
+          .expect(200);
+        expect(body.score.map((r: Row) => r.rank)).toEqual([1, 2, 2]);
+        expect(body.attendance.map((r: Row) => r.rank)).toEqual([1, 1, 3]);
+      });
+    });
   });
 });

@@ -68,6 +68,17 @@ export interface StudentGradeSummary extends GradeAverage {
   }>;
 }
 
+/** Gán hạng cho danh sách đã xếp giảm dần: bằng nhau thì cùng hạng, người sau nhảy hạng (1, 2, 2, 4). */
+function assignRanks<T extends { rank: number }>(
+  rows: T[],
+  valueOf: (row: T) => number,
+): void {
+  rows.forEach((row, i) => {
+    const above = rows[i - 1];
+    row.rank = above && valueOf(above) === valueOf(row) ? above.rank : i + 1;
+  });
+}
+
 @Injectable()
 export class GradesService {
   private notFound(): never {
@@ -633,11 +644,7 @@ export class GradesService {
           };
         });
         rows.sort((a, b) => b.averageScore - a.averageScore);
-        rows.forEach((row, i) => {
-          const above = rows[i - 1];
-          row.rank =
-            above?.averageScore === row.averageScore ? above.rank : i + 1;
-        });
+        assignRanks(rows, (row) => row.averageScore);
         return [classId, { classSize: inClass.length, rows }] as const;
       }),
     );
@@ -899,7 +906,7 @@ export class GradesService {
     });
     const score = allScores.filter((item) => item.totalGrades > 0);
     score.sort((a, b) => b.averageScore - a.averageScore);
-    score.forEach((item, index) => (item.rank = index + 1));
+    assignRanks(score, (item) => item.averageScore);
 
     // ===== CHUYÊN CẦN =====
     let totalAttendanceRate = 0;
@@ -940,12 +947,13 @@ export class GradesService {
     const attendanceRows = allAttendance.filter(
       (item) => item.totalSessions > 0,
     );
+    // Cùng tỉ lệ thì cùng hạng; ngày vào học chỉ quyết định ai đứng dòng trên.
     attendanceRows.sort((a, b) =>
       b.attendanceRate !== a.attendanceRate
         ? b.attendanceRate - a.attendanceRate
         : b.daysEnrolled - a.daysEnrolled,
     );
-    attendanceRows.forEach((item, index) => (item.rank = index + 1));
+    assignRanks(attendanceRows, (item) => item.attendanceRate);
 
     return {
       score,
