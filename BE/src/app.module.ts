@@ -15,6 +15,7 @@ import { UsersModule } from './users/users.module';
 import { ClassesModule } from './classes/classes.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { AttendanceModule } from './attendance/attendance.module';
+import { LeaveRequestsModule } from './leave-requests/leave-requests.module';
 import { AssessmentsModule } from './assessments/assessments.module';
 // DAT-02: GoalsModule và TuitionModule tạm gỡ (lộ dữ liệu, không client nào gọi).
 // Code giữ trong src/goals, src/tuition; dữ liệu goals/invoices giữ nguyên.
@@ -87,6 +88,7 @@ const isTestEnv = process.env.NODE_ENV === 'test';
     ClassesModule,
     SessionsModule,
     AttendanceModule,
+    LeaveRequestsModule,
     AssessmentsModule,
     AssignmentsModule,
     SubmissionsModule,

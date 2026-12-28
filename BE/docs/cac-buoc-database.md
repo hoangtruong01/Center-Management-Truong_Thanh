@@ -89,6 +89,7 @@ Bước 12 chỉ chạy khi máy chủ đã có trang Học bổng (có `GET /sc
 - Khi index đã có, MongoDB tự xoá hai loại bản ghi, không lấy lại được: **lời mời đã hết hạn quá 30 ngày** và phiên đăng nhập đã hết hạn. Cần giữ lịch sử lời mời thì xuất bảng `invitetokens` trước.
 - Kiểm lại bằng `npm run db:indexes -- --check --all`: mọi dòng phải là `✓ ...: đủ index.` Đọc từng dòng, vì lệnh kiểm này không báo lỗi khi còn thiếu.
 - Từ các đợt sau, chạy lại bước này mỗi khi bản mới có thêm index.
+- Đơn xin nghỉ (`leaverequests`, `leaveimages`): backend tự tạo index của hai bảng này mỗi lần khởi động, không cần chạy gì thêm. Nếu log có dòng `Chưa tạo được index của leaverequests` thì khởi động lại backend hoặc chạy lại bước này. Thiếu index `uniq_active_leave_per_lesson` thì hai lần gửi cùng lúc có thể tạo hai đơn cho cùng một buổi.
 
 ## 6. Nhận ra lỗi và cách xử lý
 

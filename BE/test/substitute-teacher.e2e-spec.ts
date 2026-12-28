@@ -80,7 +80,8 @@ describe('GV dạy thay (e2e)', () => {
     ) => ({
       name,
       email: `${name}@sub-test.com`,
-      phone: '0900000001',
+      // Mỗi người một số: users.phone có unique index.
+      phone: `0900-${name}`,
       passwordHash,
       role,
       status: UserStatus.Active,

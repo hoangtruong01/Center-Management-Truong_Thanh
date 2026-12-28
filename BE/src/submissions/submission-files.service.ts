@@ -196,7 +196,7 @@ export class SubmissionFilesService {
 }
 
 /** filename (ASCII dự phòng) + filename* (UTF-8) để giữ tên tiếng Việt. */
-function contentDispositionFilename(name: string): string {
+export function contentDispositionFilename(name: string): string {
   const fallback = name
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')

@@ -38,6 +38,8 @@ import { SubmissionSchema } from '../submissions/schemas/submission.schema';
 import { SubmissionFileSchema } from '../submissions/schemas/submission-file.schema';
 import { TeacherPayoutSchema } from '../finance/schemas/teacher-payout.schema';
 import { UserSchema } from '../users/schemas/user.schema';
+import { LeaveImageSchema } from '../leave-requests/schemas/leave-image.schema';
+import { LeaveRequestSchema } from '../leave-requests/schemas/leave-request.schema';
 
 export interface RegisteredModel {
   /** Tên model đúng như MongooseModule.forFeature({ name }) */
@@ -64,6 +66,8 @@ export const MODEL_REGISTRY: RegisteredModel[] = [
   { name: 'Incident', schema: IncidentSchema },
   { name: 'InviteToken', schema: InviteTokenSchema },
   { name: 'Invoice', schema: InvoiceSchema },
+  { name: 'LeaveImage', schema: LeaveImageSchema },
+  { name: 'LeaveRequest', schema: LeaveRequestSchema },
   { name: 'LoginAttempt', schema: LoginAttemptSchema },
   { name: 'Message', schema: MessageSchema },
   { name: 'Notification', schema: NotificationSchema },
