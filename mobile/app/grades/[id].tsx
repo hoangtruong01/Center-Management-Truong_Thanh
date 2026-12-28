@@ -17,9 +17,8 @@ import SavedCopyNote from "@/components/SavedCopyNote";
 import { goBack } from "@/lib/navigation/go-back";
 import { useChildrenStore } from "@/lib/stores/children-store";
 import { formatDateVN } from "@/lib/format/date";
-import { decimalText } from "@/lib/format/numbers";
 import { gradeCategoryLabel, gradeCategoryOf } from "@/lib/grades/category";
-import { averageText, classAverages, loadStudentGrades, type StudentGrades } from "@/lib/grades/summary";
+import { averageText, classAverages, loadStudentGrades, scoreText, type StudentGrades } from "@/lib/grades/summary";
 import { gradeBand } from "@/lib/home/overview";
 import type { StudentGradeRecord } from "@/lib/services/grading.service";
 import { colors } from "@/lib/theme/colors";
@@ -175,7 +174,7 @@ export default function GradeDetailScreen() {
                       <View style={styles.multiScore}>
                         {groupedScores[cat].map((g, i) => (
                           <Text key={i} style={styles.scoreTag}>
-                            {decimalText(g.score)}
+                            {scoreText(g)}
                           </Text>
                         ))}
                       </View>

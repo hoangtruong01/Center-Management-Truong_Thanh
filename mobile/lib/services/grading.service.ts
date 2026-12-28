@@ -106,13 +106,6 @@ export interface ClassRankingItem {
   totalGrades?: number;
 }
 
-export interface StudentRankInfo {
-  rank: number | null;
-  totalStudents: number;
-  averageScore: number;
-  totalGrades: number;
-}
-
 export const gradingService = {
   // Student methods
   getMyGrades: async (studentId: string): Promise<StudentGradeRecord[]> => {
@@ -127,16 +120,6 @@ export const gradingService = {
 
   getClassRanking: async (classId: string): Promise<ClassRankingItem[]> => {
     const response = await api.get(`/grades/class/${classId}/ranking`);
-    return response.data;
-  },
-
-  getStudentRankInClass: async (
-    studentId: string,
-    classId: string,
-  ): Promise<StudentRankInfo> => {
-    const response = await api.get(
-      `/grades/student/${studentId}/class/${classId}/rank`,
-    );
     return response.data;
   },
 

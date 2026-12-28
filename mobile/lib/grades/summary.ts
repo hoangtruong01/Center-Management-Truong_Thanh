@@ -1,10 +1,6 @@
 import api from "@/lib/api";
 import { decimalText } from "@/lib/format/numbers";
-import {
-  gradingService,
-  type StudentGradeRecord,
-  type StudentRankInfo,
-} from "@/lib/services/grading.service";
+import { gradingService, type StudentGradeRecord } from "@/lib/services/grading.service";
 
 /**
  * Average and rank of a student (LRN-02): GET /grades/student/:id/summary.
@@ -13,6 +9,7 @@ import {
  * - `average10` null = nothing graded yet ("Chưa có điểm"); 0 is a real score.
  * - `rank` null: no grade in that class, or the student has left it. The order
  *   of `byClass` means nothing: look a class up by `classId`.
+ * - The app never works an average out itself: no answer → "—".
  */
 export interface ClassGradeSummary {
   classId: string;
@@ -48,57 +45,11 @@ export function parseSummary(data: unknown): GradeSummary {
 
 const classIdOf = (g: StudentGradeRecord) => g.classId?._id || "unknown";
 
-// ---------- Older server without /summary ----------
-// TODO(remove after LRN-02.BE is on production): averageOf, legacySummary, fetchRanks.
-
-const averageOf = (grades: StudentGradeRecord[]): number | null => {
-  const max = grades.reduce((sum, g) => sum + g.maxScore, 0);
-  if (!(max > 0)) return null;
-  const score = grades.reduce((sum, g) => sum + g.score, 0);
-  return parseFloat(((score / max) * 10).toFixed(1));
-};
-
-export function legacySummary(
-  grades: StudentGradeRecord[],
-  ranks: Record<string, StudentRankInfo>,
-): GradeSummary {
-  return {
-    average10: averageOf(grades),
-    byClass: [...new Set(grades.map(classIdOf))].map((classId) => ({
-      classId,
-      average10: averageOf(grades.filter((g) => classIdOf(g) === classId)),
-      rank: ranks[classId]?.rank ?? null,
-      classSize: ranks[classId]?.totalStudents || null,
-    })),
-  };
-}
-
-async function fetchRanks(studentId: string, grades: StudentGradeRecord[]) {
-  const ranks: Record<string, StudentRankInfo> = {};
-  for (const id of new Set(grades.map((g) => g.classId?._id).filter(Boolean))) {
-    try {
-      ranks[id] = await gradingService.getStudentRankInClass(studentId, id);
-    } catch {
-      // This class is shown without a rank
-    }
-  }
-  return ranks;
-}
-
 // ---------- Loading ----------
 
-const isMissing = (error: unknown) =>
-  (error as { response?: { status?: number } } | undefined)?.response?.status === 404;
-
-/** null: this server does not have the API yet. */
-export async function fetchSummary(studentId: string): Promise<GradeSummary | null> {
-  try {
-    const { data } = await api.get(`/grades/student/${studentId}/summary`);
-    return parseSummary(data);
-  } catch (error) {
-    if (isMissing(error)) return null;
-    throw error;
-  }
+async function fetchSummary(studentId: string): Promise<GradeSummary> {
+  const { data } = await api.get(`/grades/student/${studentId}/summary`);
+  return parseSummary(data);
 }
 
 export interface StudentGrades {
@@ -108,18 +59,10 @@ export interface StudentGrades {
 }
 
 /** Grades and their summary; throws only when the grades cannot be loaded. */
-export async function loadStudentGrades(
-  studentId: string,
-  { ranks = false }: { ranks?: boolean } = {},
-): Promise<StudentGrades> {
-  const summaryRequest = fetchSummary(studentId).then(
-    (summary) => ({ ok: true, summary }),
-    () => ({ ok: false, summary: null }),
-  );
+export async function loadStudentGrades(studentId: string): Promise<StudentGrades> {
+  const summaryRequest = fetchSummary(studentId).catch(() => null);
   const grades = await gradingService.getMyGrades(studentId);
-  const { ok, summary } = await summaryRequest;
-  if (!ok || summary) return { grades, summary };
-  return { grades, summary: legacySummary(grades, ranks ? await fetchRanks(studentId, grades) : {}) };
+  return { grades, summary: await summaryRequest };
 }
 
 // ---------- What the screens show ----------
@@ -169,6 +112,10 @@ export function averageText(average: number | null | undefined): string {
   if (average === undefined) return UNKNOWN;
   return decimalText(average, Number.isInteger(average) ? 1 : undefined);
 }
+
+/** One score: "8,5", or "18/20" when it is not out of 10 like the averages. */
+export const scoreText = ({ score, maxScore }: Pick<StudentGradeRecord, "score" | "maxScore">): string =>
+  maxScore > 0 && maxScore !== 10 ? `${decimalText(score)}/${decimalText(maxScore)}` : decimalText(score);
 
 /** "8,0/10", or the text alone when there is no number. */
 export const averageOutOf10 = (average: number | null | undefined) =>

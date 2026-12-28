@@ -25,7 +25,7 @@ export function useStudentGrades() {
     setFailed(false);
     setLoading(true);
     try {
-      const next = await loadStudentGrades(studentId, { ranks: true });
+      const next = await loadStudentGrades(studentId);
       if (id !== run.current) return;
       setData((prev) => (next.summary ? next : { ...next, summary: prev.summary }));
       setFailed(!next.summary);
