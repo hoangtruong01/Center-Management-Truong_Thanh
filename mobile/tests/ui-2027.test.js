@@ -171,6 +171,7 @@ test("no emoji left in the app: every icon is drawn", () => {
 // Screens already moved to lib/theme/colors.ts; add the next ones here. Black is for shadows.
 const MOVED = [
   "app/(tabs)/payments.tsx", "components/PaymentModal.tsx", "components/SavedCopyNote.tsx",
+  "app/(tabs)/classes.tsx", "components/SearchBar.tsx",
   "app/(tabs)/schedule.tsx", "components/ChildSelector.tsx", "components/PendingAttendanceBanner.tsx",
   "app/(tabs)/profile.tsx", "components/push/PushSettingsRow.tsx", "components/push/PushPromptCard.tsx",
   "app/(tabs)/notifications.tsx", "components/LoadMoreFooter.tsx", "lib/notifications/type-config.ts",
