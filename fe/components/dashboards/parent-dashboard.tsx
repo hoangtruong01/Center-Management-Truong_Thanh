@@ -28,17 +28,13 @@ import UnlinkedNotice from "@/components/parent/unlinked-notice";
 import { totalOf, unpaidFees } from "@/lib/payments/fees";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
 import {
-  AlertTriangle,
   Camera,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import api from "@/lib/api";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import { profileErrorMessage, saveMyProfile } from "@/lib/profile";
-import {
-  studentGradingService,
-  StudentGradeRecord,
-} from "@/lib/services/student-grading.service";
+import type { StudentGradeRecord } from "@/lib/services/student-grading.service";
 import {
   WEEKDAY_LABELS,
   addDays,
@@ -57,7 +53,10 @@ import {
 } from "@/lib/schedule/week-schedule";
 import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
 import { Bounce, toast } from "react-toastify";
+import { useChildGrades } from "@/lib/grades/use-child-grades";
+import FeeBanner from "@/components/overview/fee-banner";
 import ParentOverview from "@/components/overview/parent-overview";
+import FamilyToday from "@/components/overview/parent/family-today";
 import { decimal } from "@/lib/decimal";
 import {
   averageBefore,
@@ -70,6 +69,7 @@ import {
 import { logError } from "@/lib/log";
 import { ALL_ITEMS } from "@/lib/navigation";
 import { useReducedMotion } from "@/lib/motion";
+import { dayAnchor, ScheduleDayLink } from "@/lib/schedule/day-link";
 
 interface ParentDashboardProps {
   user: {
@@ -85,11 +85,6 @@ interface ParentDashboardProps {
 
 // (Đã bỏ dữ liệu mẫu: con, khoá học, lịch tuần, nhận xét, danh bạ giáo viên bịa.)
 
-interface ChildGradeData {
-  childId: string;
-  grades: StudentGradeRecord[];
-}
-const NO_GRADES: StudentGradeRecord[] = [];
 
 function SettingsModal({
   user,
@@ -668,38 +663,9 @@ export default function ParentDashboard({
     fetchChildrenRequests();
   }, [fetchChildrenRequests]);
 
-  // Điểm của con, kèm mã con để không lẫn điểm của con vừa xem trước đó.
-  const childId = dashboardData?.child?._id;
-  const [gradeData, setGradeData] = useState<ChildGradeData | null>(null);
-  const childGrades =
-    gradeData && gradeData.childId === childId ? gradeData.grades : NO_GRADES;
-  // Điểm trung bình và hạng do server tính; null khi chưa tải được
-  const [summaryData, setSummaryData] = useState<{
-    childId: string;
-    summary: GradeSummary;
-  } | null>(null);
-  const gradeSummary =
-    summaryData && summaryData.childId === childId ? summaryData.summary : null;
-
-  useEffect(() => {
-    if (!childId) return;
-    let cancelled = false;
-    studentGradingService
-      .getMyGrades(childId)
-      .then((grades) => {
-        if (!cancelled) setGradeData({ childId, grades });
-      })
-      .catch((err: unknown) => logError("Failed to fetch child grades", err));
-    studentGradingService
-      .getSummary(childId)
-      .then((summary) => {
-        if (!cancelled) setSummaryData({ childId, summary });
-      })
-      .catch((err: unknown) => logError("Failed to fetch grade summary", err));
-    return () => {
-      cancelled = true;
-    };
-  }, [childId]);
+  const grades = useChildGrades(dashboardData?.child?._id);
+  const childGrades = grades.grades;
+  const gradeSummary = grades.summary;
 
   // Tính progressData từ childGrades - biểu đồ điểm theo các bài kiểm tra
   const progressData = useMemo(() => {
@@ -869,15 +835,7 @@ export default function ParentDashboard({
 
   // Chỉ dùng dữ liệu thật; chưa có thì để trống (không dùng dữ liệu mẫu).
   const childData = dashboardData?.child ?? null;
-  const childStatusText = childData
-    ? `${childData.name}${childData.studentCode ? ` (${childData.studentCode})` : ""}`
-    : "";
   const hasManyChildren = (dashboardData?.children.length ?? 0) > 1;
-  const classesData = (dashboardData?.classes ?? []).map((c) => {
-    const score = classAverageText(gradeSummary, c._id);
-    return { key: c._id, subject: c.name, score, teacher: c.teacherName };
-  });
-
   // Giáo viên các lớp của con (không trùng), cho tab Liên hệ.
   const teacherContacts = Array.from(
     new Map(
@@ -939,93 +897,36 @@ export default function ParentDashboard({
       <UnlinkedNotice />
       {/* Màn "Tất cả mục" đã có mục Học phí */}
       {section !== ALL_ITEMS && pendingPayments.length > 0 && (
-        <div
-          onClick={() => (window.location.href = "/payment")}
-          className="mb-4 bg-red-50 border-l-4 border-red-500 p-4 rounded-r cursor-pointer hover:bg-red-100 transition-colors shadow-sm"
-        >
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center">
-              <AlertTriangle className="w-5 h-5 text-red-500 mr-3" />
-              <div>
-                <p className="text-sm font-bold text-red-700">
-                  Thông báo học phí
-                </p>
-                <p className="text-sm text-red-700">
-                  Bạn có{" "}
-                  <span className="font-bold">{pendingPayments.length}</span>{" "}
-                  khoản cần thanh toán cho {hasManyChildren ? "các con" : "con"}. Tổng tiền:{" "}
-                  <span className="font-bold text-red-800">
-                    {totalPendingAmount.toLocaleString("vi-VN")} đ
-                  </span>
-                </p>
-              </div>
-            </div>
-            <Button
-              size="sm"
-              variant="destructive"
-              className="bg-red-600 hover:bg-red-700"
-            >
-              Thanh toán ngay
-            </Button>
-          </div>
-        </div>
+        <FeeBanner
+          count={pendingPayments.length}
+          amount={totalPendingAmount}
+          whom={hasManyChildren ? "cho các con" : "cho con"}
+        />
       )}
 
       <Section name="overview">
-        <ChildPanel>
-          <div className="space-y-4">
+        <div className="space-y-4">
+          <FamilyToday parentName={user.name} />
+          <ChildPanel>
             {dashboardData && (
               <ParentOverview
                 data={dashboardData}
-                averageScore={averageText(gradeSummary)}
+                grades={grades}
+                onOpenDetail={() => setShowDetail(true)}
               />
             )}
-
-            <Card className="p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-semibold text-gray-900 text-lg">
-                    Thông tin con
-                  </p>
-                  <p className="text-sm text-gray-500">
-                    {childStatusText}
-                  </p>
-                </div>
-                <Button
-                  className="bg-blue-600 hover:bg-blue-700"
-                  onClick={() => setShowDetail(true)}
-                >
-                  Xem chi tiết
-                </Button>
-              </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {childData && classesData.length === 0 && (
-                  <p className="col-span-full text-sm text-gray-500">
-                    Con chưa có lớp đang học.
-                  </p>
-                )}
-                {classesData.map((course) => (
-                  <Card key={course.key} className="p-3 bg-gray-50">
-                    <p className="font-semibold text-gray-900">
-                      {course.subject}
-                    </p>
-                    <p className="text-lg font-bold text-blue-600">
-                      {course.score}
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      {course.teacher}
-                    </p>
-                  </Card>
-                ))}
-              </div>
-            </Card>
-
-          </div>
-        </ChildPanel>
+          </ChildPanel>
+        </div>
       </Section>
 
       <Section name="schedule">
         <ChildPanel>
+          <ScheduleDayLink
+            onShow={(day) => {
+              setSelectedYear(day.getFullYear());
+              setSelectedWeekStart(getStartOfWeek(day));
+            }}
+          />
           <Card className="p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <p className="text-sm text-gray-600">
@@ -1084,7 +985,8 @@ export default function ParentDashboard({
                   return (
                     <div
                       key={day.date.toISOString()}
-                      className={`rounded-2xl border-2 bg-white shadow-sm overflow-hidden flex flex-col transition-all duration-300 hover:shadow-md ${day.isToday
+                      {...dayAnchor(day.date)}
+                      className={`outline-none focus:ring-2 focus:ring-blue-500 rounded-2xl border-2 bg-white shadow-sm overflow-hidden flex flex-col transition-all duration-300 hover:shadow-md ${day.isToday
                           ? "border-amber-400 ring-2 ring-amber-100"
                           : day.isPast
                             ? "border-gray-200"

@@ -61,6 +61,7 @@ export function OverviewRow({
   lead,
   title,
   detail,
+  tag,
   href,
   children,
 }: {
@@ -69,6 +70,8 @@ export function OverviewRow({
   lead?: ReactNode;
   title: string;
   detail?: ReactNode;
+  /** Nhãn dưới dòng phụ, khi cuối dòng đã có nút. */
+  tag?: ReactNode;
   /** Có thì cả dòng là liên kết. */
   href?: string;
   /** Nhãn hoặc nút ở cuối dòng. */
@@ -81,6 +84,7 @@ export function OverviewRow({
       <div className="min-w-0 flex-1 basis-32">
         <p className="wrap-break-word font-bold text-gray-900">{title}</p>
         {detail && <p className="wrap-break-word text-[13px] text-gray-600">{detail}</p>}
+        {tag && <p className="mt-1 flex">{tag}</p>}
       </div>
       {children}
     </>
@@ -111,6 +115,7 @@ const TONE: Record<TagTone, string> = {
   red: "bg-red-100 text-red-600",
   amber: "bg-amber-100 text-amber-700",
   gray: "bg-gray-100 text-gray-700",
+  green: "bg-green-100 text-green-600",
 };
 
 export function Tag({ tone, children }: { tone: TagTone; children: ReactNode }) {

@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { vnClock } from "@/lib/overview/vn-clock";
+import { localDateKey } from "@/lib/schedule/cancelled-slots";
 
 const MINUTE = 60_000;
 
@@ -29,4 +30,15 @@ export function useNow(): Date {
   }, []);
 
   return now;
+}
+
+/** Để trang mở qua nửa đêm thì gọi `run` để tải lại lịch của ngày mới. */
+export function useOnNewDay(now: Date, run: () => void) {
+  const today = localDateKey(now);
+  const loaded = useRef(today);
+  useEffect(() => {
+    if (loaded.current === today) return;
+    loaded.current = today;
+    run();
+  }, [today, run]);
 }

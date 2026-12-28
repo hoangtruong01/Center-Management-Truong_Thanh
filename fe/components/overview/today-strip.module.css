@@ -7,7 +7,7 @@
 
 .arc {
   position: relative;
-  height: 40px;
+  height: 48px;
   --sun-at: var(--at);
   --sun-top: calc(32px - 112px * var(--sun-at) * (1 - var(--sun-at)));
 }

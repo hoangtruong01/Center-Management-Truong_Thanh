@@ -28,3 +28,9 @@ export function useScheduleDayLink(show: (day: Date) => void) {
     return () => cancelAnimationFrame(frame);
   }, [wanted]);
 }
+
+/** Dùng khi lịch chỉ dựng sau khi tải xong: đặt cạnh lịch để chạy đúng lúc ô ngày đã có. */
+export function ScheduleDayLink({ onShow }: { onShow: (day: Date) => void }) {
+  useScheduleDayLink(onShow);
+  return null;
+}

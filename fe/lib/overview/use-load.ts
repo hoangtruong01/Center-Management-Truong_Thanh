@@ -8,13 +8,17 @@ export interface Loaded<T> {
   retry: () => void;
 }
 
-/** Tải một phần của màn Tổng quan khi mở màn. `load` phải là hàm cố định, khai báo ngoài component. */
-export function useLoad<T>(load: () => Promise<T>): Loaded<T> {
+/**
+ * Tải một phần của màn Tổng quan khi mở màn. `load` phải là hàm cố định (khai báo ngoài component
+ * hoặc useCallback); null khi chưa đủ thông tin để tải.
+ */
+export function useLoad<T>(load: (() => Promise<T>) | null): Loaded<T> {
   const [data, setData] = useState<T | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (!load) return;
     let ignore = false;
     load().then(
       (result) => {

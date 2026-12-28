@@ -130,7 +130,7 @@ function Lanes({ title, groups, href, now }: Pick<TodayStripProps, "title" | "hr
 
   return (
     <div className="px-4 pb-3.5 sm:px-5">
-      <div ref={scroller} className={cn("overflow-x-auto pt-2.5", isOpening && styles.opening)}>
+      <div ref={scroller} className={cn("-mx-4 overflow-x-auto px-4 pt-2.5 sm:-mx-5 sm:px-5", isOpening && styles.opening)}>
         <div
           className={cn("relative", hasNames && "sm:pl-20")}
           style={{ minWidth: `${hours * 2.75}rem`, "--at": sun.at } as Vars}
@@ -152,7 +152,7 @@ function Lanes({ title, groups, href, now }: Pick<TodayStripProps, "title" | "hr
             )}
           </div>
           <div className="relative space-y-2">
-            {rows.map(({ name, isFirst, lessons: row }, index) => (
+            {rows.map(({ name, isFirst, onOpen, lessons: row }, index) => (
               <div key={`${name ?? ""}-${index}`} className="relative">
                 {name && isFirst && (
                   <p className="mb-1 text-[13px] font-bold text-gray-900 sm:absolute sm:inset-y-0 sm:-left-20 sm:mb-0 sm:flex sm:w-18 sm:items-center">
@@ -173,7 +173,7 @@ function Lanes({ title, groups, href, now }: Pick<TodayStripProps, "title" | "hr
                           className={cn(styles.lesson, "@container absolute inset-y-0 pr-0.5")}
                           style={{ left: `${left * 100}%`, width: `${width * 100}%`, "--i": index + i } as Vars}
                         >
-                          <LessonBlock lesson={lesson} now={now} href={href} />
+                          <LessonBlock lesson={lesson} now={now} href={href} onOpen={onOpen} />
                         </li>
                       );
                     })}
@@ -230,7 +230,17 @@ const BLOCK: Record<Phase, string> = {
   next: "text-white",
 };
 
-function LessonBlock({ lesson, now, href }: { lesson: DayLesson; now: number; href: string }) {
+function LessonBlock({
+  lesson,
+  now,
+  href,
+  onOpen,
+}: {
+  lesson: DayLesson;
+  now: number;
+  href: string;
+  onOpen?: () => void;
+}) {
   const phase = phaseOf(lesson, now);
   const { icon, flat, color } = subjectLook(lesson.subject);
   const isPast = phase === "past";
@@ -238,6 +248,7 @@ function LessonBlock({ lesson, now, href }: { lesson: DayLesson; now: number; hr
   return (
     <Link
       href={href}
+      onClick={onOpen}
       title={`${lesson.name}, ${hhmm(lesson.from)} đến ${hhmm(lesson.to)}`}
       aria-label={lessonLabel(lesson, now)}
       className={cn(
@@ -253,12 +264,12 @@ function LessonBlock({ lesson, now, href }: { lesson: DayLesson; now: number; hr
       />
       <span className="min-w-0 text-xs font-semibold leading-4">
         <b className="block truncate text-sm leading-tight">{lesson.name}</b>
-        <span className="flex items-center gap-0.5">
+        <span className="flex items-center">
           {hhmm(lesson.from)}
           {lesson.room && (
             <span className="hidden truncate @min-[9rem]:inline">, {roomName(lesson.room)}</span>
           )}
-          {isPast && <Check aria-hidden className="h-3 w-3 shrink-0 @min-[9rem]:hidden" strokeWidth={3} />}
+          {isPast && <Check aria-hidden className="ml-0.5 h-3 w-3 shrink-0 @min-[9rem]:hidden" strokeWidth={3} />}
         </span>
         {lesson.tag && <span className="block truncate">{lesson.tag}</span>}
       </span>
