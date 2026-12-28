@@ -867,13 +867,13 @@ const styles = StyleSheet.create({
   },
   userEmail: {
     fontSize: 14,
-    color: "rgba(255, 255, 255, 0.9)",
+    color: colors.white,
     marginBottom: 12,
   },
   roleBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
+    backgroundColor: colors.brandDark,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,

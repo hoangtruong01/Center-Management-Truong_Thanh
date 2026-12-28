@@ -727,7 +727,7 @@ export const styles = StyleSheet.create({
   },
   dayHeaderDate: {
     fontSize: 10,
-    color: "rgba(255,255,255,0.8)",
+    color: colors.white,
     marginTop: 1,
   },
   emptyDayContent: {

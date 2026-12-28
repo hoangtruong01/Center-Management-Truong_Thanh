@@ -133,6 +133,6 @@ const styles = StyleSheet.create({
     color: colors.white,
   },
   gradientSubtitle: {
-    color: "rgba(255, 255, 255, 0.8)",
+    color: colors.white,
   },
 });

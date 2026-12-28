@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
   header: { padding: 20, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
   headerContent: { flexDirection: "row", alignItems: "center", gap: 10 },
   headerTitle: { fontSize: 20, fontWeight: "700", color: colors.white },
-  headerSubtitle: { fontSize: 13, color: "rgba(255,255,255,0.8)", marginTop: 4 },
+  headerSubtitle: { fontSize: 13, color: colors.white, marginTop: 4 },
   
   filterBar: { paddingVertical: 12, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
   filterScroll: { paddingHorizontal: 16, gap: 8 },

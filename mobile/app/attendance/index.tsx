@@ -488,6 +488,8 @@ const styles = StyleSheet.create({
   centerHint: { marginTop: 6, fontSize: 13, color: colors.muted, textAlign: "center" },
   centerButton: {
     marginTop: 16,
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 10,
