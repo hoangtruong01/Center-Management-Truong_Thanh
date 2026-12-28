@@ -25,6 +25,7 @@ import {
   formatDue,
   formatScore,
   formatShort,
+  StatePill,
   Submission,
 } from "@/lib/assignments/api";
 import {
@@ -36,6 +37,7 @@ import {
   Segmented,
   styles as ui,
 } from "@/components/assignments/ui";
+import { colors } from "@/lib/theme/colors";
 
 type Tab = "ungraded" | "graded" | "missing";
 
@@ -174,15 +176,14 @@ export default function AssignmentSubmissionsScreen() {
     ]
       .filter(Boolean)
       .join(" · ");
-    const pill = item.graded
+    const pill: StatePill = item.graded
       ? {
           label: `${formatScore(item.grade ?? 0)} / ${formatScore(item.maxScore ?? assignment.maxScore)}`,
-          color: "#047857",
-          background: "#D1FAE5",
+          tone: "green",
         }
       : item.status === "late"
-        ? { label: "Nộp muộn", color: "#92400E", background: "#FEF3C7" }
-        : { label: "Đúng hạn", color: "#047857", background: "#D1FAE5" };
+        ? { label: "Nộp muộn", tone: "amber" }
+        : { label: "Đúng hạn", tone: "green" };
     return (
       <TouchableOpacity
         style={local.row}
@@ -226,9 +227,9 @@ export default function AssignmentSubmissionsScreen() {
             accessibilityLabel="Sửa hoặc xoá bài"
           >
             {deleting ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.white} />
             ) : (
-              <Ionicons name="ellipsis-horizontal" size={20} color="#FFFFFF" />
+              <Ionicons name="ellipsis-horizontal" size={20} color={colors.white} />
             )}
           </TouchableOpacity>
         }
@@ -251,7 +252,7 @@ export default function AssignmentSubmissionsScreen() {
 
       {flash && (
         <View style={local.flash} accessibilityLiveRegion="polite">
-          <Ionicons name="checkmark-circle" size={18} color="#047857" />
+          <Ionicons name="checkmark-circle" size={18} color={colors.green} />
           <Text style={local.flashText}>{flash}</Text>
         </View>
       )}
@@ -279,8 +280,8 @@ export default function AssignmentSubmissionsScreen() {
           refreshControl={refreshControl}
           renderItem={({ item }) => (
             <View style={local.row}>
-              <View style={[local.avatar, { backgroundColor: "#F3F4F6" }]}>
-                <Text style={[local.avatarText, { color: "#6B7280" }]}>{initials(item.name)}</Text>
+              <View style={[local.avatar, { backgroundColor: colors.page }]}>
+                <Text style={[local.avatarText, { color: colors.muted }]}>{initials(item.name)}</Text>
               </View>
               <Text style={[local.name, { flex: 1 }]}>{item.name}</Text>
             </View>
@@ -314,7 +315,7 @@ export default function AssignmentSubmissionsScreen() {
 const local = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   counts: { flexDirection: "row", gap: 16, marginTop: 10 },
-  countText: { color: "#FFFFFF", fontSize: 13 },
+  countText: { color: colors.white, fontSize: 13 },
   countValue: { fontSize: 18, fontWeight: "700" },
   controls: { paddingHorizontal: 16, paddingTop: 12 },
   list: { padding: 16, gap: 8, flexGrow: 1 },
@@ -329,11 +330,11 @@ const local = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#DBEAFE",
+    backgroundColor: colors.brandSoft,
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarText: { color: "#1D4ED8", fontWeight: "700" },
+  avatarText: { color: colors.brandDark, fontWeight: "700" },
   name: { fontSize: 15, fontWeight: "600", color: COLORS.text },
   detail: { fontSize: 12, color: COLORS.muted },
   flash: {
@@ -344,7 +345,7 @@ const local = StyleSheet.create({
     marginTop: 12,
     padding: 12,
     borderRadius: 12,
-    backgroundColor: "#D1FAE5",
+    backgroundColor: colors.greenSoft,
   },
-  flashText: { flex: 1, fontSize: 14, fontWeight: "600", color: "#065F46" },
+  flashText: { flex: 1, fontSize: 14, fontWeight: "600", color: colors.green },
 });

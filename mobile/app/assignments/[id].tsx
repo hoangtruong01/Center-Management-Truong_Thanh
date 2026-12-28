@@ -47,6 +47,7 @@ import {
   ScreenHeader,
   styles as ui,
 } from "@/components/assignments/ui";
+import { colors } from "@/lib/theme/colors";
 
 const draftKey = (userId: string, assignmentId: string) =>
   `assignment-draft:${userId}:${assignmentId}`;
@@ -265,8 +266,7 @@ export default function AssignmentDetailScreen() {
           <Pill
             pill={{
               label: `${typeLabel(assignment.type)} · ${assignment.className}`,
-              color: "#1D4ED8",
-              background: "#DBEAFE",
+              tone: "brand",
             }}
           />
           <Text style={local.title}>{assignment.title}</Text>
@@ -313,7 +313,7 @@ export default function AssignmentDetailScreen() {
               value={content}
               onChangeText={setContent}
               placeholder="Nhập bài làm…"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
               multiline
               maxLength={SUBMISSION_CONTENT_MAX}
               style={local.input}
@@ -352,7 +352,7 @@ export default function AssignmentDetailScreen() {
             accessibilityState={{ disabled: submitting || offline }}
           >
             {submitting ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.white} />
             ) : (
               <Text style={local.submitText}>Nộp bài</Text>
             )}
@@ -410,8 +410,8 @@ function SubmissionView({
           <Pill
             pill={
               submission.status === "late"
-                ? { label: "Nộp muộn", color: "#92400E", background: "#FEF3C7" }
-                : { label: "Đã nộp", color: "#047857", background: "#D1FAE5" }
+                ? { label: "Nộp muộn", tone: "amber" }
+                : { label: "Đã nộp", tone: "green" }
             }
           />
           <Text style={[local.meta, { flex: 1 }]}>
@@ -444,8 +444,8 @@ const local = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   content: { padding: 16, gap: 10, paddingBottom: 24 },
   banner: {
-    backgroundColor: "#FEF3C7",
-    color: "#92400E",
+    backgroundColor: colors.amberSoft,
+    color: colors.amber,
     borderRadius: 12,
     padding: 12,
     fontSize: 13,
@@ -453,13 +453,13 @@ const local = StyleSheet.create({
   },
   title: { fontSize: 18, fontWeight: "700", color: COLORS.text },
   meta: { fontSize: 13, color: COLORS.muted },
-  body: { fontSize: 14, color: "#374151", lineHeight: 21 },
+  body: { fontSize: 14, color: colors.ink, lineHeight: 21 },
   sectionTitle: { fontSize: 15, fontWeight: "700", color: COLORS.text },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   input: {
     minHeight: 140,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.line,
     borderRadius: 10,
     padding: 10,
     fontSize: 15,
@@ -468,25 +468,25 @@ const local = StyleSheet.create({
   counter: { fontSize: 12, color: COLORS.muted },
   note: {
     fontSize: 12,
-    color: "#1E3A8A",
-    backgroundColor: "#EFF6FF",
+    color: colors.brandDark,
+    backgroundColor: colors.brandSoft,
     borderRadius: 8,
     padding: 8,
   },
   scoreCard: { flexDirection: "row", alignItems: "center", gap: 16 },
-  feedbackCard: { borderLeftWidth: 4, borderLeftColor: "#10B981" },
+  feedbackCard: { borderLeftWidth: 4, borderLeftColor: colors.green },
   scoreCircle: {
     width: 84,
     height: 84,
     borderRadius: 42,
-    backgroundColor: "#D1FAE5",
+    backgroundColor: colors.greenSoft,
     alignItems: "center",
     justifyContent: "center",
   },
-  scoreValue: { fontSize: 28, fontWeight: "800", color: "#047857" },
-  scoreMax: { fontSize: 12, color: "#065F46" },
+  scoreValue: { fontSize: 28, fontWeight: "800", color: colors.green },
+  scoreMax: { fontSize: 12, color: colors.green },
   footer: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 20,
@@ -502,6 +502,6 @@ const local = StyleSheet.create({
     justifyContent: "center",
   },
   submitDisabled: { opacity: 0.5 },
-  submitText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+  submitText: { color: colors.white, fontSize: 16, fontWeight: "700" },
   footerNote: { fontSize: 12, color: COLORS.muted, textAlign: "center" },
 });

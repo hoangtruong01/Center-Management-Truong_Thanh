@@ -24,6 +24,7 @@ import type {
   SubmissionAttachments,
 } from "@/lib/assignments/use-attachments";
 import { COLORS } from "./ui";
+import { colors } from "@/lib/theme/colors";
 
 const IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp", "heic", "heif"]);
 
@@ -85,7 +86,7 @@ export function AttachmentRow({
         <Ionicons
           name={isImage ? "image-outline" : "document-attach-outline"}
           size={20}
-          color={isImage ? COLORS.primary : "#DC2626"}
+          color={isImage ? COLORS.primary : colors.red}
         />
         <Text style={styles.name} numberOfLines={1}>
           {name}
@@ -128,7 +129,7 @@ export function AttachmentPicker({
             accessibilityRole="button"
             accessibilityState={{ disabled: off }}
           >
-            <Ionicons name={b.icon} size={18} color="#1D4ED8" />
+            <Ionicons name={b.icon} size={18} color={colors.brandDark} />
             <Text style={styles.pickText}>{b.label}</Text>
           </TouchableOpacity>
         ))}
@@ -168,7 +169,7 @@ function DraftRow({
         <Image source={{ uri: file.uri }} style={styles.thumb} accessibilityIgnoresInvertColors />
       ) : (
         <View style={[styles.thumb, styles.thumbIcon]}>
-          <Ionicons name="document-text-outline" size={20} color="#6B7280" />
+          <Ionicons name="document-text-outline" size={20} color={colors.muted} />
         </View>
       )}
       <View style={{ flex: 1 }}>
@@ -201,7 +202,7 @@ function DraftRow({
         accessibilityRole="button"
         accessibilityLabel={`Bỏ tệp ${file.name}`}
       >
-        <Ionicons name="close" size={22} color="#6B7280" />
+        <Ionicons name="close" size={22} color={colors.muted} />
       </TouchableOpacity>
     </View>
   );
@@ -234,7 +235,7 @@ export function ImageViewer({
             accessibilityRole="button"
             accessibilityLabel="Đóng ảnh"
           >
-            <Ionicons name="close" size={26} color="#FFFFFF" />
+            <Ionicons name="close" size={26} color={colors.white} />
           </TouchableOpacity>
           <Text style={styles.viewerTitle} numberOfLines={1}>
             {image?.name}
@@ -245,7 +246,7 @@ export function ImageViewer({
             accessibilityRole="button"
             accessibilityLabel="Chia sẻ hoặc lưu ảnh"
           >
-            <Ionicons name="share-outline" size={24} color="#FFFFFF" />
+            <Ionicons name="share-outline" size={24} color={colors.white} />
           </TouchableOpacity>
         </View>
         {image ? (
@@ -266,7 +267,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 10,
     paddingHorizontal: 10,
     minHeight: 44,
@@ -279,22 +280,22 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#BFDBFE",
-    backgroundColor: "#EFF6FF",
+    borderColor: colors.brandSoft,
+    backgroundColor: colors.brandSoft,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
   },
   pickDisabled: { opacity: 0.5 },
-  pickText: { color: "#1D4ED8", fontWeight: "600", fontSize: 13 },
+  pickText: { color: colors.brandDark, fontWeight: "600", fontSize: 13 },
   draft: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 },
-  thumb: { width: 36, height: 36, borderRadius: 8, backgroundColor: "#E5E7EB" },
+  thumb: { width: 36, height: 36, borderRadius: 8, backgroundColor: colors.line },
   thumbIcon: { alignItems: "center", justifyContent: "center" },
   detail: { fontSize: 12, color: COLORS.muted },
-  detailError: { color: "#B91C1C" },
+  detailError: { color: colors.red },
   iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  viewer: { flex: 1, backgroundColor: "#000000" },
+  viewer: { flex: 1, backgroundColor: "black" },
   viewerBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -307,6 +308,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  viewerTitle: { flex: 1, color: "#FFFFFF", fontSize: 15, fontWeight: "600" },
+  viewerTitle: { flex: 1, color: colors.white, fontSize: 15, fontWeight: "600" },
   viewerImage: { flex: 1, width: "100%" },
 });

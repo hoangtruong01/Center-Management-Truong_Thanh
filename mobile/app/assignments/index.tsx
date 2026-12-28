@@ -34,6 +34,7 @@ import {
   Segmented,
   styles as ui,
 } from "@/components/assignments/ui";
+import { colors } from "@/lib/theme/colors";
 
 export default function AssignmentsScreen() {
   const role = useAuthStore((s) => s.user?.role);
@@ -171,11 +172,11 @@ function StudentAssignments() {
         {isParent && (
           <View style={local.statsRow}>
             <Stat value={String(todo.length)} label="Chưa nộp" />
-            <Stat value={String(overdueCount)} label="Quá hạn" color="#B91C1C" />
+            <Stat value={String(overdueCount)} label="Quá hạn" color={colors.red} />
             <Stat
               value={average === null ? "–" : formatScore(average)}
               label="Điểm TB bài tập"
-              color="#047857"
+              color={colors.green}
             />
           </View>
         )}
@@ -369,14 +370,14 @@ function TeacherAssignments() {
             accessibilityRole="button"
             accessibilityLabel="Giao bài mới"
           >
-            <Ionicons name="add" size={18} color="#FFFFFF" />
+            <Ionicons name="add" size={18} color={colors.white} />
             <Text style={ui.headerActionText}>Giao bài</Text>
           </TouchableOpacity>
         }
       />
       {flash && (
         <View style={local.flash} accessibilityLiveRegion="polite">
-          <Ionicons name="checkmark-circle" size={18} color="#047857" />
+          <Ionicons name="checkmark-circle" size={18} color={colors.green} />
           <Text style={local.flashText}>{flash}</Text>
         </View>
       )}
@@ -444,7 +445,7 @@ function TeacherRow({ row }: { row: TeacherAssignmentRow }) {
     >
       <View style={local.cardTop}>
         <Text style={local.cardClass}>{typeLabel(assignment.type)}</Text>
-        <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
+        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </View>
       <Text style={local.cardTitle}>{assignment.title}</Text>
       <Text style={local.cardMeta}>Hạn: {formatDue(assignment.dueDate)}</Text>
@@ -466,15 +467,15 @@ const local = StyleSheet.create({
     paddingHorizontal: 14,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.line,
+    backgroundColor: colors.white,
     justifyContent: "center",
   },
   chipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  chipText: { fontSize: 13, color: "#374151" },
-  chipTextActive: { color: "#FFFFFF", fontWeight: "600" },
+  chipText: { fontSize: 13, color: colors.ink },
+  chipTextActive: { color: colors.white, fontWeight: "600" },
   list: { padding: 16, gap: 10, flexGrow: 1 },
-  cardOverdue: { borderWidth: 1, borderColor: "#FECACA" },
+  cardOverdue: { borderWidth: 1, borderColor: colors.redSoft },
   cardTop: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -484,14 +485,14 @@ const local = StyleSheet.create({
   cardClass: { flex: 1, fontSize: 12, fontWeight: "600", color: COLORS.primary },
   cardTitle: { fontSize: 16, fontWeight: "700", color: COLORS.text },
   cardMeta: { fontSize: 13, color: COLORS.muted },
-  counts: { fontSize: 13, fontWeight: "600", color: "#374151" },
+  counts: { fontSize: 13, fontWeight: "600", color: colors.ink },
   statsRow: { flexDirection: "row", gap: 8 },
-  stat: { flex: 1, backgroundColor: "#FFFFFF", borderRadius: 14, padding: 12, gap: 2 },
+  stat: { flex: 1, backgroundColor: colors.white, borderRadius: 14, padding: 12, gap: 2 },
   statValue: { fontSize: 22, fontWeight: "800", color: COLORS.text },
   statLabel: { fontSize: 12, color: COLORS.muted },
   warning: {
-    backgroundColor: "#FEF3C7",
-    color: "#92400E",
+    backgroundColor: colors.amberSoft,
+    color: colors.amber,
     borderRadius: 12,
     padding: 10,
     fontSize: 13,
@@ -505,7 +506,7 @@ const local = StyleSheet.create({
     marginTop: 12,
     padding: 12,
     borderRadius: 12,
-    backgroundColor: "#D1FAE5",
+    backgroundColor: colors.greenSoft,
   },
-  flashText: { flex: 1, fontSize: 14, fontWeight: "600", color: "#065F46" },
+  flashText: { flex: 1, fontSize: 14, fontWeight: "600", color: colors.green },
 });

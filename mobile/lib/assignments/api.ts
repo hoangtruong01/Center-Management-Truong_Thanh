@@ -1,4 +1,5 @@
 import api from "@/lib/api";
+import type { Tone } from "@/lib/theme/colors";
 
 /**
  * Assignments and submissions (BE/src/assignments, BE/src/submissions).
@@ -164,8 +165,7 @@ export const formatScore = (value: number) =>
 
 export interface StatePill {
   label: string;
-  color: string;
-  background: string;
+  tone: Tone;
 }
 
 export const pillFor = (item: AssignmentItem, now = new Date()): StatePill => {
@@ -176,29 +176,26 @@ export const pillFor = (item: AssignmentItem, now = new Date()): StatePill => {
         label: `${formatScore(submission?.grade ?? 0)} / ${formatScore(
           submission?.maxScore ?? assignment.maxScore,
         )}`,
-        color: "#047857",
-        background: "#D1FAE5",
+        tone: "green",
       };
     case "submitted":
-      return { label: "Đã nộp", color: "#047857", background: "#D1FAE5" };
+      return { label: "Đã nộp", tone: "green" };
     case "late":
-      return { label: "Nộp muộn", color: "#92400E", background: "#FEF3C7" };
+      return { label: "Nộp muộn", tone: "amber" };
     case "overdue": {
       const days = daysBetween(assignment.dueDate, now);
       return {
         label: days >= 1 ? `Quá hạn ${days} ngày` : "Quá hạn",
-        color: "#B91C1C",
-        background: "#FEE2E2",
+        tone: "red",
       };
     }
     case "due_today":
-      return { label: "Hôm nay hết hạn", color: "#92400E", background: "#FEF3C7" };
+      return { label: "Hôm nay hết hạn", tone: "amber" };
     default: {
       const days = daysBetween(now, assignment.dueDate);
       return {
         label: days <= 1 ? "Còn 1 ngày" : `Còn ${days} ngày`,
-        color: "#1D4ED8",
-        background: "#DBEAFE",
+        tone: "brand",
       };
     }
   }

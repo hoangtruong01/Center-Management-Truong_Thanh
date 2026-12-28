@@ -2,6 +2,7 @@ import api from "@/lib/api";
 import { errorCode, friendlyError } from "@/lib/errors";
 import { markScheduleChanged } from "@/lib/schedule/changed";
 import { sessionErrorMessage } from "@/lib/schedule/session-errors";
+import type { Tone } from "@/lib/theme/colors";
 
 /**
  * Teacher asks for a make-up session (draft (4), approved).
@@ -71,12 +72,12 @@ export function requestStatusOf(raw: any): RequestStatus {
 export const tabOf = (s: RequestStatus): RequestTab =>
   s === "pending" ? "pending" : s === "approved" ? "approved" : "closed";
 
-export const STATUS_PILL: Record<RequestStatus, { label: string; color: string; background: string }> = {
-  pending: { label: "Chờ duyệt", color: "#B45309", background: "#FEF3C7" },
-  approved: { label: "Đã duyệt", color: "#047857", background: "#D1FAE5" },
-  rejected: { label: "Không duyệt", color: "#B91C1C", background: "#FEE2E2" },
-  withdrawn: { label: "Đã rút", color: "#4B5563", background: "#E5E7EB" },
-  cancelled: { label: "Đã huỷ", color: "#B91C1C", background: "#FEE2E2" },
+export const STATUS_PILL: Record<RequestStatus, { label: string; tone: Tone }> = {
+  pending: { label: "Chờ duyệt", tone: "amber" },
+  approved: { label: "Đã duyệt", tone: "green" },
+  rejected: { label: "Không duyệt", tone: "red" },
+  withdrawn: { label: "Đã rút", tone: "gray" },
+  cancelled: { label: "Đã huỷ", tone: "red" },
 };
 
 export function normalizeRequest(raw: any): MakeupRequest {
