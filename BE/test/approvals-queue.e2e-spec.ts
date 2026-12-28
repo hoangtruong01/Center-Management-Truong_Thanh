@@ -41,6 +41,12 @@ describe('ACC-02: hàng duyệt (e2e)', () => {
     return id;
   };
 
+  /**
+   * Hai yêu cầu tạo trong cùng một mili giây xếp theo _id, mà _id của yêu cầu quên mật khẩu do
+   * database sinh nên không theo thứ tự tạo.
+   */
+  const nextMs = () => new Promise((resolve) => setTimeout(resolve, 3));
+
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     process.env.MONGODB_URI = mongo.getUri();
@@ -75,7 +81,9 @@ describe('ACC-02: hàng duyệt (e2e)', () => {
     await service.createContactRequest({
       name: 'Chị Lan', phone: '0900000001', message: 'Hỏi học phí', type: 'support',
     });
+    await nextMs();
     await service.createPasswordResetRequest(hs, 'hs@acc.test');
+    await nextMs();
     const moi = await pendingStudent('moi');
     await approvals.create({ type: 'class_transfer', status: 'pending', metadata: {} });
 
