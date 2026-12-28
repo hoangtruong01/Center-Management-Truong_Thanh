@@ -830,6 +830,47 @@ export class PaymentRequestsService {
     throw new BadRequestException(whyNotPendingException(current ?? found));
   }
 
+  /**
+   * Tổng học bổng đã giảm của các khoản tạo trong [from, to). Không tính khoản đã huỷ và khoản chờ
+   * duyệt; khoản thu của lớp đã huỷ thì chỉ còn tính khoản đã đóng tiền thật.
+   */
+  async sumScholarshipDiscount(range: {
+    from: Date;
+    to: Date;
+  }): Promise<number> {
+    const [row] = await this.studentRequestModel.aggregate<{ total: number }>([
+      {
+        $match: {
+          createdAt: { $gte: range.from, $lt: range.to },
+          status: { $ne: StudentPaymentRequestStatus.CANCELLED },
+          discountAmount: { $gt: 0 },
+        },
+      },
+      {
+        $lookup: {
+          from: this.classRequestModel.collection.name,
+          localField: 'classPaymentRequestId',
+          foreignField: '_id',
+          as: 'classRequest',
+        },
+      },
+      {
+        $match: {
+          $or: [
+            { 'classRequest.status': ClassPaymentRequestStatus.ACTIVE },
+            {
+              'classRequest.status': ClassPaymentRequestStatus.CANCELLED,
+              status: StudentPaymentRequestStatus.PAID,
+              finalAmount: { $gt: 0 },
+            },
+          ],
+        },
+      },
+      { $group: { _id: null, total: { $sum: '$discountAmount' } } },
+    ]);
+    return row?.total ?? 0;
+  }
+
   /** Khoản còn phải trả của một khoản thu lớp, để báo gia đình sau khi duyệt. */
   async findOwingStudents(
     classRequestId: Types.ObjectId,

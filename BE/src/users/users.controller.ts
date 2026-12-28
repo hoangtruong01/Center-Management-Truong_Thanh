@@ -47,7 +47,10 @@ export class UsersController {
   @Post()
   @Roles(UserRole.Admin)
   @Header('Cache-Control', 'no-store')
-  async create(@Body() dto: CreateUserDto) {
+  async create(
+    @Body() dto: CreateUserDto,
+    @CurrentUser() currentUser: UserDocument,
+  ) {
     // SEC-03 (3.1): admin không nhập mật khẩu thì sinh mật khẩu tạm ngẫu nhiên, trả về
     // đúng 1 lần trong phản hồi (tempPassword). Admin tự nhập thì không trả lại.
     const tempPassword = dto.password ? undefined : generateTempPassword();
@@ -58,6 +61,13 @@ export class UsersController {
       password: dto.password ?? tempPassword!,
       mustChangePassword: true,
     });
+    if (created.role === UserRole.Student) {
+      await this.accountScholarships.adoptNew(
+        created,
+        String(currentUser._id),
+        'Nhập khi tạo tài khoản',
+      );
+    }
     // Không trả passwordHash ra ngoài (các route đọc khác đều đã select('-passwordHash')).
     const plain = (
       created as unknown as { toObject?: () => Record<string, unknown> }

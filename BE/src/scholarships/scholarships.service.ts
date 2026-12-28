@@ -379,6 +379,29 @@ export class ScholarshipsService {
     return this.saveAndView(loaded, item, settings);
   }
 
+  /**
+   * Tài khoản vừa tạo có học bổng trên hồ sơ: ghi thành bản ghi riêng ngay, người cấp là admin tạo
+   * tài khoản. Lỗi thì hồ sơ vẫn còn học bổng nên em không mất mức giảm.
+   */
+  async adoptProfile(
+    studentId: string,
+    adminId: string,
+    reason: string,
+  ): Promise<void> {
+    const loaded = await this.load(await this.studentById(studentId));
+    const [item] = loaded.items;
+    if (loaded.rev !== 0 || !item) return;
+    const by = new Types.ObjectId(adminId);
+    Object.assign(item, {
+      reason,
+      createdBy: by,
+      history: [
+        { action: 'grant', at: item.createdAt, by, reason, changes: [] },
+      ],
+    });
+    await this.model.create({ _id: loaded.studentId, rev: 1, items: [item] });
+  }
+
   async update(
     id: string,
     dto: Omit<UpdateScholarshipDto, 'typeId'> & { typeId?: string | null },

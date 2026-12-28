@@ -5,6 +5,7 @@ import { UserExistsException } from '../users/user-exists';
 import { ClassesService } from '../classes/classes.service';
 import { BranchesService } from '../branches/branches.service';
 import { UserRole } from '../common/enums/role.enum';
+import { AccountScholarshipService } from '../scholarships/account-scholarship.service';
 import { UserStatus } from '../common/enums/user-status.enum';
 import { generateTempPassword } from '../common/security/temp-password';
 import {
@@ -21,6 +22,7 @@ export class ImportsService {
     private readonly usersService: UsersService,
     private readonly classesService: ClassesService,
     private readonly branchesService: BranchesService,
+    private readonly accountScholarships: AccountScholarshipService,
   ) {}
 
   // SEC-03 (3.1): mỗi tài khoản import có mật khẩu tạm ngẫu nhiên riêng (không dùng
@@ -159,6 +161,7 @@ export class ImportsService {
     buffer: Buffer,
     mimetype: string,
     dto: ImportUsersDto,
+    adminId: string,
   ): Promise<ImportResponse> {
     const rawData = await this.parseFile(buffer, mimetype);
 
@@ -287,6 +290,13 @@ export class ImportsService {
         }
 
         const newUser = await this.usersService.create(createData);
+        if (dto.role === UserRole.Student) {
+          await this.accountScholarships.adoptNew(
+            newUser,
+            adminId,
+            'Nhập từ file Excel',
+          );
+        }
 
         // Lưu ID để thêm vào lớp sau
         createdUserIds.push((newUser as any)._id.toString());

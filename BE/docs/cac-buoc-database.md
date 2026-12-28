@@ -2,14 +2,14 @@
 
 Dành cho người vận hành, không cần biết lập trình. File này gom mọi bước trên database của Đợt 1 đến Đợt 7 vào một chỗ. Các file `deploy-dot-*.md` vẫn giữ phần biến môi trường, thứ tự deploy và kiểm tra sau deploy.
 
-Mọi bước đã được diễn tập trên database tạm với dữ liệu giả: chạy thử, ghi thật, chạy lại lần hai, tắt ngang giữa chừng rồi chạy lại, database dừng khi đang ghi, khôi phục từ bản sao lưu.
+Bước 1 đến 11 đã được diễn tập trên database tạm với dữ liệu giả: chạy thử, ghi thật, chạy lại lần hai, tắt ngang giữa chừng rồi chạy lại, database dừng khi đang ghi, khôi phục từ bản sao lưu. Bước 12 được kiểm bằng test tự động: chạy thử, ghi thật, chạy lại, chạy khi đã xong một phần.
 
 ## 1. Cần làm những gì
 
 | Tình huống | Làm |
 | --- | --- |
 | Database mới, còn trống | Chỉ bước 11: `npm run db:indexes -- --all` |
-| Database đang có dữ liệu | Mục 2, mục 3, rồi bước 1 đến 11 theo đúng thứ tự |
+| Database đang có dữ liệu | Mục 2, mục 3, rồi bước 1 đến 12 theo đúng thứ tự |
 | Không nhớ đã chạy tới đâu | Làm như dòng trên. Bước đã xong thì chạy lại không đổi gì thêm |
 
 Backend trên máy chủ phải là bản mới trước khi bắt đầu: bản trước Đợt 1 không đọc được dữ liệu đã đổi ở bước 1. Mở `<địa chỉ API>/health` để xem bản đang chạy.
@@ -47,7 +47,7 @@ Ghi lại giờ sao lưu. Bản sao lưu có thông tin học sinh: cất nơi r
 
 ## 4. Cách chạy mỗi bước
 
-Bước 1 đến 10 đều làm bốn lượt:
+Bước 1 đến 10 và bước 12 đều làm bốn lượt:
 
 1. **Chạy thử:** gõ lệnh trong bảng. Chỉ đọc, in `CHẠY THỬ (chỉ đọc)`.
 2. **Đọc báo cáo** trong `BE/reports`, đối chiếu cột "Cần xem".
@@ -79,6 +79,9 @@ Thiếu `--confirm` hoặc sai tên database thì lệnh từ chối và không 
 | 9 | `npm run branches:sync-status` | Thống nhất hai trường trạng thái của cơ sở. Một trong hai báo đóng thì coi là đóng | `toFix`: đọc từng cơ sở. `unknownStatus` lớn hơn 0: gửi cho dev | `toFix: 0` |
 | 10 | `npm run users:unset-expiry` | Gỡ trường hạn xoá 5 năm của tài khoản, không còn dùng | | `0 còn trường expiresAt` |
 | 11 | `npm run db:indexes -- --all` | Tạo index: chống trùng, tăng tốc tìm kiếm, tự xoá phiên hết hạn | Xem mục 5.1 | Mọi dòng `✓`, không có `✖` |
+| 12 | `npm run scholarships:convert` | Chuyển học bổng ghi trên hồ sơ học sinh sang học bổng kiểu mới, có lịch sử. Giữ nguyên phần trăm và loại, không thời hạn. Không sửa hồ sơ | `invalid` lớn hơn 0: phần trăm ghi sai, sửa trong hồ sơ học sinh rồi chạy lại. `zeroPercent`: bật học bổng nhưng 0%, bỏ qua | `toConvert: 0` |
+
+Bước 12 chỉ chạy khi máy chủ đã có trang Học bổng (có `GET /scholarships/settings`). Không phụ thuộc bước nào ở trên.
 
 ### 5.1 Riêng bước 11
 
@@ -120,7 +123,7 @@ Khôi phục cả database thì **mọi thứ phát sinh sau giờ sao lưu sẽ
    ```
 
 3. Đọc dòng cuối: `N document(s) restored successfully. 0 document(s) failed to restore.` N phải bằng tổng số bản ghi lúc sao lưu. **`0 document(s) restored` nghĩa là chưa khôi phục gì**, dù lệnh không báo lỗi; thường do trỏ nhầm thư mục cha.
-4. Chạy lại từ bước 1 đến bước 11. Index cũng quay về lúc sao lưu, nên không được bỏ bước 11.
+4. Chạy lại từ bước 1 đến bước 12. Index cũng quay về lúc sao lưu, nên không được bỏ bước 11.
 5. Bật lại backend. Kiểm đăng nhập, danh sách lớp, học phí.
 
 `--drop` thay từng bảng có trong bản sao lưu. Bảng mới xuất hiện sau giờ sao lưu vẫn còn nguyên. Thêm `--dryRun` không giúp kiểm tra: lệnh luôn báo `0 document(s) restored`.
@@ -140,3 +143,4 @@ Lần đầu nên khôi phục thử vào một database khác để quen tay.
 | 9 | Cơ sở có thể hiện "đang mở" ở chỗ này và "đã đóng" ở chỗ khác | Vừa |
 | 10 | Không ảnh hưởng chức năng nào | Thấp |
 | 11 | Database không chặn được bản ghi trùng khi hai người bấm cùng lúc: email, giao dịch, khoản thu, điểm danh, buổi học, điểm, bài nộp, yêu cầu chuyển lớp. Danh sách lớn tải chậm. Phiên đăng nhập hết hạn không tự xoá, nhưng đăng nhập vẫn đúng | Gấp |
+| 12 | Học phí vẫn giảm đúng, học bổng cũ vẫn hiện và sửa được. Chỉ là chưa có bản ghi riêng cho từng em | Thấp |

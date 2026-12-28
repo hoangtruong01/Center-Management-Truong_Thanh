@@ -1768,11 +1768,12 @@ export class PaymentsService {
     const periodDiff = to.getTime() - from.getTime();
     const previousRange = { from: new Date(from.getTime() - periodDiff), to: from };
 
-    const [total, methods, monthly, previous] = await Promise.all([
+    const [total, methods, monthly, previous, discounts] = await Promise.all([
       this.revenueService.sumRevenue(range),
       this.revenueService.revenueByMethod(range),
       this.revenueService.revenueByMonth(range),
       this.revenueService.sumRevenue(previousRange),
+      this.paymentRequestsService.sumScholarshipDiscount(range),
     ]);
 
     const growthRate =
@@ -1789,7 +1790,8 @@ export class PaymentsService {
         payosRevenue: methods.PAYOS,
         cashRevenue: methods.CASH,
         scholarshipRevenue: methods.SCHOLARSHIP,
-        scholarshipAmount: methods.SCHOLARSHIP,
+        // FIN-13: học bổng giảm thẳng vào khoản thu, không sinh giao dịch. Không phải doanh thu.
+        scholarshipAmount: methods.SCHOLARSHIP + discounts,
         previousPeriodRevenue: previous.total,
         growthRate: Math.round(growthRate * 100) / 100,
       },
