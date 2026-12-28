@@ -178,6 +178,7 @@ const MOVED = [
   "lib/makeup/requests.ts", "components/approvals/TypePill.tsx",
   "app/attendance/index.tsx", "app/attendance/alerts.tsx",
   "app/grades/index.tsx", "app/grades/[id].tsx", "app/grades/teacher-grading.tsx",
+  "app/(tabs)/materials.tsx",
   "app/(tabs)/schedule.tsx", "components/ChildSelector.tsx", "components/PendingAttendanceBanner.tsx",
   "app/(tabs)/profile.tsx", "components/push/PushSettingsRow.tsx", "components/push/PushPromptCard.tsx",
   "app/(tabs)/notifications.tsx", "components/LoadMoreFooter.tsx", "lib/notifications/type-config.ts",
