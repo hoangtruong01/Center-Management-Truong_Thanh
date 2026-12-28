@@ -1,6 +1,7 @@
 import api from "@/lib/api";
 import { errorCode, friendlyError } from "@/lib/errors";
 import { DASH, formatDateVN } from "@/lib/format/date";
+import { colors } from "@/lib/theme/colors";
 
 /**
  * "Cảnh báo vắng" (approved draft): students absent 3 sessions in a row, or
@@ -217,10 +218,10 @@ export function rateBand(rate: number | null | undefined): RateBand {
 }
 
 export const RATE_COLORS: Record<RateBand, string> = {
-  good: "#10B981",
-  warn: "#F59E0B",
-  bad: "#EF4444",
-  none: "#9CA3AF",
+  good: colors.green,
+  warn: colors.amber,
+  bad: colors.red,
+  none: colors.muted,
 };
 
 export const rateText = (rate: number | null | undefined) =>

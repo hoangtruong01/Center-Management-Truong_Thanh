@@ -11,7 +11,9 @@ const js = ts.transpileModule(fs.readFileSync(path.join(ROOT, "lib/attendance/ad
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2019 },
 }).outputText;
 const mod = { exports: {} };
-new Function("require", "module", "exports", js)(require, mod, mod.exports);
+const palette = { exports: {} };
+new Function("module", "exports", ts.transpileModule(fs.readFileSync(path.join(ROOT, "lib/theme/colors.ts"), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(palette, palette.exports);
+new Function("require", "module", "exports", js)((id) => (id === "@/lib/theme/colors" ? palette.exports : require(id)), mod, mod.exports);
 const A = mod.exports;
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 

@@ -15,7 +15,6 @@ import {
   Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { IconText } from "@/components/ui/IconText";
 import { useAuthStore } from "@/lib/stores/auth-store";
@@ -63,6 +62,7 @@ import SearchBar from "@/components/SearchBar";
 import TempPasswordSheet, {
   TempPasswordInfo,
 } from "@/components/accounts/TempPasswordSheet";
+import { colors } from "@/lib/theme/colors";
 
 type UserRole = "student" | "parent" | "teacher" | "admin";
 
@@ -89,25 +89,25 @@ const roleTabs: {
   icon: any;
   color: string;
 }[] = [
-  { key: "all", label: "Tất cả", icon: "people", color: "#6366F1" },
-  { key: "student", label: "Học sinh", icon: "school", color: "#3B82F6" },
-  { key: "parent", label: "Phụ huynh", icon: "people", color: "#10B981" },
-  { key: "teacher", label: "Giáo viên", icon: "person", color: "#F59E0B" },
-  { key: "admin", label: "Quản trị", icon: "shield", color: "#8B5CF6" },
+  { key: "all", label: "Tất cả", icon: "people", color: colors.brandDark },
+  { key: "student", label: "Học sinh", icon: "school", color: colors.brandDark },
+  { key: "parent", label: "Phụ huynh", icon: "people", color: colors.green },
+  { key: "teacher", label: "Giáo viên", icon: "person", color: colors.amber },
+  { key: "admin", label: "Quản trị", icon: "shield", color: colors.violet },
 ];
 
 const getRoleBadge = (role: UserRole) => {
   switch (role) {
     case "student":
-      return { label: "Học sinh", color: "#3B82F6", bg: "#EFF6FF" };
+      return { label: "Học sinh", color: colors.brandDark, bg: colors.brandSoft };
     case "parent":
-      return { label: "Phụ huynh", color: "#10B981", bg: "#D1FAE5" };
+      return { label: "Phụ huynh", color: colors.green, bg: colors.greenSoft };
     case "teacher":
-      return { label: "Giáo viên", color: "#F59E0B", bg: "#FEF3C7" };
+      return { label: "Giáo viên", color: colors.amber, bg: colors.amberSoft };
     case "admin":
-      return { label: "Quản trị", color: "#8B5CF6", bg: "#EDE9FE" };
+      return { label: "Quản trị", color: colors.violet, bg: colors.violetSoft };
     default:
-      return { label: "Khác", color: "#6B7280", bg: "#F3F4F6" };
+      return { label: "Khác", color: colors.muted, bg: colors.page };
   }
 };
 
@@ -357,7 +357,7 @@ export default function AccountsManagementScreen() {
   return (
     <SafeAreaView style={styles.container} edges={["left", "right"]}>
       {/* Summary Header - No duplicate title */}
-      <LinearGradient colors={["#6366F1", "#4F46E5"]} style={styles.header}>
+      <View style={[styles.header, { backgroundColor: colors.brand }]}>
         <View style={styles.headerContent}>
           <Ionicons name="people" size={28} color="rgba(255,255,255,0.9)" />
           <View style={styles.headerInfo}>
@@ -373,10 +373,10 @@ export default function AccountsManagementScreen() {
             accessibilityRole="button"
             accessibilityLabel="Thêm mới"
           >
-            <Ionicons name="add" size={24} color="#6366F1" />
+            <Ionicons name="add" size={24} color={colors.brandDark} />
           </TouchableOpacity>
         </View>
-      </LinearGradient>
+      </View>
 
       {/* Stats Cards */}
       <ScrollView
@@ -386,10 +386,10 @@ export default function AccountsManagementScreen() {
         contentContainerStyle={styles.statsContainer}
       >
         {[
-          { label: "Học sinh", value: accounts.roles.student, color: "#3B82F6" },
-          { label: "Phụ huynh", value: accounts.roles.parent, color: "#10B981" },
-          { label: "Giáo viên", value: accounts.roles.teacher, color: "#F59E0B" },
-          { label: "Quản trị", value: accounts.roles.admin, color: "#8B5CF6" },
+          { label: "Học sinh", value: accounts.roles.student, color: colors.brandDark },
+          { label: "Phụ huynh", value: accounts.roles.parent, color: colors.green },
+          { label: "Giáo viên", value: accounts.roles.teacher, color: colors.amber },
+          { label: "Quản trị", value: accounts.roles.admin, color: colors.violet },
         ].map((stat, index) => (
           <View
             key={index}
@@ -429,12 +429,12 @@ export default function AccountsManagementScreen() {
             <Ionicons
               name={tab.icon}
               size={16}
-              color={selectedRole === tab.key ? "#FFFFFF" : tab.color}
+              color={selectedRole === tab.key ? colors.white : tab.color}
             />
             <Text
               style={[
                 styles.roleTabText,
-                selectedRole === tab.key && { color: "#FFFFFF" },
+                selectedRole === tab.key && { color: colors.white },
               ]}
             >
               {tab.label}
@@ -476,7 +476,7 @@ export default function AccountsManagementScreen() {
       {/* Users List */}
       {accounts.loading && !isRefreshing ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#6366F1" />
+          <ActivityIndicator size="large" color={colors.brandDark} />
           <Text style={styles.loadingText}>Đang tải...</Text>
         </View>
       ) : (
@@ -502,7 +502,7 @@ export default function AccountsManagementScreen() {
           ListEmptyComponent={
             accounts.loading || accounts.error ? null : (
               <View style={styles.emptyContainer}>
-                <Ionicons name="people-outline" size={48} color="#D1D5DB" />
+                <Ionicons name="people-outline" size={48} color={colors.line} />
                 <Text style={styles.emptyText}>
                   Không tìm thấy người dùng nào
                 </Text>
@@ -522,7 +522,7 @@ export default function AccountsManagementScreen() {
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => setIsDetailVisible(false)} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close" size={24} color="#1F2937" />
+              <Ionicons name="close" size={24} color={colors.ink} />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Chi tiết tài khoản</Text>
             <View style={{ width: 24 }} />
@@ -569,7 +569,7 @@ export default function AccountsManagementScreen() {
 
               <View style={styles.infoSection}>
                 <View style={styles.infoRow}>
-                  <Ionicons name="mail-outline" size={20} color="#6B7280" />
+                  <Ionicons name="mail-outline" size={20} color={colors.muted} />
                   <View style={styles.infoContent}>
                     <Text style={styles.infoLabel}>Email</Text>
                     <Text style={styles.infoValue}>{selectedUser.email}</Text>
@@ -578,7 +578,7 @@ export default function AccountsManagementScreen() {
 
                 {selectedUser.phone && (
                   <View style={styles.infoRow}>
-                    <Ionicons name="call-outline" size={20} color="#6B7280" />
+                    <Ionicons name="call-outline" size={20} color={colors.muted} />
                     <View style={styles.infoContent}>
                       <Text style={styles.infoLabel}>Số điện thoại</Text>
                       <Text style={styles.infoValue}>{selectedUser.phone}</Text>
@@ -590,7 +590,7 @@ export default function AccountsManagementScreen() {
                   <Ionicons
                     name="checkmark-circle-outline"
                     size={20}
-                    color="#6B7280"
+                    color={colors.muted}
                   />
                   <View style={styles.infoContent}>
                     <Text style={styles.infoLabel}>Trạng thái</Text>
@@ -610,7 +610,7 @@ export default function AccountsManagementScreen() {
                     <Ionicons
                       name="calendar-outline"
                       size={20}
-                      color="#6B7280"
+                      color={colors.muted}
                     />
                     <View style={styles.infoContent}>
                       <Text style={styles.infoLabel}>Ngày tạo</Text>
@@ -630,7 +630,7 @@ export default function AccountsManagementScreen() {
                     <TouchableOpacity
                       style={[
                         styles.actionButton,
-                        { backgroundColor: "#EEF2FF" },
+                        { backgroundColor: colors.brandSoft },
                         isResetting && { opacity: 0.6 },
                       ]}
                       onPress={() => handleResetPassword(selectedUser)}
@@ -639,12 +639,12 @@ export default function AccountsManagementScreen() {
                       accessibilityLabel={`Cấp lại mật khẩu cho ${getDisplayName(selectedUser)}`}
                     >
                       {isResetting ? (
-                        <ActivityIndicator color="#4F46E5" />
+                        <ActivityIndicator color={colors.brandDark} />
                       ) : (
-                        <Ionicons name="key-outline" size={20} color="#4F46E5" />
+                        <Ionicons name="key-outline" size={20} color={colors.brandDark} />
                       )}
                       <Text
-                        style={[styles.actionButtonText, { color: "#4F46E5" }]}
+                        style={[styles.actionButtonText, { color: colors.brandDark }]}
                       >
                         Cấp lại mật khẩu
                       </Text>
@@ -712,7 +712,7 @@ export default function AccountsManagementScreen() {
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => setIsCreateModalVisible(false)} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close" size={24} color="#1F2937" />
+              <Ionicons name="close" size={24} color={colors.ink} />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Tạo tài khoản mới</Text>
             <View style={{ width: 24 }} />
@@ -748,7 +748,7 @@ export default function AccountsManagementScreen() {
                       }
                       size={20}
                       color={
-                        newUserForm.role === role ? badge.color : "#6B7280"
+                        newUserForm.role === role ? badge.color : colors.muted
                       }
                     />
                     <Text
@@ -802,11 +802,11 @@ export default function AccountsManagementScreen() {
             {/* Full Name */}
             <Text style={styles.formLabel}>Họ và tên *</Text>
             <View style={styles.inputContainer}>
-              <Ionicons name="person-outline" size={20} color="#6B7280" />
+              <Ionicons name="person-outline" size={20} color={colors.muted} />
               <TextInput
                 style={styles.formInput}
                 placeholder="Nhập họ và tên"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.muted}
                 value={newUserForm.fullName}
                 onChangeText={(text) =>
                   setNewUserForm((prev) => ({ ...prev, fullName: text }))
@@ -822,11 +822,11 @@ export default function AccountsManagementScreen() {
               Email *
             </Text>
             <View style={[styles.inputContainer, !!takenErrors.email && styles.inputContainerError]}>
-              <Ionicons name="mail-outline" size={20} color="#6B7280" />
+              <Ionicons name="mail-outline" size={20} color={colors.muted} />
               <TextInput
                 style={styles.formInput}
                 placeholder="Nhập email"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.muted}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 value={newUserForm.email}
@@ -846,11 +846,11 @@ export default function AccountsManagementScreen() {
               Số điện thoại
             </Text>
             <View style={[styles.inputContainer, !!takenErrors.phone && styles.inputContainerError]}>
-              <Ionicons name="call-outline" size={20} color="#6B7280" />
+              <Ionicons name="call-outline" size={20} color={colors.muted} />
               <TextInput
                 style={styles.formInput}
                 placeholder="Nhập số điện thoại"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.muted}
                 keyboardType="phone-pad"
                 value={newUserForm.phone}
                 onChangeText={(text) => {
@@ -866,11 +866,11 @@ export default function AccountsManagementScreen() {
               <>
                 <Text style={styles.formLabel}>Email học sinh (con)</Text>
                 <View style={styles.inputContainer}>
-                  <Ionicons name="school-outline" size={20} color="#6B7280" />
+                  <Ionicons name="school-outline" size={20} color={colors.muted} />
                   <TextInput
                     style={styles.formInput}
                     placeholder="Email tài khoản học sinh"
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor={colors.muted}
                     keyboardType="email-address"
                     autoCapitalize="none"
                     value={newUserForm.childEmail}
@@ -888,7 +888,7 @@ export default function AccountsManagementScreen() {
               <Ionicons
                 name="information-circle-outline"
                 size={18}
-                color="#4F46E5"
+                color={colors.brandDark}
               />
               <Text style={styles.createNoteText}>{MSG_CREATE_NOTE}</Text>
             </View>
@@ -903,10 +903,10 @@ export default function AccountsManagementScreen() {
               disabled={isCreating}
             >
               {isCreating ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={colors.white} />
               ) : (
                 <>
-                  <Ionicons name="add-circle" size={20} color="#FFFFFF" />
+                  <Ionicons name="add-circle" size={20} color={colors.white} />
                   <Text style={styles.submitButtonText}>Tạo tài khoản</Text>
                 </>
               )}
@@ -923,7 +923,7 @@ export default function AccountsManagementScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   // Header
   header: {
@@ -944,12 +944,12 @@ const styles = StyleSheet.create({
   headerValue: {
     fontSize: 28,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   headerTitle: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   headerSubtitle: {
     fontSize: 13,
@@ -967,7 +967,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   statCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     width: 100,
@@ -988,7 +988,7 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 6,
     fontWeight: "500",
     textAlign: "center",
@@ -1009,7 +1009,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 20,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     marginRight: 10,
     gap: 6,
     shadowColor: "#000",
@@ -1021,7 +1021,7 @@ const styles = StyleSheet.create({
   roleTabText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#4B5563",
+    color: colors.muted,
   },
   // List
   listContent: {
@@ -1031,7 +1031,7 @@ const styles = StyleSheet.create({
   userCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
@@ -1059,16 +1059,16 @@ const styles = StyleSheet.create({
   userName: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   userEmail: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 3,
   },
   userPhone: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 3,
   },
   userRight: {
@@ -1110,7 +1110,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 12,
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
   },
   emptyContainer: {
     flex: 1,
@@ -1120,13 +1120,13 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 12,
   },
   // Modal
   modalContainer: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   modalHeader: {
     flexDirection: "row",
@@ -1135,12 +1135,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   modalTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   modalContent: {
     flex: 1,
@@ -1165,12 +1165,12 @@ const styles = StyleSheet.create({
   modalUserName: {
     fontSize: 20,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 8,
   },
   // Info Section
   infoSection: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 16,
     padding: 16,
   },
@@ -1179,7 +1179,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   infoContent: {
     marginLeft: 12,
@@ -1187,12 +1187,12 @@ const styles = StyleSheet.create({
   },
   infoLabel: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
   },
   infoValue: {
     fontSize: 15,
     fontWeight: "500",
-    color: "#1F2937",
+    color: colors.ink,
     marginTop: 2,
   },
   // Actions
@@ -1224,32 +1224,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
   statusChipActive: {
-    backgroundColor: "#4F46E5",
-    borderColor: "#4F46E5",
+    backgroundColor: colors.brand,
+    borderColor: colors.brand,
   },
   statusChipText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#4B5563",
+    color: colors.muted,
   },
   statusChipTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   resetNote: {
     fontSize: 12,
-    color: "#B45309",
+    color: colors.amber,
     marginTop: 6,
     textAlign: "center",
   },
   createNote: {
     flexDirection: "row",
     gap: 8,
-    backgroundColor: "#EEF2FF",
+    backgroundColor: colors.brandSoft,
     borderRadius: 12,
     padding: 12,
     marginTop: 20,
@@ -1257,7 +1257,7 @@ const styles = StyleSheet.create({
   createNoteText: {
     flex: 1,
     fontSize: 13,
-    color: "#3730A3",
+    color: colors.brandDark,
     lineHeight: 19,
   },
   // Add Button in Header
@@ -1265,7 +1265,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1273,7 +1273,7 @@ const styles = StyleSheet.create({
   formLabel: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 8,
     marginTop: 16,
   },
@@ -1290,13 +1290,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.line,
+    backgroundColor: colors.white,
   },
   roleSelectorText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#6B7280",
+    color: colors.muted,
   },
   branchChips: {
     flexDirection: "row",
@@ -1309,71 +1309,71 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 20,
     borderWidth: 1.5,
-    borderColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.line,
+    backgroundColor: colors.white,
   },
   branchChipActive: {
-    borderColor: "#6366F1",
-    backgroundColor: "#EEF2FF",
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
   },
   branchChipText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#6B7280",
+    color: colors.muted,
   },
   branchChipTextActive: {
-    color: "#4338CA",
+    color: colors.brandDark,
   },
   branchEmpty: {
     fontSize: 13,
-    color: "#B45309",
+    color: colors.amber,
     lineHeight: 19,
   },
   fieldHint: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 6,
   },
   inputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     paddingHorizontal: 14,
     gap: 10,
   },
   inputContainerError: {
-    borderColor: "#DC2626",
+    borderColor: colors.red,
   },
   fieldError: {
     fontSize: 13,
-    color: "#DC2626",
+    color: colors.red,
     marginTop: 6,
   },
   formInput: {
     flex: 1,
     height: 48,
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
   submitButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#6366F1",
+    backgroundColor: colors.brand,
     borderRadius: 12,
     paddingVertical: 14,
     marginTop: 24,
     gap: 8,
   },
   submitButtonDisabled: {
-    backgroundColor: "#A5B4FC",
+    backgroundColor: colors.muted,
   },
   submitButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
 });

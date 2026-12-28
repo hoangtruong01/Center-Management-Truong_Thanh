@@ -19,6 +19,7 @@ import {
   type ClassTransferRequest,
 } from "@/lib/stores/classes-store";
 import { bulkFailureText, failedIds, type BulkResult } from "@/lib/classes/bulk-transfer";
+import { colors } from "@/lib/theme/colors";
 
 type StatusFilter = "all" | "pending" | "approved" | "rejected";
 
@@ -261,11 +262,15 @@ export default function AdminClassTransferScreen() {
               <TouchableOpacity
                 style={styles.checkbox}
                 onPress={() => toggleSelectOne(item._id)}
+                hitSlop={12}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: isSelected }}
+                accessibilityLabel={`Chọn ${item.metadata?.studentName || "học sinh"}`}
               >
                 <Ionicons
                   name={isSelected ? "checkbox" : "square-outline"}
                   size={20}
-                  color={isSelected ? "#2563EB" : "#6B7280"}
+                  color={isSelected ? colors.brandDark : colors.muted}
                 />
               </TouchableOpacity>
             ) : null}
@@ -340,7 +345,7 @@ export default function AdminClassTransferScreen() {
         placeholder="Tìm theo học sinh hoặc tên lớp"
         value={searchQuery}
         onChangeText={setSearchQuery}
-        placeholderTextColor="#9CA3AF"
+        placeholderTextColor={colors.muted}
       />
 
       <View style={styles.filterRow}>
@@ -374,7 +379,7 @@ export default function AdminClassTransferScreen() {
             <Ionicons
               name={allPendingSelected ? "checkbox" : "square-outline"}
               size={18}
-              color="#1F2937"
+              color={colors.ink}
             />
             <Text style={styles.bulkSelectText}>Chọn tất cả chờ duyệt</Text>
           </TouchableOpacity>
@@ -404,7 +409,7 @@ export default function AdminClassTransferScreen() {
 
       {loading ? (
         <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color="#2563EB" />
+          <ActivityIndicator size="large" color={colors.brandDark} />
           <Text style={styles.loadingText}>Đang tải yêu cầu...</Text>
         </View>
       ) : (
@@ -437,7 +442,7 @@ export default function AdminClassTransferScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: colors.page,
     paddingHorizontal: 16,
     paddingTop: 12,
   },
@@ -447,21 +452,21 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.ink,
   },
   subtitle: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 4,
   },
   searchInput: {
-    backgroundColor: "#FFFFFF",
-    borderColor: "#D1D5DB",
+    backgroundColor: colors.white,
+    borderColor: colors.line,
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    color: "#111827",
+    color: colors.ink,
     marginBottom: 10,
   },
   filterRow: {
@@ -471,41 +476,44 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   filterPill: {
+    minHeight: 44,
+    justifyContent: "center",
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.line,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   filterPillActive: {
-    borderColor: "#2563EB",
-    backgroundColor: "#DBEAFE",
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
   },
   filterPillText: {
-    color: "#4B5563",
+    color: colors.muted,
     fontSize: 12,
     fontWeight: "600",
   },
   filterPillTextActive: {
-    color: "#1D4ED8",
+    color: colors.brandDark,
   },
   bulkBar: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#BFDBFE",
-    backgroundColor: "#EFF6FF",
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
     padding: 10,
     marginBottom: 10,
     gap: 10,
   },
   bulkSelectBtn: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
   bulkSelectText: {
-    color: "#1F2937",
+    color: colors.ink,
     fontSize: 13,
     fontWeight: "600",
   },
@@ -514,6 +522,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   bulkActionBtn: {
+    minHeight: 44,
+    justifyContent: "center",
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -522,10 +532,10 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     padding: 12,
     marginBottom: 10,
     gap: 8,
@@ -548,11 +558,11 @@ const styles = StyleSheet.create({
   studentName: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.ink,
   },
   classPath: {
     fontSize: 13,
-    color: "#4B5563",
+    color: colors.muted,
     marginTop: 2,
   },
   statusBadge: {
@@ -561,48 +571,50 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   pendingBadge: {
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.amberSoft,
   },
   approvedBadge: {
-    backgroundColor: "#DCFCE7",
+    backgroundColor: colors.greenSoft,
   },
   rejectedBadge: {
-    backgroundColor: "#FEE2E2",
+    backgroundColor: colors.redSoft,
   },
   statusText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#374151",
+    color: colors.ink,
   },
   metaText: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
   },
   rejectText: {
-    color: "#B91C1C",
+    color: colors.red,
   },
   actionsRow: {
     flexDirection: "row",
     gap: 8,
   },
   actionButton: {
+    minHeight: 44,
+    justifyContent: "center",
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
   approveButton: {
-    backgroundColor: "#16A34A",
+    backgroundColor: colors.green,
   },
   rejectButton: {
-    backgroundColor: "#DC2626",
+    backgroundColor: colors.red,
   },
   actionButtonText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 12,
     fontWeight: "700",
   },
   errorText: {
-    color: "#B91C1C",
+    color: colors.red,
     fontSize: 13,
     marginBottom: 8,
   },
@@ -613,12 +625,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   loadingText: {
-    color: "#4B5563",
+    color: colors.muted,
     fontSize: 13,
   },
   emptyText: {
     textAlign: "center",
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 36,
     fontSize: 14,
   },

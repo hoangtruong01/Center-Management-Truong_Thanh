@@ -18,7 +18,6 @@ import { friendlyError } from "@/lib/errors";
 import { compactMoney, moneyText } from "@/lib/format/numbers";
 import { showDone } from "@/lib/stores/done-store";
 import { getSubjectLabel } from "@/lib/constants/subjects";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import api from "@/lib/api";
 import {
@@ -27,6 +26,7 @@ import {
   methodLabel,
   summarizePayments,
 } from "@/lib/admin/payments-list";
+import { colors } from "@/lib/theme/colors";
 
 const { width } = Dimensions.get("window");
 
@@ -57,17 +57,17 @@ interface Payment {
 const getStatusConfig = (status: string) => {
   switch (status) {
     case "success":
-      return { label: "Đã thanh toán", color: "#10B981", bg: "#D1FAE5", icon: "checkmark-circle" };
+      return { label: "Đã thanh toán", color: colors.green, bg: colors.greenSoft, icon: "checkmark-circle" };
     case "pending_cash":
-      return { label: "Chờ xác nhận TM", color: "#F59E0B", bg: "#FEF3C7", icon: "cash-outline" };
+      return { label: "Chờ xác nhận TM", color: colors.amber, bg: colors.amberSoft, icon: "cash-outline" };
     case "pending":
-      return { label: "Đang xử lý", color: "#3B82F6", bg: "#DBEAFE", icon: "time" };
+      return { label: "Đang xử lý", color: colors.brandDark, bg: colors.brandSoft, icon: "time" };
     case "cancelled":
-      return { label: "Đã huỷ", color: "#6B7280", bg: "#F3F4F6", icon: "close-circle" };
+      return { label: "Đã huỷ", color: colors.muted, bg: colors.page, icon: "close-circle" };
     case "failed":
-      return { label: "Thất bại", color: "#EF4444", bg: "#FEE2E2", icon: "alert-circle" };
+      return { label: "Thất bại", color: colors.red, bg: colors.redSoft, icon: "alert-circle" };
     default:
-      return { label: status, color: "#6B7280", bg: "#F3F4F6", icon: "help-circle" };
+      return { label: status, color: colors.muted, bg: colors.page, icon: "help-circle" };
   }
 };
 
@@ -195,7 +195,7 @@ export default function AdminPaymentsScreen() {
           <View style={styles.footerLeft}>
             {payer && (
               <View style={styles.userInfo}>
-                <Ionicons name="person-outline" size={14} color="#6B7280" />
+                <Ionicons name="person-outline" size={14} color={colors.muted} />
                 <Text style={styles.userText}>
                   {payer.name || "Người dùng"}
                 </Text>
@@ -203,7 +203,7 @@ export default function AdminPaymentsScreen() {
             )}
             {student && (
               <View style={styles.userInfo}>
-                <Ionicons name="school-outline" size={14} color="#6B7280" />
+                <Ionicons name="school-outline" size={14} color={colors.muted} />
                 <Text style={styles.userText}>
                   HS: {student.name || "Học sinh"}
                 </Text>
@@ -224,7 +224,7 @@ export default function AdminPaymentsScreen() {
   const renderListHeader = () => (
     <>
       {/* Summary Header */}
-      <LinearGradient colors={["#22C55E", "#16A34A"]} style={styles.header}>
+      <View style={[styles.header, { backgroundColor: colors.brand }]}>
         <View style={styles.headerContent}>
           <Ionicons name="wallet" size={28} color="rgba(255,255,255,0.9)" />
           <View style={styles.headerInfo}>
@@ -234,25 +234,25 @@ export default function AdminPaymentsScreen() {
             <Text style={styles.headerSubtitle}>Tổng doanh thu</Text>
           </View>
         </View>
-      </LinearGradient>
+      </View>
 
       {/* Summary Cards */}
       <View style={styles.summaryContainer}>
         <View style={styles.summaryRow}>
           <View style={styles.summaryCardSmall}>
-            <Text style={[styles.summaryValueSmall, { color: "#F59E0B" }]}>
+            <Text style={[styles.summaryValueSmall, { color: colors.amber }]}>
               {summary.totalPending}
             </Text>
             <Text style={styles.summaryLabelSmall}>Chờ xác nhận</Text>
           </View>
           <View style={styles.summaryCardSmall}>
-            <Text style={[styles.summaryValueSmall, { color: "#10B981" }]}>
+            <Text style={[styles.summaryValueSmall, { color: colors.green }]}>
               {summary.totalCompleted}
             </Text>
             <Text style={styles.summaryLabelSmall}>Hoàn thành</Text>
           </View>
           <View style={styles.summaryCardSmall}>
-            <Text style={[styles.summaryValueSmall, { color: "#6366F1" }]}>
+            <Text style={[styles.summaryValueSmall, { color: colors.brandDark }]}>
               {summary.totalCount}
             </Text>
             <Text style={styles.summaryLabelSmall}>Tổng giao dịch</Text>
@@ -295,7 +295,7 @@ export default function AdminPaymentsScreen() {
       {/* Payments List */}
       {isLoading && !isRefreshing ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#22C55E" />
+          <ActivityIndicator size="large" color={colors.brandDark} />
           <Text style={styles.loadingText}>Đang tải...</Text>
         </View>
       ) : (
@@ -315,7 +315,7 @@ export default function AdminPaymentsScreen() {
           }
           ListEmptyComponent={() => (
             <View style={styles.emptyContainer}>
-              <Ionicons name="card-outline" size={48} color="#D1D5DB" />
+              <Ionicons name="card-outline" size={48} color={colors.line} />
               <Text style={styles.emptyText}>Không có giao dịch nào</Text>
             </View>
           )}
@@ -332,7 +332,7 @@ export default function AdminPaymentsScreen() {
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => setIsDetailVisible(false)} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close" size={24} color="#1F2937" />
+              <Ionicons name="close" size={24} color={colors.ink} />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Chi tiết giao dịch</Text>
             <View style={{ width: 24 }} />
@@ -349,7 +349,7 @@ export default function AdminPaymentsScreen() {
                     styles.statusBadgeLarge,
                     {
                       backgroundColor:
-                        statusConfig[selectedPayment.status]?.bg || "#F3F4F6",
+                        statusConfig[selectedPayment.status]?.bg || colors.page,
                     },
                   ]}
                 >
@@ -359,7 +359,7 @@ export default function AdminPaymentsScreen() {
                       {
                         color:
                           statusConfig[selectedPayment.status]?.color ||
-                          "#6B7280",
+                          colors.muted,
                       },
                     ]}
                   >
@@ -371,7 +371,7 @@ export default function AdminPaymentsScreen() {
 
               <View style={styles.infoSection}>
                 <View style={styles.infoRow}>
-                  <Ionicons name="card-outline" size={20} color="#6B7280" />
+                  <Ionicons name="card-outline" size={20} color={colors.muted} />
                   <View style={styles.infoContent}>
                     <Text style={styles.infoLabel}>Phương thức</Text>
                     <Text style={styles.infoValue}>
@@ -382,7 +382,7 @@ export default function AdminPaymentsScreen() {
 
                 {selectedPayment.subjectName && (
                   <View style={styles.infoRow}>
-                    <Ionicons name="book-outline" size={20} color="#6B7280" />
+                    <Ionicons name="book-outline" size={20} color={colors.muted} />
                     <View style={styles.infoContent}>
                       <Text style={styles.infoLabel}>Môn học</Text>
                       <Text style={styles.infoValue}>{getSubjectLabel(selectedPayment.subjectName)}</Text>
@@ -392,7 +392,7 @@ export default function AdminPaymentsScreen() {
 
                 {selectedPayment.paidBy && (
                   <View style={styles.infoRow}>
-                    <Ionicons name="person-outline" size={20} color="#6B7280" />
+                    <Ionicons name="person-outline" size={20} color={colors.muted} />
                     <View style={styles.infoContent}>
                       <Text style={styles.infoLabel}>Người thanh toán</Text>
                       <Text style={styles.infoValue}>
@@ -404,7 +404,7 @@ export default function AdminPaymentsScreen() {
 
                 {selectedPayment.studentId && (
                   <View style={styles.infoRow}>
-                    <Ionicons name="school-outline" size={20} color="#6B7280" />
+                    <Ionicons name="school-outline" size={20} color={colors.muted} />
                     <View style={styles.infoContent}>
                       <Text style={styles.infoLabel}>Học sinh</Text>
                       <Text style={styles.infoValue}>
@@ -416,7 +416,7 @@ export default function AdminPaymentsScreen() {
 
                 {selectedPayment.createdAt && (
                   <View style={styles.infoRow}>
-                    <Ionicons name="calendar-outline" size={20} color="#6B7280" />
+                    <Ionicons name="calendar-outline" size={20} color={colors.muted} />
                     <View style={styles.infoContent}>
                       <Text style={styles.infoLabel}>Ngày tạo</Text>
                       <Text style={styles.infoValue}>
@@ -428,10 +428,10 @@ export default function AdminPaymentsScreen() {
 
                 {selectedPayment.paidAt && (
                   <View style={styles.infoRow}>
-                    <Ionicons name="checkmark-done-outline" size={20} color="#10B981" />
+                    <Ionicons name="checkmark-done-outline" size={20} color={colors.green} />
                     <View style={styles.infoContent}>
                       <Text style={styles.infoLabel}>Ngày thanh toán</Text>
-                      <Text style={[styles.infoValue, { color: "#10B981" }]}>
+                      <Text style={[styles.infoValue, { color: colors.green }]}>
                         {new Date(selectedPayment.paidAt).toLocaleString("vi-VN")}
                       </Text>
                     </View>
@@ -445,17 +445,17 @@ export default function AdminPaymentsScreen() {
                   <TouchableOpacity
                     style={[
                       styles.actionButton,
-                      { backgroundColor: "#D1FAE5" },
+                      { backgroundColor: colors.greenSoft },
                     ]}
                     onPress={() => handleConfirmCash(selectedPayment)}
                   >
                     <Ionicons
                       name="checkmark-circle"
                       size={20}
-                      color="#059669"
+                      color={colors.green}
                     />
                     <Text
-                      style={[styles.actionButtonText, { color: "#059669" }]}
+                      style={[styles.actionButtonText, { color: colors.green }]}
                     >
                       Xác nhận thanh toán TM
                     </Text>
@@ -473,7 +473,7 @@ export default function AdminPaymentsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   // Header
   header: {
@@ -494,12 +494,12 @@ const styles = StyleSheet.create({
   headerValue: {
     fontSize: 24,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   headerTitle: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   headerSubtitle: {
     fontSize: 13,
@@ -534,7 +534,7 @@ const styles = StyleSheet.create({
   summaryValue: {
     fontSize: 28,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   summaryLabel: {
     fontSize: 14,
@@ -542,7 +542,7 @@ const styles = StyleSheet.create({
   },
   summaryCardSmall: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 10,
     alignItems: "center",
@@ -558,7 +558,7 @@ const styles = StyleSheet.create({
   },
   summaryLabelSmall: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
     textAlign: "center",
   },
@@ -576,19 +576,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     marginRight: 8,
   },
   statusTabActive: {
-    backgroundColor: "#22C55E",
+    backgroundColor: colors.brand,
   },
   statusTabText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#4B5563",
+    color: colors.muted,
   },
   statusTabTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   // List
   listContent: {
@@ -596,7 +596,7 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
   paymentCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
@@ -624,11 +624,11 @@ const styles = StyleSheet.create({
   paymentAmount: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
   },
   paymentType: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   statusBadge: {
@@ -647,7 +647,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: colors.line,
   },
   footerLeft: {
     flex: 1,
@@ -660,11 +660,11 @@ const styles = StyleSheet.create({
   },
   userText: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
   },
   dateText: {
     fontSize: 11,
-    color: "#9CA3AF",
+    color: colors.muted,
   },
   // Loading & Empty
   loadingContainer: {
@@ -675,7 +675,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 12,
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
   },
   emptyContainer: {
     flex: 1,
@@ -685,13 +685,13 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 12,
   },
   // Modal
   modalContainer: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   modalHeader: {
     flexDirection: "row",
@@ -700,12 +700,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   modalTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   modalContent: {
     flex: 1,
@@ -718,7 +718,7 @@ const styles = StyleSheet.create({
   modalAmount: {
     fontSize: 32,
     fontWeight: "800",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 12,
   },
   statusBadgeLarge: {
@@ -731,7 +731,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   infoSection: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 16,
     padding: 16,
   },
@@ -740,7 +740,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   infoContent: {
     marginLeft: 12,
@@ -748,17 +748,17 @@ const styles = StyleSheet.create({
   },
   infoLabel: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
   },
   infoValue: {
     fontSize: 15,
     fontWeight: "500",
-    color: "#1F2937",
+    color: colors.ink,
     marginTop: 2,
   },
   infoSubValue: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   actionButtons: {

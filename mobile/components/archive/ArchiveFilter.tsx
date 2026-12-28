@@ -1,5 +1,6 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useArchivedSessionsStore } from "@/lib/archive/archived-sessions";
+import { colors } from "@/lib/theme/colors";
 
 /** "Đang hoạt động" / "Đã lưu trữ (n)" at the top of the admin's timetable. */
 export default function ArchiveFilter({
@@ -44,12 +45,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#CFD6DE",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.line,
+    backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
   },
-  selected: { borderColor: "#0061FF", backgroundColor: "#EBF2FF" },
-  label: { fontSize: 14, fontWeight: "600", color: "#4B5563" },
-  selectedLabel: { color: "#0052D6" },
+  selected: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
+  label: { fontSize: 14, fontWeight: "600", color: colors.muted },
+  selectedLabel: { color: colors.brandDark },
 });
