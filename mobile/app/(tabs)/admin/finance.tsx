@@ -742,7 +742,7 @@ const styles = StyleSheet.create({
   headerContent: { flexDirection: "row", alignItems: "center", gap: 12 },
   headerInfo: { flex: 1 },
   headerValue: { fontSize: 28, fontWeight: "700", color: colors.white },
-  headerSubtitle: { fontSize: 14, color: "rgba(255,255,255,0.8)", marginTop: 4 },
+  headerSubtitle: { fontSize: 14, color: colors.white, marginTop: 4 },
 
   // Filters
   filterSection: { paddingHorizontal: 16, marginTop: 16 },

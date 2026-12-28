@@ -32,6 +32,7 @@ export default function AdminLayout() {
         headerStyle: {
           backgroundColor: colors.brand,
         },
+        headerShadowVisible: false,
         headerTintColor: colors.white,
         headerTitleStyle: {
           fontWeight: "600",

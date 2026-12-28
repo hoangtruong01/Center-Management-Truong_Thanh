@@ -738,7 +738,7 @@ export default function AdminAttendanceScreen() {
       {/* Summary Header */}
       <View style={[styles.header, { backgroundColor: colors.brand }]}>
         <View style={styles.headerContent}>
-          <Ionicons name="checkbox" size={28} color="rgba(255,255,255,0.9)" />
+          <Ionicons name="checkbox" size={28} color={colors.white} />
           <View style={styles.headerInfo}>
             <Text style={styles.headerValue}>{todayRateText}</Text>
             <Text style={styles.headerSubtitle}>{todayRateSubtitle}</Text>
@@ -1433,6 +1433,8 @@ const styles = StyleSheet.create({
   },
   // Header
   header: {
+    // As wide as the screen: the list around it has its own side padding
+    marginHorizontal: -16,
     paddingTop: 12,
     paddingBottom: 14,
     paddingHorizontal: 20,
@@ -1459,7 +1461,7 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: 14,
-    color: "rgba(255,255,255,0.8)",
+    color: colors.white,
     marginTop: 4,
   },
   // Stats
@@ -1971,17 +1973,17 @@ const styles = StyleSheet.create({
   },
   detailInfoDate: {
     fontSize: 14,
-    color: "rgba(255,255,255,0.9)",
+    color: colors.white,
     marginBottom: 4,
   },
   detailInfoTime: {
     fontSize: 13,
-    color: "rgba(255,255,255,0.8)",
+    color: colors.white,
     marginBottom: 4,
   },
   detailInfoTeacher: {
     fontSize: 13,
-    color: "rgba(255,255,255,0.8)",
+    color: colors.white,
   },
   // Attendance Stats
   attendanceStats: {

@@ -16,7 +16,7 @@ import { useAuthStore } from "@/lib/stores/auth-store";
  * Đổi xong thì tải lại trang để các dữ liệu đã bị chặn trước đó được nạp lại.
  */
 export default function MustChangePasswordGate() {
-  const { isAuthenticated, mustChangePassword, requireChangePassword, logout } =
+  const { isAuthenticated, mustChangePassword, requireChangePassword, signOut } =
     useAuthStore();
   // false khi render phía server, true trên trình duyệt: tránh lệch HTML khi hydrate.
   const isClient = useSyncExternalStore(
@@ -39,7 +39,7 @@ export default function MustChangePasswordGate() {
       isOpen
       onSuccess={() => window.location.reload()}
       onLogout={() => {
-        logout();
+        signOut();
         window.location.href = "/";
       }}
     />

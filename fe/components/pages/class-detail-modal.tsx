@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Class } from "@/lib/stores/classes-store";
 import { sessionErrorMessage } from "@/lib/stores/schedule-store";
-import { getSubjectColor } from "@/lib/constants/subjects";
+import { Icon } from "@/components/ui/icon";
+import { subjectLook } from "@/lib/constants/subjects";
 import {
   SKIP_REASON_MAX,
   isValidSkipReason,
@@ -107,10 +108,7 @@ export default function ClassDetailModal({
   // Get status config
   const statusConfig = STATUS_CONFIG[classData.status] || STATUS_CONFIG.active;
 
-  // Get subject color
-  const subjectColorClass = classData.subject
-    ? getSubjectColor(classData.subject)
-    : "bg-gray-100 text-gray-800";
+  const subject = subjectLook(classData.subject ?? "");
 
   const handleCancelSkipForm = () => {
     setShowSkipForm(false);
@@ -162,9 +160,11 @@ export default function ClassDetailModal({
               <h3 className="text-xl font-bold mb-1">{classData.name}</h3>
               {classData.subject && (
                 <span
-                  className={`inline-block px-3 py-1 rounded-full text-xs font-medium ${subjectColorClass}`}
+                  className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold"
+                  style={{ color: subject.color, backgroundColor: subject.soft }}
                 >
-                  📖 {classData.subject}
+                  <Icon icon={subject.icon} flat={subject.flat} className="h-4 w-4" />
+                  {classData.subject}
                 </span>
               )}
             </div>

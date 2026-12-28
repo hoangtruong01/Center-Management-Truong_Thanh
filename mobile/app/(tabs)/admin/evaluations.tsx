@@ -430,7 +430,7 @@ export default function AdminEvaluationsScreen() {
         );
       } else {
         stars.push(
-          <Ionicons key={i} name="star-outline" size={14} color={colors.line} />,
+          <Ionicons key={i} name="star-outline" size={14} color={colors.muted} />,
         );
       }
     }

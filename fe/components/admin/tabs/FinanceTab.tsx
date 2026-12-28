@@ -16,6 +16,8 @@ import {
 import ExpenseModal from "@/components/modals/expense-modal";
 import RevenueByMethod, { vnYearRange } from "@/components/admin/finance/revenue-by-method";
 import { decimal } from "@/lib/decimal";
+import { subjectChartColor } from "@/lib/constants/subjects";
+import { useReducedMotion } from "@/lib/motion";
 
 interface FinanceTabProps {
   selectedBranch: string;
@@ -60,6 +62,7 @@ export default function FinanceTab({
   showExpenseModal,
   handleAddExpense,
 }: FinanceTabProps) {
+  const animated = !useReducedMotion();
   // === Finance Helper Functions ===
   const formatCurrency = (amount: number): string => {
     if (amount >= 1000000) {
@@ -125,7 +128,7 @@ export default function FinanceTab({
 
       {/* Loading State */}
       {financeLoading && (
-        <Card className="p-12 text-center bg-white border-0 shadow-lg">
+        <Card className="p-12 text-center">
           <div className="text-6xl mb-4 animate-pulse">💰</div>
           <p className="text-gray-500 text-lg font-medium">Đang tải dữ liệu tài chính...</p>
         </Card>
@@ -133,7 +136,7 @@ export default function FinanceTab({
 
       {/* Error State */}
       {financeError && !financeLoading && (
-        <Card className="p-12 text-center bg-white border-0 shadow-lg">
+        <Card className="p-12 text-center">
           <div className="text-6xl mb-4">❌</div>
           <p className="text-red-600 text-lg font-medium mb-2">{financeError}</p>
           <Button
@@ -154,7 +157,7 @@ export default function FinanceTab({
           {/* Summary Cards */}
           <div className="grid gap-4 md:grid-cols-3 mb-6">
             {/* Total Revenue */}
-            <Card className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
+            <Card className="relative overflow-hidden">
               <div className="absolute inset-0 bg-linear-to-br from-green-500 to-emerald-600 opacity-90" />
               <div className="relative p-5 text-white">
                 <div className="flex items-start justify-between">
@@ -171,7 +174,7 @@ export default function FinanceTab({
             </Card>
 
             {/* Total Expense */}
-            <Card className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
+            <Card className="relative overflow-hidden">
               <div className="absolute inset-0 bg-linear-to-br from-red-500 to-pink-600 opacity-90" />
               <div className="relative p-5 text-white">
                 <div className="flex items-start justify-between">
@@ -196,7 +199,7 @@ export default function FinanceTab({
             </Card>
 
             {/* Profit */}
-            <Card className="relative overflow-hidden border-0 shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-1">
+            <Card className="relative overflow-hidden">
               <div
                 className={`absolute inset-0 bg-linear-to-br ${
                   financeDashboard.summary.profit >= 0 ? "from-blue-500 to-indigo-600" : "from-orange-500 to-red-600"
@@ -216,7 +219,7 @@ export default function FinanceTab({
           </div>
 
           <div className="grid gap-6 lg:grid-cols-3 mb-6">
-            <Card className="p-5 bg-white border-0 shadow-lg lg:col-span-1">
+            <Card className="p-5 lg:col-span-1">
               <div className="flex items-center justify-between mb-3">
                 <p className="text-sm font-bold text-gray-900">Báo cáo lớp theo tuần</p>
                 <span className="text-[10px] text-gray-500">
@@ -245,7 +248,7 @@ export default function FinanceTab({
               </div>
             </Card>
 
-            <Card className="p-5 bg-white border-0 shadow-lg lg:col-span-2">
+            <Card className="p-5 lg:col-span-2">
               <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-3">
                 <div>
                   <p className="font-bold text-gray-900 text-sm">Sức khỏe tài chính lớp</p>
@@ -332,7 +335,7 @@ export default function FinanceTab({
           {/* Charts */}
           <div className="grid gap-6 lg:grid-cols-2 mb-6">
             {/* Revenue/Expense by Month Chart */}
-            <Card className="p-6 bg-white border-0 shadow-lg">
+            <Card className="p-6">
               <div className="flex items-center gap-3 mb-4">
                 <span className="text-2xl">📈</span>
                 <div className="text-sm">
@@ -350,12 +353,12 @@ export default function FinanceTab({
                         chi: (financeDashboard.chart.expenseByMonth[idx]?.amount || 0) / 1000000,
                       }))}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                      <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#6b7280" }} />
-                      <YAxis tick={{ fontSize: 10, fill: "#6b7280" }} tickFormatter={decimal} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--color-gray-200)" />
+                      <XAxis dataKey="month" tick={{ fontSize: 10, fill: "var(--color-gray-600)" }} />
+                      <YAxis tick={{ fontSize: 10, fill: "var(--color-gray-600)" }} tickFormatter={decimal} />
                       <Tooltip formatter={(value: number) => [`${decimal(value)} tr`]} />
-                      <Bar dataKey="thu" fill="#3b82f6" radius={[4, 4, 0, 0]} name="Thu" />
-                      <Bar dataKey="chi" fill="#ef4444" radius={[4, 4, 0, 0]} name="Chi" />
+                      <Bar isAnimationActive={animated} dataKey="thu" fill="var(--color-blue-600)" radius={[4, 4, 0, 0]} name="Thu" />
+                      <Bar isAnimationActive={animated} dataKey="chi" fill="var(--color-red-500)" radius={[4, 4, 0, 0]} name="Chi" />
                     </BarChart>
                   </ResponsiveContainer>
                 ) : (
@@ -365,7 +368,7 @@ export default function FinanceTab({
             </Card>
 
             {/* Revenue by Subject Chart */}
-            <Card className="p-6 bg-white border-0 shadow-lg">
+            <Card className="p-6">
               <div className="flex items-center gap-3 mb-4">
                 <span className="text-2xl">🎯</span>
                 <div className="text-sm">
@@ -385,6 +388,7 @@ export default function FinanceTab({
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart accessibilityLayer={false}>
                           <Pie
+                            isAnimationActive={animated}
                             rootTabIndex={-1}
                             data={financeDashboard.revenueBySubject.map((item: any) => ({
                               name: item.subject,
@@ -397,8 +401,8 @@ export default function FinanceTab({
                             outerRadius={80}
                             label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
                           >
-                            {financeDashboard.revenueBySubject.map((_: any, index: number) => (
-                              <Cell key={`cell-${index}`} fill={["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"][index % 5]} />
+                            {financeDashboard.revenueBySubject.map((item: { subject: string }, index: number) => (
+                              <Cell key={`cell-${index}`} fill={subjectChartColor(item.subject, index)} />
                             ))}
                           </Pie>
                           <Tooltip formatter={(value: number) => `${formatCurrency(value)}`} />
@@ -414,7 +418,7 @@ export default function FinanceTab({
           </div>
 
           {/* Detail Table */}
-          <Card className="p-6 bg-white border-0 shadow-lg mb-6">
+          <Card className="p-6 mb-6">
             <div className="flex items-center gap-3 mb-4">
               <span className="text-2xl">📋</span>
               <div className="text-sm">

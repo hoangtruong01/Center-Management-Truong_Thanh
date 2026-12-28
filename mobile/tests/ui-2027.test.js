@@ -181,6 +181,14 @@ test("no screen writes colour codes of its own", () => {
   assert.deepEqual(left, []);
 });
 
+// See-through white on the brand blue falls under 4.5:1; use colors.white, and brandDark for boxes.
+test("text and icons are never see-through white", () => {
+  const left = MOVED.flatMap((f) =>
+    read(f).split("\n").flatMap((line, i) => (/\b(color|tintColor|placeholderTextColor)\s*[:=]\s*\{?.*["'`]rgba\(\s*255,\s*255,\s*255/i.test(line) ? [`${f}:${i + 1} ${line.trim()}`] : [])),
+  );
+  assert.deepEqual(left, []);
+});
+
 test("IconText: the text's margins move to the row, the icon takes the text's colour", () => {
   const { IconText } = load("components/ui/IconText.tsx", {
     "react-native": { View: "View", Text: "Text", StyleSheet: { create: (x) => x, flatten: (x) => Object.assign({}, ...[x].flat(9).filter(Boolean)) } },

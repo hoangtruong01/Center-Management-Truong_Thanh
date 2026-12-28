@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import api, { expireSession, registerAuthBridge, syncWithOtherTabs } from "@/lib/api";
+import { endServerSession } from "@/lib/auth/end-session";
 import { AUTH_STORAGE_KEY, sharedSessionStorage } from "@/lib/auth/shared-session";
 import socketService from "@/lib/socket";
 import { logError } from "@/lib/log";
@@ -232,6 +233,8 @@ interface AuthActions {
   login: (email: string, password: string, scope?: LoginScope) => Promise<User>;
   /** keepDrafts: hết phiên thì giữ bài nháp để HS đăng nhập lại làm tiếp. */
   logout: (options?: { keepDrafts?: boolean }) => void;
+  /** Người dùng tự bấm đăng xuất: báo server kết thúc phiên rồi đăng xuất máy này. */
+  signOut: () => void;
   clearError: () => void;
   setUser: (user: User) => void;
   /**
@@ -335,6 +338,11 @@ export const useAuthStore = create<AuthState & AuthActions>()(
         });
       },
 
+      signOut: () => {
+        endServerSession(get().refreshToken);
+        get().logout();
+      },
+
       clearError: () => {
         set({ error: null });
       },
@@ -401,7 +409,8 @@ export const useAuthStore = create<AuthState & AuthActions>()(
       },
 
       requireChangePassword: () => {
-        if (!get().isAuthenticated) return;
+        const { isAuthenticated, mustChangePassword } = get();
+        if (!isAuthenticated || mustChangePassword) return;
         set({ mustChangePassword: true });
       },
     }),

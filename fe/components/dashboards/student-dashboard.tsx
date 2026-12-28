@@ -40,6 +40,7 @@ import {
 } from "@/lib/services/student-grading.service";
 import { GRADE_CATEGORY_LABELS } from "@/lib/services/teacher-grading.service";
 import StudentOverview from "@/components/overview/student-overview";
+import { OverviewPageLoading } from "@/components/overview/overview-ui";
 import { formatAttendanceRate } from "@/lib/attendance-rate";
 import { decimal } from "@/lib/decimal";
 import {
@@ -69,6 +70,7 @@ import {
 import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
 import { logError } from "@/lib/log";
 import { ALL_ITEMS } from "@/lib/navigation";
+import { useReducedMotion } from "@/lib/motion";
 
 interface StudentDashboardProps {
   user: {
@@ -566,6 +568,7 @@ export default function StudentDashboard({
   user,
   onLogout,
 }: StudentDashboardProps) {
+  const animated = !useReducedMotion();
   const section = useSection();
   const [avatarPreview, setAvatarPreview] = useState<string | null>(
     user.avatarUrl || null,
@@ -1015,14 +1018,7 @@ export default function StudentDashboard({
 
       <Section name="overview">
         {/* Loading state */}
-        {dashboardLoading && (
-          <div className="flex items-center justify-center py-12">
-            <div className="text-center">
-              <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-              <p className="text-gray-500">Đang tải dữ liệu...</p>
-            </div>
-          </div>
-        )}
+        {dashboardLoading && <OverviewPageLoading />}
 
         {/* Overview Cards với gradient */}
         {!dashboardLoading && (
@@ -1040,7 +1036,7 @@ export default function StudentDashboard({
         )}
 
         {/* Financial Summary Card */}
-        <Card className="rounded-2xl shadow-sm border border-gray-100 p-6 bg-white mt-6">
+        <Card className="p-6 mt-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
               💰 Thông tin học phí
@@ -1083,7 +1079,7 @@ export default function StudentDashboard({
 
         {/* Chuỗi điểm danh */}
         <div className="mt-6">
-          <Card className="p-5 bg-linear-to-br from-emerald-50 to-green-50 border-emerald-200 border-2 hover:shadow-lg transition-all duration-300">
+          <Card className="border border-emerald-200 p-5 bg-linear-to-br from-emerald-50 to-green-50">
             <div className="flex items-start justify-between">
               <div className="flex items-center gap-3">
                 <span className="text-3xl">🔥</span>
@@ -1232,7 +1228,7 @@ export default function StudentDashboard({
             },
           ];
           return (
-            <Card className="mt-6 p-6 bg-white border-0 shadow-lg">
+            <Card className="mt-6 p-6">
               <div className="flex items-center justify-between mb-5">
                 <div className="flex items-center gap-3">
                   <span className="text-2xl">🎖️</span>
@@ -1245,7 +1241,7 @@ export default function StudentDashboard({
                     </p>
                   </div>
                 </div>
-                <span className="text-xs text-blue-600 font-medium bg-blue-50 px-3 py-1.5 rounded-full">
+                <span className="text-xs text-blue-700 font-medium bg-blue-50 px-3 py-1.5 rounded-full">
                   {dynamicBadges.filter((b) => b.earned).length}/
                   {dynamicBadges.length} đã đạt
                 </span>
@@ -1375,7 +1371,7 @@ export default function StudentDashboard({
       </Section>
 
       <Section name="schedule">
-        <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
+        <Card className="p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <p className="text-sm text-gray-600">
               {isCurrentWeek ? "Tuần này" : `Tuần ${formatWeekRange(selectedWeekStart)}`}
@@ -1534,7 +1530,7 @@ export default function StudentDashboard({
                         ))}
                       </div>
                       <Button
-                        className="mt-auto w-full bg-linear-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white text-xs rounded-xl shadow-md"
+                        className="mt-auto w-full bg-linear-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-orange-500 text-white text-xs rounded-xl shadow-md"
                         onClick={() => setShowDocumentsModal(true)}
                       >
                         📄 Tài liệu
@@ -1559,7 +1555,7 @@ export default function StudentDashboard({
 
       <Section name="progress">
         <div className="grid gap-6 lg:grid-cols-3">
-          <Card className="lg:col-span-2 p-6 bg-white border-0 shadow-lg">
+          <Card className="lg:col-span-2 p-6">
             <div className="flex items-center gap-3 mb-6">
               <span className="text-2xl">📈</span>
               <div>
@@ -1598,27 +1594,27 @@ export default function StudentDashboard({
                       >
                         <stop
                           offset="5%"
-                          stopColor="#3b82f6"
+                          stopColor="var(--color-blue-600)"
                           stopOpacity={0.3}
                         />
                         <stop
                           offset="95%"
-                          stopColor="#3b82f6"
+                          stopColor="var(--color-blue-600)"
                           stopOpacity={0}
                         />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-gray-200)" />
                     <XAxis
                       dataKey="name"
-                      tick={{ fontSize: 10, fill: "#4b5563" }}
+                      tick={{ fontSize: 10, fill: "var(--color-gray-600)" }}
                       angle={-20}
                       textAnchor="end"
                       height={60}
                     />
                     <YAxis
                       domain={[0, 10]}
-                      tick={{ fontSize: 12, fill: "#4b5563" }}
+                      tick={{ fontSize: 12, fill: "var(--color-gray-600)" }}
                     />
                     <Tooltip
                       contentStyle={{
@@ -1639,14 +1635,15 @@ export default function StudentDashboard({
                       }}
                     />
                     <Area
+                      isAnimationActive={animated}
                       type="monotone"
                       dataKey="score"
-                      stroke="#3b82f6"
+                      stroke="var(--color-blue-600)"
                       strokeWidth={3}
                       fill="url(#colorScore)"
                       dot={{
                         r: 6,
-                        fill: "#3b82f6",
+                        fill: "var(--color-blue-600)",
                         stroke: "#fff",
                         strokeWidth: 2,
                       }}
@@ -1657,7 +1654,7 @@ export default function StudentDashboard({
             )}
           </Card>
 
-          <Card className="p-6 bg-white border-0 shadow-lg">
+          <Card className="p-6">
             <p className="font-bold text-gray-900 text-lg mb-4">
               📊 Thống kê nhanh
             </p>
@@ -1711,7 +1708,7 @@ export default function StudentDashboard({
 
         {/* Chi tiết điểm theo từng môn */}
         {progressBySubject.length > 0 && (
-          <Card className="mt-6 p-6 bg-white border-0 shadow-lg">
+          <Card className="mt-6 p-6">
             <p className="font-bold text-gray-900 text-lg mb-4">
               📚 Chi tiết điểm theo môn học
             </p>
@@ -1769,7 +1766,7 @@ export default function StudentDashboard({
       </Section>
 
       <Section name="grades">
-        <Card className="p-6 space-y-4 bg-white border-0 shadow-lg">
+        <Card className="p-6 space-y-4">
           <div>
             <p className="text-xs text-gray-500">Điểm trung bình</p>
             <p className="text-2xl font-bold text-blue-600">
@@ -1900,7 +1897,7 @@ export default function StudentDashboard({
                         <p className="font-semibold text-gray-900 leading-tight">
                           {row.studentName}
                           {row.isMe && (
-                            <span className="ml-2 text-xs text-blue-600">
+                            <span className="ml-2 text-xs text-blue-700">
                               (Bạn)
                             </span>
                           )}
@@ -2010,7 +2007,7 @@ export default function StudentDashboard({
       </Section>
 
       <Section name="contacts">
-        <Card className="p-6 space-y-4 bg-white border-0 shadow-lg">
+        <Card className="p-6 space-y-4">
           <p className="text-sm text-gray-600">Nhắn tin trực tiếp với giáo viên của bạn</p>
           <div className="space-y-3">
             {availableUsers.length > 0 ? (
@@ -2119,7 +2116,7 @@ export default function StudentDashboard({
       </Section>
 
       <Section name="payments">
-        <Card className="p-6 border-0 shadow-lg rounded-2xl">
+        <Card className="p-6">
           <div className="flex justify-end mb-6">
             <Button
               onClick={() => (window.location.href = "/payment")}
@@ -2172,7 +2169,7 @@ export default function StudentDashboard({
       </Section>
 
       <Section name="documents">
-        <Card className="p-6 border-0 shadow-lg rounded-2xl">
+        <Card className="p-6">
           {/* Filter buttons */}
           <div className="flex gap-2 mb-6 flex-wrap">
             <button className="px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white">

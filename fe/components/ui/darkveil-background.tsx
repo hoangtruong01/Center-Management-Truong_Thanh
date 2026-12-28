@@ -1,5 +1,6 @@
 import { useRef, useEffect } from 'react';
 import { Renderer, Program, Mesh, Triangle, Vec2 } from 'ogl';
+import { prefersReducedMotion } from '@/lib/motion';
 
 const vertex = `
 attribute vec2 position;
@@ -128,7 +129,13 @@ export default function DarkVeil({
             program.uniforms.uResolution.value.set(w, h);
         };
 
-        window.addEventListener('resize', resize);
+        // Máy bật "giảm chuyển động": vẽ một khung hình rồi đứng yên, đổi cỡ thì vẽ lại
+        const still = prefersReducedMotion();
+        const onResize = () => {
+            resize();
+            if (still) loop();
+        };
+        window.addEventListener('resize', onResize);
         resize();
 
         const start = performance.now();
@@ -142,14 +149,14 @@ export default function DarkVeil({
             program.uniforms.uScanFreq.value = scanlineFrequency;
             program.uniforms.uWarp.value = warpAmount;
             renderer.render({ scene: mesh });
-            frame = requestAnimationFrame(loop);
+            if (!still) frame = requestAnimationFrame(loop);
         };
 
         loop();
 
         return () => {
             cancelAnimationFrame(frame);
-            window.removeEventListener('resize', resize);
+            window.removeEventListener('resize', onResize);
         };
     }, [hueShift, noiseIntensity, scanlineIntensity, speed, scanlineFrequency, warpAmount, resolutionScale]);
     return <canvas ref={ref} className="w-full h-full block" />;

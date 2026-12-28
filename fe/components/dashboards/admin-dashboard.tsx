@@ -110,15 +110,6 @@ type RankingCategory = "score" | "attendance";
 
 // Removed mock pieData - now using real studentsBySubject from API
 
-const pieColors = [
-  "#3b82f6",
-  "#f97316",
-  "#10b981",
-  "#8b5cf6",
-  "#ec4899",
-  "#6366f1",
-];
-
 // Leaderboard options (removed "diligence" / "Chăm chỉ")
 const leaderboardOptions: Record<
   RankingCategory,
@@ -2522,7 +2513,6 @@ export default function AdminDashboard({
           statsLoading={statsLoading}
           dashboardData={dashboardData}
           classes={classes}
-          pieColors={pieColors}
         />
       </Section>
       <Section name="users">
@@ -2553,7 +2543,7 @@ export default function AdminDashboard({
       </Section>
 
       <Section name="transfers">
-        <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
+        <Card className="p-6 space-y-5">
           <ClassTransferRequestsPanel
             onAfterDecision={refreshTransferPendingCount}
             onRequestsLoaded={(requests: any[]) => {

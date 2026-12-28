@@ -51,7 +51,7 @@ const ROLE_CONFIG = {
     label: "Phụ huynh",
     icon: "👪",
     color: "from-amber-500 to-orange-500",
-    hoverColor: "hover:from-amber-600 hover:to-orange-600",
+    hoverColor: "hover:from-orange-500 hover:to-orange-600",
   },
   admin: {
     label: "Quản trị",

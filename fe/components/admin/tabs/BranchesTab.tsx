@@ -19,7 +19,7 @@ export default function BranchesTab({
 }: BranchesTabProps) {
   return (
     <div className="mt-6">
-      <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
+      <Card className="p-6 space-y-5">
         <div className="flex justify-end">
           <Button
             className="bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-lg shadow-blue-200"

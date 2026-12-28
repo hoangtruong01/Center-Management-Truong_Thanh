@@ -83,7 +83,7 @@ export default function RevenueByMethod({ from, to, periodLabel, scopeNote }: Pr
   ];
 
   return (
-    <Card className="p-5 bg-white border border-gray-100 shadow-sm">
+    <Card className="p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
         <p className="font-semibold text-gray-800">Doanh thu theo phương thức</p>
         <p className="text-xs text-gray-500">

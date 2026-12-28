@@ -130,7 +130,7 @@ export default function UsersTab({
 
   return (
     <div className="mt-6">
-      <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
+      <Card className="p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium text-gray-600">🏢 Cơ sở:</span>

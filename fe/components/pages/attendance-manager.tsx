@@ -297,7 +297,7 @@ export default function AttendanceManager() {
     <div className="space-y-8 pb-20">
       {/* Smart Alert Section */}
       {alerts && alerts.total > 0 && (
-        <Card className="border-red-200 bg-red-50/50 shadow-sm overflow-hidden rounded-3xl">
+        <Card className="overflow-hidden border border-red-200 bg-red-50">
           <div className="bg-red-600 px-6 py-3 flex items-center gap-2 text-white">
             <AlertCircle size={20} />
             <h3 className="font-bold uppercase tracking-wider text-sm">Danh sách ưu tiên cần gọi điện ngay ({alerts.total})</h3>
@@ -344,7 +344,7 @@ export default function AttendanceManager() {
           { label: "Số lượng HS", value: new Set(classes.flatMap((c) => c.studentIds ?? [])).size, icon: "👥", color: "emerald" },
           { label: "Buổi học/Tuần", value: classes.reduce((acc, c) => acc + (c.schedule?.length || 0), 0), icon: "📅", color: "purple" },
         ].map((stat, i) => (
-          <Card key={i} className="p-6 shadow-xs border-gray-100 hover:shadow-md transition-shadow rounded-3xl">
+          <Card key={i} className="p-6">
             <div className="flex items-center gap-4">
               <div className={`w-14 h-14 rounded-2xl bg-${stat.color}-100 flex items-center justify-center text-2xl`}>{stat.icon}</div>
               <div>
@@ -357,7 +357,7 @@ export default function AttendanceManager() {
       </div>
 
       {/* Filters & Search */}
-      <div className="flex flex-col md:flex-row gap-4 items-center bg-white p-6 rounded-3xl border border-gray-100 shadow-xs">
+      <div className="flex flex-col md:flex-row gap-4 items-center bg-white p-6 rounded-[20px]">
           <div className="flex items-center gap-3 bg-gray-50 px-4 py-2 rounded-2xl border border-gray-100 w-full md:w-auto">
             <span className="text-gray-500"><Clock size={18} /></span>
             <input 
@@ -403,7 +403,7 @@ export default function AttendanceManager() {
       {/* Class List */}
       <div className="grid grid-cols-1 gap-4">
         {filteredClasses.length === 0 ? (
-          <div className="text-center py-20 bg-gray-50 rounded-3xl border-2 border-dashed border-gray-200">
+          <div className="text-center py-20 bg-white rounded-[20px]">
             <p className="text-gray-500 font-medium italic">Không tìm thấy lớp học nào phù hợp</p>
           </div>
         ) : (
@@ -433,7 +433,7 @@ export default function AttendanceManager() {
                     : "red";
 
             return (
-              <Card key={cls._id} className="group overflow-hidden rounded-3xl border-gray-100 hover:border-emerald-200 transition-all hover:shadow-lg shadow-xs">
+              <Card key={cls._id} className="group overflow-hidden">
                 <div className="flex flex-col lg:flex-row items-center p-6 gap-6">
                   <div className={`w-16 h-16 rounded-2xl bg-${statusColor}-100 flex items-center justify-center text-2xl shadow-xs group-hover:scale-110 transition-transform`}>
                     🏫

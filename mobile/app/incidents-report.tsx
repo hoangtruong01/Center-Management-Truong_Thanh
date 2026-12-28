@@ -754,7 +754,7 @@ const styles = StyleSheet.create({
   },
   summaryLabel: {
     fontSize: 13,
-    color: "rgba(255,255,255,0.7)",
+    color: colors.white,
     marginBottom: 4,
   },
   summaryTitle: {
@@ -765,7 +765,7 @@ const styles = StyleSheet.create({
   statsRow: {
     flexDirection: "row",
     justifyContent: "space-around",
-    backgroundColor: "rgba(255,255,255,0.15)",
+    backgroundColor: colors.brandDark,
     borderRadius: 14,
     paddingVertical: 16,
     paddingHorizontal: 12,
@@ -781,7 +781,7 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontSize: 12,
-    color: "rgba(255,255,255,0.8)",
+    color: colors.white,
     marginTop: 4,
   },
   statDivider: {
@@ -833,7 +833,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   filterBadgeActive: {
-    backgroundColor: "rgba(255,255,255,0.3)",
+    backgroundColor: colors.brandDark,
   },
   filterBadgeText: {
     fontSize: 11,

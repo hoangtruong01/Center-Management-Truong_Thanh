@@ -7,6 +7,7 @@ import {
   LoadFailed,
   OverviewCard,
   OverviewColumns,
+  OverviewLoading,
   OverviewNote,
   OverviewRow,
   StatStrip,
@@ -86,7 +87,7 @@ function TodaySchedule({ classes }: { classes: Class[] }) {
         </LoadFailed>
       )}
       {!sessions && !failed ? (
-        <OverviewNote loading>Đang tải lịch...</OverviewNote>
+        <OverviewLoading>Đang tải lịch...</OverviewLoading>
       ) : shown.length === 0 ? (
         <OverviewNote>Hôm nay không có buổi học nào.</OverviewNote>
       ) : (
@@ -166,7 +167,7 @@ function Todos() {
         </ul>
       )}
       {loading ? (
-        <OverviewNote loading>Đang tải...</OverviewNote>
+        <OverviewLoading>Đang tải...</OverviewLoading>
       ) : (
         waiting.length === 0 &&
         failed.length === 0 && <OverviewNote>Không có việc nào đang chờ.</OverviewNote>

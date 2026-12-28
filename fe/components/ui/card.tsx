@@ -5,13 +5,8 @@ type CardProps = React.HTMLAttributes<HTMLDivElement>;
 
 export function Card({ className, ...props }: CardProps) {
   return (
-    <div
-      className={cn(
-        "rounded-xl border border-gray-200 bg-white shadow-sm",
-        className,
-      )}
-      {...props}
-    />
+    // Nền trang xám nhạt đã tách khối; thẻ nằm trong thẻ có viền mảnh, xem globals.css
+    <div data-card="" className={cn("rounded-[20px] bg-white", className)} {...props} />
   );
 }
 
@@ -31,7 +26,7 @@ export function CardTitle({
   return (
     <h3
       className={cn(
-        "text-lg font-semibold leading-none tracking-tight",
+        "text-[17px] font-extrabold leading-tight tracking-tight",
         className,
       )}
       {...props}

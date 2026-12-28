@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 export default function SettingsTab() {
   return (
     <div className="mt-6">
-      <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
+      <Card className="p-6 space-y-5">
         <div className="flex items-center gap-3">
           <span className="text-2xl">⚙️</span>
           <div>

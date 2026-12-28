@@ -161,7 +161,7 @@ export default function EvaluationsScreen() {
           <Ionicons
             name={star <= value ? "star" : "star-outline"}
             size={size}
-            color={star <= value ? colors.sun : colors.line}
+            color={star <= value ? colors.sun : colors.muted}
           />
         </TouchableOpacity>
       ))}
@@ -658,7 +658,7 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: 14,
-    color: "rgba(255,255,255,0.8)",
+    color: colors.white,
     marginTop: 4,
   },
   loader: {

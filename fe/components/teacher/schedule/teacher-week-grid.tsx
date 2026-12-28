@@ -52,7 +52,7 @@ export default function TeacherWeekGrid({
         {days.map((day) => (
           <div
             key={localDateKey(day.date)}
-            className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden flex flex-col"
+            className="rounded-[20px] bg-white overflow-hidden flex flex-col"
           >
             <div className="bg-blue-600 text-white px-3 py-2 text-center">
               <p className="text-xs font-semibold leading-tight uppercase">

@@ -43,7 +43,7 @@ export default function ClassesTab({
 
   return (
     <div className="mt-6">
-      <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
+      <Card className="p-6 space-y-5">
         <div className="flex justify-end">
           <div className="flex gap-2">
             <Button

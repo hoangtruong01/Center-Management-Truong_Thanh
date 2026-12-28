@@ -28,7 +28,7 @@ export default function LeaderboardTab({
 }: LeaderboardTabProps) {
   return (
     <div className="mt-6">
-      <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
+      <Card className="p-6 space-y-5">
         <div className="flex justify-end">
           {/* Branch Filter */}
           <select

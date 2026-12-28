@@ -226,7 +226,7 @@ export default function AdminPaymentsScreen() {
       {/* Summary Header */}
       <View style={[styles.header, { backgroundColor: colors.brand }]}>
         <View style={styles.headerContent}>
-          <Ionicons name="wallet" size={28} color="rgba(255,255,255,0.9)" />
+          <Ionicons name="wallet" size={28} color={colors.white} />
           <View style={styles.headerInfo}>
             <Text style={styles.headerValue}>
               {compactMoney(summary.totalRevenue)}
@@ -477,6 +477,8 @@ const styles = StyleSheet.create({
   },
   // Header
   header: {
+    // As wide as the screen: the list around it has its own side padding
+    marginHorizontal: -16,
     paddingTop: 12,
     paddingBottom: 12,
     paddingHorizontal: 20,
@@ -503,7 +505,7 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: 13,
-    color: "rgba(255,255,255,0.8)",
+    color: colors.white,
     marginTop: 2,
   },
   // Summary
@@ -538,7 +540,7 @@ const styles = StyleSheet.create({
   },
   summaryLabel: {
     fontSize: 14,
-    color: "rgba(255,255,255,0.9)",
+    color: colors.white,
   },
   summaryCardSmall: {
     flex: 1,

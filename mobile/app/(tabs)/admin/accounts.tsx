@@ -359,7 +359,7 @@ export default function AccountsManagementScreen() {
       {/* Summary Header - No duplicate title */}
       <View style={[styles.header, { backgroundColor: colors.brand }]}>
         <View style={styles.headerContent}>
-          <Ionicons name="people" size={28} color="rgba(255,255,255,0.9)" />
+          <Ionicons name="people" size={28} color={colors.white} />
           <View style={styles.headerInfo}>
             <Text style={styles.headerValue}>{countText(accounts.total)}</Text>
             <Text style={styles.headerSubtitle}>người dùng trong hệ thống</Text>
@@ -953,7 +953,7 @@ const styles = StyleSheet.create({
   },
   headerSubtitle: {
     fontSize: 13,
-    color: "rgba(255,255,255,0.8)",
+    color: colors.white,
     marginTop: 2,
   },
   // Stats

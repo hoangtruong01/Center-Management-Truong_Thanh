@@ -201,6 +201,7 @@ export default function TabsLayout() {
           elevation: 0,
           shadowOpacity: 0,
         },
+        headerShadowVisible: false,
         headerTintColor: colors.white,
         headerTitleStyle: {
           fontWeight: "700",

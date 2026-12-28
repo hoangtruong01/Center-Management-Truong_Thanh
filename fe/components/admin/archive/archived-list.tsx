@@ -72,7 +72,7 @@ export default function ArchivedList({ kind, q, onRestored }: ArchivedListProps)
       )}
 
       {found && (
-        <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white">
+        <ul className="divide-y divide-gray-200 rounded-[20px] bg-white">
           {found.length === 0 && (
             <li className="px-5 py-11 text-center text-gray-600">
               {items?.length ? "Không có mục phù hợp" : "Chưa có mục nào được lưu trữ"}

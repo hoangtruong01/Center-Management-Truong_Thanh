@@ -86,7 +86,7 @@ export default function IncidentReportModal({
   // Embedded mode - render without modal wrapper
   if (isEmbedded) {
     return (
-      <div className="bg-white rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
+      <div className="bg-white rounded-[20px] overflow-hidden">
         {/* Header */}
         <div className="bg-linear-to-r from-orange-500 to-red-500 px-6 py-4">
           <div className="flex items-center gap-3">
