@@ -21,6 +21,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { memoryStorage } from 'multer';
+import { AttendanceService } from '../attendance/attendance.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentActor, type Actor } from '../common/authz';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -50,6 +51,7 @@ export class LeaveRequestsController {
   constructor(
     private readonly service: LeaveRequestsService,
     private readonly images: LeaveImagesService,
+    private readonly attendance: AttendanceService,
   ) {}
 
   @Get('lessons')
@@ -57,6 +59,17 @@ export class LeaveRequestsController {
   @ApiOperation({ summary: 'Các buổi của học sinh, buổi nào xin nghỉ được' })
   lessons(@CurrentActor() actor: Actor, @Query() query: LeaveLessonsQueryDto) {
     return this.service.lessons(actor, query);
+  }
+
+  @Get('for-attendance')
+  @Roles(Admin, Teacher)
+  @ApiOperation({ summary: 'Đơn chờ, đã duyệt của một lớp trong ngày' })
+  forAttendance(
+    @CurrentActor() actor: Actor,
+    @Query('classId') classId: string,
+    @Query('date') date: string,
+  ) {
+    return this.attendance.leavesForMarking(actor, classId, date);
   }
 
   @Get('pending-count')

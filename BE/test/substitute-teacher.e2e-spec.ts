@@ -194,6 +194,7 @@ describe('GV dạy thay (e2e)', () => {
               studentCode: 'HS0001',
               status: null,
               source: null,
+              leave: null,
             },
             {
               _id: ids.binh,
@@ -201,6 +202,7 @@ describe('GV dạy thay (e2e)', () => {
               studentCode: 'HS0002',
               status: null,
               source: null,
+              leave: null,
             },
           ],
         });

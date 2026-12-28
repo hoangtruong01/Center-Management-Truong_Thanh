@@ -12,6 +12,7 @@ import {
   Attendance,
   AttendanceDocument,
   AttendanceSource,
+  AUTO_ABSENT_NOTES,
 } from './schemas/attendance.schema';
 import {
   AttendanceStatus,
@@ -59,6 +60,13 @@ import { isDuplicateKeyError } from '../utils/mongo-errors';
 import { runWithJobLock } from '../utils/job-lock';
 import { recordJobRun } from '../job-runs/job-runs';
 import { NOT_ARCHIVED } from '../common/archive/archive';
+import {
+  LeaveLookupService,
+  LeaveRow,
+  SessionRef,
+  leaveKey,
+} from '../leave-requests/leave-lookup.service';
+import { LeaveStatus } from '../leave-requests/schemas/leave-request.schema';
 import {
   FixedScheduleClass,
   SlottedSession,
@@ -139,6 +147,11 @@ const ALERT_STATUSES = new Set<AttendanceStatus>([
 const AUTO_ABSENT_NOTE =
   'Hệ thống tự động đánh vắng do giáo viên không điểm danh.';
 
+const LEAVE_NOTE = 'Nghỉ có phép theo đơn xin nghỉ.';
+const LEAVE_FIELDS = '+leaveRequestId +leaveReason';
+/** Mỗi lượt quét áp lại các đơn duyệt trong chừng này, phòng lúc duyệt ghi điểm danh bị lỗi. */
+const LEAVE_RESYNC_MS = 24 * 3600 * 1000;
+
 /** Cron bù vắng tự động cho các buổi kết thúc trong chừng này ngày gần nhất. */
 const AUTO_ABSENT_BACKFILL_DAYS = 30;
 
@@ -182,6 +195,9 @@ type AutoAbsentGap = {
   sessionId: Types.ObjectId;
   studentId: string;
   startTime?: Date;
+  /** Vắng, hoặc có phép khi em có đơn đã duyệt cho buổi này. */
+  status: AttendanceStatus.Absent | AttendanceStatus.Excused;
+  leave?: LeaveRow;
 };
 
 /** Buổi vừa kết thúc mà cron đang quét, kèm tên lớp. */
@@ -226,6 +242,7 @@ export class AttendanceService {
     @InjectConnection()
     private readonly connection: Connection,
     private readonly authz: AccessPolicyService,
+    private readonly leaves: LeaveLookupService,
   ) {}
 
   // ==================== KIỂM QUYỀN (SEC-04 / BE-02) ====================
@@ -784,7 +801,8 @@ export class AttendanceService {
 
   /**
    * Ghi điểm danh thủ công (upsert theo sessionId + studentId), rồi gửi thông báo
-   * cho các học sinh có trạng thái thực sự thay đổi.
+   * cho các học sinh có trạng thái thực sự thay đổi. Em có đơn đã duyệt mà bị ghi vắng thì
+   * thành có phép.
    */
   private async applyManualMarks(
     actor: Actor,
@@ -823,24 +841,26 @@ export class AttendanceService {
               source: AttendanceSource.Manual,
               ...(note !== undefined ? { note } : {}),
             },
+            $unset: { leaveRequestId: 1, leaveReason: 1 },
           },
           upsert: true,
         },
       }),
     );
     await this.bulkWriteWithRetry(ops);
+    await this.excuseByLeave([session], [...byStudent.keys()]);
 
     const results = await this.model
       .find({ sessionId: session._id, studentId: { $in: studentIds } })
       .exec();
 
-    const changes = [...byStudent.entries()]
-      .filter(([studentId, status]) => previous.get(studentId) !== status)
-      .map(([studentId, status]) => ({
-        studentId,
-        from: previous.get(studentId),
-        to: status,
-      }));
+    const changes = results
+      .map((r) => ({
+        studentId: r.studentId.toString(),
+        from: previous.get(r.studentId.toString()),
+        to: r.status,
+      }))
+      .filter((c) => c.from !== c.to);
     if (changes.length > 0) {
       await this.notifyStatusChanges(session, changes, notify).catch((error) =>
         this.logger.error(
@@ -865,6 +885,183 @@ export class AttendanceService {
       if (!isDuplicateKeyError(error)) throw error;
       await this.model.bulkWrite(ops, { ordered: false });
     }
+  }
+
+  // ==================== ĐƠN XIN NGHỈ (ATT-01) ====================
+
+  /**
+   * Đổi vắng thành có phép cho em có đơn đã duyệt ở các buổi này. Không đụng tới có mặt, đi muộn.
+   * Luôn gọi SAU khi ghi vắng: duyệt đơn xen vào lúc nào thì một trong hai bên cũng thấy bên kia.
+   * Trả về các lượt vừa đổi từ vắng.
+   */
+  private async excuseByLeave(
+    sessions: SessionRef[],
+    studentIds?: string[],
+  ): Promise<Array<{ sessionId: string; studentId: string }>> {
+    const leaves = await this.leaves.forSessions(sessions, {
+      statuses: [LeaveStatus.Approved],
+      studentIds,
+    });
+    if (leaves.size === 0) return [];
+    const records = await this.model
+      .find({
+        sessionId: { $in: sessions.map((s) => new Types.ObjectId(s._id)) },
+        studentId: { $in: [...leaves.values()].map((l) => l.studentId) },
+        status: { $in: [AttendanceStatus.Absent, AttendanceStatus.Excused] },
+        leaveRequestId: null,
+      })
+      .select('sessionId studentId status note')
+      .lean()
+      .exec();
+    const changed: Array<{ sessionId: string; studentId: string }> = [];
+    for (const r of records) {
+      const leave = leaves.get(leaveKey(r.sessionId, r.studentId));
+      if (!leave) continue;
+      const res = await this.model
+        .updateOne(
+          // GV vừa đổi sang trạng thái khác thì giữ theo GV.
+          { _id: r._id, status: r.status },
+          {
+            $set: {
+              status: AttendanceStatus.Excused,
+              leaveRequestId: leave._id,
+              leaveReason: leave.reason,
+              ...(r.note && AUTO_ABSENT_NOTES.includes(r.note)
+                ? { note: LEAVE_NOTE }
+                : {}),
+            },
+          },
+        )
+        .exec();
+      if (
+        res.modifiedCount > 0 &&
+        (r.status as AttendanceStatus) === AttendanceStatus.Absent
+      ) {
+        changed.push({
+          sessionId: r.sessionId.toString(),
+          studentId: r.studentId.toString(),
+        });
+      }
+    }
+    return changed;
+  }
+
+  /**
+   * Đơn vừa duyệt: buổi đang ghi vắng thành có phép, ai đã nhận báo vắng thì nhận đính chính.
+   * Buổi chưa điểm danh thì không ghi gì. Gọi lại nhiều lần không đổi thêm.
+   */
+  async applyApprovedLeave(leave: LeaveRow): Promise<void> {
+    const sessions = await this.leaves.sessionsOf(leave);
+    const changed = await this.excuseByLeave(sessions, [
+      leave.studentId.toString(),
+    ]);
+    for (const { sessionId, studentId } of changed) {
+      await this.notifyStatusChanges(
+        sessions.find((s) => sameId(s._id, sessionId))!,
+        [
+          {
+            studentId,
+            from: AttendanceStatus.Absent,
+            to: AttendanceStatus.Excused,
+          },
+        ],
+      );
+    }
+  }
+
+  /**
+   * Các lượt vắng không báo: đơn còn chờ, đơn vừa được duyệt (sắp thành có phép), hoặc đơn bị từ
+   * chối sau khi buổi đã xong (kết quả đơn đã nói buổi đó tính vắng). Khoá là leaveKey.
+   */
+  private async quietAbsences(
+    sessions: Array<SessionRef & { endTime?: Date }>,
+    studentIds: string[],
+  ): Promise<Set<string>> {
+    const leaves = await this.leaves.forSessions(sessions, {
+      statuses: [
+        LeaveStatus.Pending,
+        LeaveStatus.Approved,
+        LeaveStatus.Rejected,
+      ],
+      studentIds,
+    });
+    const endOf = new Map(sessions.map((s) => [String(s._id), s.endTime]));
+    return new Set(
+      [...leaves].flatMap(([key, leave]) => {
+        const end = endOf.get(key.split('_')[0]);
+        const quiet =
+          leave.status !== LeaveStatus.Rejected ||
+          (!!leave.reviewedAt && !!end && leave.reviewedAt >= end);
+        return quiet ? [key] : [];
+      }),
+    );
+  }
+
+  /**
+   * Đơn chờ và đã duyệt của một lớp trong ngày, để hiện sẵn khi điểm danh. GV dạy thay chỉ biết em
+   * nào có phép ở buổi mình dạy, không thấy đơn chờ và lý do.
+   */
+  async leavesForMarking(actor: Actor, classId: string, date: string) {
+    if (!isObjectIdString(classId)) this.notFound();
+    if (typeof date !== 'string' || Number.isNaN(Date.parse(date))) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: ATTENDANCE_ERROR.INVALID_DATE,
+        message: 'Ngày không hợp lệ (dùng dạng YYYY-MM-DD)',
+      });
+    }
+    const { dateKey, start, end } = vnDayRange(date);
+    const teachesClass = await this.authz.canTeachClass(actor, classId);
+    if (
+      !teachesClass &&
+      !(await this.sessionModel.exists({
+        classId: new Types.ObjectId(classId),
+        teacherId: new Types.ObjectId(actor.id),
+        startTime: { $gte: start, $lte: end },
+      }))
+    ) {
+      this.notFound();
+    }
+    return (await this.leaves.onDay(classId, dateKey)).flatMap(
+      ({ leave, lesson }) => {
+        const mine =
+          teachesClass || sameId(lesson.session?.teacherId, actor.id);
+        const view = mine ? this.leaveView(leave, teachesClass) : null;
+        return view
+          ? [
+              {
+                studentId: leave.studentId.toString(),
+                ...view,
+                startTime: lesson.startTime,
+                sessionId: toIdString(lesson.session?._id),
+              },
+            ]
+          : [];
+      },
+    );
+  }
+
+  /** Đơn chờ hoặc đã duyệt trên màn điểm danh; null khi người gọi không được biết. */
+  private leaveView(leave: LeaveRow | undefined, teachesClass: boolean) {
+    if (!leave) return null;
+    if (teachesClass) {
+      return {
+        requestId: leave._id.toString(),
+        status: leave.status,
+        reason: leave.reason,
+      };
+    }
+    return leave.status === LeaveStatus.Approved
+      ? { requestId: null, status: leave.status, reason: null }
+      : null;
+  }
+
+  /** GV dạy thay không được xem lý do nghỉ. */
+  private async hidesLeave(actor: Actor, classId: unknown): Promise<boolean> {
+    return (
+      actor.role === UserRole.Teacher &&
+      !(await this.authz.isTeacherOfClass(actor, String(classId)))
+    );
   }
 
   // ==================== THÔNG BÁO ====================
@@ -899,6 +1096,23 @@ export class AttendanceService {
       : null;
     const className = classDoc?.name ?? '';
     const when = this.sessionWhen(session.startTime);
+    const absentIds = changes
+      .filter((c) => c.to === AttendanceStatus.Absent)
+      .map((c) => c.studentId);
+    const quiet =
+      absentIds.length && (forceAlert || this.notifyOnManualMark())
+        ? await this.quietAbsences(
+            [
+              {
+                _id: session._id,
+                classId: session.classId,
+                startTime: session.startTime,
+                endTime: await this.endTimeOf(session._id),
+              },
+            ],
+            absentIds,
+          )
+        : new Set<string>();
 
     for (const change of changes) {
       const student = await this.userModel
@@ -915,7 +1129,11 @@ export class AttendanceService {
       // 1. Cảnh báo vắng/muộn: client gửi ?notify=1, hoặc bật cờ env (xem notifyOnManualMark).
       if (
         ALERT_STATUSES.has(change.to) &&
-        (forceAlert || this.notifyOnManualMark())
+        (forceAlert || this.notifyOnManualMark()) &&
+        !(
+          change.to === AttendanceStatus.Absent &&
+          quiet.has(leaveKey(sessionId, change.studentId))
+        )
       ) {
         // Mỗi người đúng 1 lần cho mỗi buổi.
         await this.notificationsService.createManyOnce(
@@ -964,6 +1182,15 @@ export class AttendanceService {
         }
       }
     }
+  }
+
+  private async endTimeOf(id: Types.ObjectId): Promise<Date | undefined> {
+    const session = await this.sessionModel
+      .findById(id)
+      .select('endTime')
+      .lean()
+      .exec();
+    return session?.endTime;
   }
 
   private sessionWhen(startTime: Date): string {
@@ -1018,8 +1245,13 @@ export class AttendanceService {
     }
     const studentFields = own ? 'name' : 'name email';
     const now = new Date();
+    const hideLeave = await this.hidesLeave(actor, session.classId);
     const [records, gaps] = await Promise.all([
-      this.model.find(filter).populate('studentId', studentFields).exec(),
+      this.model
+        .find(filter)
+        .select(hideLeave ? {} : LEAVE_FIELDS)
+        .populate('studentId', studentFields)
+        .exec(),
       this.findAutoAbsentGaps([session], now),
     ]);
     const visibleGaps = own ? gaps.filter((g) => own.has(g.studentId)) : gaps;
@@ -1032,9 +1264,12 @@ export class AttendanceService {
     return [
       ...records,
       ...visibleGaps.map((g) =>
-        this.virtualAbsent(g, now, {
-          studentId: students.get(g.studentId) ?? null,
-        }),
+        this.virtualAbsent(
+          g,
+          now,
+          { studentId: students.get(g.studentId) ?? null },
+          hideLeave,
+        ),
       ),
     ];
   }
@@ -1042,7 +1277,8 @@ export class AttendanceService {
   /**
    * HS đang học của lớp kèm trạng thái ở buổi này, để điểm danh: admin, GV của lớp, GV được gán
    * dạy thay. GV dạy thay không quản lý lớp nên chỉ có tên và mã HS, không có thông tin liên hệ.
-   * status null: chưa điểm danh. source 'auto': hệ thống tự ghi vắng.
+   * status null: chưa điểm danh. source 'auto': hệ thống tự ghi.
+   * leave: đơn xin nghỉ chờ hoặc đã duyệt của em cho buổi này.
    */
   async listStudentsForActor(actor: Actor, sessionId: string) {
     if (!isObjectIdString(sessionId)) this.notFound();
@@ -1057,8 +1293,12 @@ export class AttendanceService {
     const ids = (cls?.studentIds ?? [])
       .map((s) => toIdString(s))
       .filter((s): s is string => !!s);
-    const [users, records, gaps] = await Promise.all([
+    const teachesClass = !(await this.hidesLeave(actor, session.classId));
+    const [users, leaves, records, gaps] = await Promise.all([
       this.usersById(ids, 'name studentCode archivedAt'),
+      this.leaves.forSessions([session], {
+        statuses: [LeaveStatus.Pending, LeaveStatus.Approved],
+      }),
       this.model
         .find({ sessionId: session._id })
         .select('studentId status source')
@@ -1074,7 +1314,7 @@ export class AttendanceService {
         (g) =>
           [
             g.studentId,
-            { status: AttendanceStatus.Absent, source: AttendanceSource.Auto },
+            { status: g.status, source: AttendanceSource.Auto },
           ] as const,
       ),
       ...records.map(
@@ -1103,6 +1343,10 @@ export class AttendanceService {
             studentCode: user.studentCode ?? null,
             status: mark?.status ?? null,
             source: mark?.source ?? null,
+            leave: this.leaveView(
+              leaves.get(leaveKey(session._id, id)),
+              teachesClass,
+            ),
           },
         ];
       }),
@@ -1132,6 +1376,7 @@ export class AttendanceService {
     const [records, gaps] = await Promise.all([
       this.model
         .find(filter)
+        .select(LEAVE_FIELDS)
         .populate({
           path: 'sessionId',
           select: 'startTime endTime classId status',
@@ -1185,9 +1430,11 @@ export class AttendanceService {
 
     const sessionIds = sessions.map((s) => s._id);
     const now = new Date();
+    const hideLeave = !!filter.teacherId;
     const [records, gaps] = await Promise.all([
       this.model
         .find({ sessionId: { $in: sessionIds } })
+        .select(hideLeave ? {} : LEAVE_FIELDS)
         .populate('studentId', 'name email')
         .exec(),
       this.findAutoAbsentGaps(sessions, now),
@@ -1201,9 +1448,12 @@ export class AttendanceService {
     return [
       ...records,
       ...gaps.map((g) =>
-        this.virtualAbsent(g, now, {
-          studentId: students.get(g.studentId) ?? null,
-        }),
+        this.virtualAbsent(
+          g,
+          now,
+          { studentId: students.get(g.studentId) ?? null },
+          hideLeave,
+        ),
       ),
     ];
   }
@@ -1299,6 +1549,7 @@ export class AttendanceService {
    * Cron dùng kết quả này để ghi; GET dùng để trả bản ghi tạm.
    * Chỉ tính buổi bắt đầu từ lúc HS vào lớp. `trustedOnly`: bỏ các cặp có mốc vào lớp
    * chỉ là đoán từ createdAt (dùng khi bù vắng vào DB, không ghi vắng hàng loạt theo mốc đoán).
+   * Em có đơn đã duyệt cho buổi đó thì là có phép, không phải vắng.
    */
   private async findAutoAbsentGaps(
     sessions: GapSession[],
@@ -1360,6 +1611,11 @@ export class AttendanceService {
       [...studentIdsByClass.values()].flat(),
     );
 
+    const leaves = await this.leaves.forSessions(eligible, {
+      statuses: [LeaveStatus.Approved],
+      ...(onlyStudentId ? { studentIds: [onlyStudentId] } : {}),
+    });
+
     const gaps: AutoAbsentGap[] = [];
     for (const session of eligible) {
       const classKey = session.classId!.toString();
@@ -1380,6 +1636,10 @@ export class AttendanceService {
           sessionId: new Types.ObjectId(session._id.toString()),
           studentId,
           startTime: session.startTime,
+          status: leaves.has(key)
+            ? AttendanceStatus.Excused
+            : AttendanceStatus.Absent,
+          leave: leaves.get(key),
         });
       }
     }
@@ -1387,21 +1647,25 @@ export class AttendanceService {
   }
 
   /**
-   * Bản ghi vắng tự động tạm cho GET. Cùng dạng với bản ghi thật, thêm virtual: true;
+   * Bản ghi vắng (hoặc có phép theo đơn) tạm cho GET. Cùng dạng với bản ghi thật, thêm virtual: true;
    * _id không phải ObjectId (PATCH /attendance/:id với id này trả 404).
    */
   private virtualAbsent(
     gap: AutoAbsentGap,
     now: Date,
     populated: { sessionId?: unknown; studentId?: unknown },
+    hideLeave = false,
   ) {
     return {
       _id: `auto-${gap.sessionId.toString()}-${gap.studentId}`,
       sessionId: gap.sessionId,
       studentId: gap.studentId,
-      status: AttendanceStatus.Absent,
+      status: gap.status,
       source: AttendanceSource.Auto,
-      note: AUTO_ABSENT_NOTE,
+      note: gap.leave ? LEAVE_NOTE : AUTO_ABSENT_NOTE,
+      ...(gap.leave && !hideLeave
+        ? { leaveRequestId: gap.leave._id, leaveReason: gap.leave.reason }
+        : {}),
       virtual: true,
       createdAt: now,
       updatedAt: now,
@@ -1447,10 +1711,15 @@ export class AttendanceService {
     return new Map(users.map((u) => [u._id.toString(), u]));
   }
 
-  /** Ghi vắng tự động cho các khoảng trống. Chỉ cron gọi. */
-  private async writeAutoAbsent(gaps: AutoAbsentGap[]) {
+  /** Ghi vắng tự động cho các khoảng trống, em có đơn đã duyệt thì thành có phép. Chỉ cron gọi. */
+  private async writeAutoAbsent(gaps: AutoAbsentGap[], sessions: GapSession[]) {
+    if (gaps.length === 0) return;
     await this.bulkWriteWithRetry(
       gaps.map((g) => this.autoAbsentOp(g.sessionId, g.studentId)),
+    );
+    const written = new Set(gaps.map((g) => g.sessionId.toString()));
+    await this.excuseByLeave(
+      sessions.filter((s) => written.has(s._id.toString())),
     );
   }
 
@@ -1476,7 +1745,7 @@ export class AttendanceService {
     const gaps = await this.findAutoAbsentGaps(sessions, now, undefined, {
       trustedOnly: true,
     });
-    await this.writeAutoAbsent(gaps);
+    await this.writeAutoAbsent(gaps, sessions);
     return gaps.length;
   }
 
@@ -1549,7 +1818,19 @@ export class AttendanceService {
     // 1. Đánh vắng tự động cho HS chưa có bản ghi, chỉ ở buổi bắt đầu từ lúc HS vào lớp
     // (cùng logic với bản ghi tạm của GET). Buổi vừa kết thúc: ghi cho mọi mốc vào lớp.
     const windowGaps = await this.findAutoAbsentGaps(sessions, now);
-    await this.writeAutoAbsent(windowGaps);
+    await this.writeAutoAbsent(windowGaps, sessions);
+
+    // Đơn vừa duyệt mà lúc đó ghi điểm danh bị lỗi: áp lại trước khi báo vắng.
+    for (const leave of await this.leaves.approvedSince(
+      new Date(now.getTime() - LEAVE_RESYNC_MS),
+    )) {
+      await this.applyApprovedLeave(leave).catch((error) =>
+        this.logger.error(
+          `Chưa ghi có phép cho đơn ${leave._id.toString()}`,
+          error instanceof Error ? error.stack : String(error),
+        ),
+      );
+    }
 
     // 2 + 3. Báo theo nhóm buổi: dừng giữa chừng thì chỉ nhóm đang làm bị dở.
     let alerted = 0;
@@ -1600,10 +1881,13 @@ export class AttendanceService {
     }
 
     const sessionById = new Map(sessions.map((s) => [s._id.toString(), s]));
+    const quiet = await this.quietAbsences(sessions, studentIds);
     const absences = records.flatMap((r) => {
       const session = sessionById.get(r.sessionId.toString());
       const student = students.get(r.studentId.toString());
-      return session && student
+      return session &&
+        student &&
+        !quiet.has(leaveKey(r.sessionId, r.studentId))
         ? [{ session, student, studentId: r.studentId.toString() }]
         : [];
     });
@@ -1719,7 +2003,7 @@ export class AttendanceService {
     for (const gap of await this.findAutoAbsentGaps(ended, now)) {
       const t = totals.get(gap.studentId);
       if (!t) continue;
-      t.absent++;
+      if (gap.status === AttendanceStatus.Absent) t.absent++;
       t.total++;
     }
     return totals;
@@ -1857,14 +2141,14 @@ export class AttendanceService {
       this.studentAutoAbsentGaps(studentId, sessionIds, new Date()),
     ]);
 
-    const count = (s: AttendanceStatus) =>
-      records.filter((r) => r.status === s).length;
+    // Buổi đã kết thúc chưa ai điểm danh tính là vắng (cron sẽ ghi sau), có đơn thì có phép.
+    const all = [...records.map((r) => r.status), ...gaps.map((g) => g.status)];
+    const count = (s: AttendanceStatus) => all.filter((x) => x === s).length;
     const present = count(AttendanceStatus.Present);
-    // Buổi đã kết thúc chưa ai điểm danh tính là vắng (cron sẽ ghi sau).
-    const absent = count(AttendanceStatus.Absent) + gaps.length;
+    const absent = count(AttendanceStatus.Absent);
     const late = count(AttendanceStatus.Late);
     const excused = count(AttendanceStatus.Excused);
-    const total = records.length + gaps.length;
+    const total = all.length;
     // Tỉ lệ đi học = (có mặt + đi muộn) / tổng buổi; buổi có phép vẫn tính ở mẫu số
     // (khớp cách tính chuỗi ngày đi học và tổng quan của admin).
     const rate = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
@@ -1892,7 +2176,7 @@ export class AttendanceService {
       createdAt?: Date;
     }> = [
       ...gaps.map((g) => ({
-        status: AttendanceStatus.Absent as string,
+        status: g.status as string,
         sessionId: { startTime: g.startTime },
         createdAt: now,
       })),
@@ -2072,7 +2356,8 @@ export class AttendanceService {
         r.status as AttendanceStatus,
       ]),
     );
-    const [marks, archived] = await Promise.all([
+    const [leaves, marks, archived] = await Promise.all([
+      this.leaves.forSessions(sessions, { statuses: [LeaveStatus.Approved] }),
       this.enrollmentMarks(classes),
       this.archivedPeriods(
         classes
@@ -2103,7 +2388,9 @@ export class AttendanceService {
             !wasArchived(archived, studentId, startedAt.getTime())
           ) {
             list.push({
-              status: AttendanceStatus.Absent,
+              status: leaves.has(leaveKey(s._id, studentId))
+                ? AttendanceStatus.Excused
+                : AttendanceStatus.Absent,
               startTime: startedAt,
             });
           }

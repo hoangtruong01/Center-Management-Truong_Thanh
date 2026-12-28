@@ -10,6 +10,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { AttendanceService } from '../src/attendance/attendance.service';
 import { UserRole } from '../src/common/enums/role.enum';
 import { AppValidationPipe } from '../src/common/validation';
 import { LeaveImagesService } from '../src/leave-requests/leave-images.service';
@@ -166,6 +167,7 @@ describe('Đơn xin nghỉ học (e2e)', () => {
       'LeaveRequest',
       'LeaveImage',
       'Attendance',
+      'Notification',
     ]) {
       await m(name).deleteMany({});
     }
@@ -927,6 +929,340 @@ describe('Đơn xin nghỉ học (e2e)', () => {
       const files = readdirSync(dir);
       expect(files).not.toContain(`${old}.png`);
       expect(files).toContain(`${used}.png`);
+    });
+  });
+
+  describe('điểm danh', () => {
+    const MIN = 60_000;
+    const VANG = '⚠️ Cảnh báo vắng học';
+    const attendance = () => app.get(AttendanceService);
+    /** Buổi Toán hôm nay, đã xong 10 phút trước. */
+    const endedSession = (extra: object = {}) => {
+      const start = new Date(Date.now() - 100 * MIN);
+      return session(start.toISOString(), {
+        type: 'makeup',
+        endTime: new Date(Date.now() - 10 * MIN),
+        ...extra,
+      });
+    };
+    const leaveFor = async (sid: string) => {
+      const { startTime } = await m('Session').findById(sid).lean<any>();
+      const res = await create([lesson(startTime.toISOString(), 'toan', sid)]);
+      expect(res.status).toBe(201);
+      return res.body.requests[0]._id as string;
+    };
+    const approve = async (requestId: string) =>
+      expect((await send('gv', 'post', `/${requestId}/approve`)).status).toBe(
+        200,
+      );
+    const mark = (sessionId: string, status: string, who = 'gv') =>
+      request(app.getHttpServer())
+        .post('/attendance?notify=1')
+        .set('Authorization', `Bearer ${token[who]}`)
+        .send({ sessionId, studentId: id.hs, status });
+    const read = async (who: string, url: string) => {
+      const res = await request(app.getHttpServer())
+        .get(`/attendance${url}`)
+        .set('Authorization', `Bearer ${token[who]}`);
+      expect(res.status).toBe(200);
+      return res.body;
+    };
+    const record = (sessionId: string, studentId = id.hs) =>
+      m('Attendance')
+        .findOne({ sessionId, studentId })
+        .select('+leaveRequestId +leaveReason')
+        .lean<any>();
+    const noticesTo = async (who: string) =>
+      (await m('Notification').find({ userId: id[who] }).lean<any[]>()).map(
+        (n) => n.title as string,
+      );
+
+    beforeEach(async () => {
+      const enrolledAt = new Date(Date.now() - 90 * 24 * HOUR);
+      await m('ClassEntity').updateOne(
+        { _id: id.toan },
+        {
+          enrollments: [id.hs, id.hskhac].map((studentId) => ({
+            studentId,
+            enrolledAt,
+            enrolledAtSource: 'exact',
+          })),
+        },
+      );
+    });
+
+    it('đơn đã duyệt: GV bấm Vắng thành Có phép, không báo vắng', async () => {
+      const sid = await endedSession();
+      const requestId = await leaveFor(sid);
+      await approve(requestId);
+      // Duyệt đơn khi chưa điểm danh thì không ghi gì.
+      expect(await m('Attendance').countDocuments()).toBe(0);
+      const res = await mark(sid, 'absent');
+      expect([res.status, res.body.status]).toEqual([201, 'excused']);
+      const saved = await record(sid);
+      expect(saved).toMatchObject({ status: 'excused', leaveReason: 'sick' });
+      expect(String(saved.leaveRequestId)).toBe(requestId);
+      expect(await noticesTo('ph')).not.toContain(VANG);
+    });
+
+    it.each(['present', 'late'])(
+      'đơn đã duyệt mà em vẫn đến (%s): lưu đúng như GV bấm',
+      async (status) => {
+        const sid = await endedSession();
+        await mark(sid, status);
+        await approve(await leaveFor(sid));
+        expect((await record(sid)).status).toBe(status);
+        await mark(sid, 'absent');
+        await mark(sid, status);
+        const saved = await record(sid);
+        expect(saved.status).toBe(status);
+        expect(saved.leaveRequestId).toBeUndefined();
+      },
+    );
+
+    it('đơn còn chờ: ghi vắng nhưng chưa báo; duyệt thì thành có phép', async () => {
+      const sid = await endedSession();
+      const requestId = await leaveFor(sid);
+      expect((await mark(sid, 'absent')).body.status).toBe('absent');
+      expect(await noticesTo('ph')).not.toContain(VANG);
+      await approve(requestId);
+      expect((await record(sid)).status).toBe('excused');
+      expect(await noticesTo('ph')).not.toContain('Đính chính điểm danh');
+    });
+
+    it('đã báo vắng rồi mới có đơn được duyệt: gửi đính chính', async () => {
+      const sid = await endedSession();
+      await mark(sid, 'absent');
+      expect(await noticesTo('ph')).toContain(VANG);
+      await approve(await leaveFor(sid));
+      expect((await record(sid)).status).toBe('excused');
+      expect(await noticesTo('ph')).toContain('Đính chính điểm danh');
+    });
+
+    it('tự ghi vắng: em có đơn duyệt thành có phép, em khác vẫn vắng và được báo', async () => {
+      const sid = await endedSession();
+      await approve(await leaveFor(sid));
+      await attendance().runAttendanceScan();
+      await attendance().runAttendanceScan();
+      expect(await record(sid)).toMatchObject({
+        status: 'excused',
+        source: 'auto',
+        note: 'Nghỉ có phép theo đơn xin nghỉ.',
+      });
+      expect((await record(sid, id.hskhac)).status).toBe('absent');
+      expect(await noticesTo('ph')).not.toContain(VANG);
+      expect(await noticesTo('phkhac')).toContain(VANG);
+    });
+
+    it.each([
+      ['còn chờ', 'pending', null, false],
+      ['bị từ chối trước khi hết buổi', 'rejected', 30, true],
+      ['bị từ chối sau khi hết buổi', 'rejected', 5, false],
+      ['đã huỷ', 'cancelled', null, true],
+    ])(
+      'tự ghi vắng, đơn %s: báo vắng đúng quy tắc',
+      async (_, status, minutesAgo, alerted) => {
+        const sid = await endedSession();
+        const requestId = await leaveFor(sid);
+        await m('LeaveRequest').updateOne(
+          { _id: requestId },
+          {
+            $set: {
+              status,
+              ...(minutesAgo
+                ? { reviewedAt: new Date(Date.now() - minutesAgo * MIN) }
+                : {}),
+            },
+            ...(status === 'pending' ? {} : { $unset: { active: 1 } }),
+          },
+        );
+        await attendance().runAttendanceScan();
+        expect((await record(sid)).status).toBe('absent');
+        expect((await noticesTo('ph')).includes(VANG)).toBe(alerted);
+      },
+    );
+
+    it('lúc duyệt ghi điểm danh bị lỗi: đơn vẫn duyệt, lượt quét sau áp lại', async () => {
+      const sid = await endedSession();
+      const requestId = await leaveFor(sid);
+      await mark(sid, 'absent');
+      const spy = jest
+        .spyOn(attendance(), 'applyApprovedLeave')
+        .mockRejectedValueOnce(new Error('mất kết nối'));
+      await approve(requestId);
+      spy.mockRestore();
+      expect((await record(sid)).status).toBe('absent');
+      await attendance().runAttendanceScan();
+      expect((await record(sid)).status).toBe('excused');
+    });
+
+    it('buổi dời sang ngày khác: đơn không đi theo; đổi giờ trong ngày: vẫn áp dụng', async () => {
+      const sid = await session(at(1, '18:00'));
+      await approve(await leaveFor(sid));
+      await m('Session').updateOne(
+        { _id: sid },
+        { startTime: at(1, '19:00'), endTime: at(1, '20:30') },
+      );
+      expect((await mark(sid, 'absent')).body.status).toBe('excused');
+      await m('Session').updateOne(
+        { _id: sid },
+        {
+          startTime: at(2, '19:00'),
+          endTime: at(2, '20:30'),
+          type: 'makeup',
+        },
+      );
+      expect((await mark(sid, 'absent')).body.status).toBe('absent');
+    });
+
+    it('buổi chưa điểm danh: mọi chỗ đọc đều tính là có phép', async () => {
+      const sid = await endedSession();
+      const requestId = await leaveFor(sid);
+      await approve(requestId);
+      const own = (await read('ph', `/session/${sid}`)) as any[];
+      expect(own).toHaveLength(1);
+      expect(own[0]).toMatchObject({
+        status: 'excused',
+        virtual: true,
+        leaveRequestId: requestId,
+        leaveReason: 'sick',
+      });
+      const [byStudent] = await read('ph', `?studentId=${id.hs}`);
+      expect([byStudent.status, byStudent.leaveReason]).toEqual([
+        'excused',
+        'sick',
+      ]);
+      const stats = await read('ph', `/statistics?studentId=${id.hs}`);
+      expect(stats).toMatchObject({ absent: 0, excused: 1, total: 1 });
+      const summary = await read(
+        'gv',
+        `/class-summary?classId=${id.toan}&perStudent=1`,
+      );
+      expect(JSON.stringify(summary)).toContain('"excused":1');
+      // Chỉ đọc, không ghi.
+      expect(await m('Attendance').countDocuments()).toBe(0);
+    });
+
+    it('màn điểm danh: GV lớp thấy đơn, GV dạy thay chỉ biết em có phép', async () => {
+      const sid = await endedSession({ teacherId: id.thay });
+      const { startTime } = await m('Session').findById(sid).lean<any>();
+      const requestId = await leaveFor(sid);
+      const url = `/for-attendance?classId=${id.toan}&date=${vnDateKey(startTime)}`;
+      const forDay = async (who: string) => {
+        const res = await send(who, 'get', url);
+        expect(res.status).toBe(200);
+        return res.body as any[];
+      };
+      const inList = async (who: string) =>
+        ((await read(who, `/session/${sid}/students`)) as any).students?.find(
+          (s: any) => s.studentId === id.hs || s._id === id.hs,
+        )?.leave;
+      const row = (status: string) => ({
+        studentId: id.hs,
+        requestId,
+        status,
+        reason: 'sick',
+        startTime: startTime.toISOString(),
+        sessionId: sid,
+      });
+      expect(await forDay('gv')).toEqual([row('pending')]);
+      expect(await forDay('admin')).toEqual([row('pending')]);
+      expect(await forDay('thay')).toEqual([]);
+      expect(await inList('gv')).toMatchObject({ status: 'pending' });
+      expect(await inList('thay')).toBeNull();
+      await approve(requestId);
+      expect(await forDay('gv')).toEqual([row('approved')]);
+      expect(await forDay('thay')).toEqual([
+        { ...row('approved'), requestId: null, reason: null },
+      ]);
+      expect(await inList('thay')).toEqual({
+        requestId: null,
+        status: 'approved',
+        reason: null,
+      });
+      await mark(sid, 'absent');
+      const seen = (who: string) => read(who, `/session/${sid}`);
+      const mine = (list: any[]) => list.find((r) => r.leaveReason);
+      expect(mine(await seen('gv'))).toBeDefined();
+      expect(mine(await seen('thay'))).toBeUndefined();
+      expect((await send('gvkhac', 'get', url)).status).toBe(404);
+      expect((await send('ph', 'get', url)).status).toBe(403);
+      expect(
+        (await send('gv', 'get', `/for-attendance?classId=${id.toan}&date=x`))
+          .status,
+      ).toBe(400);
+    });
+
+    it('ô lịch tuần chưa có bản ghi: vẫn thấy đơn trước khi điểm danh', async () => {
+      const requestId = await pending();
+      const res = await send(
+        'gv',
+        'get',
+        `/for-attendance?classId=${id.toan}&date=${day(1)}`,
+      );
+      expect(res.body).toEqual([
+        expect.objectContaining({ requestId, sessionId: null }),
+      ]);
+    });
+
+    it.each([
+      ['GV lưu Vắng', async (sid: string) => void (await mark(sid, 'absent'))],
+      ['lượt quét tự động', () => attendance().runAttendanceScan()],
+    ])(
+      'duyệt đơn cùng lúc với %s: luôn là có phép, không báo vắng',
+      async (_, act) => {
+        for (let i = 0; i < 8; i++) {
+          const sid = await endedSession();
+          const requestId = await leaveFor(sid);
+          await Promise.all([
+            approve(requestId),
+            new Promise((r) => setTimeout(r, i * 4)).then(() => act(sid)),
+          ]);
+          expect((await record(sid)).status).toBe('excused');
+          expect(await noticesTo('ph')).not.toContain(VANG);
+          for (const name of ['LeaveRequest', 'Session', 'Attendance']) {
+            await m(name).deleteMany({});
+          }
+        }
+      },
+    );
+
+    it('duyệt xong ngay trước lúc gửi báo vắng: không báo nữa', async () => {
+      // Buổi đang học: đơn duyệt trước khi hết buổi.
+      const sid = await endedSession({
+        endTime: new Date(Date.now() + 30 * MIN),
+      });
+      const requestId = await leaveFor(sid);
+      const target = attendance() as any;
+      const original = target.notifyStatusChanges.bind(target);
+      const spy = jest
+        .spyOn(target, 'notifyStatusChanges')
+        .mockImplementationOnce(async (...args: any[]) => {
+          await approve(requestId);
+          return original(...args);
+        });
+      await mark(sid, 'absent');
+      spy.mockRestore();
+      expect((await record(sid)).status).toBe('excused');
+      expect(await noticesTo('ph')).not.toContain(VANG);
+    });
+
+    it('duyệt xen đúng giữa lúc ghi vắng và lúc báo: vẫn là có phép, không báo', async () => {
+      const sid = await endedSession();
+      const requestId = await leaveFor(sid);
+      const model = m('Attendance');
+      const original = model.bulkWrite.bind(model);
+      const spy = jest
+        .spyOn(model, 'bulkWrite')
+        .mockImplementationOnce(async (...args: any[]) => {
+          const result = await (original as any)(...args);
+          await approve(requestId);
+          return result;
+        });
+      expect((await mark(sid, 'absent')).body.status).toBe('excused');
+      spy.mockRestore();
+      expect((await record(sid)).leaveReason).toBe('sick');
+      expect(await noticesTo('ph')).not.toContain(VANG);
     });
   });
 });

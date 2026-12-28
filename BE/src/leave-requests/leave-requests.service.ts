@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, Types } from 'mongoose';
+import { AttendanceService } from '../attendance/attendance.service';
 import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import { ClassDocument, ClassEntity } from '../classes/schemas/class.schema';
 import { NOT_ARCHIVED, assertNotArchived } from '../common/archive/archive';
@@ -51,6 +52,7 @@ import {
   lessonsOf,
   loadLessonSessions,
 } from './leave-lessons';
+import type { LeaveRow } from './leave-lookup.service';
 import { LeaveImage, LeaveImageDocument } from './schemas/leave-image.schema';
 import {
   LeaveReason,
@@ -75,7 +77,6 @@ type ClassRow = LessonClass & {
   teacherId?: Types.ObjectId;
   branchId?: Types.ObjectId;
 };
-type LeaveRow = LeaveRequest & { _id: Types.ObjectId };
 type UserRow = { _id: Types.ObjectId; name: string } & Partial<
   Pick<User, 'phone' | 'role'>
 >;
@@ -186,6 +187,7 @@ export class LeaveRequestsService implements OnApplicationBootstrap {
     @InjectModel(Branch.name)
     private readonly branchModel: Model<BranchDocument>,
     private readonly images: LeaveImagesService,
+    private readonly attendance: AttendanceService,
     private readonly authz: AccessPolicyService,
   ) {}
 
@@ -587,9 +589,23 @@ export class LeaveRequestsService implements OnApplicationBootstrap {
 
   async approve(actor: Actor, id: string): Promise<LeaveRequestView> {
     const row = await this.load(actor, id);
-    return this.close(actor, row, {
-      $set: { status: LeaveStatus.Approved, ...this.reviewer(actor) },
+    const review = this.reviewer(actor);
+    const view = await this.close(actor, row, {
+      $set: { status: LeaveStatus.Approved, ...review },
     });
+    try {
+      await this.attendance.applyApprovedLeave({
+        ...row,
+        ...review,
+        status: LeaveStatus.Approved,
+      });
+    } catch (error) {
+      // Đơn đã duyệt; việc quét điểm danh 15 phút một lần sẽ áp lại.
+      this.logger.error(
+        `Chưa ghi có phép cho đơn ${id}: ${(error as Error).message}`,
+      );
+    }
+    return view;
   }
 
   async reject(

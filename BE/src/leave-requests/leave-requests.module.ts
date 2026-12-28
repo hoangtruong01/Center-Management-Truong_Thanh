@@ -4,6 +4,8 @@ import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
 import { ClassEntity, ClassSchema } from '../classes/schemas/class.schema';
 import { Session, SessionSchema } from '../sessions/schemas/session.schema';
 import { UsersModule } from '../users/users.module';
+import { AttendanceModule } from '../attendance/attendance.module';
+import { LeaveLookupModule } from './leave-lookup.service';
 import { LeaveImagesService } from './leave-images.service';
 import { LeaveRequestsController } from './leave-requests.controller';
 import { LeaveRequestsService } from './leave-requests.service';
@@ -23,6 +25,8 @@ import {
       { name: Branch.name, schema: BranchSchema },
     ]),
     UsersModule,
+    LeaveLookupModule,
+    AttendanceModule,
   ],
   controllers: [LeaveRequestsController],
   providers: [LeaveRequestsService, LeaveImagesService],
