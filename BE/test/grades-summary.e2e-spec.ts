@@ -230,8 +230,8 @@ describe('Tổng hợp điểm của học sinh (e2e)', () => {
         ]),
       ).toEqual([
         [1, 'chi', 9],
-        [2, 'an', 8.35],
-        [2, 'binh', 8.35],
+        [2, 'an', 8.4],
+        [2, 'binh', 8.4],
         [4, 'giang', 2],
       ]);
       // Dũng chưa có điểm, Én đã rời lớp, tài khoản đã xoá: không có tên.
@@ -247,7 +247,7 @@ describe('Tổng hợp điểm của học sinh (e2e)', () => {
         200,
       );
       expect(van.body).toEqual([
-        { rank: 1, studentName: 'an', averageScore: 6.33, isMe: false },
+        { rank: 1, studentName: 'an', averageScore: 6.3, isMe: false },
         { rank: 2, studentName: 'binh', averageScore: 0, isMe: true },
       ]);
     });
@@ -266,7 +266,7 @@ describe('Tổng hợp điểm của học sinh (e2e)', () => {
       expect((await rank('an', 'an').expect(200)).body).toEqual({
         rank: 2,
         totalStudents: 5,
-        averageScore: 8.35,
+        averageScore: 8.4,
         totalGrades: 1,
       });
     });
@@ -317,9 +317,113 @@ describe('Tổng hợp điểm của học sinh (e2e)', () => {
       expect(rank.body).toEqual({
         rank: 1,
         totalStudents: 2,
-        averageScore: 6.33,
+        averageScore: 6.3,
         totalGrades: 2,
       });
+    });
+  });
+
+  describe('bảng xếp hạng làm tròn cùng quy ước với /summary', () => {
+    const branchId = new Types.ObjectId();
+    // Điểm trên 100. Sát: 8,346 mà làm tròn hai lần (8,35 rồi 8,4) thì lệch với /summary.
+    const SCORES = { cao1: 83.7, cao2: 83.7, sat: 83.46, thap: 83.1 };
+    const EXPECTED = [
+      [1, 'cao1', 8.4],
+      [1, 'cao2', 8.4],
+      [3, 'sat', 8.3],
+      [4, 'thap', 8.3], // cùng hiện 8,3 nhưng vẫn khác hạng
+    ];
+    type Row = {
+      rank: number;
+      studentId: string;
+      studentName: string;
+      averageScore: number;
+    };
+    const shown = (rows: Row[]) =>
+      rows
+        .map((r) => [r.rank, r.studentName, r.averageScore])
+        .sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+
+    beforeAll(async () => {
+      const users = app.get<Model<UserDocument>>(getModelToken(User.name));
+      for (const name of Object.keys(SCORES)) {
+        const user = await users.create({
+          name,
+          email: `${name}@summary-test.com`,
+          passwordHash: 'x',
+          role: UserRole.Student,
+          status: UserStatus.Active,
+          branchId,
+        });
+        ids[name] = user._id.toString();
+      }
+      const cls = await app
+        .get<Model<ClassDocument>>(getModelToken(ClassEntity.name))
+        .create({
+          name: 'hoa',
+          teacherId: oid('gvB'),
+          studentIds: Object.keys(SCORES).map(oid),
+        });
+      ids.hoa = cls._id.toString();
+      await app.get<Model<GradeDocument>>(getModelToken(Grade.name)).create(
+        Object.entries(SCORES).map(([name, score]) => ({
+          studentId: oid(name),
+          classId: cls._id,
+          score,
+          maxScore: 100,
+          type: 'manual',
+          gradedBy: oid('admin'),
+          gradedAt: new Date(),
+        })),
+      );
+    });
+
+    it('bảng của lớp, bảng chung và /rank ra đúng số của /summary; hạng tính trước khi làm tròn', async () => {
+      const ranking = await get(
+        'admin',
+        `/grades/class/${ids.hoa}/ranking`,
+      ).expect(200);
+      const board = await get(
+        'admin',
+        `/grades/leaderboard?branchId=${branchId.toString()}`,
+      ).expect(200);
+      expect(shown(ranking.body)).toEqual(EXPECTED);
+      expect(shown(board.body.score)).toEqual(EXPECTED);
+      // Thứ tự dòng cũng theo hạng.
+      for (const rows of [ranking.body, board.body.score] as Row[][]) {
+        expect(rows.map((r) => r.rank)).toEqual([1, 1, 3, 4]);
+      }
+
+      for (const row of ranking.body as Row[]) {
+        const { body } = await summary('admin', row.studentName).expect(200);
+        const rank = await get(
+          'admin',
+          `/grades/student/${row.studentId}/class/${ids.hoa}/rank`,
+        ).expect(200);
+        expect(body.average10).toBe(row.averageScore);
+        expect(inClass(body, 'hoa')).toMatchObject({
+          average10: row.averageScore,
+          rank: row.rank,
+        });
+        expect(rank.body).toMatchObject({
+          averageScore: row.averageScore,
+          rank: row.rank,
+        });
+      }
+    });
+
+    it('điểm trung bình chung tính từ số gốc: 83,49% là 8,3, không phải 8,4 như khi cộng số đã làm tròn', async () => {
+      const paths = [
+        `/grades/leaderboard?branchId=${branchId.toString()}`,
+        `/grades/leaderboard/teacher?classId=${ids.hoa}`,
+      ];
+      const [all, ofClass] = [
+        await get('admin', paths[0]).expect(200),
+        await get('gvB', paths[1]).expect(200),
+      ];
+      expect(all.body.summary.averageScore).toBe(8.3);
+      expect(ofClass.body.summary.averageScore).toBe(8.3);
+      expect(shown(ofClass.body.score)).toEqual(EXPECTED);
     });
   });
 

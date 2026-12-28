@@ -25,7 +25,11 @@ import {
   PUBLIC_LEADERBOARD_LIMIT,
   clampLeaderboardLimit,
 } from './dto/leaderboard.dto';
-import { gradeAverage, type GradeAverage } from './grade-average';
+import {
+  gradeAverage,
+  groupAverage10,
+  type GradeAverage,
+} from './grade-average';
 import { UserRole } from '../common/enums/role.enum';
 import { retryOnDuplicateKey } from '../common/mongo/duplicate-key';
 import { UserDocument, User } from '../users/schemas/user.schema';
@@ -67,6 +71,9 @@ export interface StudentGradeSummary extends GradeAverage {
     classSize: number | null;
   }>;
 }
+
+/** Học sinh được tính ở bảng xếp hạng chung và ở điểm trung bình toàn trường. */
+const LEADERBOARD_STUDENTS = { role: UserRole.Student, status: 'active' };
 
 /** Gán hạng cho danh sách đã xếp giảm dần: bằng nhau thì cùng hạng, người sau nhảy hạng (1, 2, 2, 4). */
 function assignRanks<T extends { rank: number }>(
@@ -550,13 +557,12 @@ export class GradesService {
 
   // ==================== XẾP HẠNG TRONG LỚP (G1-17) ====================
 
-  /** Điểm TB thang 10 từ tổng điểm / tổng điểm tối đa. */
-  private average10(
-    grades: Array<{ score: number; maxScore: number }>,
-  ): number {
-    const total = grades.reduce((sum, g) => sum + g.score, 0);
-    const max = grades.reduce((sum, g) => sum + g.maxScore, 0);
-    return max > 0 ? parseFloat(((total / max) * 10).toFixed(2)) : 0;
+  /**
+   * Số dùng để xếp hạng và tính đồng hạng: thang 10, 2 chữ số lẻ. Không trả ra ngoài: số hiển thị
+   * lấy từ gradeAverage() (1 chữ số), nên hai em cùng hiện 8,3 vẫn có thể khác hạng.
+   */
+  private rankScore(score: number, maxScore: number): number {
+    return maxScore > 0 ? parseFloat(((score / maxScore) * 10).toFixed(2)) : 0;
   }
 
   /** Tổng điểm và tổng điểm tối đa theo từng cặp lớp - học sinh. */
@@ -630,21 +636,26 @@ export class GradesService {
     return new Map(
       [...membersOf].map(([classId, members]) => {
         const inClass = students.filter((s) => members.has(s._id.toString()));
+        const rankScores = new Map<string, number>();
         const rows = inClass.flatMap((student) => {
           const sum = sumOf.get(`${classId}:${student._id}`);
           if (!sum || sum.maxScore <= 0) return [];
+          const id = student._id.toString();
+          rankScores.set(id, this.rankScore(sum.score, sum.maxScore));
           return {
-            studentId: student._id.toString(),
+            studentId: id,
             studentName: student.name,
             studentCode: student.studentCode,
             avatar: student.avatar,
-            averageScore: this.average10([sum]),
+            averageScore: gradeAverage(sum.score, sum.maxScore).average10 ?? 0,
             totalGrades: sum.count,
             rank: 0,
           };
         });
-        rows.sort((a, b) => b.averageScore - a.averageScore);
-        assignRanks(rows, (row) => row.averageScore);
+        const rankOf = (row: { rank: number; studentId: string }) =>
+          rankScores.get(row.studentId) ?? 0;
+        rows.sort((a, b) => rankOf(b) - rankOf(a));
+        assignRanks(rows, rankOf);
         return [classId, { classSize: inClass.length, rows }] as const;
       }),
     );
@@ -762,6 +773,30 @@ export class GradesService {
 
   // ==================== LEADERBOARD (G1-15, G1-16) ====================
 
+  /**
+   * Điểm TB toàn trường ở Tổng quan quản trị. Bằng `summary.averageScore` của bảng xếp hạng khi
+   * chọn tất cả cơ sở: cùng nhóm học sinh, cùng công thức, nhưng không phải dựng cả bảng.
+   */
+  async schoolAverage10(): Promise<number> {
+    const studentIds = await this.userModel
+      .distinct('_id', LEADERBOARD_STUDENTS)
+      .exec();
+    return groupAverage10(
+      await this.gradeModel
+        .aggregate<{ score: number; maxScore: number }>([
+          { $match: { studentId: { $in: studentIds } } },
+          {
+            $group: {
+              _id: '$studentId',
+              score: { $sum: '$score' },
+              maxScore: { $sum: '$maxScore' },
+            },
+          },
+        ])
+        .exec(),
+    );
+  }
+
   private emptyLeaderboard(): LeaderboardResponse {
     return {
       score: [],
@@ -792,8 +827,7 @@ export class GradesService {
     const studentFilter: Record<string, unknown> = studentIds
       ? { _id: { $in: studentIds }, status: 'active' }
       : {
-          role: UserRole.Student,
-          status: 'active',
+          ...LEADERBOARD_STUDENTS,
           ...(branchId ? { branchId } : {}),
         };
     const students = await this.userModel
@@ -877,15 +911,14 @@ export class GradesService {
     const attendanceBy = new Map(attendance.map((a) => [a._id.toString(), a]));
 
     // ===== TOP ĐIỂM =====
-    let totalAvgScore = 0;
-    let studentsWithGrades = 0;
+    const graded: Array<{ score: number; maxScore: number }> = [];
+    const rankScores = new Map<string, number>();
     const allScores: ScoreLeaderboardItem[] = students.map((student) => {
       const list = gradesBy.get(student._id.toString()) ?? [];
-      const averageScore = this.average10(list);
-      if (list.length > 0) {
-        totalAvgScore += averageScore;
-        studentsWithGrades++;
-      }
+      const total = list.reduce((sum, g) => sum + g.score, 0);
+      const max = list.reduce((sum, g) => sum + g.maxScore, 0);
+      rankScores.set(student._id.toString(), this.rankScore(total, max));
+      if (list.length > 0) graded.push({ score: total, maxScore: max });
       const names = [
         ...new Set(
           list
@@ -899,14 +932,16 @@ export class GradesService {
         studentName: student.name,
         studentCode: student.studentCode,
         avatarUrl: student.avatarUrl,
-        averageScore,
+        averageScore: gradeAverage(total, max).average10 ?? 0,
         totalGrades: list.length,
         className: names.join(', ') || undefined,
       };
     });
     const score = allScores.filter((item) => item.totalGrades > 0);
-    score.sort((a, b) => b.averageScore - a.averageScore);
-    assignRanks(score, (item) => item.averageScore);
+    const rankOf = (item: ScoreLeaderboardItem) =>
+      rankScores.get(item.studentId) ?? 0;
+    score.sort((a, b) => rankOf(b) - rankOf(a));
+    assignRanks(score, rankOf);
 
     // ===== CHUYÊN CẦN =====
     let totalAttendanceRate = 0;
@@ -964,10 +999,7 @@ export class GradesService {
         ).size,
         scoreStudents: score.length,
         attendanceStudents: attendanceRows.length,
-        averageScore:
-          studentsWithGrades > 0
-            ? parseFloat((totalAvgScore / studentsWithGrades).toFixed(2))
-            : 0,
+        averageScore: groupAverage10(graded),
         averageAttendanceRate:
           studentsWithAttendance > 0
             ? Math.round(totalAttendanceRate / studentsWithAttendance)
