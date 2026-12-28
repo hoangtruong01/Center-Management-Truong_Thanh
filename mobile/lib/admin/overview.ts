@@ -13,6 +13,7 @@ export interface AdminOverview {
   teachersActive?: number;
   classesTotal?: number;
   classesActive?: number;
+  revenueThisMonth?: number;
 }
 
 const num = (v: unknown): number | undefined =>
@@ -29,6 +30,7 @@ export function parseAdminOverview(data: any): AdminOverview {
     teachersActive: num(o.teachers?.active),
     classesTotal: num(o.classes?.total),
     classesActive: num(o.classes?.active),
+    revenueThisMonth: num(o.revenue?.thisMonth),
   };
 }
 

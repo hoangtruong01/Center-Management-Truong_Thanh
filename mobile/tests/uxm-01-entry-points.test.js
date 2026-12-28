@@ -31,6 +31,15 @@ test("nothing the old home opened is lost", () => {
   for (const [label, to] of [["Chấm bài", "/assignments"], ["Tài liệu", "/(tabs)/materials"], ["Buổi bù", "/makeup"], ["Lớp học", "/(tabs)/classes"], ["Cảnh báo vắng", "/attendance/alerts"], ["Tiền lương", "/payroll"], incidents]) goes("Teacher", label, to);
 });
 
+test("admin home: every item of the old menu is still there", () => {
+  const src = home("Admin");
+  const items = { "Khóa học": "openClasses", "Yêu cầu": "openRequests", "Tài khoản": "openAccounts", "Lịch dạy học": "() => openSchedule(now)", "Thanh toán": "openPayments", "Sự cố": "openIncidents", "Cơ sở": "openBranches", "Tài chính": "openFinance" };
+  const line = (label) => src.split("\n").find((l) => l.includes(`label: "${label}"`)) ?? "";
+  for (const [label, open] of Object.entries(items)) assert.ok(line(label).includes(`onPress: ${open} }`), label);
+  for (const [label, to] of [["Điểm danh", "attendance"], ["Chuyển lớp", "class-transfer"], ["Bảng xếp hạng", "leaderboard"], ["Đánh giá GV", "evaluations"], ["Tính lương", "payroll"]]) goes("Admin", label, `/(tabs)/admin/${to}`);
+  for (const to of ["accounts", "finance", "requests", "payments", "incidents", "branches"]) assert.ok(src.includes(`router.push("/(tabs)/admin/${to}")`), to);
+});
+
 test("Xếp hạng does not promise a per-child rank (needs LRN-02.BE)", () => {
   assert.ok(!home("Parent").includes("Thứ hạng của con"));
 });

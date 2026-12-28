@@ -22,6 +22,8 @@ const load = (rel) => {
 const answers = {};
 const asked = [];
 loaded.set("lib/api", { default: { get: async (url, { params } = {}) => { asked.push({ url, params }); return { data: answers[url] }; } } });
+loaded.set("lib/approvals/requests", { countsText: (c) => `${c.contact} liên hệ` });
+const A = load("lib/home/admin");
 const V = load("lib/home/vn-clock");
 const D = load("lib/home/day-lessons");
 const T = load("lib/home/today");
@@ -223,6 +225,54 @@ test("past midnight in Vietnam it is the next day", () => {
 test("week asked from the server: Monday to Sunday in Vietnam", () => {
   assert.deepEqual(V.vnWeekRange(V.vnClock("2026-12-27T17:30:00Z")), { startDate: "2026-12-27T17:00:00.000Z", endDate: "2027-01-03T16:59:59.999Z" });
   assert.equal(V.fromVnClock(V.vnClock("2026-12-28T10:20:30.000Z")).toISOString(), "2026-12-28T10:20:30.000Z");
+});
+
+test("admin: classes that start together, one group per branch", () => {
+  const slot = (from, to) => ({ dayOfWeek: 1, startTime: from, endTime: to });
+  const cls = (id, branchId, ...schedule) => ({ _id: id, name: id, subject: "Toán", branchId, schedule });
+  const monday = new Date(2026, 11, 28, 18, 0);
+  const cs1 = { _id: "b1", name: "Cơ sở 1" };
+  const cs2 = { _id: "b2", name: "Cơ sở 2" };
+  const classes = [cls("a", cs1, slot("17:30", "19:00")), cls("b", "b1", slot("17:30", "19:30")), cls("c", cs2, slot("19:15", "20:45"))];
+  const days = A.branchDays(monday, classes, [], [cs1, cs2]);
+  assert.deepEqual(days.map((d) => [d.name, T.shifts(d.lessons, at("18:00")).map((s) => `${s.name} ${T.hhmm(s.from)}-${T.hhmm(s.to)}`)]), [
+    ["Cơ sở 1", ["2 lớp 17:30-19:30"]],
+    ["Cơ sở 2", ["1 lớp 19:15-20:45"]],
+  ]);
+  // One branch: no name above the row; a class without a branch is not lost
+  assert.deepEqual(A.branchDays(monday, classes.slice(0, 2), [], [cs1, cs2]).map((d) => d.name), [undefined]);
+  assert.deepEqual(A.branchDays(monday, [classes[0], cls("x", undefined, slot("8:00", "9:00"))], [], [cs1]).map((d) => d.name), ["Cơ sở 1", "Chưa gắn cơ sở"]);
+  // More branches than rows: those with a class today
+  const many = [1, 2, 3, 4, 5].map((n) => ({ _id: `m${n}`, name: `Cơ sở ${n}` }));
+  const own = many.map((b, i) => cls(b._id + "c", b._id, i === 4 ? slot("9:00", "10:00") : { ...slot("9:00", "10:00"), dayOfWeek: 2 }));
+  assert.deepEqual(A.branchDays(monday, own, [], many).map((d) => d.name), ["Cơ sở 5"]);
+});
+
+test("admin: a makeup is counted once, in the branch of its class", () => {
+  const monday = new Date(2026, 11, 28, 18, 0);
+  const [cs1, cs2] = [{ _id: "b1", name: "Cơ sở 1" }, { _id: "b2", name: "Cơ sở 2" }];
+  const classes = [{ _id: "a", name: "A", subject: "Toán", branchId: "b1" }, { _id: "b", name: "B", subject: "Toán", branchId: "b2" }];
+  const extra = (id, classId, type = "makeup") => ({ _id: id, classId, type, status: "approved", startTime: new Date(2026, 11, 28, 18, 0), endTime: new Date(2026, 11, 28, 19, 30) });
+  const at2 = (sessions, list = [cs1, cs2]) => A.branchDays(monday, classes, sessions, list).map((d) => [d.name, d.lessons.map((l) => l.classId)]);
+  assert.deepEqual(at2([extra("1", "a"), extra("2", { _id: "a", name: "A" }, "exam")]), [["Cơ sở 1", ["a", "a"]], ["Cơ sở 2", []]]);
+  // Class of no known branch, or not in the list at all: still there, once
+  assert.deepEqual(at2([extra("1", "b")], [cs1]), [["Cơ sở 1", []], ["Chưa gắn cơ sở", ["b"]]]);
+  assert.deepEqual(at2([extra("1", "gone")]), [["Cơ sở 1", []], ["Cơ sở 2", []], ["Chưa gắn cơ sở", ["gone"]]]);
+});
+
+test("admin: nearly full from 80%, three at most, only open classes with a limit", () => {
+  const cls = (name, count, maxStudents, isActive = true) => ({ _id: name, name, subject: "Toán", studentIds: Array(count).fill("s"), maxStudents, isActive });
+  const full = A.nearlyFull([cls("a", 22, 24), cls("b", 19, 22), cls("c", 15, 19), cls("d", 8, 10), cls("e", 30, 30), cls("f", 10, 0), cls("g", 10, undefined), cls("h", 9, 9, false)]);
+  assert.deepEqual(full.map((f) => [f.cls.name, f.percent]), [["e", 100], ["a", 92], ["b", 86]]);
+  assert.equal(A.nearlyFull([cls("c", 159, 200)]).length, 0, "79,5% is not 80%");
+});
+
+test("admin: months with money only", () => {
+  assert.deepEqual(A.moneyByMonth({ revenueByMonth: [{ month: 3, amount: 5 }, { month: 4, amount: 0 }], expenseByMonth: [{ month: 12, amount: 2 }] }), [
+    { month: 3, revenue: 5, expense: 0 },
+    { month: 12, revenue: 0, expense: 2 },
+  ]);
+  assert.deepEqual(A.moneyByMonth(undefined), []);
 });
 
 console.log(`\n${passed} passed (${Intl.DateTimeFormat().resolvedOptions().timeZone})`);

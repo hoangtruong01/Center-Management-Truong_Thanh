@@ -153,6 +153,9 @@ interface FinanceState {
   clearError: () => void;
 }
 
+/** Only the latest dashboard request counts: the branch can change before the first answer. */
+let dashboardSeq = 0;
+
 export const useFinanceStore = create<FinanceState>((set, get) => ({
   dashboard: null,
   expenses: [],
@@ -164,17 +167,20 @@ export const useFinanceStore = create<FinanceState>((set, get) => ({
   error: null,
 
   fetchDashboard: async (branchId, year) => {
+    const seq = ++dashboardSeq;
     set({ isLoading: true, error: null });
     try {
       const response = await api.get(
         `/admin/finance/dashboard?branchId=${branchId}&year=${year}`
       );
       const { data } = response;
+      if (seq !== dashboardSeq) return;
       set({
         dashboard: { ...data, revenueBySubject: mergeSubjects(data.revenueBySubject ?? []) },
         isLoading: false,
       });
     } catch (error: any) {
+      if (seq !== dashboardSeq) return;
       set({
         isLoading: false,
         error: friendlyError(error, "Lỗi tải dashboard tài chính"),
