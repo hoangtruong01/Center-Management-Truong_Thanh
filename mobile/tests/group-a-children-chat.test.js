@@ -37,7 +37,7 @@ test("parent home text follows the children load, not childEmail", () => {
 });
 
 test("home screen no longer keys the empty text on user.childEmail", () => {
-  const src = read("app/(tabs)/index.tsx");
+  const src = read("components/home/ParentHome.tsx");
   assert.ok(!/user\?\.childEmail\s*\?\s*"Đang tải/.test(src));
   assert.ok(src.includes("childLinkText({"));
 });
@@ -61,7 +61,7 @@ test("ChildInfo and the children mapper have no fullName", () => {
   const code = src.replace(/\/\*[\s\S]*?\*\//g, "");
   assert.ok(!/fullName/.test(code));
   for (const f of [
-    "app/(tabs)/index.tsx", "app/(tabs)/notifications.tsx", "components/ChildSelector.tsx",
+    "components/home/ParentHome.tsx", "app/(tabs)/notifications.tsx", "components/ChildSelector.tsx",
     "app/assignments/[id].tsx", "app/assignments/index.tsx",
   ]) {
     assert.ok(!/[cC]hild\??\.fullName/.test(read(f)), f);

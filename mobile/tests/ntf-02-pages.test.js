@@ -361,7 +361,8 @@ test("screens use them", () => {
   assert.ok(n.includes("fetchNotifications({ studentId: childFilter });"));
   assert.ok(n.includes("onEndReached={() => !moreFailed && loadMore()}"));
   assert.ok(!n.includes("visibleCount"));
-  assert.ok(read("app/(tabs)/index.tsx").includes("void fetchUnreadCount();"));
+  for (const f of ["StudentHome", "ParentHome"]) assert.ok(read(`components/home/${f}.tsx`).includes("void fetchUnreadCount();"), f);
+  assert.ok(read("components/home/TeacherHome.tsx").includes("fetchUnreadCount()"));
   assert.ok(read("app/(tabs)/incidents.tsx").includes("{...olderMessages}"));
 });
 

@@ -15,7 +15,7 @@ import { useNotificationsRealtime } from "@/lib/notifications/use-notifications-
 import { usePushSetup } from "@/lib/push/use-push";
 import { DuoIcon, type DuoName } from "@/components/ui/icons";
 import { TabPill } from "@/components/navigation/TabPill";
-import { colors, roleColors } from "@/lib/theme/colors";
+import { colors } from "@/lib/theme/colors";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   View,
@@ -108,9 +108,6 @@ export default function TabsLayout() {
             .length
         : 0;
 
-  // Get role-based header color
-  const headerColor = roleColors[role ?? ""] ?? roleColors.student;
-
   // Check if tab should be visible based on role
   const shouldShowPayments = role === "parent"; // Hidden for student
   const shouldShowChat =
@@ -200,7 +197,7 @@ export default function TabsLayout() {
           letterSpacing: -0.2,
         },
         headerStyle: {
-          backgroundColor: headerColor,
+          backgroundColor: colors.brand,
           elevation: 0,
           shadowOpacity: 0,
         },
@@ -217,7 +214,8 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: "Trang chủ",
-          headerTitle: "Giáo dục Trường Thành",
+          // The screen draws its own blue top
+          headerShown: false,
           href: shouldShowAdmin ? null : "/(tabs)",
           ...tab("home"),
         }}

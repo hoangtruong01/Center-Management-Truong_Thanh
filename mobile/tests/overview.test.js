@@ -37,29 +37,4 @@ test("distinct students across classes (ids or populated objects)", () => {
     {},
   ]), 3);
 });
-test("distinct teachers", () => {
-  assert.equal(O.countDistinctTeachers([
-    { teacherId: "t1" }, { teacher: { _id: "t1" }, teacherId: { _id: "t1" } }, { teacherId: "t2" }, {},
-  ]), 2);
-});
-test("sessions this month exclude cancelled and other months", () => {
-  const now = new Date(2026, 11, 15);
-  const s = [
-    { startTime: new Date(2026, 11, 1, 8).toISOString(), status: "approved" },
-    { startTime: new Date(2026, 11, 20, 8).toISOString(), status: "pending" },
-    { startTime: new Date(2026, 11, 3, 8).toISOString(), status: "cancelled" },
-    { startTime: new Date(2026, 10, 30, 8).toISOString(), status: "approved" },
-    { startTime: "bad" },
-  ];
-  assert.equal(O.countSessionsThisMonth(s, now), 2);
-});
-test("taught sessions: ended and not cancelled", () => {
-  const now = new Date(2026, 11, 15, 12);
-  const s = [
-    { endTime: new Date(2026, 11, 15, 10).toISOString(), status: "approved" },
-    { endTime: new Date(2026, 11, 15, 10).toISOString(), status: "cancelled" },
-    { endTime: new Date(2026, 11, 15, 14).toISOString(), status: "approved" },
-  ];
-  assert.equal(O.countTaughtSessions(s, now), 1);
-});
 console.log(`${passed} passed`);

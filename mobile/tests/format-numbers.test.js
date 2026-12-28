@@ -48,13 +48,13 @@ test("money: missing → '—' (was '0 ₫'); real 0 stays 0", () => {
 });
 
 test("compactMoney: one decimal, comma, whole amounts without it, same on every screen", () => {
-  const cases = { 13500000: "13,5 Tr", 15000000: "15 Tr", 1230000000: "1,2 Tỷ", 999960000: "1 Tỷ", 500000: "500K", 999600: "1 Tr", 900: "900", 0: "0", "-2500000": "-2,5 Tr" };
+  const cases = { 13500000: "13,5 tr", 15000000: "15 tr", 1230000000: "1,2 tỷ", 999960000: "1 tỷ", 500000: "500K", 999600: "1 tr", 900: "900", 0: "0", "-2500000": "-2,5 tr" };
   for (const [n, text] of Object.entries(cases)) assert.equal(N.compactMoney(Number(n)), text);
   assert.equal(N.compactMoney(undefined), "—");
-  for (const f of ["admin/payments", "admin/finance", "admin/index"]) {
-    const src = fs.readFileSync(path.join(ROOT, `app/(tabs)/${f}.tsx`), "utf8");
+  for (const f of ["app/(tabs)/admin/payments", "app/(tabs)/admin/finance", "app/(tabs)/admin/index"]) {
+    const src = fs.readFileSync(path.join(ROOT, `${f}.tsx`), "utf8");
     assert.ok(src.includes("compactMoney("), f);
-    assert.ok(!/toFixed\(\d\)\} (Tr|Tỷ)/.test(src), f);
+    assert.ok(!/toFixed\(\d\)\} (Tr|Tỷ)/i.test(src), f);
   }
 });
 

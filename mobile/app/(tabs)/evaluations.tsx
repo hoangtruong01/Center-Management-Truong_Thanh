@@ -32,6 +32,7 @@ import {
   highestCriteria,
   ratingText,
 } from "@/lib/feedback/ratings";
+import { colors } from "@/lib/theme/colors";
 
 export default function EvaluationsScreen() {
   const { theme } = useUiStore();
@@ -218,7 +219,7 @@ export default function EvaluationsScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
-        <LinearGradient colors={["#8B5CF6", "#6D28D9"]} style={styles.header}>
+        <LinearGradient colors={[colors.brand, colors.brand]} style={styles.header}>
           <Ionicons name="star" size={32} color="#fff" />
           <Text style={styles.headerTitle}>Đánh giá của tôi</Text>
           <Text style={styles.headerSubtitle}>Xem đánh giá từ học sinh</Text>
@@ -465,7 +466,7 @@ export default function EvaluationsScreen() {
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
       }
     >
-      <LinearGradient colors={["#3B82F6", "#2563EB"]} style={styles.header}>
+      <LinearGradient colors={[colors.brand, colors.brand]} style={styles.header}>
         <Ionicons name="star" size={32} color="#fff" />
         <Text style={styles.headerTitle}>Đánh giá giáo viên</Text>
         {activePeriods.length > 0 && (

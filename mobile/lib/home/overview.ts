@@ -34,43 +34,5 @@ export function countDistinctStudents(classes: Array<{ studentIds?: any[] }>): n
   return ids.size;
 }
 
-/** Distinct teachers in charge of the given classes. */
-export function countDistinctTeachers(
-  classes: Array<{ teacherId?: any; teacher?: any }>,
-): number {
-  const ids = new Set<string>();
-  for (const c of classes) {
-    const id = idOf(c.teacher) ?? idOf(c.teacherId);
-    if (id) ids.add(id);
-  }
-  return ids.size;
-}
-
-/** Sessions starting in the current calendar month, cancelled ones excluded. */
-export function countSessionsThisMonth(
-  sessions: Array<{ startTime: string; status?: string }>,
-  now = new Date(),
-): number {
-  return sessions.filter((s) => {
-    if (s.status === "cancelled") return false;
-    const d = new Date(s.startTime);
-    return (
-      !Number.isNaN(d.getTime()) &&
-      d.getFullYear() === now.getFullYear() &&
-      d.getMonth() === now.getMonth()
-    );
-  }).length;
-}
-
-/** Sessions already over (cancelled ones are not "taught"). */
-export function countTaughtSessions(
-  sessions: Array<{ endTime: string; status?: string }>,
-  now = new Date(),
-): number {
-  return sessions.filter(
-    (s) => s.status !== "cancelled" && new Date(s.endTime).getTime() < now.getTime(),
-  ).length;
-}
-
 export const formatRating = (rating: number | null | undefined) =>
   typeof rating === "number" && rating > 0 ? decimalText(rating, 1) : NO_VALUE;

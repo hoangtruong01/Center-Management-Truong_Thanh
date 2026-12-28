@@ -46,6 +46,7 @@ export function useStudentGrades() {
       average: data.summary ? data.summary.average10 : unknown,
       best: bestRank(data.summary),
       classes: classAverages(data),
+      records: data.grades,
     };
   }, [data, loading, failed, load]);
 }

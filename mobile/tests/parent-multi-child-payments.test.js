@@ -67,9 +67,10 @@ test("screens: section passes child.studentId; summaries via helper", () => {
   assert.ok(pay.includes("onPay={(request) => handlePay(request, child.studentId)}"));
   assert.ok(pay.includes("familySummary(childrenRequests)"));
   assert.ok(pay.includes("pendingSummary(childData.requests)"));
-  const home = read("app/(tabs)/index.tsx");
+  const home = read("components/home/ParentHome.tsx");
   assert.ok(home.includes("familySummary(childrenRequests)"));
-  assert.ok(home.includes("{pendingChildrenSuffix}"));
+  // The card "Học phí" lists the open fees: no second red line for them
+  assert.ok(home.includes("badge: familyFees.count") && !home.includes("<FeeBanner"));
 });
 
 console.log(`${passed} passed`);

@@ -114,9 +114,11 @@ test("grades cannot be loaded: the error reaches the screen", async () => {
 });
 
 test("home screen: no average worked out, no /rank call", () => {
-  const src = fs.readFileSync(path.join(ROOT, "app/(tabs)/index.tsx"), "utf8");
-  assert.ok(src.includes("useStudentGrades()"));
-  for (const old of ["totalMax", "getStudentRankInClass", "getMyGrades"]) assert.ok(!src.includes(old), old);
+  for (const f of ["StudentHome", "ParentHome"]) {
+    const src = fs.readFileSync(path.join(ROOT, `components/home/${f}.tsx`), "utf8");
+    assert.ok(src.includes("useStudentGrades()"), f);
+    for (const old of ["totalMax", "getStudentRankInClass", "getMyGrades"]) assert.ok(!src.includes(old), old);
+  }
 });
 
 test("the two grade screens read the same average", () => {
