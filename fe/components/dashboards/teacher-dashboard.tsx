@@ -59,6 +59,7 @@ import {
   isSameWeek,
 } from "@/lib/schedule/week";
 import { logError } from "@/lib/log";
+import { decimal } from "@/lib/decimal";
 
 // Leaderboard types
 // Grade item returned from API
@@ -162,9 +163,9 @@ function StudentDetailModal({
     const final = grades.find((g) => g.gradingSheetId?.category === "cuoi_ky");
 
     return {
-      average: average.toFixed(1),
-      midterm: midterm ? midterm.score : "—",
-      final: final ? final.score : "—",
+      average: decimal(average),
+      midterm: midterm ? midterm.score.toLocaleString("vi-VN") : "—",
+      final: final ? final.score.toLocaleString("vi-VN") : "—",
     };
   }, [grades]);
 
@@ -247,7 +248,7 @@ function StudentDetailModal({
                       domain={[0, 10]}
                       tick={{ fontSize: 12, fill: "#047857" }}
                     />
-                    <Tooltip />
+                    <Tooltip formatter={(value: number) => decimal(value)} />
                     <Line
                       type="monotone"
                       dataKey="score"
@@ -310,7 +311,7 @@ function StudentDetailModal({
                     </div>
                     <div className="text-right">
                       <span className="font-bold text-sm">
-                        {grade.score}/{grade.maxScore}
+                        {grade.score.toLocaleString("vi-VN")}/{grade.maxScore.toLocaleString("vi-VN")}
                       </span>
                       {grade.feedback && (
                         <p className="text-[10px] text-gray-600 italic truncate max-w-25">
@@ -1664,7 +1665,7 @@ export default function TeacherDashboard({
                     </div>
                     <div className="text-right">
                       <p className="text-xl font-bold text-blue-600">
-                        {row.averageScore.toFixed(1)}
+                        {decimal(row.averageScore)}
                       </p>
                       <p className="text-xs text-gray-500">Điểm TB</p>
                     </div>
@@ -1758,7 +1759,7 @@ export default function TeacherDashboard({
             </div>
             <div className="text-center p-4 rounded-xl bg-linear-to-br from-emerald-50 to-green-50">
               <p className="text-2xl font-bold text-emerald-600">
-                {leaderboard?.summary?.averageScore?.toFixed(1) || "0.0"}
+                {decimal(leaderboard?.summary?.averageScore ?? 0)}
               </p>
               <p className="text-xs text-gray-500">Điểm TB</p>
             </div>

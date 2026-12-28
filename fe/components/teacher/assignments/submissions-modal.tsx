@@ -85,7 +85,7 @@ export default function SubmissionsModal({
                                         <td className="px-6 py-4 whitespace-nowrap text-sm">
                                             {submission.graded ? (
                                                 <span className="text-green-600 font-medium">
-                                                    {submission.score ?? submission.grade}/{submission.maxScore}
+                                                    {(submission.score ?? submission.grade)?.toLocaleString("vi-VN")}/{submission.maxScore?.toLocaleString("vi-VN")}
                                                 </span>
                                             ) : (
                                                 <span className="text-gray-500">Chưa chấm</span>

@@ -15,6 +15,7 @@ import {
 } from "recharts";
 import ExpenseModal from "@/components/modals/expense-modal";
 import RevenueByMethod, { vnYearRange } from "@/components/admin/finance/revenue-by-method";
+import { decimal } from "@/lib/decimal";
 
 interface FinanceTabProps {
   selectedBranch: string;
@@ -62,7 +63,7 @@ export default function FinanceTab({
   // === Finance Helper Functions ===
   const formatCurrency = (amount: number): string => {
     if (amount >= 1000000) {
-      return `${(amount / 1000000).toFixed(1)} Tr`;
+      return `${decimal(amount / 1000000)} tr`;
     } else if (amount >= 1000) {
       return `${(amount / 1000).toFixed(0)}K`;
     }
@@ -269,7 +270,7 @@ export default function FinanceTab({
                       <th className="text-left py-2 px-2 font-semibold text-gray-600">Lớp</th>
                       <th className="text-right py-2 px-2 font-semibold text-gray-600">Thu</th>
                       <th className="text-right py-2 px-2 font-semibold text-gray-600">Lãi</th>
-                      <th className="text-right py-2 px-2 font-semibold text-gray-600">Nợ</th>
+                      <th className="text-right py-2 px-2 font-semibold text-gray-600">Nợ quá hạn</th>
                       <th className="text-right py-2 px-2 font-semibold text-gray-600">Rủi ro</th>
                     </tr>
                   </thead>
@@ -351,8 +352,8 @@ export default function FinanceTab({
                     >
                       <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
                       <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#6b7280" }} />
-                      <YAxis tick={{ fontSize: 10, fill: "#6b7280" }} />
-                      <Tooltip formatter={(value: number) => [`${value.toFixed(1)} Tr`]} />
+                      <YAxis tick={{ fontSize: 10, fill: "#6b7280" }} tickFormatter={decimal} />
+                      <Tooltip formatter={(value: number) => [`${decimal(value)} tr`]} />
                       <Bar dataKey="thu" fill="#3b82f6" radius={[4, 4, 0, 0]} name="Thu" />
                       <Bar dataKey="chi" fill="#ef4444" radius={[4, 4, 0, 0]} name="Chi" />
                     </BarChart>

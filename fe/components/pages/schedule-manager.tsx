@@ -42,6 +42,7 @@ import { buildCalendarDay, type CalendarCard } from "@/lib/schedule/calendar-day
 import { refId, toHHMM } from "@/lib/schedule/match-slots";
 import { sessionHoursErrors } from "@/lib/schedule/session-hours";
 import { logError } from "@/lib/log";
+import { decimal } from "@/lib/decimal";
 
 interface ScheduleManagerProps {
   userRole?: string;
@@ -1662,7 +1663,7 @@ export default function ScheduleManager({
                   </span>
                   <span className="px-2 py-1 rounded-full bg-slate-200 text-slate-700">
                     Tỷ lệ:{" "}
-                    {(previewResult.report.conflictRate * 100).toFixed(1)}%
+                    {decimal(previewResult.report.conflictRate * 100)}%
                   </span>
                 </div>
 

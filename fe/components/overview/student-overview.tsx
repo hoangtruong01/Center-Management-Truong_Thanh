@@ -14,7 +14,7 @@ import UpcomingLessons from "@/components/overview/upcoming-lessons";
 import { formatAttendanceRate } from "@/lib/attendance-rate";
 import { pathOf } from "@/lib/navigation";
 import { remainingThisWeek, upcomingLessons, type LessonSource } from "@/lib/overview/lessons";
-import { joinText, scoreText } from "@/lib/overview/text";
+import { joinText } from "@/lib/overview/text";
 import { useLoad } from "@/lib/overview/use-load";
 import { formatDayMonth } from "@/lib/schedule/week";
 import {
@@ -33,8 +33,8 @@ export default function StudentOverview({
   attendanceRate,
 }: {
   source: LessonSource;
-  /** Thang 10; null khi chưa có điểm. */
-  averageScore: number | null;
+  /** Chữ để hiện: "8,3", "Chưa có điểm" hoặc "—". */
+  averageScore: string;
   attendanceRate: number | null | undefined;
 }) {
   const assignments = useLoad(loadAssignments);
@@ -50,7 +50,7 @@ export default function StudentOverview({
         stats={[
           { label: "Buổi còn lại tuần này", value: remainingThisWeek(source) },
           { label: "Bài chưa nộp", value: assignments.data ? todo.length : "—" },
-          { label: "Điểm trung bình", value: scoreText(averageScore) },
+          { label: "Điểm trung bình", value: averageScore },
           { label: "Chuyên cần", value: formatAttendanceRate(attendanceRate) },
         ]}
       />

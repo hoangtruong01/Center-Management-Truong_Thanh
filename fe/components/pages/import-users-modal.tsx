@@ -6,6 +6,7 @@ import {
   IMPORT_FILE_PASSWORD_WARNING,
   TEMP_PASSWORD_WARNING,
 } from "@/components/pages/temp-password-notice";
+import { decimal } from "@/lib/decimal";
 
 type UserRole = "student" | "teacher" | "parent";
 
@@ -171,7 +172,7 @@ export default function ImportUsersModal({
       <Card className="w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-xl font-bold text-gray-900">
-            📤 Import người dùng từ Excel/CSV
+            📤 Import người dùng từ Excel
           </h2>
           <button
             onClick={handleClose}
@@ -273,7 +274,7 @@ export default function ImportUsersModal({
                       <span className="text-3xl">✅</span>
                       <p className="font-medium mt-2">{selectedFile.name}</p>
                       <p className="text-sm text-gray-500">
-                        {(selectedFile.size / 1024).toFixed(1)} KB
+                        {decimal(selectedFile.size / 1024)} KB
                       </p>
                     </div>
                   ) : (

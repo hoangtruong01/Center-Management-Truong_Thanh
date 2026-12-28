@@ -39,7 +39,7 @@ function fileSize(bytes: number) {
   if (bytes === 0) return "0 Bytes";
   const units = ["Bytes", "KB", "MB", "GB"];
   const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  return `${parseFloat((bytes / 1024 ** i).toFixed(2))} ${units[i]}`;
+  return `${(bytes / 1024 ** i).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} ${units[i]}`;
 }
 
 interface UploadDocumentDialogProps {

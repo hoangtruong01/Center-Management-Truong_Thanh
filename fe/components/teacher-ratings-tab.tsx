@@ -24,6 +24,7 @@ import {
   CRITERIA_LABELS,
 } from "@/lib/services/feedback.service";
 import { logError } from "@/lib/log";
+import { decimalFixed } from "@/lib/decimal";
 
 // Icons for each criteria
 const CRITERIA_ICONS: Record<keyof EvaluationCriteria, React.ReactNode> = {
@@ -38,7 +39,7 @@ const DEFAULT_MIN_FEEDBACKS = 3;
 
 /** Số có 1 chữ số thập phân; null/không phải số thì "—" (không hiện 0). */
 const formatScore = (value: number | null | undefined): string =>
-  typeof value === "number" && Number.isFinite(value) ? value.toFixed(1) : "—";
+  typeof value === "number" && Number.isFinite(value) ? decimalFixed(value) : "—";
 
 const formatCount = (value: number | null | undefined): string =>
   typeof value === "number" && Number.isFinite(value) ? String(value) : "—";

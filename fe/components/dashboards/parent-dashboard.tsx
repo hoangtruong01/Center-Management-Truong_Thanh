@@ -38,7 +38,6 @@ import { profileErrorMessage, saveMyProfile } from "@/lib/profile";
 import {
   studentGradingService,
   StudentGradeRecord,
-  StudentRankInfo,
 } from "@/lib/services/student-grading.service";
 import {
   WEEKDAY_LABELS,
@@ -59,7 +58,15 @@ import {
 import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
 import { Bounce, toast } from "react-toastify";
 import ParentOverview from "@/components/overview/parent-overview";
-import { average10, scoreText } from "@/lib/overview/text";
+import { decimal } from "@/lib/decimal";
+import {
+  averageBefore,
+  averageText,
+  bestRanking,
+  classAverageText,
+  classSummary,
+  type GradeSummary,
+} from "@/lib/grades/grade-summary";
 import { logError } from "@/lib/log";
 import { ALL_ITEMS } from "@/lib/navigation";
 
@@ -80,11 +87,8 @@ interface ParentDashboardProps {
 interface ChildGradeData {
   childId: string;
   grades: StudentGradeRecord[];
-  /** Xếp hạng theo mã lớp. */
-  rankings: Record<string, StudentRankInfo>;
 }
 const NO_GRADES: StudentGradeRecord[] = [];
-const NO_RANKINGS: Record<string, StudentRankInfo> = {};
 
 function SettingsModal({
   user,
@@ -433,43 +437,29 @@ function DetailModal({
   onClose,
   childInfo,
   grades,
+  summary,
 }: {
   onClose: () => void;
   childInfo: ChildInfo & Record<string, unknown>;
   grades: StudentGradeRecord[];
+  summary: GradeSummary | null;
 }) {
   // Process grades into courses
   const courses = useMemo(() => {
-    const groups: Record<string, StudentGradeRecord[]> = {};
+    const groups = new Map<string | undefined, StudentGradeRecord[]>();
     grades.forEach((g) => {
-      const key = g.classId?.name || "Lớp học";
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(g);
+      const key = g.classId?._id;
+      groups.set(key, [...(groups.get(key) ?? []), g]);
     });
 
-    return Object.keys(groups).map((subject) => {
-      const list = groups[subject];
-      let totalScore = 0;
-      let totalMax = 0;
-      list.forEach((g) => {
-        totalScore += g.score;
-        totalMax += g.maxScore;
-      });
-
-      let avg = 0;
-      if (totalMax > 0) {
-        avg = (totalScore / totalMax) * 10;
-      }
-
-      return {
-        subject,
-        score: avg.toFixed(1),
-        total: list.length, // total assignments
-        attended: list.length, // Assume attended if graded
-        teacher: list[0]?.gradedBy?.name || "Giáo viên",
-      };
-    });
-  }, [grades]);
+    return [...groups].map(([classId, list]) => ({
+      classId,
+      subject: list[0].classId?.name || "Lớp học",
+      score: classAverageText(summary, classId),
+      total: list.length,
+      teacher: list[0].gradedBy?.name || "Giáo viên",
+    }));
+  }, [grades, summary]);
 
   // Extract recent feedback
   const feedbackList = useMemo(() => {
@@ -521,12 +511,7 @@ function DetailModal({
             <Card className="p-3 bg-blue-50 border-blue-100">
               <p className="text-xs text-gray-600">Điểm TB (Hệ 10)</p>
               <p className="text-xl font-bold text-blue-700">
-                {courses.length > 0
-                  ? (
-                    courses.reduce((acc, c) => acc + parseFloat(c.score), 0) /
-                    courses.length
-                  ).toFixed(1)
-                  : "—"}
+                {averageText(summary)}
               </p>
             </Card>
             <Card className="p-3 bg-green-50 border-green-100">
@@ -565,7 +550,9 @@ function DetailModal({
                       domain={[0, 10]}
                       tick={{ fontSize: 12, fill: "#4b5563" }}
                     />
-                    <Tooltip />
+                    <Tooltip
+                      formatter={(value: number) => [decimal(value), "Điểm"]}
+                    />
                     <Line
                       type="monotone"
                       dataKey="score"
@@ -588,7 +575,7 @@ function DetailModal({
             {courses.length > 0 ? (
               courses.map((course) => (
                 <div
-                  key={course.subject}
+                  key={course.classId ?? course.subject}
                   className="rounded-lg border border-gray-200 p-3 space-y-2"
                 >
                   <div className="flex items-center justify-between">
@@ -677,47 +664,34 @@ export default function ParentDashboard({
     fetchChildrenRequests();
   }, [fetchChildrenRequests]);
 
-  // Điểm và xếp hạng theo lớp, kèm mã con để không lẫn điểm của con vừa xem trước đó.
+  // Điểm của con, kèm mã con để không lẫn điểm của con vừa xem trước đó.
   const childId = dashboardData?.child?._id;
   const [gradeData, setGradeData] = useState<ChildGradeData | null>(null);
-  const ownGradeData = gradeData?.childId === childId ? gradeData : null;
-  const childGrades = ownGradeData?.grades ?? NO_GRADES;
-  const classRankings = ownGradeData?.rankings ?? NO_RANKINGS;
+  const childGrades =
+    gradeData && gradeData.childId === childId ? gradeData.grades : NO_GRADES;
+  // Điểm trung bình và hạng do server tính; null khi chưa tải được
+  const [summaryData, setSummaryData] = useState<{
+    childId: string;
+    summary: GradeSummary;
+  } | null>(null);
+  const gradeSummary =
+    summaryData && summaryData.childId === childId ? summaryData.summary : null;
 
   useEffect(() => {
+    if (!childId) return;
     let cancelled = false;
-    const fetchGradesAndRankings = async () => {
-      if (childId) {
-        try {
-          const grades = await studentGradingService.getMyGrades(childId);
-          if (cancelled) return;
-          setGradeData({ childId, grades, rankings: NO_RANKINGS });
-
-          // Lấy xếp hạng cho từng lớp
-          const classIds = [
-            ...new Set(grades.map((g) => g.classId?._id).filter(Boolean)),
-          ];
-          const rankings: Record<string, StudentRankInfo> = {};
-
-          for (const classId of classIds) {
-            try {
-              const rankInfo =
-                await studentGradingService.getStudentRankInClass(
-                  childId,
-                  classId as string,
-                );
-              rankings[classId as string] = rankInfo;
-            } catch (err) {
-              logError(`Failed to fetch rank for class ${classId}`, err);
-            }
-          }
-          if (!cancelled) setGradeData({ childId, grades, rankings });
-        } catch (err) {
-          logError("Failed to fetch child grades", err);
-        }
-      }
-    };
-    fetchGradesAndRankings();
+    studentGradingService
+      .getMyGrades(childId)
+      .then((grades) => {
+        if (!cancelled) setGradeData({ childId, grades });
+      })
+      .catch((err: unknown) => logError("Failed to fetch child grades", err));
+    studentGradingService
+      .getSummary(childId)
+      .then((summary) => {
+        if (!cancelled) setSummaryData({ childId, summary });
+      })
+      .catch((err: unknown) => logError("Failed to fetch grade summary", err));
     return () => {
       cancelled = true;
     };
@@ -753,44 +727,8 @@ export default function ParentDashboard({
     });
   }, [childGrades]);
 
-  // Tính điểm trung bình hiện tại
-  const averageScore = useMemo(() => {
-    if (!childGrades.length) return 0;
-
-    let totalScore = 0;
-    let totalMax = 0;
-    childGrades.forEach((g) => {
-      totalScore += g.score;
-      totalMax += g.maxScore;
-    });
-
-    if (totalMax === 0) return 0;
-    return parseFloat(((totalScore / totalMax) * 10).toFixed(1));
-  }, [childGrades]);
-
-  // Tính điểm tuần trước để so sánh
-  const lastWeekAverage = useMemo(() => {
-    if (!childGrades.length) return 0;
-
-    const oneWeekAgo = new Date();
-    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-
-    const lastWeekGrades = childGrades.filter(
-      (g) => new Date(g.gradedAt) < oneWeekAgo,
-    );
-
-    if (!lastWeekGrades.length) return 0;
-
-    let totalScore = 0;
-    let totalMax = 0;
-    lastWeekGrades.forEach((g) => {
-      totalScore += g.score;
-      totalMax += g.maxScore;
-    });
-
-    if (totalMax === 0) return 0;
-    return parseFloat(((totalScore / totalMax) * 10).toFixed(1));
-  }, [childGrades]);
+  const averageScore = gradeSummary?.average10 ?? null;
+  const lastWeekAverage = averageBefore(childGrades, 7);
 
   // Tạo data theo từng môn
   const progressBySubject = useMemo(() => {
@@ -819,13 +757,13 @@ export default function ParentDashboard({
       );
 
       // Lấy thông tin xếp hạng của lớp này
-      const rankInfo = classRankings[group.classId];
+      const rankInfo = classSummary(gradeSummary, group.classId);
 
       return {
         name: group.name,
         classId: group.classId,
         rank: rankInfo?.rank || null,
-        totalStudents: rankInfo?.totalStudents || 0,
+        totalStudents: rankInfo?.classSize || 0,
         data: sortedGrades.map((g, i) => ({
           label: g.gradingSheetId?.title || `Bài ${i + 1}`,
           score:
@@ -836,24 +774,9 @@ export default function ParentDashboard({
         })),
       };
     });
-  }, [childGrades, classRankings]);
+  }, [childGrades, gradeSummary]);
 
-  // Tính tổng xếp hạng (trung bình các lớp)
-  const overallRanking = useMemo(() => {
-    const ranks = Object.values(classRankings).filter((r) => r.rank !== null);
-    if (ranks.length === 0) return null;
-
-    // Tìm ranking tốt nhất (số thứ tự thấp nhất)
-    const bestRank = Math.min(...ranks.map((r) => r.rank!));
-    const totalStudentsOfBestRank =
-      ranks.find((r) => r.rank === bestRank)?.totalStudents || 0;
-
-    return {
-      bestRank,
-      totalStudents: totalStudentsOfBestRank,
-      classCount: ranks.length,
-    };
-  }, [classRankings]);
+  const overallRanking = bestRanking(gradeSummary);
 
   const pendingPayments = unpaidFees(childrenRequests);
   const totalPendingAmount = totalOf(pendingPayments);
@@ -947,8 +870,7 @@ export default function ParentDashboard({
     : "";
   const hasManyChildren = (dashboardData?.children.length ?? 0) > 1;
   const classesData = (dashboardData?.classes ?? []).map((c) => {
-    // Điểm TB của lớp từ các bài đã chấm (thang 10); chưa có bài nào thì "—".
-    const score = scoreText(average10(childGrades.filter((g) => g.classId?._id === c._id)));
+    const score = classAverageText(gradeSummary, c._id);
     return { key: c._id, subject: c.name, score, teacher: c.teacherName };
   });
 
@@ -1051,7 +973,7 @@ export default function ParentDashboard({
             {dashboardData && (
               <ParentOverview
                 data={dashboardData}
-                averageScore={average10(childGrades)}
+                averageScore={averageText(gradeSummary)}
               />
             )}
 
@@ -1322,7 +1244,7 @@ export default function ParentDashboard({
                           boxShadow: "0 4px 20px rgba(0,0,0,0.1)",
                         }}
                         formatter={(value: number) => [
-                          `${value} điểm`,
+                          `${decimal(value)} điểm`,
                           "Điểm",
                         ]}
                         labelFormatter={(label, payload) => {
@@ -1361,14 +1283,14 @@ export default function ParentDashboard({
                     Điểm trung bình
                   </p>
                   <p className="text-2xl font-bold text-blue-700">
-                    {averageScore > 0 ? averageScore : "—"}
+                    {averageText(gradeSummary)}
                   </p>
-                  {averageScore > 0 && lastWeekAverage > 0 && (
+                  {averageScore !== null && lastWeekAverage !== null && (
                     <p
                       className={`text-xs mt-1 ${averageScore >= lastWeekAverage ? "text-green-600" : "text-red-600"}`}
                     >
                       {averageScore >= lastWeekAverage ? "↑" : "↓"}{" "}
-                      {Math.abs(averageScore - lastWeekAverage).toFixed(1)} so
+                      {decimal(Math.abs(averageScore - lastWeekAverage))} so
                       với trước
                     </p>
                   )}
@@ -1445,7 +1367,7 @@ export default function ParentDashboard({
                             }`}
                           title={`${item.label} - ${item.date}`}
                         >
-                          <span className="font-bold">{item.score}</span>
+                          <span className="font-bold">{decimal(item.score)}</span>
                           <span className="text-xs ml-1">
                             {item.label.length > 10
                               ? item.label.substring(0, 10) + "..."
@@ -1521,6 +1443,7 @@ export default function ParentDashboard({
           onClose={() => setShowDetail(false)}
           childInfo={childData as ChildInfo & Record<string, unknown>}
           grades={childGrades}
+          summary={gradeSummary}
         />
       )}
       {showSettings && (

@@ -15,6 +15,7 @@ import {
 import { pathOf } from "@/lib/navigation";
 import {
   loadOverdueTodo,
+  loadPendingCashTodo,
   loadPendingSessionTodo,
   loadRequestTodo,
 } from "@/lib/overview/admin-todos";
@@ -119,19 +120,25 @@ function Todos() {
     {
       what: "yêu cầu chờ xử lý",
       button: "Mở",
-      section: "requests",
+      href: pathOf("admin", "requests"),
       todo: useLoad(loadRequestTodo),
     },
     {
       what: "buổi học chờ duyệt",
       button: "Duyệt",
-      section: "schedule",
+      href: pathOf("admin", "schedule"),
       todo: useLoad(loadPendingSessionTodo),
+    },
+    {
+      what: "giao dịch tiền mặt chờ xác nhận",
+      button: "Xác nhận",
+      href: `${pathOf("admin", "payments")}?tab=cash`,
+      todo: useLoad(loadPendingCashTodo),
     },
     {
       what: "khoản thu quá hạn",
       button: "Xem",
-      section: "payments",
+      href: pathOf("admin", "payments"),
       todo: useLoad(loadOverdueTodo),
     },
   ];
@@ -148,11 +155,11 @@ function Todos() {
       )}
       {waiting.length > 0 && (
         <ul>
-          {waiting.map(({ what, button, section, todo }) => {
+          {waiting.map(({ what, button, href, todo }) => {
             const title = `${todo.data!.count} ${what}`;
             return (
-              <OverviewRow key={section} title={title} detail={todo.data!.detail}>
-                <ActionLink label={button} target={title} href={pathOf("admin", section)} />
+              <OverviewRow key={what} title={title} detail={todo.data!.detail}>
+                <ActionLink label={button} target={title} href={href} />
               </OverviewRow>
             );
           })}

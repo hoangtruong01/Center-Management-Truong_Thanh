@@ -51,7 +51,7 @@ export default function GradeModal({
                     Học sinh: <span className="font-medium">{submission.studentId?.name ?? 'Học sinh đã xoá'}</span>
                     {isRegrade && typeof previousScore === 'number' && (
                         <span className="block text-sm">
-                            Điểm hiện tại: {previousScore}/{submission.maxScore ?? maxScore}. Lưu sẽ thay điểm cũ.
+                            Điểm hiện tại: {previousScore.toLocaleString("vi-VN")}/{(submission.maxScore ?? maxScore).toLocaleString("vi-VN")}. Lưu sẽ thay điểm cũ.
                         </span>
                     )}
                 </p>
