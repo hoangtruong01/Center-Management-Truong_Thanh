@@ -6,7 +6,7 @@ import { startOfMonthVN, vnYearMonth } from '../utils/vn-time';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { ClassEntity, ClassDocument } from '../classes/schemas/class.schema';
 import { Attendance, AttendanceDocument } from '../attendance/schemas/attendance.schema';
-import { Grade, GradeDocument } from '../grades/schemas/grade.schema';
+import { GradesService } from '../grades/grades.service';
 import { NOT_ARCHIVED } from '../common/archive/archive';
 import { UserRole } from '../common/enums/role.enum';
 import { Subject } from '../common/enums/subject.enum';
@@ -74,9 +74,9 @@ export class AdminStatsService {
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     @InjectModel(ClassEntity.name) private classModel: Model<ClassDocument>,
     @InjectModel(Attendance.name) private attendanceModel: Model<AttendanceDocument>,
-    @InjectModel(Grade.name) private gradeModel: Model<GradeDocument>,
     @InjectModel(Session.name) private sessionModel: Model<SessionDocument>,
     private readonly revenueService: RevenueService,
+    private readonly gradesService: GradesService,
   ) {}
 
   async getDashboardOverview(branchId?: string): Promise<DashboardOverviewResponse> {
@@ -97,8 +97,8 @@ export class AdminStatsService {
     // 5. Get attendance rate (overall)
     const attendanceRate = await this.getOverallAttendanceRate();
 
-    // 6. Get average score
-    const averageScore = await this.getAverageScore();
+    // 6. Điểm TB toàn trường, không theo cơ sở đang lọc
+    const averageScore = await this.gradesService.schoolAverage10();
 
     // 7. Get revenue by month (last 6 months)
     const revenueByMonth = await this.getRevenueByMonth(branchId);
@@ -264,29 +264,6 @@ export class AdminStatsService {
     // Count present + late as attended
     const attended = result[0].totalPresent + result[0].totalLate;
     return Math.round((attended / result[0].total) * 1000) / 10; // 1 decimal place
-  }
-
-  private async getAverageScore(): Promise<number> {
-    const result = await this.gradeModel.aggregate([
-      {
-        $match: {
-          score: { $exists: true, $ne: null },
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          avgScore: { $avg: '$score' },
-          total: { $sum: 1 },
-        },
-      },
-    ]);
-
-    if (!result[0] || result[0].total === 0) {
-      return 0;
-    }
-
-    return Math.round(result[0].avgScore * 10) / 10; // 1 decimal place
   }
 
   /** FIN-02: 6 tháng gần nhất (tính cả tháng này) theo giờ VN, đơn vị triệu đồng. */

@@ -20,3 +20,17 @@ export function gradeAverage(score: number, maxScore: number): GradeAverage {
   );
   return { average10: averagePercent / 10, averagePercent };
 }
+
+/**
+ * Điểm trung bình chung của nhiều học sinh: trung bình tỉ lệ của từng em (mỗi em tính một lần, dù
+ * nhiều hay ít bài), cộng từ số gốc rồi mới làm tròn một lần. Chưa em nào có điểm: 0.
+ */
+export function groupAverage10(
+  students: Array<{ score: number; maxScore: number }>,
+): number {
+  const ratios = students.reduce(
+    (sum, s) => sum + (s.maxScore > 0 ? s.score / s.maxScore : 0),
+    0,
+  );
+  return gradeAverage(ratios, students.length).average10 ?? 0;
+}

@@ -25,7 +25,11 @@ import {
   PUBLIC_LEADERBOARD_LIMIT,
   clampLeaderboardLimit,
 } from './dto/leaderboard.dto';
-import { gradeAverage, type GradeAverage } from './grade-average';
+import {
+  gradeAverage,
+  groupAverage10,
+  type GradeAverage,
+} from './grade-average';
 import { UserRole } from '../common/enums/role.enum';
 import { retryOnDuplicateKey } from '../common/mongo/duplicate-key';
 import { UserDocument, User } from '../users/schemas/user.schema';
@@ -67,6 +71,9 @@ export interface StudentGradeSummary extends GradeAverage {
     classSize: number | null;
   }>;
 }
+
+/** Học sinh được tính ở bảng xếp hạng chung và ở điểm trung bình toàn trường. */
+const LEADERBOARD_STUDENTS = { role: UserRole.Student, status: 'active' };
 
 /** Gán hạng cho danh sách đã xếp giảm dần: bằng nhau thì cùng hạng, người sau nhảy hạng (1, 2, 2, 4). */
 function assignRanks<T extends { rank: number }>(
@@ -766,6 +773,30 @@ export class GradesService {
 
   // ==================== LEADERBOARD (G1-15, G1-16) ====================
 
+  /**
+   * Điểm TB toàn trường ở Tổng quan quản trị. Bằng `summary.averageScore` của bảng xếp hạng khi
+   * chọn tất cả cơ sở: cùng nhóm học sinh, cùng công thức, nhưng không phải dựng cả bảng.
+   */
+  async schoolAverage10(): Promise<number> {
+    const studentIds = await this.userModel
+      .distinct('_id', LEADERBOARD_STUDENTS)
+      .exec();
+    return groupAverage10(
+      await this.gradeModel
+        .aggregate<{ score: number; maxScore: number }>([
+          { $match: { studentId: { $in: studentIds } } },
+          {
+            $group: {
+              _id: '$studentId',
+              score: { $sum: '$score' },
+              maxScore: { $sum: '$maxScore' },
+            },
+          },
+        ])
+        .exec(),
+    );
+  }
+
   private emptyLeaderboard(): LeaderboardResponse {
     return {
       score: [],
@@ -796,8 +827,7 @@ export class GradesService {
     const studentFilter: Record<string, unknown> = studentIds
       ? { _id: { $in: studentIds }, status: 'active' }
       : {
-          role: UserRole.Student,
-          status: 'active',
+          ...LEADERBOARD_STUDENTS,
           ...(branchId ? { branchId } : {}),
         };
     const students = await this.userModel
@@ -881,19 +911,14 @@ export class GradesService {
     const attendanceBy = new Map(attendance.map((a) => [a._id.toString(), a]));
 
     // ===== TOP ĐIỂM =====
-    // Cộng tỉ lệ gốc của từng em, chỉ làm tròn một lần khi ra điểm trung bình chung.
-    let totalRatio = 0;
-    let studentsWithGrades = 0;
+    const graded: Array<{ score: number; maxScore: number }> = [];
     const rankScores = new Map<string, number>();
     const allScores: ScoreLeaderboardItem[] = students.map((student) => {
       const list = gradesBy.get(student._id.toString()) ?? [];
       const total = list.reduce((sum, g) => sum + g.score, 0);
       const max = list.reduce((sum, g) => sum + g.maxScore, 0);
       rankScores.set(student._id.toString(), this.rankScore(total, max));
-      if (list.length > 0) {
-        totalRatio += max > 0 ? total / max : 0;
-        studentsWithGrades++;
-      }
+      if (list.length > 0) graded.push({ score: total, maxScore: max });
       const names = [
         ...new Set(
           list
@@ -974,8 +999,7 @@ export class GradesService {
         ).size,
         scoreStudents: score.length,
         attendanceStudents: attendanceRows.length,
-        averageScore:
-          gradeAverage(totalRatio, studentsWithGrades).average10 ?? 0,
+        averageScore: groupAverage10(graded),
         averageAttendanceRate:
           studentsWithAttendance > 0
             ? Math.round(totalAttendanceRate / studentsWithAttendance)

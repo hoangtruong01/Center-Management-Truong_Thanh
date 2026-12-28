@@ -7,18 +7,18 @@ import { User, UserSchema } from '../users/schemas/user.schema';
 import { ClassEntity, ClassSchema } from '../classes/schemas/class.schema';
 import { Payment, PaymentSchema } from '../payments/schemas/payment.schema';
 import { Attendance, AttendanceSchema } from '../attendance/schemas/attendance.schema';
-import { Grade, GradeSchema } from '../grades/schemas/grade.schema';
+import { GradesModule } from '../grades/grades.module';
 import { Session, SessionSchema } from '../sessions/schemas/session.schema';
 
 @Module({
   imports: [
     RevenueModule, // FIN-02
+    GradesModule,
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },
       { name: ClassEntity.name, schema: ClassSchema },
       { name: Payment.name, schema: PaymentSchema },
       { name: Attendance.name, schema: AttendanceSchema },
-      { name: Grade.name, schema: GradeSchema },
       { name: Session.name, schema: SessionSchema },
     ]),
   ],
