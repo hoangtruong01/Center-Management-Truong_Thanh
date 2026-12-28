@@ -25,6 +25,7 @@ import { usePendingPaymentsStore } from "@/lib/payments/pending-payments";
 import { friendlyError } from "@/lib/errors";
 import { resolvePayer } from "@/lib/payments/payer";
 import { colors, tones, type Tone } from "@/lib/theme/colors";
+import { scholarshipLine } from "@/lib/payments/scholarship";
 
 // ==========================================================================
 // Types
@@ -393,8 +394,8 @@ export default function PaymentModal({
             },
           },
         ]);
-      } else if (err?.code === "PAYMENT_REQUEST_NOT_PAYABLE") {
-        // Cancelled by the center, or replaced by another payment, while the
+      } else if (err?.code === "PAYMENT_REQUEST_NOT_PAYABLE" || err?.code === "PAYMENT_REQUEST_GONE") {
+        // Cancelled by the center, no longer there, or replaced by another payment, while the
         // link was being created: show the server's text and refresh the list.
         Alert.alert("Chưa thanh toán được", message, [
           {
@@ -444,6 +445,7 @@ export default function PaymentModal({
   };
 
   if (!request) return null;
+  const scholarship = scholarshipLine(request);
 
   return (
     <Modal
@@ -487,11 +489,11 @@ export default function PaymentModal({
               <Text style={styles.amountValue}>
                 {formatCurrency(request.finalAmount)}
               </Text>
-              {request.scholarshipPercent > 0 && (
+              {scholarship && (
                 <View style={styles.discountChip}>
                   <Ionicons name="pricetag" size={12} color={colors.green} />
                   <Text style={styles.discountChipText}>
-                    Đã giảm {request.scholarshipPercent}% học bổng
+                    {scholarship.label}: giảm {formatCurrency(scholarship.amount)}
                   </Text>
                 </View>
               )}

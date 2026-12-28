@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback } from "react";
+import { useFocusEffect } from "expo-router";
 import {
   View,
   Text,
@@ -22,6 +23,7 @@ import SavedCopyNote from "@/components/SavedCopyNote";
 import { useEnsureChildren } from "@/lib/children/use-ensure-children";
 import { useChildrenStore } from "@/lib/stores/children-store";
 import { shownFeeStatus } from "@/lib/payments/overdue";
+import { scholarshipLine } from "@/lib/payments/scholarship";
 import {
   childrenSuffix,
   familySummary,
@@ -96,6 +98,7 @@ function PaymentRequestCard({
   onPay?: (request: StudentPaymentRequest) => void;
 }) {
   const statusConfig = getStatusConfig(shownFeeStatus(request));
+  const scholarship = scholarshipLine(request);
   const isPending =
     request.status === "pending" || request.status === "overdue";
 
@@ -147,11 +150,11 @@ function PaymentRequestCard({
           <Text style={styles.amountValue}>
             {formatCurrency(request.finalAmount)}
           </Text>
-          {request.scholarshipPercent > 0 && (
+          {scholarship && (
             <View style={styles.discountInfo}>
               <Ionicons name="pricetag" size={12} color={colors.green} />
               <Text style={styles.discountText}>
-                Giảm {request.scholarshipPercent}% học bổng
+                {scholarship.label}: giảm {formatCurrency(scholarship.amount)}
               </Text>
             </View>
           )}
@@ -290,10 +293,6 @@ export default function PaymentsScreen() {
   const isStudent = user?.role === "student";
   const isParent = user?.role === "parent";
 
-  useEffect(() => {
-    loadData();
-  }, [user]);
-
   const loadData = useCallback(async () => {
     if (!user) return;
 
@@ -308,9 +307,12 @@ export default function PaymentsScreen() {
     }
   }, [user, activeTab, isStudent, isParent]);
 
-  useEffect(() => {
-    loadData();
-  }, [activeTab]);
+  // Also when coming back to the tab: a scholarship may have changed the amounts
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, [loadData]),
+  );
 
   const onRefresh = async () => {
     await loadData();

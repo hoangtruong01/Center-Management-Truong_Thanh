@@ -14,6 +14,9 @@ export interface CreatePaymentResult {
   message?: string;
 }
 
+/** The fee waits for approval again, or was removed, while the parent was looking at it. */
+const FEE_GONE_TEXT = "Khoản này không còn trong danh sách. Danh sách sẽ được tải lại.";
+
 interface PaymentsState {
   isLoading: boolean;
   error: string | null;
@@ -55,7 +58,10 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
         friendlyError(error, "Lỗi tạo giao dịch thanh toán");
       set({ isLoading: false, error: message });
       // Keep the server's code: the modal refreshes the list on some of them.
-      throw Object.assign(new Error(message), { code: errorCode(error) });
+      const gone = error?.response?.status === 404;
+      throw Object.assign(new Error(gone ? FEE_GONE_TEXT : message), {
+        code: gone ? "PAYMENT_REQUEST_GONE" : errorCode(error),
+      });
     }
   },
 

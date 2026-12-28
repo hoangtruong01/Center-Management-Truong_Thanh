@@ -17,7 +17,7 @@ export interface StudentPaymentRequest {
   dueDate?: string;
   baseAmount: number;
   scholarshipPercent: number;
-  scholarshipType?: string;
+  /** Money taken off by the scholarship; the percent is 0 when it is a fixed amount. */
   discountAmount: number;
   finalAmount: number;
   currency: string;

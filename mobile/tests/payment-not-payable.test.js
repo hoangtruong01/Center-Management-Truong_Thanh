@@ -39,6 +39,21 @@ test("other errors: no code", async () => {
   await assert.rejects(pay(), (e) => e.code === null);
 });
 
+test("fee no longer there (404): says so, the modal closes and reloads the list", async () => {
+  failure = { isAxiosError: true, response: { status: 404, data: { message: "Not Found" } } };
+  await assert.rejects(pay(), (e) => e.code === "PAYMENT_REQUEST_GONE" && /không còn/.test(e.message));
+  assert.match(read("components/PaymentModal.tsx"), /"PAYMENT_REQUEST_NOT_PAYABLE" \|\| err\?\.code === "PAYMENT_REQUEST_GONE"/);
+});
+
+test("scholarship line: from the money taken off, percent only when there is one", () => {
+  const { scholarshipLine } = load("lib/payments/scholarship.ts");
+  assert.deepEqual(scholarshipLine({ discountAmount: 200000, scholarshipPercent: 10 }), { label: "Học bổng 10%", amount: 200000 });
+  assert.deepEqual(scholarshipLine({ discountAmount: 300000, scholarshipPercent: 0 }), { label: "Học bổng", amount: 300000 });
+  assert.equal(scholarshipLine({ discountAmount: 0, scholarshipPercent: 10 }), null);
+  assert.equal(scholarshipLine({}), null);
+  for (const f of ["components/PaymentModal.tsx", "app/(tabs)/payments.tsx"]) assert.ok(!/scholarship(Type|Percent)/.test(read(f)), f);
+});
+
 test("PaymentModal closes and refreshes the list on that code", () => {
   const src = read("components/PaymentModal.tsx");
   const i = src.indexOf('err?.code === "PAYMENT_REQUEST_NOT_PAYABLE"');
