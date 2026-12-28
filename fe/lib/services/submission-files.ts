@@ -6,6 +6,7 @@
  */
 import api from "@/lib/api";
 import { filenameFromDisposition } from "@/lib/content-disposition";
+import { decimalFixed } from "@/lib/decimal";
 
 /** files[] trong bài nộp (BE): tên thật, loại, dung lượng của từng file. */
 export interface SubmissionFileInfo {
@@ -67,7 +68,7 @@ async function errorMessage(err: unknown): Promise<string> {
 export function formatFileSize(bytes: number | null | undefined): string | null {
   if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0) return null;
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
+  return `${decimalFixed(bytes / (1024 * 1024))} MB`;
 }
 
 /**

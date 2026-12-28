@@ -10,14 +10,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type { StatePill } from "@/lib/assignments/api";
 import { goBack } from "@/lib/navigation/go-back";
+import { colors, tones } from "@/lib/theme/colors";
 
 export const COLORS = {
-  primary: "#2563EB",
-  background: "#F3F4F6",
-  card: "#FFFFFF",
-  text: "#1F2937",
-  muted: "#6B7280",
-  border: "#E5E7EB",
+  primary: colors.brand,
+  background: colors.page,
+  card: colors.white,
+  text: colors.ink,
+  muted: colors.muted,
+  border: colors.line,
 };
 
 /** Blue header with a back button, as in the approved draft. */
@@ -42,7 +43,7 @@ export function ScreenHeader({
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
         >
-          <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
+          <Ionicons name="arrow-back" size={22} color={colors.white} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle} numberOfLines={2}>
@@ -63,8 +64,8 @@ export function ScreenHeader({
 
 export function Pill({ pill }: { pill: StatePill }) {
   return (
-    <View style={[styles.pill, { backgroundColor: pill.background }]}>
-      <Text style={[styles.pillText, { color: pill.color }]}>{pill.label}</Text>
+    <View style={[styles.pill, { backgroundColor: tones[pill.tone].soft }]}>
+      <Text style={[styles.pillText, { color: tones[pill.tone].color }]}>{pill.label}</Text>
     </View>
   );
 }
@@ -126,7 +127,7 @@ export function MessageState({
 }) {
   return (
     <View style={styles.center}>
-      <Ionicons name={icon} size={44} color="#9CA3AF" />
+      <Ionicons name={icon} size={44} color={colors.muted} />
       <Text style={styles.stateTitle}>{title}</Text>
       {text ? <Text style={styles.stateText}>{text}</Text> : null}
       {actionLabel && onAction ? (
@@ -158,23 +159,23 @@ export const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "rgba(255,255,255,0.18)",
+    backgroundColor: colors.brandDark,
     alignItems: "center",
     justifyContent: "center",
   },
-  headerTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "700" },
+  headerTitle: { color: colors.white, fontSize: 18, fontWeight: "700" },
   headerAction: {
     minHeight: 40,
     paddingHorizontal: 14,
     borderRadius: 20,
-    backgroundColor: "rgba(255,255,255,0.18)",
+    backgroundColor: colors.brandDark,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
   },
-  headerActionText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  headerSubtitle: { color: "#FFFFFF", opacity: 0.9, fontSize: 13, marginTop: 2 },
+  headerActionText: { color: colors.white, fontSize: 14, fontWeight: "700" },
+  headerSubtitle: { color: colors.white, fontSize: 13, marginTop: 2 },
   pill: {
     alignSelf: "flex-start",
     paddingHorizontal: 10,
@@ -184,7 +185,7 @@ export const styles = StyleSheet.create({
   pillText: { fontSize: 12, fontWeight: "700" },
   segmented: {
     flexDirection: "row",
-    backgroundColor: COLORS.border,
+    backgroundColor: colors.graySoft,
     borderRadius: 12,
     padding: 4,
     gap: 4,
@@ -197,8 +198,8 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 4,
   },
-  segmentActive: { backgroundColor: "#FFFFFF" },
-  segmentText: { fontSize: 13, fontWeight: "600", color: "#4B5563" },
+  segmentActive: { backgroundColor: colors.white },
+  segmentText: { fontSize: 13, fontWeight: "600", color: colors.muted },
   segmentTextActive: { color: COLORS.text, fontWeight: "700" },
   center: {
     flex: 1,
@@ -207,7 +208,7 @@ export const styles = StyleSheet.create({
     padding: 32,
     gap: 8,
   },
-  stateTitle: { fontSize: 16, fontWeight: "600", color: "#374151", textAlign: "center" },
+  stateTitle: { fontSize: 16, fontWeight: "600", color: colors.ink, textAlign: "center" },
   stateText: { fontSize: 14, color: COLORS.muted, textAlign: "center" },
   stateButton: {
     marginTop: 8,
@@ -218,7 +219,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  stateButtonText: { color: "#FFFFFF", fontWeight: "700", fontSize: 15 },
+  stateButtonText: { color: colors.white, fontWeight: "700", fontSize: 15 },
   card: {
     backgroundColor: COLORS.card,
     borderRadius: 16,

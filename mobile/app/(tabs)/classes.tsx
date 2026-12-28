@@ -43,6 +43,7 @@ import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
 import LoadMoreFooter from "@/components/LoadMoreFooter";
 import SearchBar from "@/components/SearchBar";
+import { colors } from "@/lib/theme/colors";
 import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
@@ -436,7 +437,7 @@ export default function ClassesScreen() {
           {item.schedule && item.schedule.length > 0 && (
             <View style={styles.detailRow}>
               <View style={styles.detailIconBg}>
-                <Ionicons name="calendar-outline" size={14} color="#3B82F6" />
+                <Ionicons name="calendar-outline" size={14} color={colors.brand} />
               </View>
               <Text style={styles.detailText}>
                 {getScheduleText(item.schedule)}
@@ -446,7 +447,7 @@ export default function ClassesScreen() {
 
           <View style={styles.detailRow}>
             <View style={styles.detailIconBg}>
-              <Ionicons name="people-outline" size={14} color="#10B981" />
+              <Ionicons name="people-outline" size={14} color={colors.green} />
             </View>
             <Text style={styles.detailText}>
               {classSizeText(classSize(item), item.maxStudents)} học sinh
@@ -474,7 +475,7 @@ export default function ClassesScreen() {
             <Ionicons
               name="information-circle-outline"
               size={18}
-              color="#3B82F6"
+              color={colors.brand}
             />
             <Text style={styles.actionText}>Chi tiết</Text>
           </TouchableOpacity>
@@ -488,8 +489,8 @@ export default function ClassesScreen() {
                   setTimeout(() => setIsEditing(true), 100);
                 }}
               >
-                <Ionicons name="create-outline" size={18} color="#F59E0B" />
-                <Text style={[styles.actionText, { color: "#F59E0B" }]}>
+                <Ionicons name="create-outline" size={18} color={colors.amber} />
+                <Text style={[styles.actionText, { color: colors.amber }]}>
                   Sửa
                 </Text>
               </TouchableOpacity>
@@ -593,12 +594,9 @@ export default function ClassesScreen() {
         }
         ListEmptyComponent={isAdmin && (adminList.loading || adminList.error) ? null :
           <View style={styles.emptyContainer}>
-            <LinearGradient
-              colors={["#F3F4F6", "#E5E7EB"]}
-              style={styles.emptyIconBg}
-            >
-              <Ionicons name="school-outline" size={48} color="#9CA3AF" />
-            </LinearGradient>
+            <View style={styles.emptyIconBg}>
+              <Ionicons name="school-outline" size={48} color={colors.muted} />
+            </View>
             <Text style={styles.emptyTitle}>
               {searchQuery.trim() ? "Không tìm thấy lớp học" : "Chưa có lớp học"}
             </Text>
@@ -635,7 +633,7 @@ export default function ClassesScreen() {
               accessibilityRole="button"
               accessibilityLabel="Quay lại"
             >
-              <Ionicons name="arrow-back" size={24} color="#1F2937" />
+              <Ionicons name="arrow-back" size={24} color={colors.ink} />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>
               {showAddStudentModal
@@ -655,7 +653,7 @@ export default function ClassesScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Sửa"
               >
-                <Ionicons name="create-outline" size={22} color="#3B82F6" />
+                <Ionicons name="create-outline" size={22} color={colors.brand} />
               </TouchableOpacity>
             ) : isEditing ? (
               <TouchableOpacity
@@ -664,7 +662,7 @@ export default function ClassesScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Đóng"
               >
-                <Ionicons name="close" size={22} color="#6B7280" />
+                <Ionicons name="close" size={22} color={colors.muted} />
               </TouchableOpacity>
             ) : (
               <View style={{ width: 40 }} />
@@ -679,30 +677,30 @@ export default function ClassesScreen() {
                 style={{
                   marginHorizontal: 16,
                   marginVertical: 12,
-                  backgroundColor: "#F3F4F6",
+                  backgroundColor: colors.page,
                   borderRadius: 12,
                   flexDirection: "row",
                   alignItems: "center",
                   paddingHorizontal: 12,
                 }}
               >
-                <Ionicons name="search" size={20} color="#9CA3AF" />
+                <Ionicons name="search" size={20} color={colors.muted} />
                 <TextInput
                   style={{
                     flex: 1,
                     paddingVertical: 12,
                     paddingHorizontal: 8,
                     fontSize: 15,
-                    color: "#111827",
+                    color: colors.ink,
                   }}
                   placeholder="Tìm theo tên hoặc email..."
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.muted}
                   value={addStudentSearch}
                   onChangeText={setAddStudentSearch}
                 />
                 {addStudentSearch.length > 0 && (
                   <TouchableOpacity onPress={() => setAddStudentSearch("")} accessibilityRole="button" accessibilityLabel="Đóng">
-                    <Ionicons name="close-circle" size={20} color="#9CA3AF" />
+                    <Ionicons name="close-circle" size={20} color={colors.muted} />
                   </TouchableOpacity>
                 )}
               </View>
@@ -736,7 +734,7 @@ export default function ClassesScreen() {
                     style={{
                       flexDirection: "row",
                       alignItems: "center",
-                      backgroundColor: "#FFFFFF",
+                      backgroundColor: colors.white,
                       borderRadius: 14,
                       padding: 14,
                       marginBottom: 8,
@@ -766,7 +764,7 @@ export default function ClassesScreen() {
                         width: 44,
                         height: 44,
                         borderRadius: 22,
-                        backgroundColor: "#D1FAE5",
+                        backgroundColor: colors.brandSoft,
                         justifyContent: "center",
                         alignItems: "center",
                         marginRight: 12,
@@ -776,7 +774,7 @@ export default function ClassesScreen() {
                         style={{
                           fontSize: 16,
                           fontWeight: "bold",
-                          color: "#059669",
+                          color: colors.brandDark,
                         }}
                       >
                         {(item.fullName || item.name || "?")
@@ -789,13 +787,13 @@ export default function ClassesScreen() {
                         style={{
                           fontSize: 15,
                           fontWeight: "600",
-                          color: "#111827",
+                          color: colors.ink,
                         }}
                       >
                         {item.fullName || item.name || "Chưa cập nhật"}
                       </Text>
                       <Text
-                        style={{ fontSize: 13, color: "#6B7280", marginTop: 2 }}
+                        style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}
                       >
                         {item.email}
                       </Text>
@@ -803,18 +801,18 @@ export default function ClassesScreen() {
                     <Ionicons
                       name="add-circle-outline"
                       size={24}
-                      color="#10B981"
+                      color={colors.brand}
                     />
                   </TouchableOpacity>
                 )}
                 ListEmptyComponent={
                   isLoadingAllStudents ? (
                     <View style={{ alignItems: "center", paddingVertical: 48 }}>
-                      <ActivityIndicator size="large" color="#10B981" />
+                      <ActivityIndicator size="large" color={colors.brand} />
                       <Text
                         style={{
                           fontSize: 14,
-                          color: "#6B7280",
+                          color: colors.muted,
                           marginTop: 12,
                         }}
                       >
@@ -826,13 +824,13 @@ export default function ClassesScreen() {
                       <Ionicons
                         name="people-outline"
                         size={56}
-                        color="#D1D5DB"
+                        color={colors.muted}
                       />
                       <Text
                         style={{
                           fontSize: 16,
                           fontWeight: "600",
-                          color: "#6B7280",
+                          color: colors.muted,
                           marginTop: 12,
                         }}
                       >
@@ -841,7 +839,7 @@ export default function ClassesScreen() {
                           : "Không còn học sinh để thêm"}
                       </Text>
                       <Text
-                        style={{ fontSize: 14, color: "#9CA3AF", marginTop: 4 }}
+                        style={{ fontSize: 14, color: colors.muted, marginTop: 4 }}
                       >
                         {addStudentSearch
                           ? "Thử tìm với từ khóa khác"
@@ -871,14 +869,14 @@ export default function ClassesScreen() {
                 <SubjectIcon
                   subject={selectedClass.subject}
                   size={24}
-                  color="#FFFFFF"
+                  color={colors.white}
                 />
                 <View style={{ flex: 1 }}>
                   <Text
                     style={{
                       fontSize: 16,
                       fontWeight: "700",
-                      color: "#FFFFFF",
+                      color: colors.white,
                     }}
                   >
                     {selectedClass.name}
@@ -886,7 +884,7 @@ export default function ClassesScreen() {
                   <Text
                     style={{
                       fontSize: 13,
-                      color: "rgba(255,255,255,0.8)",
+                      color: colors.white,
                       marginTop: 2,
                     }}
                   >
@@ -902,7 +900,7 @@ export default function ClassesScreen() {
                   style={{
                     marginHorizontal: 16,
                     marginTop: 12,
-                    backgroundColor: "#10B981",
+                    backgroundColor: colors.brand,
                     borderRadius: 12,
                     paddingVertical: 12,
                     paddingHorizontal: 16,
@@ -931,10 +929,10 @@ export default function ClassesScreen() {
                   }}
                   activeOpacity={0.8}
                 >
-                  <Ionicons name="person-add" size={18} color="#FFFFFF" />
+                  <Ionicons name="person-add" size={18} color={colors.white} />
                   <Text
                     style={{
-                      color: "#FFFFFF",
+                      color: colors.white,
                       fontWeight: "700",
                       fontSize: 15,
                     }}
@@ -950,30 +948,30 @@ export default function ClassesScreen() {
                   marginHorizontal: 16,
                   marginTop: 12,
                   marginBottom: 8,
-                  backgroundColor: "#F3F4F6",
+                  backgroundColor: colors.page,
                   borderRadius: 12,
                   flexDirection: "row",
                   alignItems: "center",
                   paddingHorizontal: 12,
                 }}
               >
-                <Ionicons name="search" size={20} color="#9CA3AF" />
+                <Ionicons name="search" size={20} color={colors.muted} />
                 <TextInput
                   style={{
                     flex: 1,
                     paddingVertical: 12,
                     paddingHorizontal: 8,
                     fontSize: 15,
-                    color: "#111827",
+                    color: colors.ink,
                   }}
                   placeholder="Tìm kiếm học sinh..."
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.muted}
                   value={studentSearchQuery}
                   onChangeText={setStudentSearchQuery}
                 />
                 {studentSearchQuery.length > 0 && (
                   <TouchableOpacity onPress={() => setStudentSearchQuery("")} accessibilityRole="button" accessibilityLabel="Đóng">
-                    <Ionicons name="close-circle" size={20} color="#9CA3AF" />
+                    <Ionicons name="close-circle" size={20} color={colors.muted} />
                   </TouchableOpacity>
                 )}
               </View>
@@ -988,9 +986,9 @@ export default function ClassesScreen() {
                     paddingTop: 60,
                   }}
                 >
-                  <ActivityIndicator size="large" color="#3B82F6" />
+                  <ActivityIndicator size="large" color={colors.brand} />
                   <Text
-                    style={{ fontSize: 14, color: "#6B7280", marginTop: 12 }}
+                    style={{ fontSize: 14, color: colors.muted, marginTop: 12 }}
                   >
                     Đang tải danh sách học sinh...
                   </Text>
@@ -1015,7 +1013,7 @@ export default function ClassesScreen() {
                       style={{
                         flexDirection: "row",
                         alignItems: "center",
-                        backgroundColor: "#FFFFFF",
+                        backgroundColor: colors.white,
                         borderRadius: 14,
                         padding: 14,
                         marginBottom: 8,
@@ -1031,7 +1029,7 @@ export default function ClassesScreen() {
                           width: 32,
                           height: 32,
                           borderRadius: 16,
-                          backgroundColor: index < 3 ? "#EFF6FF" : "#F3F4F6",
+                          backgroundColor: index < 3 ? colors.brandSoft : colors.page,
                           justifyContent: "center",
                           alignItems: "center",
                           marginRight: 12,
@@ -1041,7 +1039,7 @@ export default function ClassesScreen() {
                           style={{
                             fontSize: 13,
                             fontWeight: "700",
-                            color: index < 3 ? "#3B82F6" : "#6B7280",
+                            color: index < 3 ? colors.brandDark : colors.muted,
                           }}
                         >
                           {index + 1}
@@ -1052,7 +1050,7 @@ export default function ClassesScreen() {
                           width: 44,
                           height: 44,
                           borderRadius: 22,
-                          backgroundColor: "#EFF6FF",
+                          backgroundColor: colors.brandSoft,
                           justifyContent: "center",
                           alignItems: "center",
                           marginRight: 12,
@@ -1062,7 +1060,7 @@ export default function ClassesScreen() {
                           style={{
                             fontSize: 16,
                             fontWeight: "bold",
-                            color: "#3B82F6",
+                            color: colors.brandDark,
                           }}
                         >
                           {(item.fullName || item.name || "?")
@@ -1075,7 +1073,7 @@ export default function ClassesScreen() {
                           style={{
                             fontSize: 15,
                             fontWeight: "600",
-                            color: "#111827",
+                            color: colors.ink,
                           }}
                         >
                           {item.fullName || item.name || "Chưa cập nhật"}
@@ -1085,7 +1083,7 @@ export default function ClassesScreen() {
                           <Text
                             style={{
                               fontSize: 13,
-                              color: "#6B7280",
+                              color: colors.muted,
                               marginTop: 2,
                             }}
                           >
@@ -1096,7 +1094,7 @@ export default function ClassesScreen() {
                       <Ionicons
                         name="person-circle-outline"
                         size={24}
-                        color="#D1D5DB"
+                        color={colors.muted}
                       />
                     </View>
                   )}
@@ -1105,13 +1103,13 @@ export default function ClassesScreen() {
                       <Ionicons
                         name="people-outline"
                         size={56}
-                        color="#D1D5DB"
+                        color={colors.muted}
                       />
                       <Text
                         style={{
                           fontSize: 16,
                           fontWeight: "600",
-                          color: "#6B7280",
+                          color: colors.muted,
                           marginTop: 12,
                         }}
                       >
@@ -1120,7 +1118,7 @@ export default function ClassesScreen() {
                           : "Chưa có học sinh"}
                       </Text>
                       <Text
-                        style={{ fontSize: 14, color: "#9CA3AF", marginTop: 4 }}
+                        style={{ fontSize: 14, color: colors.muted, marginTop: 4 }}
                       >
                         {studentSearchQuery
                           ? "Thử tìm với từ khóa khác"
@@ -1167,8 +1165,8 @@ export default function ClassesScreen() {
                         styles.detailStatusBadge,
                         {
                           backgroundColor: selectedClass.isActive
-                            ? "#D1FAE5"
-                            : "#F3F4F6",
+                            ? colors.greenSoft
+                            : colors.page,
                         },
                       ]}
                     >
@@ -1177,8 +1175,8 @@ export default function ClassesScreen() {
                           styles.detailStatusDot,
                           {
                             backgroundColor: selectedClass.isActive
-                              ? "#10B981"
-                              : "#9CA3AF",
+                              ? colors.green
+                              : colors.muted,
                           },
                         ]}
                       />
@@ -1187,8 +1185,8 @@ export default function ClassesScreen() {
                           styles.detailStatusText,
                           {
                             color: selectedClass.isActive
-                              ? "#059669"
-                              : "#6B7280",
+                              ? colors.green
+                              : colors.muted,
                           },
                         ]}
                       >
@@ -1201,14 +1199,14 @@ export default function ClassesScreen() {
                   <TouchableOpacity
                     style={{
                       marginBottom: 16,
-                      backgroundColor: "#EFF6FF",
+                      backgroundColor: colors.brandSoft,
                       borderRadius: 14,
                       paddingHorizontal: 16,
                       paddingVertical: 14,
                       flexDirection: "row",
                       alignItems: "center",
                       borderWidth: 1,
-                      borderColor: "#DBEAFE",
+                      borderColor: colors.brandSoft,
                     }}
                     onPress={async () => {
                       setStudentSearchQuery("");
@@ -1243,19 +1241,19 @@ export default function ClassesScreen() {
                     }}
                     activeOpacity={0.7}
                   >
-                    <Ionicons name="people" size={20} color="#3B82F6" />
+                    <Ionicons name="people" size={20} color={colors.brand} />
                     <View style={{ flex: 1, marginLeft: 12 }}>
                       <Text
                         style={{
                           fontSize: 15,
                           fontWeight: "600",
-                          color: "#1E40AF",
+                          color: colors.brandDark,
                         }}
                       >
                         Chi tiết học sinh
                       </Text>
                       <Text
-                        style={{ fontSize: 13, color: "#6B7280", marginTop: 2 }}
+                        style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}
                       >
                         {classSize(selectedClass) ?? 0}{" "}
                         học sinh trong lớp
@@ -1264,7 +1262,7 @@ export default function ClassesScreen() {
                     <Ionicons
                       name="chevron-forward"
                       size={20}
-                      color="#3B82F6"
+                      color={colors.brand}
                     />
                   </TouchableOpacity>
 
@@ -1274,7 +1272,7 @@ export default function ClassesScreen() {
                       <Ionicons
                         name="person-outline"
                         size={20}
-                        color="#3B82F6"
+                        color={colors.brand}
                       />
                       <Text style={styles.infoLabel}>Giáo viên</Text>
                       <Text style={styles.infoValue}>
@@ -1285,7 +1283,7 @@ export default function ClassesScreen() {
                       <Ionicons
                         name="business-outline"
                         size={20}
-                        color="#10B981"
+                        color={colors.green}
                       />
                       <Text style={styles.infoLabel}>Cơ sở</Text>
                       <Text style={styles.infoValue}>
@@ -1296,7 +1294,7 @@ export default function ClassesScreen() {
                       <Ionicons
                         name="people-outline"
                         size={20}
-                        color="#F59E0B"
+                        color={colors.amber}
                       />
                       <Text style={styles.infoLabel}>Sĩ số</Text>
                       <Text style={styles.infoValue}>
@@ -1393,10 +1391,10 @@ export default function ClassesScreen() {
                     onPress={handleSaveEdit}
                   >
                     <LinearGradient
-                      colors={["#3B82F6", "#2563EB"]}
+                      colors={[colors.brand, colors.brandDark]}
                       style={styles.saveButtonGradient}
                     >
-                      <Ionicons name="checkmark" size={20} color="#FFFFFF" />
+                      <Ionicons name="checkmark" size={20} color={colors.white} />
                       <Text style={styles.saveButtonText}>Lưu thay đổi</Text>
                     </LinearGradient>
                   </TouchableOpacity>
@@ -1415,10 +1413,10 @@ export default function ClassesScreen() {
           activeOpacity={0.8}
         >
           <LinearGradient
-            colors={["#3B82F6", "#2563EB"]}
+            colors={[colors.brand, colors.brandDark]}
             style={styles.fabGradient}
           >
-            <Ionicons name="add" size={28} color="#FFFFFF" />
+            <Ionicons name="add" size={28} color={colors.white} />
           </LinearGradient>
         </TouchableOpacity>
       )}
@@ -1443,7 +1441,7 @@ export default function ClassesScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Đóng"
               >
-                <Ionicons name="close" size={24} color="#1F2937" />
+                <Ionicons name="close" size={24} color={colors.ink} />
               </TouchableOpacity>
               <Text style={styles.modalTitle}>Tạo lớp học mới</Text>
               <View style={{ width: 40 }} />
@@ -1486,7 +1484,7 @@ export default function ClassesScreen() {
                         : "chevron-down"
                     }
                     size={20}
-                    color="#6B7280"
+                    color={colors.muted}
                   />
                 </TouchableOpacity>
                 {activeCreatePicker === "branch" && (
@@ -1529,7 +1527,7 @@ export default function ClassesScreen() {
                             <Ionicons
                               name="checkmark"
                               size={18}
-                              color="#3B82F6"
+                              color={colors.brand}
                             />
                           )}
                         </TouchableOpacity>
@@ -1569,7 +1567,7 @@ export default function ClassesScreen() {
                         : "chevron-down"
                     }
                     size={20}
-                    color="#6B7280"
+                    color={colors.muted}
                   />
                 </TouchableOpacity>
                 {activeCreatePicker === "subject" && (
@@ -1607,7 +1605,7 @@ export default function ClassesScreen() {
                           <Ionicons
                             name="checkmark"
                             size={18}
-                            color="#3B82F6"
+                            color={colors.brand}
                           />
                         )}
                       </TouchableOpacity>
@@ -1648,7 +1646,7 @@ export default function ClassesScreen() {
                         : "chevron-down"
                     }
                     size={20}
-                    color="#6B7280"
+                    color={colors.muted}
                   />
                 </TouchableOpacity>
                 {activeCreatePicker === "grade" && (
@@ -1686,7 +1684,7 @@ export default function ClassesScreen() {
                           <Ionicons
                             name="checkmark"
                             size={18}
-                            color="#3B82F6"
+                            color={colors.brand}
                           />
                         )}
                       </TouchableOpacity>
@@ -1743,7 +1741,7 @@ export default function ClassesScreen() {
                         : "chevron-down"
                     }
                     size={20}
-                    color="#6B7280"
+                    color={colors.muted}
                   />
                 </TouchableOpacity>
                 {activeCreatePicker === "teacher" && (
@@ -1791,7 +1789,7 @@ export default function ClassesScreen() {
                             <Ionicons
                               name="checkmark"
                               size={18}
-                              color="#3B82F6"
+                              color={colors.brand}
                             />
                           )}
                         </TouchableOpacity>
@@ -1825,7 +1823,7 @@ export default function ClassesScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Thêm mới"
                   >
-                    <Ionicons name="add-circle" size={24} color="#3B82F6" />
+                    <Ionicons name="add-circle" size={24} color={colors.brand} />
                   </TouchableOpacity>
                 </View>
                 {schedules.map((sch, index) => (
@@ -1892,7 +1890,7 @@ export default function ClassesScreen() {
                         <Ionicons
                           name="trash-outline"
                           size={20}
-                          color="#EF4444"
+                          color={colors.red}
                         />
                       </TouchableOpacity>
                     </View>
@@ -1921,7 +1919,7 @@ export default function ClassesScreen() {
                         )
                       : "Chọn ngày bắt đầu"}
                   </Text>
-                  <Ionicons name="calendar-outline" size={20} color="#6B7280" />
+                  <Ionicons name="calendar-outline" size={20} color={colors.muted} />
                 </TouchableOpacity>
               </View>
               {showStartDatePicker && (
@@ -1965,7 +1963,7 @@ export default function ClassesScreen() {
                         )
                       : "Chọn ngày kết thúc"}
                   </Text>
-                  <Ionicons name="calendar-outline" size={20} color="#6B7280" />
+                  <Ionicons name="calendar-outline" size={20} color={colors.muted} />
                 </TouchableOpacity>
               </View>
               {showEndDatePicker && (
@@ -2010,14 +2008,14 @@ export default function ClassesScreen() {
                 disabled={isCreating}
               >
                 <LinearGradient
-                  colors={["#10B981", "#059669"]}
+                  colors={[colors.brand, colors.brandDark]}
                   style={styles.saveButtonGradient}
                 >
                   {isCreating ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <ActivityIndicator size="small" color={colors.white} />
                   ) : (
                     <>
-                      <Ionicons name="add-circle" size={20} color="#FFFFFF" />
+                      <Ionicons name="add-circle" size={20} color={colors.white} />
                       <Text style={styles.saveButtonText}>Tạo lớp học</Text>
                     </>
                   )}
@@ -2036,55 +2034,56 @@ export default function ClassesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   filterContainer: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   filterScroll: {
     paddingHorizontal: 16,
   },
   filterTab: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 10,
     marginRight: 10,
     borderRadius: 20,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   filterTabActive: {
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
   },
   filterText: {
     fontSize: 14,
     fontWeight: "500",
-    color: "#6B7280",
+    color: colors.muted,
     marginRight: 8,
   },
   filterTextActive: {
-    color: "#3B82F6",
+    color: colors.brandDark,
     fontWeight: "600",
   },
   filterBadge: {
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.graySoft,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 10,
   },
   filterBadgeActive: {
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
   },
   filterBadgeText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#6B7280",
+    color: colors.muted,
   },
   filterBadgeTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   listContent: {
     padding: 16,
@@ -2092,7 +2091,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   classCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 20,
     padding: 18,
     marginBottom: 14,
@@ -2116,12 +2115,12 @@ const styles = StyleSheet.create({
   className: {
     fontSize: 17,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 3,
   },
   classSubject: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
   },
   statusBadge: {
     flexDirection: "row",
@@ -2131,10 +2130,10 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   activeBadge: {
-    backgroundColor: "#D1FAE5",
+    backgroundColor: colors.greenSoft,
   },
   inactiveBadge: {
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.graySoft,
   },
   statusDot: {
     width: 6,
@@ -2143,23 +2142,23 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   activeDot: {
-    backgroundColor: "#10B981",
+    backgroundColor: colors.green,
   },
   inactiveDot: {
-    backgroundColor: "#9CA3AF",
+    backgroundColor: colors.muted,
   },
   statusText: {
     fontSize: 12,
     fontWeight: "600",
   },
   activeText: {
-    color: "#059669",
+    color: colors.green,
   },
   inactiveText: {
-    color: "#6B7280",
+    color: colors.muted,
   },
   classDetails: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 14,
     padding: 14,
     marginBottom: 14,
@@ -2173,26 +2172,26 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 8,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 10,
   },
   detailText: {
     fontSize: 14,
-    color: "#4B5563",
+    color: colors.muted,
     flex: 1,
   },
   progressBarBg: {
     width: 60,
     height: 6,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.line,
     borderRadius: 3,
     overflow: "hidden",
   },
   progressBar: {
     height: "100%",
-    backgroundColor: "#10B981",
+    backgroundColor: colors.brand,
     borderRadius: 3,
   },
   classFooter: {
@@ -2200,7 +2199,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: colors.line,
   },
   actionButton: {
     flex: 1,
@@ -2213,12 +2212,12 @@ const styles = StyleSheet.create({
   actionDivider: {
     width: 1,
     height: 24,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.line,
   },
   actionText: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   emptyContainer: {
     flex: 1,
@@ -2227,6 +2226,7 @@ const styles = StyleSheet.create({
     paddingVertical: 48,
   },
   emptyIconBg: {
+    backgroundColor: colors.graySoft,
     width: 80,
     height: 80,
     borderRadius: 24,
@@ -2237,18 +2237,18 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 6,
   },
   emptyText: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     textAlign: "center",
   },
   // Modal Styles
   modalContainer: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   modalHeader: {
     flexDirection: "row",
@@ -2257,13 +2257,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   backButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -2271,14 +2271,14 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     justifyContent: "center",
     alignItems: "center",
   },
   modalTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   modalContent: {
     flex: 1,
@@ -2294,7 +2294,7 @@ const styles = StyleSheet.create({
   detailClassName: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
     textAlign: "center",
     marginBottom: 8,
   },
@@ -2333,22 +2333,22 @@ const styles = StyleSheet.create({
   },
   infoCard: {
     width: "48%",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
-    borderColor: "#F3F4F6",
+    borderColor: colors.line,
   },
   infoLabel: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 8,
     marginBottom: 4,
   },
   infoValue: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   scheduleSection: {
     marginBottom: 24,
@@ -2356,13 +2356,13 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 12,
   },
   scheduleItem: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     borderRadius: 12,
     padding: 12,
     marginBottom: 8,
@@ -2371,7 +2371,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
@@ -2379,7 +2379,7 @@ const styles = StyleSheet.create({
   scheduleDayText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   scheduleInfo: {
     flex: 1,
@@ -2387,7 +2387,7 @@ const styles = StyleSheet.create({
   scheduleDay: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 2,
   },
   scheduleTimeRow: {
@@ -2397,16 +2397,16 @@ const styles = StyleSheet.create({
   },
   scheduleTime: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   descriptionSection: {
     marginBottom: 24,
   },
   descriptionText: {
     fontSize: 14,
-    color: "#4B5563",
+    color: colors.muted,
     lineHeight: 22,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     padding: 16,
     borderRadius: 12,
   },
@@ -2420,18 +2420,18 @@ const styles = StyleSheet.create({
   formLabel: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 8,
   },
   formInput: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
-    color: "#1F2937",
+    color: colors.ink,
   },
   formTextarea: {
     height: 100,
@@ -2452,7 +2452,7 @@ const styles = StyleSheet.create({
   saveButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   // FAB
   fab: {
@@ -2467,7 +2467,7 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#3B82F6",
+    shadowColor: colors.brand,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
@@ -2478,30 +2478,30 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
   formPickerText: {
     fontSize: 16,
-    color: "#1F2937",
+    color: colors.ink,
   },
   formPickerPlaceholder: {
     fontSize: 16,
-    color: "#9CA3AF",
+    color: colors.muted,
   },
   formPickerActive: {
-    borderColor: "#3B82F6",
-    backgroundColor: "#F0F9FF",
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
   },
   inlineDropdown: {
     marginTop: 4,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "#3B82F6",
+    borderColor: colors.brand,
     borderRadius: 12,
     maxHeight: 220,
   },
@@ -2512,28 +2512,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   inlineDropdownItemActive: {
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
   },
   inlineDropdownText: {
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
   inlineDropdownTextActive: {
-    color: "#3B82F6",
+    color: colors.brandDark,
     fontWeight: "600",
   },
   inlineDropdownSubtext: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 2,
   },
   inlineDropdownEmpty: {
     padding: 16,
     textAlign: "center",
-    color: "#9CA3AF",
+    color: colors.muted,
     fontSize: 14,
   },
   formLabelRow: {
@@ -2546,7 +2546,7 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   scheduleFormItem: {
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 12,
     padding: 12,
     marginBottom: 12,
@@ -2562,7 +2562,7 @@ const styles = StyleSheet.create({
   },
   scheduleFormLabel: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 6,
   },
   dayPickerRow: {
@@ -2573,40 +2573,40 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 8,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
   dayPickerItemActive: {
-    backgroundColor: "#3B82F6",
-    borderColor: "#3B82F6",
+    backgroundColor: colors.brand,
+    borderColor: colors.brand,
   },
   dayPickerText: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#6B7280",
+    color: colors.muted,
   },
   dayPickerTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   timeInput: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    color: "#1F2937",
+    color: colors.ink,
     textAlign: "center",
   },
   removeScheduleBtn: {
     width: 40,
     height: 40,
     borderRadius: 8,
-    backgroundColor: "#FEE2E2",
+    backgroundColor: colors.redSoft,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -2617,7 +2617,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   pickerContainer: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: "60%",
@@ -2630,12 +2630,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   pickerTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   pickerItem: {
     flexDirection: "row",
@@ -2644,22 +2644,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   pickerItemActive: {
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
   },
   pickerItemText: {
     fontSize: 16,
-    color: "#1F2937",
+    color: colors.ink,
   },
   pickerItemTextActive: {
-    color: "#3B82F6",
+    color: colors.brandDark,
     fontWeight: "600",
   },
   pickerItemSubtext: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   emptyPicker: {
@@ -2668,6 +2668,6 @@ const styles = StyleSheet.create({
   },
   emptyPickerText: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
   },
 });

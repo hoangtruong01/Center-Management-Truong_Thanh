@@ -17,17 +17,17 @@ import SavedCopyNote from "@/components/SavedCopyNote";
 import { goBack } from "@/lib/navigation/go-back";
 import { useChildrenStore } from "@/lib/stores/children-store";
 import { formatDateVN } from "@/lib/format/date";
-import { decimalText } from "@/lib/format/numbers";
 import { gradeCategoryLabel, gradeCategoryOf } from "@/lib/grades/category";
-import { averageText, classAverages, loadStudentGrades, type StudentGrades } from "@/lib/grades/summary";
+import { averageText, classAverages, loadStudentGrades, scoreText, type StudentGrades } from "@/lib/grades/summary";
 import { gradeBand } from "@/lib/home/overview";
 import type { StudentGradeRecord } from "@/lib/services/grading.service";
+import { colors } from "@/lib/theme/colors";
 
 const BAND_COLORS: Record<string, string> = {
-  "Giỏi": "#10B981",
-  "Khá": "#3B82F6",
-  "Trung bình": "#F59E0B",
-  "Yếu": "#EF4444",
+  "Giỏi": colors.green,
+  "Khá": colors.brandDark,
+  "Trung bình": colors.amber,
+  "Yếu": colors.red,
 };
 
 export default function GradeDetailScreen() {
@@ -85,7 +85,7 @@ export default function GradeDetailScreen() {
     const row = data && classAverages(data).find((c) => c.classId === id);
     const average = !data ? undefined : row ? row.average : null;
     const band = gradeBand(average);
-    return { average, rank: band ?? "--", rankColor: band ? BAND_COLORS[band] : "#6B7280" };
+    return { average, rank: band ?? "--", rankColor: band ? BAND_COLORS[band] : colors.muted };
   }, [data, id]);
 
   // Group by Category
@@ -118,7 +118,7 @@ export default function GradeDetailScreen() {
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
         >
-          <Ionicons name="arrow-back" size={24} color="#1F2937" />
+          <Ionicons name="arrow-back" size={24} color={colors.ink} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{subjectName}</Text>
         <View style={{ width: 40 }} />
@@ -135,14 +135,14 @@ export default function GradeDetailScreen() {
         {loading && !refreshing ? (
           <ActivityIndicator
             size="large"
-            color="#3B82F6"
+            color={colors.brand}
             style={{ marginTop: 20 }}
           />
         ) : (
           <>
             {/* Summary Card */}
             <LinearGradient
-              colors={["#3B82F6", "#2563EB"]}
+              colors={[colors.brand, colors.brandDark]}
               style={styles.summaryCard}
             >
               <View style={styles.summaryRow}>
@@ -154,10 +154,8 @@ export default function GradeDetailScreen() {
                 </View>
                 <View style={styles.rankContainer}>
                   <Text style={styles.rankLabel}>Xếp loại</Text>
-                  <View
-                    style={[styles.rankBadge, { borderColor: stats.rankColor }]}
-                  >
-                    <Text style={styles.rankText}>{stats.rank}</Text>
+                  <View style={styles.rankBadge}>
+                    <Text style={[styles.rankText, { color: stats.rankColor }]}>{stats.rank}</Text>
                   </View>
                 </View>
               </View>
@@ -176,7 +174,7 @@ export default function GradeDetailScreen() {
                       <View style={styles.multiScore}>
                         {groupedScores[cat].map((g, i) => (
                           <Text key={i} style={styles.scoreTag}>
-                            {decimalText(g.score)}
+                            {scoreText(g)}
                           </Text>
                         ))}
                       </View>
@@ -188,7 +186,7 @@ export default function GradeDetailScreen() {
                 ))
               ) : (
                 <Text
-                  style={{ textAlign: "center", color: "#6B7280", padding: 10 }}
+                  style={{ textAlign: "center", color: colors.muted, padding: 10 }}
                 >
                   Chưa có điểm số
                 </Text>
@@ -218,7 +216,7 @@ export default function GradeDetailScreen() {
               ))
             ) : (
               <View style={styles.commentCard}>
-                <Text style={{ color: "#6B7280", textAlign: "center" }}>
+                <Text style={{ color: colors.muted, textAlign: "center" }}>
                   Chưa có nhận xét nào.
                 </Text>
               </View>
@@ -233,7 +231,7 @@ export default function GradeDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   header: {
     flexDirection: "row",
@@ -241,19 +239,19 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   backButton: {
     padding: 8,
     borderRadius: 8,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: "bold",
-    color: "#1F2937",
+    color: colors.ink,
   },
   content: {
     padding: 16,
@@ -262,7 +260,7 @@ const styles = StyleSheet.create({
     padding: 24,
     borderRadius: 20,
     marginBottom: 24,
-    shadowColor: "#3B82F6",
+    shadowColor: colors.brand,
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.25,
     shadowRadius: 16,
@@ -275,13 +273,13 @@ const styles = StyleSheet.create({
   },
   summaryLabel: {
     fontSize: 14,
-    color: "rgba(255, 255, 255, 0.9)",
+    color: colors.white,
     marginBottom: 4,
   },
   summaryValue: {
     fontSize: 42,
     fontWeight: "bold",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   summaryNoGrade: {
     fontSize: 22,
@@ -292,29 +290,28 @@ const styles = StyleSheet.create({
   },
   rankLabel: {
     fontSize: 13,
-    color: "rgba(255, 255, 255, 0.9)",
+    color: colors.white,
     marginBottom: 6,
   },
   rankBadge: {
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
+    backgroundColor: colors.white,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.4)",
+    borderColor: colors.white,
   },
   rankText: {
-    color: "#FFFFFF",
     fontWeight: "bold",
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: "bold",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 12,
   },
   detailCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 24,
@@ -332,13 +329,13 @@ const styles = StyleSheet.create({
   },
   scoreLabel: {
     fontSize: 15,
-    color: "#4B5563",
+    color: colors.muted,
     flex: 1,
   },
   scoreNum: {
     fontSize: 16,
     fontWeight: "bold",
-    color: "#1F2937",
+    color: colors.ink,
   },
   multiScore: {
     flexDirection: "row",
@@ -351,18 +348,18 @@ const styles = StyleSheet.create({
   scoreTag: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#1F2937",
-    backgroundColor: "#F3F4F6",
+    color: colors.ink,
+    backgroundColor: colors.page,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
   },
   divider: {
     height: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.line,
   },
   commentCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 20,
@@ -381,7 +378,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
@@ -389,20 +386,20 @@ const styles = StyleSheet.create({
   avatarText: {
     fontSize: 16,
     fontWeight: "bold",
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   commentTeacher: {
     fontSize: 15,
     fontWeight: "bold",
-    color: "#1F2937",
+    color: colors.ink,
   },
   commentDate: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
   },
   commentContent: {
     fontSize: 15,
-    color: "#4B5563",
+    color: colors.muted,
     lineHeight: 22,
   },
 });

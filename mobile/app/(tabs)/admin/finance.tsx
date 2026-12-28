@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
 import { formatDateVN } from "@/lib/format/date";
+import { compactMoney } from "@/lib/format/numbers";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useFinanceStore } from "@/lib/stores/finance-store";
@@ -32,15 +33,6 @@ const { width } = Dimensions.get("window");
 const getMonthName = (month: number): string => {
   const names = ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12"];
   return names[month - 1] || `T${month}`;
-};
-
-const formatCurrency = (amount: number): string => {
-  if (amount >= 1000000) {
-    return `${(amount / 1000000).toFixed(1)} Tr`;
-  } else if (amount >= 1000) {
-    return `${(amount / 1000).toFixed(0)}K`;
-  }
-  return amount.toLocaleString("vi-VN");
 };
 
 const formatFullCurrency = (amount: number): string => {
@@ -392,7 +384,7 @@ export default function FinanceScreen() {
             <Ionicons name="wallet" size={28} color="#FFFFFF" />
             <View style={styles.headerInfo}>
               <Text style={styles.headerValue}>
-                {financeDashboard ? formatCurrency(financeDashboard.summary.profit) : "---"}
+                {financeDashboard ? compactMoney(financeDashboard.summary.profit) : "---"}
               </Text>
               <Text style={styles.headerSubtitle}>
                 Lợi nhuận năm {selectedYear}
@@ -452,7 +444,7 @@ export default function FinanceScreen() {
                       <Ionicons name="trending-up" size={22} color="#FFFFFF" />
                       <DuoIcon name="cash" size={20} color="rgba(255,255,255,0.8)" />
                     </View>
-                    <Text style={styles.summaryValue}>{formatCurrency(financeDashboard.summary.totalRevenue)}</Text>
+                    <Text style={styles.summaryValue}>{compactMoney(financeDashboard.summary.totalRevenue)}</Text>
                     <Text style={styles.summaryLabel}>Tổng Thu</Text>
                     <Text style={styles.summarySubLabel}>
                       {financeDashboard.summary.totalRevenue > 0
@@ -476,7 +468,7 @@ export default function FinanceScreen() {
                         </TouchableOpacity>
                       )}
                     </View>
-                    <Text style={styles.summaryValue}>{formatCurrency(financeDashboard.summary.totalExpense)}</Text>
+                    <Text style={styles.summaryValue}>{compactMoney(financeDashboard.summary.totalExpense)}</Text>
                     <Text style={styles.summaryLabel}>Tổng Chi</Text>
                     <Text style={styles.summarySubLabel}>
                       {financeDashboard.summary.totalExpense > 0 ? "Chi phí vận hành" : "Chưa có chi phí"}
@@ -498,7 +490,7 @@ export default function FinanceScreen() {
                         color="rgba(255,255,255,0.8)"
                       />
                     </View>
-                    <Text style={styles.summaryValue}>{formatCurrency(financeDashboard.summary.profit)}</Text>
+                    <Text style={styles.summaryValue}>{compactMoney(financeDashboard.summary.profit)}</Text>
                     <Text style={styles.summaryLabel}>Lợi nhuận</Text>
                     <Text style={styles.summarySubLabel}>= Thu - Chi</Text>
                   </LinearGradient>
@@ -578,7 +570,7 @@ export default function FinanceScreen() {
                           </View>
                           <View style={styles.subjectValues}>
                             <Text style={styles.subjectPercent}>{percent.toFixed(0)}%</Text>
-                            <Text style={styles.subjectAmount}>{formatCurrency(item.amount)}</Text>
+                            <Text style={styles.subjectAmount}>{compactMoney(item.amount)}</Text>
                           </View>
                         </View>
                       );
@@ -652,7 +644,7 @@ export default function FinanceScreen() {
                       </View>
                       <View style={{ flex: 1.2, alignItems: "flex-end" }}>
                         <Text style={[styles.tableCell, { fontWeight: "700", color: item.snapshot.actualProfit >= item.snapshot.minProfitTarget ? "#059669" : "#DC2626" }]}>
-                          {formatCurrency(item.snapshot.actualProfit)}
+                          {compactMoney(item.snapshot.actualProfit)}
                         </Text>
                       </View>
                     </View>
@@ -683,15 +675,15 @@ export default function FinanceScreen() {
                       T{row.month}
                     </Text>
                     <Text style={[styles.tableCell, { flex: 1.2, textAlign: "right", color: "#3B82F6", fontWeight: "600" }]}>
-                      {formatCurrency(row.revenue)}
+                      {compactMoney(row.revenue)}
                     </Text>
                     <Text style={[styles.tableCell, { flex: 1.2, textAlign: "right", color: "#EF4444", fontWeight: "600" }]}>
-                      {formatCurrency(row.expense)}
+                      {compactMoney(row.expense)}
                     </Text>
                     <View style={{ flex: 1.2, alignItems: "flex-end" }}>
                       <View style={[styles.profitBadge, { backgroundColor: row.profit >= 0 ? "#D1FAE5" : "#FEE2E2" }]}>
                         <Text style={[styles.profitBadgeText, { color: row.profit >= 0 ? "#059669" : "#DC2626" }]}>
-                          {formatCurrency(row.profit)}
+                          {compactMoney(row.profit)}
                         </Text>
                       </View>
                     </View>

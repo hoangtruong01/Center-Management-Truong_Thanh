@@ -117,6 +117,15 @@ test("the forms send names: no code left outside the reading table", () => {
   assert.match(screen, /subject: createForm\.subject,/);
 });
 
+test("students by subject: 5 or fewer all named; more → 4 largest and one row Khác", () => {
+  const { studentsBySubject } = load("lib/constants/subjects.ts");
+  const cls = (subject, n) => ({ subject, studentIds: Array(n).fill("x") });
+  const text = (list) => studentsBySubject(list).map((r) => `${r.subject} ${r.count}`).join(", ");
+  assert.equal(text([cls("Toán", 2), cls("math", 3), cls("Vật lý", 1), cls("Hóa học", 4), cls("Địa lý", 6), cls("Khác", 1)]), "Địa lý 6, Toán 5, Hóa học 4, Vật lý 1, Khác 1");
+  assert.equal(text([cls("Toán", 5), cls("Vật lý", 1), cls("Hóa học", 4), cls("Địa lý", 6), cls("Khác", 9), cls(undefined, 2), cls("Lịch sử", 3)]), "Địa lý 6, Toán 5, Hóa học 4, Lịch sử 3, Khác 12");
+  assert.equal(text([]), "");
+});
+
 test("subjects that come with a session are read too", () => {
   const src = read("app/(tabs)/schedule.tsx");
   const own = src.match(/subject: getSubjectLabel\(/g) || [];

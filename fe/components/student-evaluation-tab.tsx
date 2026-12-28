@@ -28,6 +28,7 @@ import {
   CRITERIA_LABELS,
 } from "@/lib/services/feedback.service";
 import { logError } from "@/lib/log";
+import { decimal } from "@/lib/decimal";
 
 interface ActivePeriod {
   _id: string;
@@ -316,7 +317,7 @@ export default function StudentEvaluationTab({ userId }: { userId?: string }) {
                   <div className="flex items-center gap-2">
                     <Star className="w-5 h-5 fill-yellow-400 text-yellow-400" />
                     <span className="text-xl font-bold text-yellow-600">
-                      {calculateAverageRating()}
+                      {decimal(calculateAverageRating())}
                     </span>
                     <span className="text-gray-500">/ 5</span>
                   </div>

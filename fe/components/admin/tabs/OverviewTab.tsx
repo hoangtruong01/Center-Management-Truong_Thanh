@@ -15,6 +15,7 @@ import {
   Pie,
   Cell,
 } from "recharts";
+import { decimal } from "@/lib/decimal";
 
 interface OverviewTabProps {
   statsLoading: boolean;
@@ -73,7 +74,7 @@ function OverviewCharts({
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
                 <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#6b7280" }} />
-                <YAxis tick={{ fontSize: 11, fill: "#6b7280" }} />
+                <YAxis tick={{ fontSize: 11, fill: "#6b7280" }} tickFormatter={decimal} />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: "white",
@@ -81,7 +82,7 @@ function OverviewCharts({
                     borderRadius: "12px",
                     boxShadow: "0 10px 40px rgba(0,0,0,0.1)",
                   }}
-                  formatter={(value: number) => [`${value} triệu`, "Doanh thu"]}
+                  formatter={(value: number) => [`${decimal(value)} triệu`, "Doanh thu"]}
                 />
                 <Area
                   type="monotone"
@@ -157,7 +158,7 @@ function OverviewCharts({
             <div>
               <p className="text-sm text-gray-600">Điểm TB toàn trường</p>
               <p className="text-2xl font-bold text-blue-700">
-                {dashboardData?.averageScore || 0}
+                {decimal(dashboardData?.averageScore || 0)}
               </p>
             </div>
           </div>

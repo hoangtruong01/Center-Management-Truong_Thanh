@@ -28,6 +28,7 @@ import documentsApi, {
 } from "@/lib/api/documents";
 import { formatDateVN } from "@/lib/format/date";
 import { openPrivateFile } from "@/lib/assignments/files";
+import { colors, tones } from "@/lib/theme/colors";
 
 // Upload Modal Component
 function UploadModal({
@@ -136,7 +137,7 @@ function UploadModal({
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Tải lên tài liệu</Text>
             <TouchableOpacity onPress={handleClose} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close" size={24} color="#6B7280" />
+              <Ionicons name="close" size={24} color={colors.muted} />
             </TouchableOpacity>
           </View>
 
@@ -147,9 +148,9 @@ function UploadModal({
               <Ionicons
                 name={file ? "document-attach" : "cloud-upload-outline"}
                 size={24}
-                color={file ? "#10B981" : "#3B82F6"}
+                color={file ? colors.green : colors.brand}
               />
-              <Text style={[styles.fileButtonText, file && { color: "#10B981" }]}>
+              <Text style={[styles.fileButtonText, file && { color: colors.green }]}>
                 {file ? file.name : "Chọn file..."}
               </Text>
             </TouchableOpacity>
@@ -161,7 +162,7 @@ function UploadModal({
               placeholder="Nhập tiêu đề tài liệu"
               value={title}
               onChangeText={setTitle}
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
             />
 
             {/* Description */}
@@ -173,7 +174,7 @@ function UploadModal({
               onChangeText={setDescription}
               multiline
               numberOfLines={3}
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
             />
 
             {/* Visibility Toggle */}
@@ -189,7 +190,7 @@ function UploadModal({
                 <Ionicons
                   name="school-outline"
                   size={18}
-                  color={visibility === "class" ? "#FFFFFF" : "#6B7280"}
+                  color={visibility === "class" ? colors.white : colors.muted}
                 />
                 <Text
                   style={[
@@ -204,14 +205,13 @@ function UploadModal({
                 style={[
                   styles.visibilityOption,
                   visibility === "community" && styles.visibilityOptionActive,
-                  visibility === "community" && { backgroundColor: "#8B5CF6" },
                 ]}
                 onPress={() => setVisibility("community")}
               >
                 <Ionicons
                   name="globe-outline"
                   size={18}
-                  color={visibility === "community" ? "#FFFFFF" : "#6B7280"}
+                  color={visibility === "community" ? colors.white : colors.muted}
                 />
                 <Text
                   style={[
@@ -237,7 +237,7 @@ function UploadModal({
                       ? `Đã chọn ${selectedClasses.length} lớp`
                       : "Chọn lớp..."}
                   </Text>
-                  <Ionicons name="chevron-down" size={20} color="#6B7280" />
+                  <Ionicons name="chevron-down" size={20} color={colors.muted} />
                 </TouchableOpacity>
               </>
             )}
@@ -249,10 +249,10 @@ function UploadModal({
             disabled={isLoading}
           >
             {isLoading ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.white} />
             ) : (
               <>
-                <Ionicons name="cloud-upload" size={20} color="#FFFFFF" />
+                <Ionicons name="cloud-upload" size={20} color={colors.white} />
                 <Text style={styles.submitButtonText}>Tải lên</Text>
               </>
             )}
@@ -285,8 +285,8 @@ function UploadModal({
                         size={22}
                         color={
                           selectedClasses.includes(item._id)
-                            ? "#3B82F6"
-                            : "#9CA3AF"
+                            ? colors.brand
+                            : colors.muted
                         }
                       />
                     </TouchableOpacity>
@@ -455,21 +455,21 @@ function MaterialsContent() {
     return ext;
   };
 
-  const getFileColor = (type: string) => {
+  const getFileTone = (type: string) => {
     switch (type) {
       case "PDF":
-        return { bg: "#FEE2E2", text: "#DC2626" };
+        return tones.red;
       case "DOCX":
       case "DOC":
-        return { bg: "#DBEAFE", text: "#2563EB" };
+        return tones.brand;
       case "PPTX":
       case "PPT":
-        return { bg: "#FEF3C7", text: "#D97706" };
+        return tones.amber;
       case "XLSX":
       case "XLS":
-        return { bg: "#D1FAE5", text: "#059669" };
+        return tones.green;
       default:
-        return { bg: "#F3F4F6", text: "#6B7280" };
+        return tones.gray;
     }
   };
 
@@ -497,7 +497,7 @@ function MaterialsContent() {
           accessibilityRole="button"
           accessibilityLabel="Thêm mới"
         >
-          <Ionicons name="add" size={28} color="#FFFFFF" />
+          <Ionicons name="add" size={28} color={colors.white} />
         </TouchableOpacity>
       )}
 
@@ -511,7 +511,7 @@ function MaterialsContent() {
       >
         <View style={styles.header}>
           <View style={styles.headerIconBg}>
-            <Ionicons name="document-text" size={22} color="#3B82F6" />
+            <Ionicons name="document-text" size={22} color={colors.brand} />
           </View>
           <View style={styles.headerText}>
             <Text style={styles.title}>Tài liệu học tập</Text>
@@ -572,7 +572,6 @@ function MaterialsContent() {
               style={[
                 styles.filterTab,
                 filter === "community" && styles.filterTabActive,
-                filter === "community" && { backgroundColor: "#8B5CF6" },
               ]}
               onPress={() => setFilter("community")}
             >
@@ -593,12 +592,12 @@ function MaterialsContent() {
 
         {loading && !refreshing ? (
           <View style={styles.centerContainer}>
-            <ActivityIndicator size="large" color="#3B82F6" />
+            <ActivityIndicator size="large" color={colors.brand} />
             <Text style={styles.loadingText}>Đang tải tài liệu...</Text>
           </View>
         ) : error ? (
           <View style={styles.centerContainer}>
-            <Ionicons name="alert-circle" size={48} color="#EF4444" />
+            <Ionicons name="alert-circle" size={48} color={colors.red} />
             <Text style={styles.errorText}>{error}</Text>
             <TouchableOpacity
               style={styles.retryButton}
@@ -609,7 +608,7 @@ function MaterialsContent() {
           </View>
         ) : filteredDocuments.length === 0 ? (
           <View style={styles.centerContainer}>
-            <Ionicons name="folder-open-outline" size={64} color="#9CA3AF" />
+            <Ionicons name="folder-open-outline" size={64} color={colors.muted} />
             <Text style={styles.emptyText}>
               {filter === "all"
                 ? isTeacher
@@ -623,7 +622,7 @@ function MaterialsContent() {
             const fileType = getFileType(
               doc.originalFileName || doc.fileUrl
             );
-            const colors = getFileColor(fileType);
+            const tone = getFileTone(fileType);
 
             return (
               <View key={doc._id} style={styles.documentCard}>
@@ -633,9 +632,9 @@ function MaterialsContent() {
                   onPress={() => handleDownload(doc)}
                 >
                   <View
-                    style={[styles.documentIcon, { backgroundColor: colors.bg }]}
+                    style={[styles.documentIcon, { backgroundColor: tone.soft }]}
                   >
-                    <Text style={[styles.documentIconText, { color: colors.text }]}>
+                    <Text style={[styles.documentIconText, { color: tone.color }]}>
                       {fileType}
                     </Text>
                   </View>
@@ -669,9 +668,9 @@ function MaterialsContent() {
                     accessibilityState={{ busy: openingId === doc._id }}
                   >
                     {openingId === doc._id ? (
-                      <ActivityIndicator size="small" color="#3B82F6" />
+                      <ActivityIndicator size="small" color={colors.brand} />
                     ) : (
-                      <Ionicons name="download-outline" size={20} color="#3B82F6" />
+                      <Ionicons name="download-outline" size={20} color={colors.brand} />
                     )}
                   </TouchableOpacity>
                   {isTeacher && (
@@ -681,7 +680,7 @@ function MaterialsContent() {
                       accessibilityRole="button"
                       accessibilityLabel="Xóa"
                     >
-                      <Ionicons name="trash-outline" size={20} color="#EF4444" />
+                      <Ionicons name="trash-outline" size={20} color={colors.red} />
                     </TouchableOpacity>
                   )}
                 </View>
@@ -708,7 +707,7 @@ function MaterialsContent() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   scroll: {
     flex: 1,
@@ -721,7 +720,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     marginBottom: 20,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     shadowColor: "#000",
@@ -734,7 +733,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: "#EEF2FF",
+    backgroundColor: colors.brandSoft,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
@@ -745,12 +744,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 4,
   },
   subtitle: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   centerContainer: {
     flex: 1,
@@ -761,36 +760,36 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 12,
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
   },
   errorText: {
     marginTop: 12,
     fontSize: 14,
-    color: "#EF4444",
+    color: colors.red,
     textAlign: "center",
   },
   retryButton: {
     marginTop: 16,
     paddingHorizontal: 24,
     paddingVertical: 10,
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     borderRadius: 8,
   },
   retryButtonText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 14,
     fontWeight: "600",
   },
   emptyText: {
     marginTop: 12,
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
     textAlign: "center",
   },
   documentCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
@@ -819,31 +818,31 @@ const styles = StyleSheet.create({
   documentName: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 4,
   },
   documentMeta: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 2,
   },
   documentClass: {
     fontSize: 12,
-    color: "#3B82F6",
+    color: colors.brandDark,
     fontWeight: "500",
   },
   communityBadge: {
     fontSize: 11,
-    color: "#8B5CF6",
+    color: colors.violet,
     marginTop: 2,
   },
   downloadButton: {
     padding: 8,
     borderRadius: 8,
-    backgroundColor: "#EEF2FF",
+    backgroundColor: colors.brandSoft,
   },
   filterContainer: {
-    maxHeight: 50,
+    maxHeight: 54,
     marginBottom: 12,
   },
   filterContent: {
@@ -851,25 +850,27 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   filterTab: {
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 16,
     paddingVertical: 8,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 20,
     marginRight: 8,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
   filterTabActive: {
-    backgroundColor: "#3B82F6",
-    borderColor: "#3B82F6",
+    backgroundColor: colors.brand,
+    borderColor: colors.brand,
   },
   filterTabText: {
     fontSize: 13,
     fontWeight: "500",
-    color: "#4B5563",
+    color: colors.muted,
   },
   filterTabTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontWeight: "600",
   },
 
@@ -881,11 +882,11 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     justifyContent: "center",
     alignItems: "center",
     zIndex: 100,
-    shadowColor: "#3B82F6",
+    shadowColor: colors.brand,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
@@ -905,7 +906,7 @@ const styles = StyleSheet.create({
   deleteButton: {
     padding: 8,
     borderRadius: 8,
-    backgroundColor: "#FEE2E2",
+    backgroundColor: colors.redSoft,
   },
 
   // Modal styles
@@ -915,7 +916,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   modalContainer: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     maxHeight: "90%",
@@ -927,12 +928,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   modalForm: {
     padding: 16,
@@ -941,18 +942,18 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: "500",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 6,
     marginTop: 12,
   },
   input: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 8,
     padding: 12,
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
   textArea: {
     height: 80,
@@ -962,16 +963,16 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 8,
     padding: 16,
     borderStyle: "dashed",
   },
   fileButtonText: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     flex: 1,
   },
   visibilityToggle: {
@@ -986,48 +987,48 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 12,
     borderRadius: 8,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
   visibilityOptionActive: {
-    backgroundColor: "#3B82F6",
-    borderColor: "#3B82F6",
+    backgroundColor: colors.brand,
+    borderColor: colors.brand,
   },
   visibilityText: {
     fontSize: 14,
     fontWeight: "500",
-    color: "#6B7280",
+    color: colors.muted,
   },
   visibilityTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   classPickerButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 8,
     padding: 12,
   },
   classPickerText: {
     fontSize: 15,
-    color: "#6B7280",
+    color: colors.muted,
   },
   submitButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     margin: 16,
     padding: 16,
     borderRadius: 12,
   },
   submitButtonText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 16,
     fontWeight: "600",
   },
@@ -1038,7 +1039,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   pickerList: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     maxHeight: 350,
     padding: 8,
@@ -1046,10 +1047,10 @@ const styles = StyleSheet.create({
   pickerTitle: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     padding: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   pickerItem: {
     flexDirection: "row",
@@ -1057,23 +1058,23 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     padding: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   pickerItemText: {
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
   pickerDone: {
     padding: 14,
     alignItems: "center",
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: colors.line,
     marginTop: 8,
   },
   pickerDoneText: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
 });
 

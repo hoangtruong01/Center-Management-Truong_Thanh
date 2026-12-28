@@ -37,11 +37,18 @@ import { profileErrorMessage, saveMyProfile } from "@/lib/profile";
 import {
   studentGradingService,
   StudentGradeRecord,
-  StudentRankInfo,
 } from "@/lib/services/student-grading.service";
 import { GRADE_CATEGORY_LABELS } from "@/lib/services/teacher-grading.service";
 import StudentOverview from "@/components/overview/student-overview";
-import { average10 } from "@/lib/overview/text";
+import { decimal } from "@/lib/decimal";
+import {
+  averageBefore,
+  averageText,
+  bestRanking,
+  classAverageText,
+  classSummary,
+  type GradeSummary,
+} from "@/lib/grades/grade-summary";
 import {
   WEEKDAY_LABELS,
   addDays,
@@ -106,18 +113,15 @@ const tabIcons: Record<RankingCategory, string> = {
 
 function GradeDetailModal({
   subject,
+  average,
   grades,
   onClose,
 }: {
   subject: string;
+  average: string;
   grades: StudentGradeRecord[];
   onClose: () => void;
 }) {
-  // Calculate average
-  const total = grades.reduce((acc, g) => acc + g.score, 0);
-  const max = grades.reduce((acc, g) => acc + g.maxScore, 0);
-  const average = max > 0 ? ((total / max) * 10).toFixed(1) : "—";
-
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-3">
       <Card className="w-full max-w-3xl p-6 max-h-[90vh] overflow-y-auto bg-white">
@@ -167,7 +171,7 @@ function GradeDetailModal({
                 </div>
                 <div className="text-right">
                   <p className="text-lg font-semibold text-blue-700">
-                    {g.score}/{g.maxScore}
+                    {g.score.toLocaleString("vi-VN")}/{g.maxScore.toLocaleString("vi-VN")}
                   </p>
                 </div>
               </div>
@@ -578,7 +582,7 @@ export default function StudentDashboard({
   } | null>(null);
   const [selectedGrade, setSelectedGrade] = useState<{
     subject: string;
-    score: number;
+    classId?: string;
   } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showDocumentsModal, setShowDocumentsModal] = useState(false);
@@ -658,90 +662,54 @@ export default function StudentDashboard({
   // REAL GRADING DATA INTEGRATION (Moved here to access authUser)
   const [studentGrades, setStudentGrades] = useState<StudentGradeRecord[]>([]);
 
-  // State cho xếp hạng theo từng lớp
-  const [classRankings, setClassRankings] = useState<
-    Record<string, StudentRankInfo>
-  >({});
+  // Điểm trung bình và hạng do server tính; null khi chưa tải được
+  const [gradeSummary, setGradeSummary] = useState<GradeSummary | null>(null);
 
   useEffect(() => {
-    const fetchGrades = async () => {
-      try {
-        const userId = authUser?._id || user.id;
-        if (userId) {
-          const data = await studentGradingService.getMyGrades(userId);
-          setStudentGrades(data);
-
-          // Lấy xếp hạng cho từng lớp học sinh đang học
-          const classIds = [
-            ...new Set(data.map((g) => g.classId?._id).filter(Boolean)),
-          ];
-          const rankings: Record<string, StudentRankInfo> = {};
-
-          for (const classId of classIds) {
-            try {
-              const rankInfo =
-                await studentGradingService.getStudentRankInClass(
-                  userId,
-                  classId as string,
-                );
-              rankings[classId as string] = rankInfo;
-            } catch (err) {
-              logError(`Failed to fetch rank for class ${classId}`, err);
-            }
-          }
-          setClassRankings(rankings);
-        }
-      } catch (err) {
-        logError("Failed to fetch student grades", err);
-      }
-    };
-    fetchGrades();
+    const userId = authUser?._id || user.id;
+    if (!userId) return;
+    studentGradingService
+      .getMyGrades(userId)
+      .then(setStudentGrades)
+      .catch((err: unknown) => logError("Failed to fetch student grades", err));
+    studentGradingService
+      .getSummary(userId)
+      .then(setGradeSummary)
+      .catch((err: unknown) => logError("Failed to fetch grade summary", err));
   }, [authUser, user.id]);
 
-  // Process grades into subjects for display
+  // Gộp điểm theo lớp để hiển thị
   const processedSubjects = useMemo(() => {
-    if (!studentGrades.length) return [];
-
-    // Group by Class Name
-    const groups: Record<string, StudentGradeRecord[]> = {};
+    const groups = new Map<string | undefined, StudentGradeRecord[]>();
     studentGrades.forEach((g) => {
-      const key = g.classId?.name || "Lớp học";
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(g);
+      const key = g.classId?._id;
+      groups.set(key, [...(groups.get(key) ?? []), g]);
     });
 
-    return Object.keys(groups).map((subject) => {
-      const list = groups[subject];
-      let totalScore = 0;
-      let totalMax = 0;
-      list.forEach((g) => {
-        totalScore += g.score;
-        totalMax += g.maxScore;
-      });
-
-      let avg = 0;
-      if (totalMax > 0) {
-        avg = (totalScore / totalMax) * 10;
-      }
-
-      const scoreVal = parseFloat(avg.toFixed(1));
+    return [...groups].map(([classId, list]) => {
+      const score = classSummary(gradeSummary, classId)?.average10 ?? null;
       const status =
-        scoreVal >= 8
-          ? "Tốt"
-          : scoreVal >= 6.5
-            ? "Khá"
-            : scoreVal >= 5
-              ? "Trung bình"
-              : "Yếu";
+        score === null
+          ? null
+          : score >= 8
+            ? "Tốt"
+            : score >= 6.5
+              ? "Khá"
+              : score >= 5
+                ? "Trung bình"
+                : "Yếu";
 
       return {
-        subject,
-        score: scoreVal,
+        classId,
+        subject: list[0].classId?.name || "Lớp học",
+        /** Độ dài thanh điểm, thang 10. */
+        score: score ?? 0,
+        scoreText: score === null ? "—" : decimal(score),
         status,
         detail: `${list.length} đầu điểm`,
       };
     });
-  }, [studentGrades]);
+  }, [studentGrades, gradeSummary]);
 
   // Tính progressData từ studentGrades - biểu đồ điểm theo các bài kiểm tra, nhóm theo môn
   const progressData = useMemo(() => {
@@ -773,44 +741,8 @@ export default function StudentDashboard({
     });
   }, [studentGrades]);
 
-  // Tính điểm trung bình hiện tại (tuần này / tổng)
-  const averageScore = useMemo(() => {
-    if (!studentGrades.length) return 0;
-
-    let totalScore = 0;
-    let totalMax = 0;
-    studentGrades.forEach((g) => {
-      totalScore += g.score;
-      totalMax += g.maxScore;
-    });
-
-    if (totalMax === 0) return 0;
-    return parseFloat(((totalScore / totalMax) * 10).toFixed(1));
-  }, [studentGrades]);
-
-  // Tính điểm tuần trước để so sánh
-  const lastWeekAverage = useMemo(() => {
-    if (!studentGrades.length) return 0;
-
-    const oneWeekAgo = new Date();
-    oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-
-    const lastWeekGrades = studentGrades.filter(
-      (g) => new Date(g.gradedAt) < oneWeekAgo,
-    );
-
-    if (!lastWeekGrades.length) return 0;
-
-    let totalScore = 0;
-    let totalMax = 0;
-    lastWeekGrades.forEach((g) => {
-      totalScore += g.score;
-      totalMax += g.maxScore;
-    });
-
-    if (totalMax === 0) return 0;
-    return parseFloat(((totalScore / totalMax) * 10).toFixed(1));
-  }, [studentGrades]);
+  const averageScore = gradeSummary?.average10 ?? null;
+  const lastWeekAverage = averageBefore(studentGrades, 7);
 
   // Tạo data cho biểu đồ theo từng môn
   const progressBySubject = useMemo(() => {
@@ -839,13 +771,13 @@ export default function StudentDashboard({
       );
 
       // Lấy thông tin xếp hạng của lớp này
-      const rankInfo = classRankings[group.classId];
+      const rankInfo = classSummary(gradeSummary, group.classId);
 
       return {
         name: group.name,
         classId: group.classId,
         rank: rankInfo?.rank || null,
-        totalStudents: rankInfo?.totalStudents || 0,
+        totalStudents: rankInfo?.classSize || 0,
         data: sortedGrades.map((g, i) => ({
           label: g.gradingSheetId?.title || `Bài ${i + 1}`,
           score:
@@ -856,33 +788,11 @@ export default function StudentDashboard({
         })),
       };
     });
-  }, [studentGrades, classRankings]);
+  }, [studentGrades, gradeSummary]);
 
-  // Tính tổng xếp hạng (trung bình các lớp)
-  const overallRanking = useMemo(() => {
-    const ranks = Object.values(classRankings).filter((r) => r.rank !== null);
-    if (ranks.length === 0) return null;
-
-    // Tìm ranking tốt nhất (số thứ tự thấp nhất)
-    const bestRank = Math.min(...ranks.map((r) => r.rank!));
-    const totalStudentsOfBestRank =
-      ranks.find((r) => r.rank === bestRank)?.totalStudents || 0;
-
-    return {
-      bestRank,
-      totalStudents: totalStudentsOfBestRank,
-      classCount: ranks.length,
-    };
-  }, [classRankings]);
+  const overallRanking = bestRanking(gradeSummary);
 
   const grades = processedSubjects;
-  /** Trung bình điểm các lớp (thang 10, 1 chữ số thập phân); chưa có điểm thì null. */
-  const gradesAverage = useMemo(() => {
-    if (processedSubjects.length === 0) return null;
-    const sum = processedSubjects.reduce((acc, s) => acc + s.score, 0);
-    return Math.round((sum / processedSubjects.length) * 10) / 10;
-  }, [processedSubjects]);
-
   useEffect(() => {
     const fetchFullUserDetails = async () => {
       try {
@@ -1122,7 +1032,7 @@ export default function StudentDashboard({
                 sessions: dashboardData?.scheduleSessions,
                 records: attendanceRecords,
               }}
-              averageScore={average10(studentGrades)}
+              averageScore={averageText(gradeSummary)}
               attendanceRate={dashboardData?.attendanceStats.rate}
             />
           </>
@@ -1259,14 +1169,14 @@ export default function StudentDashboard({
             },
             {
               title: "Điểm cao",
-              desc: "Điểm TB ≥ 8.0",
-              earned: averageScore >= 8,
+              desc: "Điểm TB ≥ 8",
+              earned: averageScore !== null && averageScore >= 8,
               icon: "🎯",
               howTo:
-                "Đạt điểm trung bình từ 8.0 trở lên trên tất cả các bài kiểm tra và bài tập được chấm điểm.",
-              progress: `Điểm TB hiện tại: ${averageScore > 0 ? averageScore : "Chưa có"}`,
+                "Đạt điểm trung bình từ 8 trở lên trên tất cả các bài kiểm tra và bài tập được chấm điểm.",
+              progress: `Điểm TB hiện tại: ${averageText(gradeSummary)}`,
               progressPercent:
-                averageScore > 0
+                averageScore !== null
                   ? Math.min((averageScore / 8) * 100, 100)
                   : 0,
             },
@@ -1716,7 +1626,7 @@ export default function StudentDashboard({
                         boxShadow: "0 4px 20px rgba(0,0,0,0.1)",
                       }}
                       formatter={(value: number) => [
-                        `${value} điểm`,
+                        `${decimal(value)} điểm`,
                         "Điểm",
                       ]}
                       labelFormatter={(label, payload) => {
@@ -1756,14 +1666,14 @@ export default function StudentDashboard({
                   Điểm trung bình
                 </p>
                 <p className="text-2xl font-bold text-blue-700">
-                  {averageScore > 0 ? averageScore : "—"}
+                  {averageText(gradeSummary)}
                 </p>
-                {averageScore > 0 && lastWeekAverage > 0 && (
+                {averageScore !== null && lastWeekAverage !== null && (
                   <p
                     className={`text-xs mt-1 ${averageScore >= lastWeekAverage ? "text-green-600" : "text-red-600"}`}
                   >
                     {averageScore >= lastWeekAverage ? "↑" : "↓"}{" "}
-                    {Math.abs(averageScore - lastWeekAverage).toFixed(1)} so
+                    {decimal(Math.abs(averageScore - lastWeekAverage))} so
                     với trước
                   </p>
                 )}
@@ -1841,7 +1751,7 @@ export default function StudentDashboard({
                         }`}
                         title={`${item.label} - ${item.date}`}
                       >
-                        <span className="font-bold">{item.score}</span>
+                        <span className="font-bold">{decimal(item.score)}</span>
                         <span className="text-xs ml-1">
                           {item.label.length > 10
                             ? item.label.substring(0, 10) + "..."
@@ -1862,13 +1772,13 @@ export default function StudentDashboard({
           <div>
             <p className="text-xs text-gray-500">Điểm trung bình</p>
             <p className="text-2xl font-bold text-blue-600">
-              {gradesAverage !== null ? gradesAverage.toFixed(1) : "—"}
+              {averageText(gradeSummary)}
             </p>
           </div>
           <div className="space-y-3">
             {grades.map((g) => (
               <div
-                key={g.subject}
+                key={g.classId ?? g.subject}
                 className="flex items-center gap-4 rounded-2xl border-2 border-gray-100 px-5 py-4 hover:border-blue-200 hover:shadow-md transition-all duration-300 bg-linear-to-r from-white to-gray-50"
               >
                 <div className="w-12 h-12 rounded-xl bg-linear-to-br from-blue-500 to-indigo-500 flex items-center justify-center text-white text-xl font-bold shadow-md">
@@ -1877,33 +1787,35 @@ export default function StudentDashboard({
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
                     <p className="font-bold text-gray-900">{g.subject}</p>
-                    <span
-                      className={`text-xs px-2 py-0.5 rounded-full ${
-                        g.status === "Tốt"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-amber-100 text-amber-700"
-                      }`}
-                    >
-                      {g.status}
-                    </span>
+                    {g.status && (
+                      <span
+                        className={`text-xs px-2 py-0.5 rounded-full ${
+                          g.status === "Tốt"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-amber-100 text-amber-700"
+                        }`}
+                      >
+                        {g.status}
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-gray-500 mt-0.5">{g.detail}</p>
                   <div className="mt-2 h-2.5 bg-gray-100 rounded-full overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${
-                        g.score >= 80
+                        g.score >= 8
                           ? "bg-linear-to-r from-emerald-400 to-green-500"
-                          : g.score >= 70
+                          : g.score >= 7
                             ? "bg-linear-to-r from-blue-400 to-blue-500"
                             : "bg-linear-to-r from-amber-400 to-orange-500"
                       }`}
-                      style={{ width: `${g.score}%` }}
+                      style={{ width: `${g.score * 10}%` }}
                     />
                   </div>
                 </div>
                 <div className="text-center">
                   <p className="text-3xl font-bold bg-linear-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-                    {g.score}
+                    {g.scoreText}
                   </p>
                   <p className="text-xs text-gray-500">điểm</p>
                 </div>
@@ -1911,7 +1823,7 @@ export default function StudentDashboard({
                   variant="outline"
                   className="border-blue-200 text-blue-600 hover:bg-blue-50 rounded-xl"
                   onClick={() =>
-                    setSelectedGrade({ subject: g.subject, score: g.score })
+                    setSelectedGrade({ subject: g.subject, classId: g.classId })
                   }
                 >
                   Chi tiết →
@@ -1996,7 +1908,7 @@ export default function StudentDashboard({
                     </div>
                     <div className="text-right">
                       <p className="text-lg font-bold text-blue-700">
-                        {row.averageScore.toFixed(1)}
+                        {decimal(row.averageScore)}
                       </p>
                       <p className="text-xs text-gray-600">Điểm TB</p>
                     </div>
@@ -2472,8 +2384,9 @@ export default function StudentDashboard({
       {selectedGrade && (
         <GradeDetailModal
           subject={selectedGrade.subject}
+          average={classAverageText(gradeSummary, selectedGrade.classId)}
           grades={studentGrades.filter(
-            (g) => (g.classId?.name || "Lớp học") === selectedGrade.subject,
+            (g) => g.classId?._id === selectedGrade.classId,
           )}
           onClose={() => setSelectedGrade(null)}
         />

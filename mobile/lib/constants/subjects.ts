@@ -58,6 +58,24 @@ const OTHER: SubjectStyle = { color: "#454E62", soft: "#E9EDF4", icon: "book-ope
 export const getSubjectStyle = (value: string): SubjectStyle =>
   STYLES[getSubjectLabel(value)] ?? OTHER;
 
+const MAX_SUBJECT_ROWS = 5;
+
+/**
+ * Rows of the "students by subject" chart, the same rule as the server's chart
+ * (BE admin-stats): up to 5 subjects are all named; with more, the 4 largest
+ * keep their name and the rest (and "Khác" itself) make one row "Khác".
+ * A student in two classes counts twice: these are enrolments.
+ */
+export function studentsBySubject(classes: { subject?: string; studentIds?: unknown[] }[]) {
+  const rows = mergeSubjects(
+    classes.map((c) => ({ subject: c.subject || "Khác", amount: c.studentIds?.length ?? 0 })),
+  ).map(({ subject, amount }) => ({ subject, count: amount }));
+  if (rows.length <= MAX_SUBJECT_ROWS) return rows;
+  const top = rows.filter((r) => r.subject !== "Khác").slice(0, MAX_SUBJECT_ROWS - 1);
+  const rest = rows.filter((r) => !top.includes(r)).reduce((sum, r) => sum + r.count, 0);
+  return [...top, { subject: "Khác", count: rest }];
+}
+
 /** Money by subject, with an old code and its name in one row; largest first. */
 export function mergeSubjects(rows: { subject: string; amount: number }[]) {
   const amounts = new Map<string, number>();

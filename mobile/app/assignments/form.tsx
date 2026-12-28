@@ -50,6 +50,7 @@ import {
   Segmented,
   styles as ui,
 } from "@/components/assignments/ui";
+import { colors } from "@/lib/theme/colors";
 
 type LoadState = "loading" | "ready" | "error";
 
@@ -323,7 +324,7 @@ export default function AssignmentFormScreen() {
               value={draft.title}
               onChangeText={(t) => update({ title: t })}
               placeholder="VD: Bài tập chương 3"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
               maxLength={TITLE_MAX}
               style={[local.input, errors.title && local.inputError]}
               accessibilityLabel="Tiêu đề"
@@ -335,7 +336,7 @@ export default function AssignmentFormScreen() {
               value={draft.description}
               onChangeText={(t) => update({ description: t })}
               placeholder="Yêu cầu, trang sách, cách nộp…"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
               maxLength={DESCRIPTION_MAX}
               multiline
               textAlignVertical="top"
@@ -408,7 +409,7 @@ export default function AssignmentFormScreen() {
 
           {!editing && (
             <View style={local.info}>
-              <Ionicons name="information-circle-outline" size={18} color="#1D4ED8" />
+              <Ionicons name="information-circle-outline" size={18} color={colors.brandDark} />
               <Text style={local.infoText}>
                 Học sinh và phụ huynh của lớp sẽ nhận thông báo ngay khi giao.
               </Text>
@@ -429,7 +430,7 @@ export default function AssignmentFormScreen() {
             accessibilityState={{ disabled: !canSave, busy: submitting }}
           >
             {submitting ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.white} />
             ) : (
               <Text style={local.submitText}>{saveLabel}</Text>
             )}
@@ -490,7 +491,7 @@ function Field({
     <View style={local.field}>
       <Text style={local.label}>
         {label}
-        {required ? <Text style={{ color: "#DC2626" }}> *</Text> : null}
+        {required ? <Text style={{ color: colors.red }}> *</Text> : null}
       </Text>
       {children}
       {error ? <Text style={local.error}>{error}</Text> : null}
@@ -502,13 +503,13 @@ const local = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   body: { padding: 16, gap: 16, paddingBottom: 40 },
   field: { gap: 6 },
-  label: { fontSize: 14, fontWeight: "600", color: "#374151" },
+  label: { fontSize: 14, fontWeight: "600", color: colors.ink },
   input: {
     minHeight: 48,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.line,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
@@ -516,34 +517,34 @@ const local = StyleSheet.create({
   },
   inputRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   inputText: { flex: 1, fontSize: 15, color: COLORS.text },
-  inputLocked: { backgroundColor: "#F3F4F6" },
-  inputError: { borderColor: "#DC2626" },
-  placeholder: { color: "#9CA3AF" },
+  inputLocked: { backgroundColor: colors.page },
+  inputError: { borderColor: colors.red },
+  placeholder: { color: colors.muted },
   scoreInput: { minHeight: 46, paddingVertical: 0 },
   textarea: { minHeight: 110 },
-  skeleton: { backgroundColor: "#E5E7EB", borderColor: "#E5E7EB" },
+  skeleton: { backgroundColor: colors.line, borderColor: colors.line },
   row: { flexDirection: "row", gap: 8 },
   hint: { fontSize: 12, color: COLORS.muted },
-  error: { fontSize: 13, color: "#DC2626" },
+  error: { fontSize: 13, color: colors.red },
   info: {
     flexDirection: "row",
     gap: 8,
-    backgroundColor: "#DBEAFE",
+    backgroundColor: colors.brandSoft,
     borderRadius: 12,
     padding: 12,
     alignItems: "flex-start",
   },
-  infoText: { flex: 1, fontSize: 13, color: "#1E3A8A", lineHeight: 18 },
+  infoText: { flex: 1, fontSize: 13, color: colors.brandDark, lineHeight: 18 },
   banner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: "#FEE2E2",
+    backgroundColor: colors.redSoft,
     borderRadius: 12,
     padding: 12,
   },
-  bannerText: { flex: 1, fontSize: 13, color: "#991B1B" },
-  bannerAction: { fontSize: 13, fontWeight: "700", color: "#991B1B" },
+  bannerText: { flex: 1, fontSize: 13, color: colors.red },
+  bannerAction: { fontSize: 13, fontWeight: "700", color: colors.red },
   submit: {
     minHeight: 52,
     borderRadius: 12,
@@ -551,12 +552,12 @@ const local = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  submitText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+  submitText: { color: colors.white, fontSize: 16, fontWeight: "700" },
   pickerDone: { alignSelf: "flex-end", padding: 10 },
   pickerDoneText: { color: COLORS.primary, fontWeight: "700", fontSize: 15 },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "flex-end" },
   sheet: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 16,

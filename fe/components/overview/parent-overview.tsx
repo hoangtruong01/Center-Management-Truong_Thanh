@@ -14,7 +14,7 @@ import UpcomingLessons from "@/components/overview/upcoming-lessons";
 import { formatAttendanceRate } from "@/lib/attendance-rate";
 import { pathOf } from "@/lib/navigation";
 import { upcomingLessons } from "@/lib/overview/lessons";
-import { joinText, money, scoreText } from "@/lib/overview/text";
+import { joinText, money } from "@/lib/overview/text";
 import { isOverdue, paymentUrl, totalOf, unpaidFees } from "@/lib/payments/fees";
 import type { ParentDashboardData } from "@/lib/stores/parent-dashboard-store";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
@@ -27,8 +27,8 @@ export default function ParentOverview({
   averageScore,
 }: {
   data: ParentDashboardData;
-  /** Thang 10; null khi chưa có điểm. */
-  averageScore: number | null;
+  /** Chữ để hiện: "8,3", "Chưa có điểm" hoặc "—". */
+  averageScore: string;
 }) {
   const { childrenRequests, isLoading, error, fetchChildrenRequests } = usePaymentRequestsStore();
   const child = data.child;
@@ -51,7 +51,7 @@ export default function ParentOverview({
         stats={[
           { label: "Con đang học", value: `${data.classes.length} lớp` },
           { label: "Chuyên cần", value: formatAttendanceRate(data.attendanceStats.rate) },
-          { label: "Điểm trung bình", value: scoreText(averageScore) },
+          { label: "Điểm trung bình", value: averageScore },
           { label: "Cần thanh toán", value: feesReady ? money(totalOf(unpaid)) : "—" },
         ]}
       />

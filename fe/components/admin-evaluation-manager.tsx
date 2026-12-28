@@ -55,6 +55,7 @@ import {
 import api from "@/lib/api";
 import { toLocalDateString } from "@/lib/date";
 import { logError } from "@/lib/log";
+import { decimalFixed } from "@/lib/decimal";
 
 interface Branch {
   _id: string;
@@ -328,7 +329,7 @@ export default function AdminEvaluationManager() {
               }`}
           />
         ))}
-        <span className="ml-1 text-sm font-medium">{rating.toFixed(1)}</span>
+        <span className="ml-1 text-sm font-medium">{decimalFixed(rating)}</span>
       </div>
     );
   };
@@ -729,19 +730,19 @@ export default function AdminEvaluationManager() {
                           {renderStars(stat.averageRating)}
                         </TableCell>
                         <TableCell className="text-center">
-                          {stat.avgTeachingQuality?.toFixed(1) || "-"}
+                          {stat.avgTeachingQuality ? decimalFixed(stat.avgTeachingQuality) : "-"}
                         </TableCell>
                         <TableCell className="text-center">
-                          {stat.avgCommunication?.toFixed(1) || "-"}
+                          {stat.avgCommunication ? decimalFixed(stat.avgCommunication) : "-"}
                         </TableCell>
                         <TableCell className="text-center">
-                          {stat.avgPunctuality?.toFixed(1) || "-"}
+                          {stat.avgPunctuality ? decimalFixed(stat.avgPunctuality) : "-"}
                         </TableCell>
                         <TableCell className="text-center">
-                          {stat.avgMaterialPreparation?.toFixed(1) || "-"}
+                          {stat.avgMaterialPreparation ? decimalFixed(stat.avgMaterialPreparation) : "-"}
                         </TableCell>
                         <TableCell className="text-center">
-                          {stat.avgStudentInteraction?.toFixed(1) || "-"}
+                          {stat.avgStudentInteraction ? decimalFixed(stat.avgStudentInteraction) : "-"}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -918,7 +919,7 @@ export default function AdminEvaluationManager() {
                 <Card>
                   <CardContent className="p-4 text-center">
                     <div className="text-2xl font-bold text-yellow-600">
-                      {selectedClass.averageRating.toFixed(1)}
+                      {decimalFixed(selectedClass.averageRating)}
                     </div>
                     <div className="text-sm text-gray-500">Điểm TB</div>
                   </CardContent>

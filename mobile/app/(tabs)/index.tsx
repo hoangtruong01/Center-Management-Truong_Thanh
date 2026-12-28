@@ -32,6 +32,7 @@ import api from "@/lib/api";
 import { averageText, NO_GRADE } from "@/lib/grades/summary";
 import { useStudentGrades } from "@/lib/grades/use-student-grades";
 import ChildSelector from "@/components/ChildSelector";
+import { TEACHER_PAYROLL_ENABLED } from "@/lib/finance/flags";
 import LearningProgress from "@/components/home/LearningProgress";
 import PushPromptCard from "@/components/push/PushPromptCard";
 import {
@@ -491,14 +492,18 @@ const getQuickActions = (
       },
     ],
     teacher: [
-      {
-        icon: "cash" as const,
-        label: "Tiền lương",
-        subtitle: unconfirmedPayouts > 0 ? `${unconfirmedPayouts} phiếu chờ` : "Lịch sử lương",
-        colors: unconfirmedPayouts > 0 ? ["#F59E0B", "#D97706"] : ["#10B981", "#059669"],
-        badge: unconfirmedPayouts,
-        onPress: () => router.push("/payroll"),
-      },
+      ...(TEACHER_PAYROLL_ENABLED
+        ? [
+            {
+              icon: "cash" as const,
+              label: "Tiền lương",
+              subtitle: unconfirmedPayouts > 0 ? `${unconfirmedPayouts} phiếu chờ` : "Lịch sử lương",
+              colors: unconfirmedPayouts > 0 ? ["#F59E0B", "#D97706"] : ["#10B981", "#059669"],
+              badge: unconfirmedPayouts,
+              onPress: () => router.push("/payroll"),
+            },
+          ]
+        : []),
       {
         icon: "calendar" as const,
         label: "Lịch dạy",
@@ -735,7 +740,7 @@ export default function HomeScreen() {
       if (user?._id) await fetchTeacherSchedule(user._id, month.startDate, month.endDate);
       await fetchMyRatings();
       await fetchMyIncidents();
-      await fetchMyPayouts();
+      if (TEACHER_PAYROLL_ENABLED) await fetchMyPayouts();
     } else {
       await fetchClasses();
     }
@@ -1503,6 +1508,8 @@ const styles = StyleSheet.create({
   seeAllButton: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 44,
+    marginVertical: -13,
   },
   seeAll: {
     fontSize: 14,

@@ -1,5 +1,6 @@
 "use client";
 import { Card } from "@/components/ui/card";
+import { decimal } from "@/lib/decimal";
 
 interface LeaderboardTabProps {
   leaderboardBranch: string;
@@ -96,7 +97,7 @@ export default function LeaderboardTab({
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-lg font-bold text-blue-600">{row.averageScore.toFixed(1)}</p>
+                    <p className="text-lg font-bold text-blue-600">{decimal(row.averageScore)}</p>
                     <p className="text-[10px] text-gray-500">Điểm TB</p>
                   </div>
                 </div>
@@ -152,7 +153,7 @@ export default function LeaderboardTab({
             <p className="text-[10px] text-gray-500">Tổng học sinh</p>
           </div>
           <div className="text-center p-3 rounded-xl bg-linear-to-br from-emerald-50 to-green-50">
-            <p className="text-lg font-bold text-emerald-600">{leaderboard?.summary?.averageScore?.toFixed(1) || "0.0"}</p>
+            <p className="text-lg font-bold text-emerald-600">{decimal(leaderboard?.summary?.averageScore ?? 0)}</p>
             <p className="text-[10px] text-gray-500">Điểm TB</p>
           </div>
           <div className="text-center p-3 rounded-xl bg-linear-to-br from-amber-50 to-orange-50">

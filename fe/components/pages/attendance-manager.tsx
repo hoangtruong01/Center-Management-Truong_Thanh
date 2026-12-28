@@ -341,7 +341,7 @@ export default function AttendanceManager() {
         {[
           { label: "Tổng lớp học", value: classes.length, icon: "🏫", color: "blue" },
           { label: "HS Nguy cơ", value: alerts ? alerts.total : "—", icon: "🚨", color: "red" },
-          { label: "Số lượng HS", value: classes.reduce((acc, c) => acc + (c.studentIds?.length || 0), 0), icon: "👥", color: "emerald" },
+          { label: "Số lượng HS", value: new Set(classes.flatMap((c) => c.studentIds ?? [])).size, icon: "👥", color: "emerald" },
           { label: "Buổi học/Tuần", value: classes.reduce((acc, c) => acc + (c.schedule?.length || 0), 0), icon: "📅", color: "purple" },
         ].map((stat, i) => (
           <Card key={i} className="p-6 shadow-xs border-gray-100 hover:shadow-md transition-shadow rounded-3xl">

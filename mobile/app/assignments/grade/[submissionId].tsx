@@ -36,6 +36,7 @@ import {
   ScreenHeader,
   styles as ui,
 } from "@/components/assignments/ui";
+import { colors } from "@/lib/theme/colors";
 
 
 export default function GradeSubmissionScreen() {
@@ -245,7 +246,7 @@ export default function GradeSubmissionScreen() {
                 accessibilityLabelledBy="scoreLabel"
                 accessibilityLabel="Điểm"
                 placeholder="0"
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.muted}
               />
               <Text style={local.muted}>/ {formatScore(max)}</Text>
             </View>
@@ -258,7 +259,7 @@ export default function GradeSubmissionScreen() {
               textAlignVertical="top"
               style={local.feedback}
               placeholder="Nhận xét cho học sinh (không bắt buộc)"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
               accessibilityLabel="Nhận xét"
             />
           </View>
@@ -301,7 +302,7 @@ export default function GradeSubmissionScreen() {
             accessibilityRole="button"
           >
             {saving ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.white} />
             ) : (
               <Text style={local.primaryText}>
                 {offline
@@ -324,26 +325,26 @@ const local = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   content: { padding: 16, gap: 10, paddingBottom: 24 },
   sectionTitle: { fontSize: 15, fontWeight: "700", color: COLORS.text },
-  body: { fontSize: 14, color: "#374151", lineHeight: 21 },
+  body: { fontSize: 14, color: colors.ink, lineHeight: 21 },
   muted: { fontSize: 13, color: COLORS.muted },
   scoreRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   scoreInput: {
     width: 96,
     height: 48,
     borderWidth: 1,
-    borderColor: "#93C5FD",
+    borderColor: colors.brand,
     borderRadius: 10,
     fontSize: 20,
     fontWeight: "700",
     textAlign: "center",
     color: COLORS.text,
   },
-  inputError: { borderColor: "#DC2626" },
-  error: { fontSize: 13, color: "#B91C1C" },
+  inputError: { borderColor: colors.red },
+  error: { fontSize: 13, color: colors.red },
   feedback: {
     minHeight: 96,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.line,
     borderRadius: 10,
     padding: 10,
     fontSize: 14,
@@ -352,7 +353,7 @@ const local = StyleSheet.create({
   footer: {
     flexDirection: "row",
     gap: 10,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 20,
@@ -364,11 +365,11 @@ const local = StyleSheet.create({
     minHeight: 50,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
   },
-  secondaryText: { fontSize: 15, fontWeight: "600", color: "#374151" },
+  secondaryText: { fontSize: 15, fontWeight: "600", color: colors.ink },
   primary: {
     flex: 2,
     minHeight: 50,
@@ -377,7 +378,7 @@ const local = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  primaryText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF" },
+  primaryText: { fontSize: 15, fontWeight: "700", color: colors.white },
   disabled: { opacity: 0.5 },
   editButton: {
     alignSelf: "flex-start",
@@ -385,16 +386,16 @@ const local = StyleSheet.create({
     paddingHorizontal: 16,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#BFDBFE",
-    backgroundColor: "#EFF6FF",
+    borderColor: colors.brandSoft,
+    backgroundColor: colors.brandSoft,
     alignItems: "center",
     justifyContent: "center",
   },
-  editText: { fontSize: 14, fontWeight: "600", color: "#1D4ED8" },
+  editText: { fontSize: 14, fontWeight: "600", color: colors.brandDark },
   regradeNote: {
     fontSize: 13,
-    color: "#92400E",
-    backgroundColor: "#FEF3C7",
+    color: colors.amber,
+    backgroundColor: colors.amberSoft,
     borderRadius: 8,
     padding: 10,
   },

@@ -1,9 +1,10 @@
-/** "Việc cần làm" ở Tổng quan của quản trị: yêu cầu chờ, buổi học chờ duyệt, khoản thu quá hạn. */
+/** "Việc cần làm" ở Tổng quan của quản trị: yêu cầu chờ, buổi học chờ duyệt, tiền mặt chờ xác nhận, khoản thu quá hạn. */
 import api from "@/lib/api";
 import { fetchCounts, timeText, type RequestItem } from "@/lib/approvals/requests";
 import type { ScheduleSession } from "@/lib/schedule/week-schedule";
 import { addDays } from "@/lib/schedule/week";
 import { shortMoney } from "@/lib/overview/text";
+import type { AdminPayment } from "@/lib/stores/payments-store";
 
 export interface Todo {
   count: number;
@@ -35,6 +36,12 @@ export async function loadPendingSessionTodo(): Promise<Todo> {
     },
   });
   return { count: Array.isArray(data) ? data.length : 0, detail: "Do giáo viên tạo hoặc dời giờ" };
+}
+
+export async function loadPendingCashTodo(): Promise<Todo> {
+  const { data } = await api.get<AdminPayment[]>("/payments/cash/pending");
+  const total = data.reduce((sum, payment) => sum + payment.amount, 0);
+  return { count: data.length, detail: `Tổng ${shortMoney(total, "triệu")}` };
 }
 
 export async function loadOverdueTodo(): Promise<Todo> {

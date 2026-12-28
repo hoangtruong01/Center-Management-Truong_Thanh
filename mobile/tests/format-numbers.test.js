@@ -47,6 +47,17 @@ test("money: missing → '—' (was '0 ₫'); real 0 stays 0", () => {
   assert.equal(N.plainNumber(1500000), "1.500.000");
 });
 
+test("compactMoney: one decimal, comma, whole amounts without it, same on every screen", () => {
+  const cases = { 13500000: "13,5 Tr", 15000000: "15 Tr", 1230000000: "1,2 Tỷ", 999960000: "1 Tỷ", 500000: "500K", 999600: "1 Tr", 900: "900", 0: "0", "-2500000": "-2,5 Tr" };
+  for (const [n, text] of Object.entries(cases)) assert.equal(N.compactMoney(Number(n)), text);
+  assert.equal(N.compactMoney(undefined), "—");
+  for (const f of ["admin/payments", "admin/finance", "admin/index"]) {
+    const src = fs.readFileSync(path.join(ROOT, `app/(tabs)/${f}.tsx`), "utf8");
+    assert.ok(src.includes("compactMoney("), f);
+    assert.ok(!/toFixed\(\d\)\} (Tr|Tỷ)/.test(src), f);
+  }
+});
+
 test("fixedOrDash: '8,5' or '—' (was '0')", () => {
   assert.equal(N.fixedOrDash(8.46, 1), "8,5");
   assert.equal(N.decimalText(8.25), "8,25");

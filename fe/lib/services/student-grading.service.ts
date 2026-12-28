@@ -1,6 +1,7 @@
 // API service for student grading
 
 import { apiRequest } from "@/lib/api";
+import type { GradeSummary } from "@/lib/grades/grade-summary";
 
 export interface GradingSheetInfo {
   _id: string;
@@ -51,12 +52,9 @@ class StudentGradingService {
     return this.request(`/grades/class/${classId}/ranking`);
   }
 
-  // Get student rank in class
-  async getStudentRankInClass(
-    studentId: string,
-    classId: string,
-  ): Promise<StudentRankInfo> {
-    return this.request(`/grades/student/${studentId}/class/${classId}/rank`);
+  /** Điểm trung bình chung, điểm trung bình và hạng từng lớp. */
+  async getSummary(studentId: string): Promise<GradeSummary> {
+    return this.request(`/grades/student/${studentId}/summary`);
   }
 }
 
@@ -74,13 +72,6 @@ export interface ClassRankingItem {
   studentCode?: string;
   avatar?: string;
   totalGrades?: number;
-}
-
-export interface StudentRankInfo {
-  rank: number | null;
-  totalStudents: number;
-  averageScore: number;
-  totalGrades: number;
 }
 
 export const studentGradingService = new StudentGradingService();

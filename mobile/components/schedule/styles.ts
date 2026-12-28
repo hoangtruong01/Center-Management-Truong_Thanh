@@ -32,7 +32,10 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   weekNavButton: {
-    padding: 6,
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: colors.page,
     borderRadius: 8,
   },
@@ -642,7 +645,10 @@ export const styles = StyleSheet.create({
     gap: 12,
   },
   weekNavBtnSmall: {
-    padding: 6,
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: colors.page,
     borderRadius: 8,
   },
@@ -901,6 +907,8 @@ export const styles = StyleSheet.create({
     fontWeight: "700",
   },
   typeChip: {
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,

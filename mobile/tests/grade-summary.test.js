@@ -1,5 +1,5 @@
 // LRN-02: average and rank come from GET /grades/student/:id/summary, shown as
-// sent; an older server without it (404) → the app works them out as before.
+// sent. No answer → "—": the app never works an average out itself.
 // Run from mobile/: npm run test:unit
 const path = require("path");
 const fs = require("fs");
@@ -56,7 +56,7 @@ const test = (name, fn) => tests.push([name, fn]);
 test("the server's numbers are shown as sent, not worked out again", async () => {
   // Working it out from these grades would give 9,0 and 5,0
   reset({ "/grades/student/s1": [grade("a", 9), grade("c", 5)], "/grades/student/s1/summary": SUMMARY });
-  const r = await S.loadStudentGrades("s1", { ranks: true });
+  const r = await S.loadStudentGrades("s1");
   assert.equal(r.summary.average10, 5.7);
   assert.deepEqual(S.classAverages(r), [
     { classId: "a", name: "Lớp a", count: 1, average: 8.4, rank: 2, classSize: 4 },
@@ -83,6 +83,8 @@ test("text: null is 'Chưa có điểm', 0 is a score, unknown is '—', never r
   assert.equal(S.averageText(8.35), "8,35");
   assert.equal(S.averageOutOf10(8.4), "8,4/10");
   assert.equal(S.averageOutOf10(null), "Chưa có điểm");
+  assert.equal(S.scoreText({ score: 8.5, maxScore: 10 }), "8,5");
+  assert.equal(S.scoreText({ score: 18, maxScore: 20 }), "18/20", "not next to an average out of 10 without its scale");
   assert.equal(S.averageBarWidth(8.4), "84%");
   assert.equal(S.averageBarWidth(null), "0%");
 });
@@ -94,36 +96,10 @@ test("student with no grade: average null, no row", async () => {
   assert.deepEqual(S.classAverages(r), []);
 });
 
-test("older server (404): same numbers as before, ranks class by class, no error", async () => {
-  reset({
-    "/grades/student/s1": [grade("a", 8), grade("a", 7), grade("c", 5)],
-    "/grades/student/s1/class/a/rank": { rank: 2, totalStudents: 9, averageScore: 75, totalGrades: 2 },
-    // class c: /rank refused → shown without a rank
-  });
-  const r = await S.loadStudentGrades("s1", { ranks: true });
-  assert.deepEqual(r.summary, {
-    average10: 6.7,
-    byClass: [
-      { classId: "a", average10: 7.5, rank: 2, classSize: 9 },
-      { classId: "c", average10: 5, rank: null, classSize: null },
-    ],
-  });
-  reset({ "/grades/student/s1": [grade("a", 8)] });
-  assert.equal((await S.loadStudentGrades("s1")).summary.average10, 8);
-  assert.ok(!calls.some((u) => u.endsWith("/rank")), "ranks only when asked for");
-});
-
-test("older server: no grade, or nothing to divide by → null, not 0", async () => {
-  reset({ "/grades/student/s1": [] });
-  assert.equal((await S.loadStudentGrades("s1")).summary.average10, null);
-  assert.equal(S.legacySummary([grade("a", 0, 0)], {}).average10, null);
-  assert.equal(S.legacySummary([grade("a", 0)], {}).average10, 0);
-});
-
-test("summary fails for another reason: grades kept, average unknown, nothing worked out", async () => {
-  for (const failure of [{ isAxiosError: true, response: { status: 500 } }, { isAxiosError: true, message: "Network Error" }, "<html>"]) {
+test("summary fails: grades kept, average unknown, nothing worked out", async () => {
+  for (const failure of [undefined, { isAxiosError: true, response: { status: 500 } }, { isAxiosError: true, message: "Network Error" }, "<html>"]) {
     reset({ "/grades/student/s1": [grade("a", 9)], "/grades/student/s1/summary": failure });
-    const r = await S.loadStudentGrades("s1", { ranks: true });
+    const r = await S.loadStudentGrades("s1");
     assert.equal(r.summary, null);
     assert.equal(S.classAverages(r)[0].average, undefined);
     assert.equal(S.averageOutOf10(S.classAverages(r)[0].average), "—");
