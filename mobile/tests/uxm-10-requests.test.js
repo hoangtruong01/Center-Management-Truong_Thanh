@@ -220,6 +220,9 @@ test("approve / refuse: sent by account, shown as closed, numbers updated", asyn
   assert.equal(R.closedText(S().current), "Đã duyệt");
   assert.deepEqual(S().items.map((r) => r._id), ["r2", "r3"]);
   assert.equal(S().counts.total, 2);
+  assert.deepEqual([S().leaving.at, S().leaving.item._id, S().leaving.item.status], [0, "r1", "pending"]);
+  S().gone();
+  assert.equal(S().leaving, null);
 
   S().open(S().items[0]);
   S().done(await R.rejectRegister(S().current, "  Trùng tài khoản  "));

@@ -181,6 +181,7 @@ const MOVED = [
   "app/(tabs)/materials.tsx", "app/(tabs)/index.tsx",
   ...fs.readdirSync(path.join(ROOT, "components/home")).map((f) => `components/home/${f}`),
   "app/(tabs)/schedule.tsx", "components/ChildSelector.tsx", "components/PendingAttendanceBanner.tsx",
+  "app/payment-result.tsx", "components/ui/DoneLayer.tsx", "components/ui/DoneScreen.tsx", "components/ui/Leaving.tsx",
   "app/(tabs)/profile.tsx", "components/push/PushSettingsRow.tsx", "components/push/PushPromptCard.tsx",
   "app/(tabs)/notifications.tsx", "components/LoadMoreFooter.tsx", "lib/notifications/type-config.ts",
   ...fs.readdirSync(path.join(ROOT, "components/schedule")).map((f) => `components/schedule/${f}`),

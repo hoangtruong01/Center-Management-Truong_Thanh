@@ -55,7 +55,7 @@ test("bulk: every refusal with its reason, same reasons grouped", () => {
 test("bulk: failed requests stay selected after the list is loaded again", () => {
   assert.deepEqual(B.failedIds({ total: 1, success: 0, failed: 1, failures: [{ requestId: "a" }] }), ["a"]);
   const src = read("app/(tabs)/admin/class-transfer.tsx");
-  assert.match(src, /await loadRequests\(\);\n    setSelectedIds\(failedIds\(result\)\);/);
+  assert.match(src, /const failed = failedIds\(result\);[\s\S]*?await settle\([^;]*;\n    setSelectedIds\(failed\);/);
   assert.equal(src.includes("thất bại`"), false, "no count without a reason");
 });
 

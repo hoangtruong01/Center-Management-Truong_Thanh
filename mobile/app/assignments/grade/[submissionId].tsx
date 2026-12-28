@@ -36,6 +36,7 @@ import {
   ScreenHeader,
   styles as ui,
 } from "@/components/assignments/ui";
+import { showDone } from "@/lib/stores/done-store";
 import { colors } from "@/lib/theme/colors";
 
 
@@ -143,10 +144,7 @@ export default function GradeSubmissionScreen() {
       });
       if (regrading) {
         const before = result.previousScore ?? currentScore;
-        Alert.alert(
-          "Đã cập nhật điểm",
-          `Điểm cũ ${formatScore(before)} → điểm mới ${formatScore(score)} / ${formatScore(max)}.`,
-        );
+        showDone(`Đã đổi điểm từ ${formatScore(before)} thành ${formatScore(score)} trên ${formatScore(max)}`);
         setEditing(false);
         load();
         return;
@@ -154,10 +152,10 @@ export default function GradeSubmissionScreen() {
       if (nextUngraded) {
         // The next screen loads fresh data, this one included as graded
         goTo(nextUngraded._id);
+        showDone(`Đã lưu điểm của ${submission.studentName || "học sinh"}`);
       } else {
-        Alert.alert("Đã lưu điểm", "Đã chấm hết các bài nộp của bài này.", [
-          { text: "Xong", onPress: () => router.back() },
-        ]);
+        router.back();
+        showDone("Đã lưu điểm, đã chấm hết các bài nộp");
       }
     } catch (e: any) {
       // Server without regrade: ALREADY_GRADED (English text kept as a fallback).

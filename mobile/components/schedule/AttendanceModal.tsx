@@ -8,11 +8,11 @@ import {
   TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { fullDaysOfWeek } from "@/lib/schedule/constants";
 import { ATTENDANCE_NOTE_MAX } from "@/lib/offline/attendance-queue";
 import { autoAbsentLabel } from "@/lib/attendance/auto";
+import { markedKinds, markedText } from "@/lib/done-text";
 import { colors } from "@/lib/theme/colors";
 
 /**
@@ -22,6 +22,13 @@ import { colors } from "@/lib/theme/colors";
  * The student list is a FlatList (large classes no longer render every row
  * at once); the lesson note is its footer, as before at the end of the list.
  */
+
+/** Order of the approved drawing. "Có phép" comes from an approved leave request and is only shown. */
+const CHOICES = [
+  { status: "present", label: "Có mặt", icon: "checkmark", color: colors.green },
+  { status: "late", label: "Đi muộn", icon: "time", color: colors.amber },
+  { status: "absent", label: "Vắng", icon: "close", color: colors.red },
+] as const;
 
 export type AttendanceStatus = "present" | "absent" | "late" | "excused";
 
@@ -80,75 +87,42 @@ export default function AttendanceModal({
             <View style={styles.autoAbsentPill} accessibilityLabel={`${record.name}: ${autoLabel}, chưa được giáo viên điểm danh`}>
               <Text style={styles.autoAbsentText}>{autoLabel}</Text>
             </View>
+          ) : record.status === "excused" ? (
+            <View style={[styles.autoAbsentPill, styles.excusedPill]}>
+              <Text style={[styles.autoAbsentText, styles.excusedText]}>Có phép</Text>
+            </View>
           ) : (
             <Text style={styles.attendanceStudentEmail}>{record.code || record.email}</Text>
           )}
         </View>
       </View>
       <View style={styles.attendanceButtons}>
-        <TouchableOpacity
-          style={[
-            styles.attendanceStatusBtn,
-            record.status === "present" && styles.attendanceStatusBtnActive,
-          ]}
-          onPress={() => onSetStatus(record.studentId, "present")}
-          accessibilityRole="button"
-          accessibilityLabel={`Có mặt: ${record.name}`}
-          accessibilityState={{
-            selected: record.status === "present",
-          }}
-        >
-          <Ionicons
-            name="checkmark"
-            size={16}
-            color={record.status === "present" ? colors.white : colors.green}
-          />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.attendanceStatusBtn,
-            styles.attendanceStatusBtnAbsent,
-            record.status === "absent" &&
-              styles.attendanceStatusBtnAbsentActive,
-          ]}
-          onPress={() => onSetStatus(record.studentId, "absent")}
-          accessibilityRole="button"
-          accessibilityLabel={`Vắng: ${record.name}`}
-          accessibilityState={{
-            selected: record.status === "absent",
-          }}
-        >
-          <Ionicons
-            name="close"
-            size={16}
-            color={record.status === "absent" ? colors.white : colors.red}
-          />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.attendanceStatusBtn,
-            styles.attendanceStatusBtnLate,
-            record.status === "late" && styles.attendanceStatusBtnLateActive,
-          ]}
-          onPress={() => onSetStatus(record.studentId, "late")}
-          accessibilityRole="button"
-          accessibilityLabel={`Đi muộn: ${record.name}`}
-          accessibilityState={{
-            selected: record.status === "late",
-          }}
-        >
-          <Ionicons
-            name="time"
-            size={16}
-            color={record.status === "late" ? colors.white : colors.amber}
-          />
-        </TouchableOpacity>
+        {CHOICES.map(({ status, label, icon, color }) => {
+          const selected = record.status === status;
+          return (
+            <TouchableOpacity
+              key={status}
+              style={[
+                styles.attendanceStatusBtn,
+                { borderColor: color },
+                selected && { backgroundColor: color },
+              ]}
+              onPress={() => onSetStatus(record.studentId, status)}
+              accessibilityRole="button"
+              accessibilityLabel={`${label}: ${record.name}`}
+              accessibilityState={{ selected }}
+            >
+              <Ionicons name={icon} size={20} color={selected ? colors.white : color} />
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
     );
   };
 
   const unmarkedCount = records.filter((r) => !r.status).length;
+  const kinds = markedKinds(records);
 
   return (
     <Modal
@@ -169,7 +143,7 @@ export default function AttendanceModal({
             <Ionicons name="close" size={24} color={colors.muted} />
           </TouchableOpacity>
           <Text style={styles.attendanceModalTitle}>Điểm danh</Text>
-          <View style={{ width: 40 }} />
+          <View style={{ width: 44 }} />
         </View>
 
         {/* Class Info */}
@@ -184,37 +158,12 @@ export default function AttendanceModal({
           </View>
         )}
 
-        {/* Stats */}
-        <View style={styles.attendanceStats}>
-          <View style={styles.attendanceStat}>
-            <Text style={styles.attendanceStatValue}>{records.length}</Text>
-            <Text style={styles.attendanceStatLabel}>Tổng số</Text>
-          </View>
-          <View style={[styles.attendanceStat, { backgroundColor: colors.greenSoft }]}>
-            <Text style={[styles.attendanceStatValue, { color: colors.green }]}>
-              {
-                records.filter(
-                  (r) => r.status === "present" || r.status === "late",
-                ).length
-              }
-            </Text>
-            <Text style={styles.attendanceStatLabel}>Có mặt</Text>
-          </View>
-          <View style={[styles.attendanceStat, { backgroundColor: colors.redSoft }]}>
-            <Text style={[styles.attendanceStatValue, { color: colors.red }]}>
-              {records.filter((r) => r.status === "absent").length}
-            </Text>
-            <Text style={styles.attendanceStatLabel}>Vắng</Text>
-          </View>
-        </View>
-
         {records.length > 0 && (
           <View style={styles.attendanceBulkRow}>
-            <Text style={styles.attendanceBulkText}>
-              {unmarkedCount > 0
-                ? `Chưa đánh dấu: ${unmarkedCount} học sinh`
-                : "Đã đánh dấu đủ học sinh"}
-            </Text>
+            <View style={styles.attendanceCount} accessibilityLiveRegion="polite">
+              <Text style={styles.attendanceCountText}>{markedText(records)}</Text>
+              {!!kinds && <Text style={styles.attendanceKinds}>{kinds}</Text>}
+            </View>
             <TouchableOpacity
               style={[
                 styles.attendanceBulkBtn,
@@ -223,11 +172,11 @@ export default function AttendanceModal({
               onPress={onMarkRemainingPresent}
               disabled={saving || unmarkedCount === 0}
               accessibilityRole="button"
-              accessibilityLabel="Có mặt tất cả"
+              accessibilityLabel="Tất cả có mặt"
               accessibilityHint="Đánh dấu có mặt cho các học sinh chưa được đánh dấu. Không đổi các em đã chọn vắng hoặc đi muộn."
             >
               <Ionicons name="checkmark-done" size={16} color={colors.green} />
-              <Text style={styles.attendanceBulkBtnText}>Có mặt tất cả</Text>
+              <Text style={styles.attendanceBulkBtnText}>Tất cả có mặt</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -269,14 +218,7 @@ export default function AttendanceModal({
             onPress={onSave}
             disabled={saving}
           >
-            <LinearGradient
-              colors={
-                saving
-                  ? [colors.muted, colors.muted]
-                  : [colors.brand, colors.brandDark]
-              }
-              style={styles.attendanceSaveBtnGradient}
-            >
+            <View style={styles.attendanceSaveBtnBody}>
               {saving ? (
                 <Text style={styles.attendanceSaveBtnText}>Đang lưu...</Text>
               ) : (
@@ -287,7 +229,7 @@ export default function AttendanceModal({
                   </Text>
                 </>
               )}
-            </LinearGradient>
+            </View>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -324,8 +266,8 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   attendanceCloseBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -350,28 +292,18 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.muted,
   },
-  attendanceStats: {
-    flexDirection: "row",
-    padding: 16,
-    gap: 12,
-    backgroundColor: colors.white,
-  },
-  attendanceStat: {
+  attendanceCount: {
     flex: 1,
-    backgroundColor: colors.page,
-    borderRadius: 12,
-    padding: 12,
-    alignItems: "center",
+    gap: 2,
   },
-  attendanceStatValue: {
-    fontSize: 24,
+  attendanceCountText: {
+    fontSize: 16,
     fontWeight: "700",
     color: colors.ink,
   },
-  attendanceStatLabel: {
-    fontSize: 12,
+  attendanceKinds: {
+    fontSize: 13,
     color: colors.muted,
-    marginTop: 2,
   },
   attendanceList: {
     flex: 1,
@@ -383,14 +315,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
-    paddingBottom: 8,
+    paddingVertical: 12,
     backgroundColor: colors.white,
     gap: 12,
-  },
-  attendanceBulkText: {
-    flex: 1,
-    fontSize: 13,
-    color: colors.muted,
   },
   attendanceBulkBtn: {
     flexDirection: "row",
@@ -398,7 +325,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    minHeight: 40,
+    minHeight: 44,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: colors.green,
@@ -470,37 +397,24 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: colors.amber,
   },
+  excusedPill: {
+    backgroundColor: colors.violetSoft,
+  },
+  excusedText: {
+    color: colors.violet,
+  },
   attendanceButtons: {
     flexDirection: "row",
     gap: 6,
   },
   attendanceStatusBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     borderWidth: 2,
-    borderColor: colors.green,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: colors.white,
-  },
-  attendanceStatusBtnActive: {
-    backgroundColor: colors.green,
-    borderColor: colors.green,
-  },
-  attendanceStatusBtnAbsent: {
-    borderColor: colors.red,
-  },
-  attendanceStatusBtnAbsentActive: {
-    backgroundColor: colors.red,
-    borderColor: colors.red,
-  },
-  attendanceStatusBtnLate: {
-    borderColor: colors.amber,
-  },
-  attendanceStatusBtnLateActive: {
-    backgroundColor: colors.amber,
-    borderColor: colors.amber,
   },
   attendanceNoteSection: {
     marginTop: 16,
@@ -536,7 +450,8 @@ const styles = StyleSheet.create({
   attendanceSaveBtnDisabled: {
     opacity: 0.7,
   },
-  attendanceSaveBtnGradient: {
+  attendanceSaveBtnBody: {
+    backgroundColor: colors.brand,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

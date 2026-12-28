@@ -110,7 +110,7 @@ const atest = async (name, fn) => {
       const error = { response: { status, data: { code, message: "Buổi học đã được cho nghỉ." } } };
       const env = {
         attendanceClassId: "c1", selectedScheduleItem: { className: "Toán 9A", startTime: "18:00" },
-        attendanceDate: new Date(), attendanceNote: "", toLocalNoonISO: String, skippedMessage: String,
+        attendanceDate: new Date(), attendanceNote: "", toLocalNoonISO: String, skippedMessage: String, showDone: (text) => log.push(text),
         submitOfflineAttendance: async () => { if (status) throw error; return { result: "sent", skippedStudentIds: [] }; },
         setIsSavingAttendance: (v) => log.push(`saving ${v}`),
         setShowAttendanceModal: (v) => log.push(`sheet ${v}`),
@@ -137,7 +137,7 @@ const atest = async (name, fn) => {
       assert.deepEqual(other.log, ["saving true", "saving false"]);
       assert.equal(other.alerts[0][2], undefined);
     }
-    assert.deepEqual((await save(0)).log, ["saving true", "sheet false", "saving false"], "saved: closed, no reload");
+    assert.deepEqual((await save(0)).log, ["saving true", "Đã lưu điểm danh Toán 9A", "sheet false", "saving false"], "saved: closed, no reload");
   });
 
   await atest("first load fetches and caches; next load reuses without calling", async () => {

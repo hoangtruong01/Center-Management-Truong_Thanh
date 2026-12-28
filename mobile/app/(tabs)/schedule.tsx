@@ -39,6 +39,7 @@ import ChildSelector from "@/components/ChildSelector";
 import LeaveReason from "@/components/schedule/LeaveReason";
 import LessonDot from "@/components/schedule/LessonDot";
 import PendingAttendanceBanner from "@/components/PendingAttendanceBanner";
+import { showDone } from "@/lib/stores/done-store";
 import AttendanceModal from "@/components/schedule/AttendanceModal";
 import { styles } from "@/components/schedule/styles";
 import StudentScheduleView from "@/components/schedule/StudentScheduleView";
@@ -965,7 +966,7 @@ export default function ScheduleScreen() {
     if (unmarked.length === attendanceRecords.length) {
       Alert.alert(
         "Chưa điểm danh",
-        'Bạn chưa đánh dấu học sinh nào. Chọn trạng thái cho từng em hoặc bấm "Có mặt tất cả".',
+        'Bạn chưa đánh dấu học sinh nào. Chọn trạng thái cho từng em hoặc bấm "Tất cả có mặt".',
       );
       return;
     }
@@ -1035,7 +1036,7 @@ export default function ScheduleScreen() {
         if (skipped > 0) {
           Alert.alert("Đã lưu điểm danh", `Lưu ý: ${skippedMessage(skipped)}`);
         } else {
-          Alert.alert("Thành công", "Đã lưu điểm danh thành công");
+          showDone(`Đã lưu điểm danh ${selectedScheduleItem.className}`);
         }
       } else {
         Alert.alert(

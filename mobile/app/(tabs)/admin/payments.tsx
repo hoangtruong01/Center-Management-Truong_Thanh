@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -6,15 +6,17 @@ import {
   ScrollView,
   TouchableOpacity,
   RefreshControl,
-  FlatList,
   ActivityIndicator,
   Alert,
   Modal,
   Dimensions,
 } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { closeGap, LeavingRow, useLeaving } from "@/components/ui";
 import { friendlyError } from "@/lib/errors";
 import { compactMoney, moneyText } from "@/lib/format/numbers";
+import { showDone } from "@/lib/stores/done-store";
 import { getSubjectLabel } from "@/lib/constants/subjects";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -80,6 +82,8 @@ const statusConfig: Record<string, ReturnType<typeof getStatusConfig>> = {
 };
 
 const statusTabs = PAYMENT_TABS;
+/** The details slide down in this time. */
+const DETAILS_CLOSE = 350;
 
 export default function AdminPaymentsScreen() {
   // Whole list from BE; tabs filter it here (BE ignores query params).
@@ -90,9 +94,12 @@ export default function AdminPaymentsScreen() {
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
   const [isDetailVisible, setIsDetailVisible] = useState(false);
 
+  const { leave, show, isLeaving } = useLeaving<Payment>();
+  const confirming = useRef(false);
+
   const payments = useMemo(
-    () => filterPaymentsByTab(allPayments, selectedStatus),
-    [allPayments, selectedStatus],
+    () => filterPaymentsByTab(show(allPayments), selectedStatus),
+    [allPayments, selectedStatus, show],
   );
   // Summary cards describe the whole list, whatever tab is open.
   const summary = useMemo(() => summarizePayments(allPayments), [allPayments]);
@@ -101,8 +108,9 @@ export default function AdminPaymentsScreen() {
     fetchPayments();
   }, []);
 
-  const fetchPayments = async () => {
-    setIsLoading(true);
+  /** `quiet`: the list stays on screen meanwhile. */
+  const fetchPayments = async (quiet = false) => {
+    if (!quiet) setIsLoading(true);
     try {
       const response = await api.get("/payments/admin/all");
       const data = response.data?.data || response.data || [];
@@ -123,14 +131,23 @@ export default function AdminPaymentsScreen() {
 
   // Confirm cash payment using correct BE endpoint
   const handleConfirmCash = async (payment: Payment) => {
+    if (confirming.current) return;
+    confirming.current = true;
     try {
       await api.post(`/payments/cash/confirm`, { paymentId: payment._id });
-      Alert.alert("Thành công", "Đã xác nhận thanh toán tiền mặt!");
       setIsDetailVisible(false);
-      fetchPayments();
+      showDone("Đã xác nhận nhận tiền mặt");
+      // Seen once the details have closed. On "Tất cả" the row stays and only changes its status.
+      setTimeout(() => {
+        if (selectedStatus !== "all") leave([payment]);
+        setAllPayments((all) => all.map((p) => (p._id === payment._id ? { ...p, status: "success" } : p)));
+        void fetchPayments(true);
+      }, DETAILS_CLOSE);
     } catch (error: any) {
       const msg = friendlyError(error, "Không thể xác nhận thanh toán");
       Alert.alert("Lỗi", msg);
+    } finally {
+      confirming.current = false;
     }
   };
 
@@ -282,10 +299,13 @@ export default function AdminPaymentsScreen() {
           <Text style={styles.loadingText}>Đang tải...</Text>
         </View>
       ) : (
-        <FlatList
+        <Animated.FlatList
+          itemLayoutAnimation={closeGap}
           style={{ flex: 1 }}
           data={payments}
-          renderItem={renderPaymentCard}
+          renderItem={(row) => (
+            <LeavingRow out={isLeaving(row.item._id)}>{renderPaymentCard(row)}</LeavingRow>
+          )}
           keyExtractor={(item) => item._id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}

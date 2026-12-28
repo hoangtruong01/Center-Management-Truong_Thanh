@@ -23,7 +23,9 @@ import {
 import { StudentPaymentRequest } from "@/lib/stores/payment-requests-store";
 import { usePendingPaymentsStore } from "@/lib/payments/pending-payments";
 import { friendlyError } from "@/lib/errors";
+import { CASH_NOTED, feeName, feeReceived } from "@/lib/done-text";
 import { resolvePayer } from "@/lib/payments/payer";
+import { celebrate, showDone } from "@/lib/stores/done-store";
 import { colors, tones, type Tone } from "@/lib/theme/colors";
 import { scholarshipLine } from "@/lib/payments/scholarship";
 
@@ -200,23 +202,11 @@ export default function PaymentModal({
       finishedRef.current = true;
       stopPolling();
       if (claimAnnouncement(paymentId)) {
-        Alert.alert(
-          "Thanh toán thành công!",
-          "Giao dịch của bạn đã được xác nhận.",
-          [
-            {
-              text: "Đóng",
-              onPress: () => {
-                handleClose();
-                onSuccess();
-              },
-            },
-          ],
-        );
-      } else {
-        handleClose();
-        onSuccess();
+        const fee = request && feeName(request);
+        celebrate({ ...feeReceived(fee || undefined, result.amount), actions: [{ label: "Xem khoản thu" }] });
       }
+      handleClose();
+      onSuccess();
       return true;
     }
     if (result.kind === "cancelled" || result.kind === "not_found") {
@@ -354,7 +344,7 @@ export default function PaymentModal({
         // Remember it on the phone: if the app is killed while the parent is in
         // the banking app, it is checked again on next launch. Passing the fee
         // id drops older payments for the same fee (the server cancels them).
-        await trackPayment(result.paymentId, request.title, request._id);
+        await trackPayment(result.paymentId, feeName(request), request._id);
         // Open in browser
         await Linking.openURL(url);
         // Switch to waiting screen
@@ -366,20 +356,9 @@ export default function PaymentModal({
         setStep("fake_confirm");
       } else {
         // CASH
-        Alert.alert(
-          "Đã tạo yêu cầu tiền mặt",
-          "Vui lòng đến quầy thu ngân của trung tâm để hoàn tất thanh toán.\n\nMã giao dịch: " +
-            result.paymentId,
-          [
-            {
-              text: "Đóng",
-              onPress: () => {
-                handleClose();
-                onSuccess();
-              },
-            },
-          ],
-        );
+        handleClose();
+        onSuccess();
+        showDone(CASH_NOTED);
       }
     } catch (err: any) {
       const message = friendlyError(err, "Có lỗi xảy ra khi tạo giao dịch");
@@ -424,15 +403,9 @@ export default function PaymentModal({
       setStep("processing");
       const result = await confirmFakePayment(pendingFake.paymentId, status);
       if (status === "SUCCESS") {
-        Alert.alert("Thanh toán thành công!", result.message, [
-          {
-            text: "Đóng",
-            onPress: () => {
-              handleClose();
-              onSuccess();
-            },
-          },
-        ]);
+        celebrate({ ...feeReceived(request ? feeName(request) : undefined, request?.finalAmount), actions: [{ label: "Xem khoản thu" }] });
+        handleClose();
+        onSuccess();
       } else {
         Alert.alert("Đã huỷ giao dịch", result.message, [
           { text: "Đóng", onPress: handleClose },
