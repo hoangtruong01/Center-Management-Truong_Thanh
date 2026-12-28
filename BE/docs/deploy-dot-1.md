@@ -1,5 +1,7 @@
 # Runbook triển khai Đợt 1 (backend + web)
 
+> Mọi bước trên database, đúng thứ tự và cách khôi phục: xem [Các bước trên database](cac-buoc-database.md).
+
 Dành cho người vận hành, không cần biết lập trình. Làm lần lượt từ trên xuống, xong bước nào đánh dấu bước đó.
 
 Đợt 1 thay đổi: chống trả tiền trùng và khoá thanh toán giả, chống trùng buổi học / điểm danh / thông báo, dùng giờ Việt Nam, chuẩn hoá mã tham chiếu trong database (BE-15), seed an toàn.
@@ -93,8 +95,8 @@ Biến chỉ dùng cho một lệnh:
 |---|---|---|---|
 | A1 | Hoàn tất mục 1.1 → 1.4 | | |
 | A2 | Deploy backend + web | Merge vào `main` (CD tự deploy), hoặc bấm Manual Deploy trên Render | Render báo **Live**, log không có lỗi đỏ |
-| A3 | **Tạo index cho mọi bảng (bắt buộc)** | `npm run db:indexes -- --all` | In ra **27 dòng ✓**, không có dòng ✖ |
-| A4 | Kiểm tra lại index | `npm run db:indexes -- --check --all` | Cả 27 dòng đều `✓ ...: đủ index.` |
+| A3 | **Tạo index cho mọi bảng (bắt buộc)** | `npm run db:indexes -- --all` | Mọi dòng ✓, không có dòng ✖ |
+| A4 | Kiểm tra lại index | `npm run db:indexes -- --check --all` | Mọi dòng đều `✓ ...: đủ index.` |
 | A5 | Tạo tài khoản quản trị đầu tiên | `SEED_ADMIN_EMAIL=<email> npm run seed:admin -- --confirm <tên db>` | In `Đã tạo quản trị viên ...` và một mật khẩu 16 ký tự |
 | A6 | Đăng nhập web bằng tài khoản ở A5 | | Hệ thống bắt đổi mật khẩu ngay lần đầu |
 | A7 | Khai webhook PayOS (mục 1.5) | | PayOS lưu thành công |

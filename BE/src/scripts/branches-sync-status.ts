@@ -21,6 +21,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import mongoose from 'mongoose';
 import { Db, Document, ObjectId } from 'mongodb';
+import { describeScriptError } from './script-guards';
 
 type BranchDoc = Document & { _id: ObjectId; name?: string; status?: unknown; isActive?: unknown };
 
@@ -163,7 +164,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch((error) => {
-    console.error(error);
+    console.error(describeScriptError(error, process.env.MONGODB_URI));
     process.exit(1);
   });
 }

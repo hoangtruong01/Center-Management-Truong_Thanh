@@ -57,6 +57,15 @@ describe('Index BE-02 qua db:indexes --all (e2e)', () => {
     });
   });
 
+  it('Không kèm --all vẫn tạo index tự xoá phiên đăng nhập hết hạn', async () => {
+    const connection = await open('dat08-default');
+    await syncIndexes(connection, { checkOnly: false });
+    const indexes = await connection.db!.collection('refresh_tokens').indexes();
+    expect(indexes.find((i) => i.key.expiresAt === 1)?.expireAfterSeconds).toBe(
+      0,
+    );
+  });
+
   it('Đánh giá trùng: báo nhóm trùng, không tạo index cho Feedback, các model khác vẫn tạo', async () => {
     const connection = await open('be02-dup');
     const row = {

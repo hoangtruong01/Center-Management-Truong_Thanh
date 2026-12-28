@@ -1,5 +1,7 @@
 # Triển khai Đợt 6
 
+> Mọi bước trên database, đúng thứ tự và cách khôi phục: xem [Các bước trên database](cac-buoc-database.md).
+
 > Trạng thái: **đã deploy 27/12/2026**, bản mới nhất là `b389a70`. Bản này có thêm mã lỗi đăng nhập, thông báo bài tập không hiện tên bài trên màn hình khoá, và `GET /grades/student/:id/summary`.
 >
 > Task trong đợt (BE): PLT-07 (chỉ `GET /health`), CLS-08 (danh sách lớn chia trang), CLS-09 (trùng lịch giáo viên với lịch cố định). Làm sau khi xong [Đợt 5](deploy-dot-5.md).

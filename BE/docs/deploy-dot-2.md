@@ -1,5 +1,7 @@
 # Runbook triển khai Đợt 2 (backend + web + mobile)
 
+> Mọi bước trên database, đúng thứ tự và cách khôi phục: xem [Các bước trên database](cac-buoc-database.md).
+
 Làm **sau** runbook Đợt 1 (`deploy-dot-1.md`). Nếu Đợt 1 chưa triển khai thì làm Đợt 1 trước, rồi làm tiếp file này. Làm lần lượt từ trên xuống, xong bước nào thì đánh dấu bước đó.
 
 Những gì Đợt 2 thay đổi:

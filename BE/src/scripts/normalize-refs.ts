@@ -23,6 +23,7 @@ import {
   objectIdQueryPaths,
   refUpdatesFor,
 } from '../utils/ref-paths';
+import { describeScriptError } from './script-guards';
 
 const BATCH = 500;
 
@@ -281,7 +282,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch((error) => {
-    console.error(error);
+    console.error(describeScriptError(error, process.env.MONGODB_URI));
     process.exit(1);
   });
 }

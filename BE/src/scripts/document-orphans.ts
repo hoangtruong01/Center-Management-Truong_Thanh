@@ -22,6 +22,7 @@ import * as path from 'path';
 import mongoose, { Connection } from 'mongoose';
 import { DocumentSchema } from '../documents/schemas/document.schema';
 import { documentsDir } from '../documents/documents.service';
+import { describeScriptError } from './script-guards';
 
 const URL_MARKER = '/uploads/documents/';
 
@@ -231,9 +232,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch((error) => {
-    console.error(
-      error instanceof Error ? error.message : 'Lỗi không xác định',
-    );
+    console.error(describeScriptError(error, process.env.MONGODB_URI));
     process.exit(1);
   });
 }
