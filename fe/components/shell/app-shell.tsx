@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import NotificationCenter from "@/components/notification-center";
 import AccountMenu from "@/components/shell/account-menu";
 import { AllItems, BottomNav, SideMenu, type NavBadges } from "@/components/shell/nav-links";
+import { PageHeadingContext } from "@/components/shell/page-heading";
 import { useScrollToTop, useSection } from "@/components/shell/section";
 import { ALL_ITEMS, labelOf, type NavRole } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
@@ -31,6 +33,7 @@ export default function AppShell({
   children,
 }: AppShellProps) {
   const current = useSection();
+  const [heading, setHeading] = useState<string | null>(null);
   useScrollToTop();
 
   return (
@@ -45,8 +48,8 @@ export default function AppShell({
       <div className="flex min-w-0 flex-col">
         <div className="sticky top-0 z-30 border-b border-gray-200 bg-white">
           <header className="flex min-h-15 items-center gap-3 px-3.5 py-2 lg:min-h-16 lg:px-6">
-            <h1 className="min-w-0 text-xl font-extrabold leading-tight text-gray-900 lg:text-[26px]">
-              {labelOf(role, current)}
+            <h1 className="min-w-0 wrap-break-word text-xl font-extrabold leading-tight text-gray-900 lg:text-[26px]">
+              {heading ?? labelOf(role, current)}
             </h1>
             <div className="ml-auto flex shrink-0 items-center gap-2">
               <NotificationCenter userRole={role} />
@@ -71,7 +74,7 @@ export default function AppShell({
           )}
         >
           {current === ALL_ITEMS && <AllItems role={role} badges={badges} />}
-          {children}
+          <PageHeadingContext value={setHeading}>{children}</PageHeadingContext>
         </main>
       </div>
       <BottomNav role={role} current={current} badges={badges} />

@@ -34,6 +34,7 @@ export interface StudentDashboardData {
   classes: Array<{
     _id: string;
     name: string;
+    subject?: string;
     description?: string;
     teacherName: string;
     schedule: Array<{
@@ -46,6 +47,8 @@ export interface StudentDashboardData {
   }>;
   /** Mọi buổi đã duyệt hoặc đã huỷ (không gồm pending), dùng cho lịch tuần: buổi huỷ hiện "Nghỉ". */
   scheduleSessions: Session[];
+  /** Không tải được lớp hoặc buổi học: lịch ở trên bị thiếu. */
+  scheduleFailed: boolean;
   recentGrades: Array<{
     _id: string;
     title: string;
@@ -141,6 +144,7 @@ export const useStudentDashboardStore = create<
           classes: classes.map((c: any) => ({
             _id: c._id,
             name: c.name,
+            subject: c.subject,
             description: c.description,
             teacherName: c.teacherId?.name || c.teacher?.name || "Chưa có GV",
             schedule: c.schedule || [],
@@ -149,6 +153,7 @@ export const useStudentDashboardStore = create<
           })),
           // Buổi "pending" (GV tạo, chờ admin duyệt) chưa chắc diễn ra nên không hiện cho HS
           scheduleSessions: sessionsRaw.filter((s) => s.status !== "pending"),
+          scheduleFailed: classesRes.status === "rejected" || sessionsRes.status === "rejected",
           recentGrades,
           attendanceStats,
         },

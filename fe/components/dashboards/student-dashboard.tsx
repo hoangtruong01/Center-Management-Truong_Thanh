@@ -12,7 +12,7 @@ import {
   AreaChart,
   Area,
 } from "recharts";
-import { Camera, ChevronRight } from "lucide-react";
+import { Camera } from "lucide-react";
 import { Bounce, toast } from "react-toastify";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,6 @@ import { useLeaderboardStore } from "@/lib/stores/leaderboard-store";
 import { useChatStore } from "@/lib/stores/chat-store";
 import api from "@/lib/api";
 import { openDocumentFile } from "@/lib/services/document-files";
-import { AlertTriangle } from "lucide-react";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import { profileErrorMessage, saveMyProfile } from "@/lib/profile";
 import {
@@ -40,7 +39,7 @@ import {
 } from "@/lib/services/student-grading.service";
 import { GRADE_CATEGORY_LABELS } from "@/lib/services/teacher-grading.service";
 import StudentOverview from "@/components/overview/student-overview";
-import { OverviewPageLoading } from "@/components/overview/overview-ui";
+import FeeBanner from "@/components/overview/fee-banner";
 import { formatAttendanceRate } from "@/lib/attendance-rate";
 import { decimal } from "@/lib/decimal";
 import {
@@ -61,6 +60,7 @@ import {
   getWeeksInYear,
   isSameWeek,
 } from "@/lib/schedule/week";
+import { dayAnchor, useScheduleDayLink } from "@/lib/schedule/day-link";
 import {
   buildWeekSchedule,
   lastScheduleDate,
@@ -592,16 +592,6 @@ export default function StudentDashboard({
   const [showDocumentsModal, setShowDocumentsModal] = useState(false);
   const [studentDocuments, setStudentDocuments] = useState<Document[]>([]);
   const [documentsLoading, setDocumentsLoading] = useState(false);
-  const [selectedBadge, setSelectedBadge] = useState<{
-    title: string;
-    desc: string;
-    earned: boolean;
-    icon: string;
-    howTo: string;
-    progress: string;
-    progressPercent: number;
-  } | null>(null);
-
   const handleLogout = () => {
     toast.info("Đang đăng xuất...", {
       position: "top-right",
@@ -631,7 +621,6 @@ export default function StudentDashboard({
   // Fetch real data from API
   const {
     data: dashboardData,
-    isLoading: dashboardLoading,
     fetchDashboardData,
   } = useStudentDashboardStore();
   const { user: authUser } = useAuthStore();
@@ -639,14 +628,6 @@ export default function StudentDashboard({
   const { records: attendanceRecords, fetchAttendance } = useAttendanceStore();
   const { myRequests, fetchMyRequests } = usePaymentRequestsStore();
   const { availableUsers, fetchAvailableUsers } = useChatStore();
-
-  // Attendance streak data
-  const [attendanceStreak, setAttendanceStreak] = useState<{
-    currentStreak: number;
-    bestStreak: number;
-    totalPresent: number;
-    totalSessions: number;
-  }>({ currentStreak: 0, bestStreak: 0, totalPresent: 0, totalSessions: 0 });
 
   // Leaderboard store
   const {
@@ -933,6 +914,13 @@ export default function StudentDashboard({
     setSelectedWeekStart(currentWeekStart);
   };
 
+  // Mở từ dải "Hôm nay" ở Tổng quan (?ngay=...) thì vào đúng tuần của ngày đó
+  useScheduleDayLink((day) => {
+    const week = getStartOfWeek(day);
+    setSelectedWeekStart(week);
+    setSelectedYear(day.getFullYear());
+  });
+
   const weekSchedule = useMemo(
     () =>
       buildWeekSchedule({
@@ -951,11 +939,6 @@ export default function StudentDashboard({
       fetchDashboardData(studentId).catch(logError);
       // Fetch attendance records for this student
       fetchAttendance({ studentId }).catch(logError);
-      // Fetch attendance streak
-      api
-        .get("/attendance/streak", { params: { studentId } })
-        .then((res) => setAttendanceStreak(res.data))
-        .catch(logError);
       // Bảng xếp hạng: server tự lọc theo cơ sở của học sinh (gửi cơ sở khác => 403),
       // nên không gửi branchId. HS chỉ nhận tối đa 20 dòng.
       fetchLeaderboard({ limit: 20 }).catch(logError);
@@ -984,390 +967,15 @@ export default function StudentDashboard({
     >
       {/* Màn "Tất cả mục" đã có mục Học phí */}
       {section !== ALL_ITEMS && pendingPayments.length > 0 && (
-        <div
-          onClick={() => (window.location.href = "/payment")}
-          className="mb-4 bg-red-50 border-l-4 border-red-500 p-4 rounded-r cursor-pointer hover:bg-red-100 transition-colors shadow-sm"
-        >
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center">
-              <AlertTriangle className="w-5 h-5 text-red-500 mr-3" />
-              <div>
-                <p className="text-sm font-bold text-red-700">
-                  Thông báo học phí
-                </p>
-                <p className="text-sm text-red-700">
-                  Bạn có{" "}
-                  <span className="font-bold">{pendingPayments.length}</span>{" "}
-                  khoản cần thanh toán. Tổng tiền:{" "}
-                  <span className="font-bold text-red-800">
-                    {totalPendingAmount.toLocaleString("vi-VN")} đ
-                  </span>
-                </p>
-              </div>
-            </div>
-            <Button
-              size="sm"
-              variant="destructive"
-              className="bg-red-600 hover:bg-red-700"
-            >
-              Thanh toán ngay
-            </Button>
-          </div>
-        </div>
+        <FeeBanner count={pendingPayments.length} amount={totalPendingAmount} />
       )}
 
       <Section name="overview">
-        {/* Loading state */}
-        {dashboardLoading && <OverviewPageLoading />}
-
-        {/* Overview Cards với gradient */}
-        {!dashboardLoading && (
-          <>
-            <StudentOverview
-              source={{
-                classes: dashboardData?.classes,
-                sessions: dashboardData?.scheduleSessions,
-                records: attendanceRecords,
-              }}
-              averageScore={averageText(gradeSummary)}
-              attendanceRate={dashboardData?.attendanceStats.rate}
-            />
-          </>
-        )}
-
-        {/* Financial Summary Card */}
-        <Card className="p-6 mt-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
-              💰 Thông tin học phí
-            </h2>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => (window.location.href = "/payment")}
-            >
-              Chi tiết <ChevronRight className="w-4 h-4 ml-1" />
-            </Button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-4 rounded-xl bg-red-50 border border-red-100">
-              <div className="flex items-center justify-between mb-1">
-                <p className="text-sm text-gray-600">Cần thanh toán</p>
-                <span className="text-xs bg-red-100 text-red-800 px-2 py-0.5 rounded-full font-medium">
-                  {pendingPayments.length} khoản
-                </span>
-              </div>
-              <p className="text-2xl font-bold text-red-600 truncate">
-                {totalPendingAmount.toLocaleString("vi-VN")} đ
-              </p>
-            </div>
-
-            <div className="p-4 rounded-xl bg-green-50 border border-green-100">
-              <div className="flex items-center justify-between mb-1">
-                <p className="text-sm text-gray-600">Đã thanh toán</p>
-                <span className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded-full font-medium">
-                  {paidPayments.length} khoản
-                </span>
-              </div>
-              <p className="text-2xl font-bold text-green-600 truncate">
-                {totalPaidAmount.toLocaleString("vi-VN")} đ
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Chuỗi điểm danh */}
-        <div className="mt-6">
-          <Card className="border border-emerald-200 p-5 bg-linear-to-br from-emerald-50 to-green-50">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <span className="text-3xl">🔥</span>
-                <div>
-                  <p className="text-sm font-semibold text-gray-700">
-                    Chuỗi điểm danh
-                  </p>
-                  <p className="text-2xl font-bold text-gray-900 mt-0.5">
-                    {attendanceStreak.currentStreak} buổi
-                  </p>
-                </div>
-              </div>
-              <span className="text-xs px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">
-                🔥 Chuỗi đi học
-              </span>
-            </div>
-            <p className="text-xs text-gray-500 mt-3">
-              Kỷ lục: {attendanceStreak.bestStreak} buổi • Tổng có mặt:{" "}
-              {attendanceStreak.totalPresent}/
-              {attendanceStreak.totalSessions} buổi
-            </p>
-            <div className="mt-3 h-2.5 w-full rounded-full bg-white/80 overflow-hidden shadow-inner">
-              <div
-                className="h-full bg-linear-to-r from-emerald-400 to-emerald-600 rounded-full transition-all duration-500"
-                style={{
-                  width: `${attendanceStreak.bestStreak > 0 ? Math.min((attendanceStreak.currentStreak / attendanceStreak.bestStreak) * 100, 100) : 0}%`,
-                }}
-              />
-            </div>
-            <p className="text-xs text-gray-600 mt-3 bg-white/60 rounded-lg px-3 py-2">
-              💡{" "}
-              {attendanceStreak.currentStreak >=
-                attendanceStreak.bestStreak &&
-              attendanceStreak.currentStreak > 0
-                ? "Tuyệt vời! Bạn đang ở kỷ lục mới!"
-                : attendanceStreak.currentStreak > 0
-                  ? `Giữ vững thêm ${attendanceStreak.bestStreak - attendanceStreak.currentStreak} buổi để phá kỷ lục!`
-                  : "Hãy đi học đều đặn để xây dựng chuỗi điểm danh!"}
-            </p>
-          </Card>
-        </div>
-
-        {/* Huy hiệu động viên */}
-        {(() => {
-          const dynamicBadges = [
-            {
-              title: "Chăm chỉ",
-              desc: "Điểm danh 5 buổi liên tục",
-              earned: attendanceStreak.bestStreak >= 5,
-              icon: "🏃",
-              howTo:
-                "Đi học liên tục 5 buổi không vắng. Mỗi buổi được giáo viên điểm danh có mặt hoặc đi muộn đều được tính.",
-              progress: `${Math.min(attendanceStreak.bestStreak, 5)}/5 buổi`,
-              progressPercent: Math.min(
-                (attendanceStreak.bestStreak / 5) * 100,
-                100,
-              ),
-            },
-            {
-              title: "Kiên trì",
-              desc: "Điểm danh 10 buổi liên tục",
-              earned: attendanceStreak.bestStreak >= 10,
-              icon: "💪",
-              howTo:
-                "Đi học liên tục 10 buổi không vắng. Giữ chuỗi điểm danh bằng cách tham gia đầy đủ các buổi học.",
-              progress: `${Math.min(attendanceStreak.bestStreak, 10)}/10 buổi`,
-              progressPercent: Math.min(
-                (attendanceStreak.bestStreak / 10) * 100,
-                100,
-              ),
-            },
-            {
-              title: "Siêu sao",
-              desc: "Điểm danh 20 buổi liên tục",
-              earned: attendanceStreak.bestStreak >= 20,
-              icon: "⭐",
-              howTo:
-                "Đi học liên tục 20 buổi không vắng. Đây là huy hiệu cao nhất về chuỗi điểm danh!",
-              progress: `${Math.min(attendanceStreak.bestStreak, 20)}/20 buổi`,
-              progressPercent: Math.min(
-                (attendanceStreak.bestStreak / 20) * 100,
-                100,
-              ),
-            },
-            {
-              title: "Điểm cao",
-              desc: "Điểm TB ≥ 8",
-              earned: averageScore !== null && averageScore >= 8,
-              icon: "🎯",
-              howTo:
-                "Đạt điểm trung bình từ 8 trở lên trên tất cả các bài kiểm tra và bài tập được chấm điểm.",
-              progress: `Điểm TB hiện tại: ${averageText(gradeSummary)}`,
-              progressPercent:
-                averageScore !== null
-                  ? Math.min((averageScore / 8) * 100, 100)
-                  : 0,
-            },
-            {
-              title: "Chuyên cần",
-              desc: "Tỷ lệ có mặt ≥ 90%",
-              earned:
-                attendanceStreak.totalSessions > 0 &&
-                (attendanceStreak.totalPresent /
-                  attendanceStreak.totalSessions) *
-                  100 >=
-                  90,
-              icon: "🏆",
-              howTo:
-                "Duy trì tỷ lệ có mặt từ 90% trở lên trong tổng số buổi học. Cố gắng không vắng quá nhiều buổi.",
-              progress:
-                attendanceStreak.totalSessions > 0
-                  ? `${Math.round((attendanceStreak.totalPresent / attendanceStreak.totalSessions) * 100)}% (${attendanceStreak.totalPresent}/${attendanceStreak.totalSessions} buổi)`
-                  : "Chưa có dữ liệu",
-              progressPercent:
-                attendanceStreak.totalSessions > 0
-                  ? Math.min(
-                      (((attendanceStreak.totalPresent /
-                        attendanceStreak.totalSessions) *
-                        100) /
-                        90) *
-                        100,
-                      100,
-                    )
-                  : 0,
-            },
-            {
-              title: "Hoàn hảo",
-              desc: "100% điểm danh",
-              earned:
-                attendanceStreak.totalSessions > 0 &&
-                attendanceStreak.totalPresent ===
-                  attendanceStreak.totalSessions,
-              icon: "👑",
-              howTo:
-                "Tham gia 100% tất cả các buổi học, không vắng buổi nào. Đây là huy hiệu danh giá nhất!",
-              progress:
-                attendanceStreak.totalSessions > 0
-                  ? `${attendanceStreak.totalPresent}/${attendanceStreak.totalSessions} buổi`
-                  : "Chưa có dữ liệu",
-              progressPercent:
-                attendanceStreak.totalSessions > 0
-                  ? (attendanceStreak.totalPresent /
-                      attendanceStreak.totalSessions) *
-                    100
-                  : 0,
-            },
-          ];
-          return (
-            <Card className="mt-6 p-6">
-              <div className="flex items-center justify-between mb-5">
-                <div className="flex items-center gap-3">
-                  <span className="text-2xl">🎖️</span>
-                  <div>
-                    <p className="font-bold text-gray-900 text-lg">
-                      Huy hiệu động viên
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      Thu thập để giữ động lực học tập
-                    </p>
-                  </div>
-                </div>
-                <span className="text-xs text-blue-700 font-medium bg-blue-50 px-3 py-1.5 rounded-full">
-                  {dynamicBadges.filter((b) => b.earned).length}/
-                  {dynamicBadges.length} đã đạt
-                </span>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-3">
-                {dynamicBadges.map((b) => (
-                  <div
-                    key={b.title}
-                    onClick={() => setSelectedBadge(b)}
-                    className={`rounded-2xl border-2 px-5 py-4 transition-all duration-300 hover:scale-[1.02] cursor-pointer ${
-                      b.earned
-                        ? "border-emerald-200 bg-linear-to-br from-emerald-50 to-green-50 shadow-md shadow-emerald-100"
-                        : "border-gray-100 bg-gray-50"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={`text-3xl ${
-                          b.earned ? "" : "grayscale opacity-50"
-                        }`}
-                      >
-                        {b.icon}
-                      </span>
-                      <div>
-                        <p
-                          className={`font-bold ${
-                            b.earned ? "text-emerald-700" : "text-gray-500"
-                          }`}
-                        >
-                          {b.title}
-                        </p>
-                        <p className="text-xs text-gray-500">{b.desc}</p>
-                      </div>
-                    </div>
-                    {b.earned ? (
-                      <span className="inline-flex mt-3 text-xs px-3 py-1.5 rounded-full bg-emerald-700 text-white font-semibold shadow-sm">
-                        ✓ Đã đạt
-                      </span>
-                    ) : (
-                      <span className="inline-flex mt-3 text-xs px-3 py-1.5 rounded-full bg-gray-200 text-gray-600 font-medium">
-                        Chưa đạt
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              {/* Badge Detail Modal */}
-              {selectedBadge && (
-                <div
-                  className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-3 animate-in fade-in duration-200"
-                  onClick={() => setSelectedBadge(null)}
-                >
-                  <Card
-                    className="w-full max-w-md p-0 overflow-hidden bg-white shadow-2xl rounded-2xl animate-in zoom-in-95 duration-200"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    {/* Header */}
-                    <div
-                      className={`p-6 text-center ${selectedBadge.earned ? "bg-linear-to-br from-emerald-500 to-green-600" : "bg-linear-to-br from-gray-400 to-gray-500"}`}
-                    >
-                      <span
-                        className={`text-6xl block mb-3 ${selectedBadge.earned ? "" : "grayscale"}`}
-                      >
-                        {selectedBadge.icon}
-                      </span>
-                      <h3 className="text-xl font-bold text-white">
-                        {selectedBadge.title}
-                      </h3>
-                      <p className="text-white/80 text-sm mt-1">
-                        {selectedBadge.desc}
-                      </p>
-                      <span
-                        className={`inline-flex mt-3 text-xs px-4 py-1.5 rounded-full font-semibold ${selectedBadge.earned ? "bg-white/20 text-white" : "bg-white/20 text-white"}`}
-                      >
-                        {selectedBadge.earned
-                          ? "✓ Đã đạt được"
-                          : "✗ Chưa đạt"}
-                      </span>
-                    </div>
-
-                    {/* Body */}
-                    <div className="p-6 space-y-4">
-                      {/* How to earn */}
-                      <div>
-                        <p className="text-sm font-semibold text-gray-700 mb-2">
-                          📋 Cách đạt huy hiệu
-                        </p>
-                        <p className="text-sm text-gray-600 bg-blue-50 rounded-xl p-3 border border-blue-100">
-                          {selectedBadge.howTo}
-                        </p>
-                      </div>
-
-                      {/* Progress */}
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <p className="text-sm font-semibold text-gray-700">
-                            📊 Tiến độ
-                          </p>
-                          <p className="text-xs text-gray-500">
-                            {selectedBadge.progress}
-                          </p>
-                        </div>
-                        <div className="h-3 w-full rounded-full bg-gray-100 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all duration-700 ${selectedBadge.earned ? "bg-linear-to-r from-emerald-400 to-emerald-600" : "bg-linear-to-r from-amber-400 to-orange-500"}`}
-                            style={{
-                              width: `${selectedBadge.progressPercent}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-
-                      <Button
-                        className="w-full bg-gray-800 hover:bg-gray-900 text-white rounded-xl"
-                        onClick={() => setSelectedBadge(null)}
-                      >
-                        Đóng
-                      </Button>
-                    </div>
-                  </Card>
-                </div>
-              )}
-            </Card>
-          );
-        })()}
+        <StudentOverview
+          studentId={authUser?._id || user.id}
+          name={user.name}
+          grades={gradeSummary}
+        />
       </Section>
 
       <Section name="schedule">
@@ -1434,7 +1042,8 @@ export default function StudentDashboard({
               return (
                 <div
                   key={day.date.toISOString()}
-                  className={`rounded-2xl border-2 bg-white shadow-sm overflow-hidden flex flex-col transition-all duration-300 hover:shadow-md ${
+                  {...dayAnchor(day.date)}
+                  className={`outline-none focus:ring-2 focus:ring-blue-500 rounded-2xl border-2 bg-white shadow-sm overflow-hidden flex flex-col transition-all duration-300 hover:shadow-md ${
                     day.isToday
                       ? "border-blue-400 ring-2 ring-blue-100"
                       : isPast
