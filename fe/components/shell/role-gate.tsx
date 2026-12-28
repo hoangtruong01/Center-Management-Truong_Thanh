@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import LoginPage from "@/components/pages/login-page";
 import PageLoading from "@/components/shell/page-loading";
@@ -31,6 +31,8 @@ export default function RoleGate({ role, children }: RoleGateProps) {
   );
   const signedIn = isAuthenticated ? user : null;
   const isOtherRole = !!signedIn && signedIn.role !== role;
+  // Giữ nguyên một đối tượng khi tài khoản không đổi: các màn tải lại dữ liệu mỗi khi `user` đổi.
+  const dashboardUser = useMemo(() => (signedIn ? toDashboardUser(signedIn) : null), [signedIn]);
 
   useEffect(() => {
     if (isClient && isOtherRole) router.replace("/");
@@ -39,9 +41,9 @@ export default function RoleGate({ role, children }: RoleGateProps) {
   if (!isClient || isLoading || isOtherRole) {
     return <PageLoading />;
   }
-  if (!signedIn) return <LoginPage />;
+  if (!dashboardUser) return <LoginPage />;
 
-  return children(toDashboardUser(signedIn), async () => {
+  return children(dashboardUser, async () => {
     await logout();
     router.replace("/");
   });

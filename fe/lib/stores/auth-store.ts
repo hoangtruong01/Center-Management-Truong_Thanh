@@ -401,7 +401,8 @@ export const useAuthStore = create<AuthState & AuthActions>()(
       },
 
       requireChangePassword: () => {
-        if (!get().isAuthenticated) return;
+        const { isAuthenticated, mustChangePassword } = get();
+        if (!isAuthenticated || mustChangePassword) return;
         set({ mustChangePassword: true });
       },
     }),
