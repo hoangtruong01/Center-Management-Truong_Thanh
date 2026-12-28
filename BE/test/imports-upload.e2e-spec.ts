@@ -11,6 +11,7 @@ import request from 'supertest';
 import * as bcrypt from 'bcrypt';
 import * as ExcelJS from 'exceljs';
 import { AppModule } from '../src/app.module';
+import { Branch } from '../src/branches/schemas/branch.schema';
 import { User, UserDocument } from '../src/users/schemas/user.schema';
 import { UserRole } from '../src/common/enums/role.enum';
 import { UserStatus } from '../src/common/enums/user-status.enum';
@@ -61,6 +62,9 @@ describe('POST /imports/users: kiểm nội dung file (e2e)', () => {
     );
     await app.init();
     users = app.get(getModelToken(User.name));
+    await app
+      .get<Model<Branch>>(getModelToken(Branch.name))
+      .create({ _id: branchId, name: 'Cơ sở 1', address: 'Số 1' });
 
     await users.create({
       name: 'Admin',

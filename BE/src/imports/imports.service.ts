@@ -14,6 +14,12 @@ import {
   ImportResponse,
 } from './dto/import-users.dto';
 import { UNREADABLE, readImportCell } from './import-cell';
+import {
+  branchMismatch,
+  readBirthDate,
+  readPhone,
+  readSubjects,
+} from './import-fields';
 import { readScholarshipPercent } from './import-percent';
 
 const FIX_CELL =
@@ -119,6 +125,7 @@ export class ImportsService {
       tenphuhuynh: 'parentName',
       sdtphuhuynh: 'parentPhone',
       emailcon: 'childEmail',
+      emailconhocsinh: 'childEmail',
       emailhocsinh: 'childEmail',
       coso: 'branch',
       chinhanh: 'branch',
@@ -178,6 +185,14 @@ export class ImportsService {
     if (rawData.length === 0) {
       throw new BadRequestException('File không có dữ liệu');
     }
+
+    // Lấy tên cơ sở trước khi tạo tài khoản nào: cơ sở không tồn tại thì từ chối cả file.
+    const hasBranchColumn = rawData.some(
+      ({ data }) => this.mapColumns(data).branch,
+    );
+    const selectedBranch = hasBranchColumn
+      ? (await this.branchesService.findOne(dto.branchId)).name
+      : '';
 
     const results: ImportResult[] = [];
     let successful = 0;
@@ -240,15 +255,25 @@ export class ImportsService {
           }
         }
 
+        const wrongBranch = branchMismatch(row.branch, selectedBranch);
+        if (wrongBranch) {
+          throw new BadRequestException(`Dòng ${rowIndex}: ${wrongBranch}`);
+        }
+
+        const birthDate = readBirthDate(row.dateOfBirth);
+        if (birthDate.error) {
+          throw new BadRequestException(`Dòng ${rowIndex}: ${birthDate.error}`);
+        }
+
         // Tạo user với mustChangePassword = true
         const createData: any = {
           name: String(row.name).trim(),
           email: String(row.email).trim().toLowerCase(),
-          phone: row.phone ? String(row.phone).trim() : undefined,
+          phone: readPhone(row.phone),
           password: tempPassword,
           role: dto.role,
           branchId: dto.branchId,
-          dateOfBirth: row.dateOfBirth ? new Date(row.dateOfBirth) : undefined,
+          dateOfBirth: birthDate.value,
           gender,
           status: UserStatus.Active,
           mustChangePassword: true,
@@ -259,7 +284,7 @@ export class ImportsService {
           if (row.parentName)
             createData.parentName = String(row.parentName).trim();
           if (row.parentPhone)
-            createData.parentPhone = String(row.parentPhone).trim();
+            createData.parentPhone = readPhone(row.parentPhone);
 
           // Xử lý học bổng
           if (row.hasScholarship) {
@@ -309,6 +334,10 @@ export class ImportsService {
             }
             createData.scholarshipPercent = percent.value;
           }
+        }
+
+        if (dto.role === UserRole.Teacher && row.subject) {
+          createData.subjects = readSubjects(row.subject);
         }
 
         // Thêm email con cho phụ huynh
@@ -502,7 +531,7 @@ export class ImportsService {
             'Số điện thoại': '0444555666',
             'Ngày sinh': '1985-08-25',
             'Giới tính': 'Nam',
-            'Môn dạy': 'Anh Văn',
+            'Môn dạy': 'Tiếng Anh, Ngữ văn',
           },
         ];
         break;
