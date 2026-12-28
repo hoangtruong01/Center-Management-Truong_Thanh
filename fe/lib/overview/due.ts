@@ -25,5 +25,9 @@ export function dueLabel(due: Date, now: Date): DueLabel {
   return { text: `Còn ${days} ngày`, tone: days <= 3 ? "amber" : "gray" };
 }
 
+/** Học phí tính tới hết ngày hạn nộp. */
+export const feeDueLabel = (day: Date, now: Date): DueLabel =>
+  dueLabel(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 59, 999), now);
+
 /** "hạn 21:00 hôm nay", "hạn 21:00 thứ Ba 29/12" */
 export const dueText = (due: Date, now: Date) => `hạn ${hhmm(minutesOf(due))} ${dayName(due, now)}`;

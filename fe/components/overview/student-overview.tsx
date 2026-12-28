@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 import { CalendarDays, CircleCheck, NotebookPen, Star } from "lucide-react";
 import {
   FooterLink,
@@ -33,10 +33,9 @@ import {
   toDayLessons,
 } from "@/lib/overview/today";
 import { useLoad } from "@/lib/overview/use-load";
-import { useNow } from "@/lib/overview/use-now";
+import { useNow, useOnNewDay } from "@/lib/overview/use-now";
 import { onVnClock } from "@/lib/overview/vn-clock";
 import { weekMarks } from "@/lib/overview/week-marks";
-import { localDateKey } from "@/lib/schedule/cancelled-slots";
 import { scheduleDayHref } from "@/lib/schedule/day-link";
 import { nearestDueFirst, studentAssignmentService } from "@/lib/services/student-assignment.service";
 import { useAttendanceStore } from "@/lib/stores/attendance-store";
@@ -173,15 +172,4 @@ export default function StudentOverview({
       <BadgesCard streak={streak} grades={grades} />
     </div>
   );
-}
-
-/** Để trang mở qua nửa đêm thì gọi `run` để tải lại lịch của ngày mới. */
-function useOnNewDay(now: Date, run: () => void) {
-  const today = localDateKey(now);
-  const loaded = useRef(today);
-  useEffect(() => {
-    if (loaded.current === today) return;
-    loaded.current = today;
-    run();
-  }, [today, run]);
 }

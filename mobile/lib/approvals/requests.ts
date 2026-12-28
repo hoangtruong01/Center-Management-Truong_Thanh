@@ -1,7 +1,8 @@
 import api from "@/lib/api";
 import { resetErrorMessage, resetPassword } from "@/lib/accounts/temp-password";
 import { errorCode, friendlyError } from "@/lib/errors";
-import { DASH, formatDateVN, formatTimeVN } from "@/lib/format/date";
+import type { LeaveRequest } from "@/lib/leave/api";
+import { shortText } from "@/lib/leave/text";
 
 /**
  * "Yêu cầu cần xử lý" (admin, approved draft UXM-10): contact messages,
@@ -11,12 +12,16 @@ import { DASH, formatDateVN, formatTimeVN } from "@/lib/format/date";
  * - GET /admin/approvals/pending-count → pendingCounts
  * - PATCH /admin/approvals/:id/resolve { note? }  (contact, password_reset)
  * - POST /admin/approve-user, POST /admin/reject-user (register)
+ * - Leave requests (ATT-01): listed here only when `type` names them, answered
+ *   on their own screen (/leave/<id>). A server without them sends no
+ *   `leave_request` count: nothing about them is shown then.
  * - Someone else was first: 409 { code: "REQUEST_ALREADY_PROCESSED" }.
  */
 
-export type RequestType = "contact" | "password_reset" | "register";
-export type RequestStatus = "pending" | "resolved" | "approved" | "rejected";
-export type Counts = Record<RequestType | "total", number>;
+export type RequestType = "contact" | "password_reset" | "register" | "leave_request";
+export type RequestStatus = "pending" | "resolved" | "approved" | "rejected" | "cancelled";
+/** `leave_request` is missing on a server without leave requests. */
+export type Counts = Record<Exclude<RequestType, "leave_request"> | "total", number> & { leave_request?: number };
 
 export interface RequestItem {
   _id: string;
@@ -31,6 +36,7 @@ export interface RequestItem {
   contactType: string | null;
   message: string | null;
   note: string | null;
+  leave?: LeaveRequest | null;
 }
 
 export interface RequestFilter {
@@ -39,11 +45,14 @@ export interface RequestFilter {
   q: string;
 }
 
-export const TYPES: RequestType[] = ["contact", "password_reset", "register"];
+export const TYPES: RequestType[] = ["contact", "password_reset", "register", "leave_request"];
+/** The types this server has. */
+export const typesOf = (c: Counts | null) => TYPES.filter((t) => t !== "leave_request" || c?.leave_request !== undefined);
 export const TYPE_LABEL: Record<RequestType, string> = {
   contact: "Liên hệ",
   password_reset: "Quên mật khẩu",
   register: "Đăng ký",
+  leave_request: "Đơn xin nghỉ",
 };
 const CONTACT_LABEL: Record<string, string> = {
   register: "Đăng ký học",
@@ -81,12 +90,14 @@ export function readCounts(data: any): Counts {
     password_reset: count(data?.password_reset),
     register: count(data?.register),
   };
-  return { ...c, total: c.contact + c.password_reset + c.register };
+  // The server's own total leaves these out
+  const leaves = data && "leave_request" in data ? { leave_request: count(data.leave_request) } : {};
+  return { ...c, ...leaves, total: c.contact + c.password_reset + c.register + (leaves.leave_request ?? 0) };
 }
 
 /** "2 liên hệ, 1 quên mật khẩu, 1 đăng ký": only the types that have some. */
 export const countsText = (c: Counts) =>
-  TYPES.filter((t) => c[t] > 0)
+  TYPES.filter((t) => (c[t] ?? 0) > 0)
     .map((t) => `${c[t]} ${TYPE_LABEL[t].toLowerCase()}`)
     .join(", ");
 
@@ -105,6 +116,7 @@ export function typeText(r: RequestItem): string {
 
 /** Second line of a card. */
 export function summaryOf(r: RequestItem): string {
+  if (r.leave) return shortText(r.leave);
   if (r.type === "password_reset") return "Xin cấp lại mật khẩu";
   if (r.type === "register") return `Đăng ký tài khoản ${roleOf(r)?.toLowerCase() ?? ""}`.trim();
   return r.message ?? "";
@@ -113,20 +125,12 @@ export function summaryOf(r: RequestItem): string {
 export function closedText(r: RequestItem): string {
   if (r.status === "approved") return "Đã duyệt";
   if (r.status === "rejected") return "Đã từ chối";
+  if (r.status === "cancelled") return "Đã huỷ";
   return r.type === "password_reset" && r.note === RESET_NOTE ? "Đã cấp lại" : "Đã xử lý";
 }
 
 /** Note of a closed request; the server's own one says the same as the label. */
 export const noteOf = (r: RequestItem) => (r.note && r.note !== RESET_NOTE ? r.note : null);
-
-/** "10:12 hôm nay", "16:25 hôm qua", "23/12/2026" (Vietnam time). */
-export function timeText(value: string, now: Date = new Date()): string {
-  const day = formatDateVN(value);
-  if (day === DASH) return DASH;
-  if (day === formatDateVN(now)) return `${formatTimeVN(value)} hôm nay`;
-  const yesterday = formatDateVN(new Date(now.getTime() - 24 * 60 * 60 * 1000));
-  return day === yesterday ? `${formatTimeVN(value)} hôm qua` : day;
-}
 
 export const reasonError = (text: string): string | null => {
   const n = text.trim().length;
@@ -137,7 +141,7 @@ export type RequestAction = "resolve" | "reset" | "reject" | "approve";
 
 /** Buttons of a waiting request. A deleted account can only be closed or refused. */
 export function actionsOf(r: RequestItem): RequestAction[] {
-  if (isClosed(r)) return [];
+  if (isClosed(r) || r.type === "leave_request") return [];
   const gone = accountGone(r);
   if (r.type === "contact") return ["resolve"];
   if (r.type === "password_reset") return [gone ? "resolve" : "reset"];
@@ -163,18 +167,23 @@ export interface Batch {
 /**
  * The next requests after `page`, without those already on screen (new requests
  * move the pages). Keeps reading while a page brings next to nothing.
+ * `leaves`: this server is known to have leave requests; learned from the
+ * first answer otherwise.
  */
-export async function fetchBatch(filter: RequestFilter, page = 0, known: RequestItem[] = []): Promise<Batch> {
+export async function fetchBatch(filter: RequestFilter, page = 0, known: RequestItem[] = [], leaves = false): Promise<Batch> {
   const status = filter.closed ? "closed" : "pending";
   const limit = PAGE_SIZE;
+  const type = filter.type ?? (leaves ? TYPES.join() : undefined);
   const q = searchText(filter.q);
   const seen = new Set(known.map((r) => r._id));
   const items: RequestItem[] = [];
   for (;;) {
     page += 1;
     const { data } = await api.get("/admin/approvals", {
-      params: { status, limit, page, ...(filter.type ? { type: filter.type } : {}), ...(q ? { q } : {}) },
+      params: { status, limit, page, ...(type ? { type } : {}), ...(q ? { q } : {}) },
     });
+    const counts = readCounts(data?.pendingCounts);
+    if (!type && counts.leave_request !== undefined) return fetchBatch(filter, page - 1, known, true);
     const rows: RequestItem[] = Array.isArray(data?.items) ? data.items : [];
     for (const r of rows) {
       if (isClosed(r) !== filter.closed || seen.has(r._id)) continue;
@@ -183,7 +192,7 @@ export async function fetchBatch(filter: RequestFilter, page = 0, known: Request
     }
     const hasMore = rows.length > 0 && page * limit < count(data?.total);
     if (!hasMore || items.length >= PAGE_SIZE / 2) {
-      return { items, page, hasMore, counts: readCounts(data?.pendingCounts) };
+      return { items, page, hasMore, counts };
     }
   }
 }
@@ -238,7 +247,7 @@ export async function issuePassword(
 
 /** Another admin was first. */
 export const isTaken = (error: unknown) =>
-  error === TAKEN || errorCode(error) === "REQUEST_ALREADY_PROCESSED";
+  error === TAKEN || ["REQUEST_ALREADY_PROCESSED", "LEAVE_ALREADY_PROCESSED"].includes(errorCode(error) ?? "");
 
 /** The server will not do it, now or later (account deleted, archived…). */
 export const isRefused = (error: any) => [400, 404, 409, 422].includes(error?.response?.status);

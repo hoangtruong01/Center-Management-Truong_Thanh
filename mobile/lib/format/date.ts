@@ -62,6 +62,15 @@ export function formatWeekdayDateVN(value: unknown): string {
   return d ? `${WEEKDAYS[vn(d).weekday]}, ${formatDateVN(d)}` : DASH;
 }
 
+/** "10:12 hôm nay", "16:25 hôm qua", "23/12/2026" (Vietnam time). */
+export function dayText(value: unknown, now: Date = new Date()): string {
+  const day = formatDateVN(value);
+  if (day === DASH) return DASH;
+  if (day === formatDateVN(now)) return `${formatTimeVN(value)} hôm nay`;
+  const yesterday = formatDateVN(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+  return day === yesterday ? `${formatTimeVN(value)} hôm qua` : day;
+}
+
 /** "17:30 – 19:00"; one end missing → that end shows "—"; both missing → "—". */
 export function formatTimeRangeVN(start: unknown, end: unknown): string {
   const a = toDate(start);

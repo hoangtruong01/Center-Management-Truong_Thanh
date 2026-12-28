@@ -99,6 +99,8 @@ export interface ParentDashboardData extends ChildData {
 
 interface ParentDashboardState {
   data: ParentDashboardData | null;
+  /** Lớp của các con đã xem, để lịch cả nhà ở Tổng quan không phải tải lại. */
+  classesByChild: Record<string, ChildClassInfo[]>;
   isLoading: boolean;
   error: string | null;
   parentId: string | null;
@@ -149,6 +151,10 @@ export const useParentDashboardStore = create<
 
     set({
       data: { ...(loaded?.data ?? EMPTY_CHILD_DATA), child, children },
+      classesByChild:
+        child && loaded && !loaded.failed
+          ? { ...get().classesByChild, [child._id]: loaded.data.classes }
+          : get().classesByChild,
       isLoading: false,
       error: child && loaded?.failed ? `Không tải được thông tin của ${child.name}. Vui lòng thử lại.` : null,
     });
@@ -156,6 +162,7 @@ export const useParentDashboardStore = create<
 
   return {
     data: null,
+    classesByChild: {},
     isLoading: false,
     error: null,
     parentId: null,

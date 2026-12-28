@@ -43,7 +43,9 @@ import { showDone } from "@/lib/stores/done-store";
 import AttendanceModal from "@/components/schedule/AttendanceModal";
 import { styles } from "@/components/schedule/styles";
 import StudentScheduleView from "@/components/schedule/StudentScheduleView";
+import { excusedText, fillPresent, statusWith, unmarkedQuestion, withLeaves } from "@/lib/leave/attendance";
 import { useOpenLeave } from "@/lib/leave/use-open-leave";
+import { useSheetLeaves } from "@/lib/leave/use-sheet-leaves";
 import TeacherScheduleView from "@/components/schedule/TeacherScheduleView";
 import BranchPickerModal from "@/components/schedule/BranchPickerModal";
 import ClassDetailModal from "@/components/schedule/ClassDetailModal";
@@ -869,6 +871,14 @@ export default function ScheduleScreen() {
   // State to track which date is being used for attendance
   const [attendanceDate, setAttendanceDate] = useState<Date>(selectedDate);
 
+  const sheetLeaves = useSheetLeaves(attendanceClassId, attendanceDate, {
+    hide: () => setShowAttendanceModal(false),
+    show: (leaves) => {
+      if (leaves && selectedScheduleItem) setAttendanceRecords((prev) => withLeaves(prev, leaves, selectedScheduleItem));
+      setShowAttendanceModal(true);
+    },
+  });
+
   const handleOpenAttendance = async (
     item: TimetableItem,
     scheduleDate?: Date,
@@ -899,10 +909,17 @@ export default function ScheduleScreen() {
     const opening = ++openingSheet.current;
     let rows: SheetRow[];
     try {
-      rows =
-        item.isSubstitute && item.sessionId
-          ? await sessionSheetRows(item.sessionId)
-          : await classSheetRows(classData?.students || [], item, dateForAttendance, teacherTimetable);
+      if (item.isSubstitute && item.sessionId) {
+        // Requests come with the students
+        rows = await sessionSheetRows(item.sessionId);
+        sheetLeaves.setFailed(false);
+      } else {
+        const [marked, leaves] = await Promise.all([
+          classSheetRows(classData?.students || [], item, dateForAttendance, teacherTimetable),
+          sheetLeaves.loadLeaves(item.classId, dateForAttendance),
+        ]);
+        rows = withLeaves(marked, leaves ?? [], item);
+      }
     } catch (error) {
       if (opening === openingSheet.current)
         Alert.alert("Chưa mở được điểm danh", sheetErrorMessage(error));
@@ -931,7 +948,7 @@ export default function ScheduleScreen() {
           const queued = pending.records.find(
             (r) => r.studentId === row.studentId,
           );
-          return queued ? { ...row, status: queued.status, auto: false } : row;
+          return queued ? { ...row, status: statusWith(queued.status, row.leave), auto: false } : row;
         }),
       );
       if (pending.note) setAttendanceNote(pending.note);
@@ -947,17 +964,13 @@ export default function ScheduleScreen() {
   ) => {
     setAttendanceRecords((prev) =>
       // Chosen by the teacher: no longer the server's automatic absence
-      prev.map((r) => (r.studentId === studentId ? { ...r, status, auto: false } : r)),
+      prev.map((r) => (r.studentId === studentId ? { ...r, status: statusWith(status, r.leave), auto: false } : r)),
     );
   };
 
   // Mark every student not marked yet as present (never overrides a student
-  // already marked absent / late).
-  const markRemainingPresent = () => {
-    setAttendanceRecords((prev) =>
-      prev.map((r) => (r.status ? r : { ...r, status: "present" })),
-    );
-  };
+  // already marked absent / late, nor one whose leave request waits).
+  const markRemainingPresent = () => setAttendanceRecords(fillPresent);
 
   // Save attendance: warn first when some students are not marked, so a
   // teacher doesn't silently skip them (they'd get no record at all).
@@ -978,36 +991,26 @@ export default function ScheduleScreen() {
       return;
     }
 
-    const MAX_NAMES = 5;
-    const names = unmarked
-      .slice(0, MAX_NAMES)
-      .map((r) => `• ${r.name}`)
-      .join("\n");
-    const more =
-      unmarked.length > MAX_NAMES
-        ? `\n… và ${unmarked.length - MAX_NAMES} em khác`
-        : "";
-    Alert.alert(
-      `Còn ${unmarked.length} học sinh chưa điểm danh`,
-      `${names}${more}\n\nCác em này sẽ không có điểm danh cho buổi học này nếu bạn lưu ngay.`,
-      [
-        { text: "Quay lại", style: "cancel" },
-        {
-          text: "Chỉ lưu các em đã chọn",
-          onPress: () => saveAttendance(attendanceRecords),
-        },
-        {
-          text: "Đánh dấu có mặt rồi lưu",
-          onPress: () => {
-            const all = attendanceRecords.map((r) =>
-              r.status ? r : { ...r, status: "present" as const },
-            );
-            setAttendanceRecords(all);
-            saveAttendance(all);
-          },
-        },
-      ],
-    );
+    const { title, text, canMark } = unmarkedQuestion(attendanceRecords);
+    Alert.alert(title, text, [
+      { text: "Quay lại", style: "cancel" },
+      {
+        text: "Chỉ lưu các em đã chọn",
+        onPress: () => saveAttendance(attendanceRecords),
+      },
+      ...(canMark
+        ? [
+            {
+              text: "Đánh dấu có mặt rồi lưu",
+              onPress: () => {
+                const all = fillPresent(attendanceRecords);
+                setAttendanceRecords(all);
+                saveAttendance(all);
+              },
+            },
+          ]
+        : []),
+    ]);
   };
 
   const saveAttendance = async (records: typeof attendanceRecords) => {
@@ -1039,7 +1042,8 @@ export default function ScheduleScreen() {
         if (skipped > 0) {
           Alert.alert("Đã lưu điểm danh", `Lưu ý: ${skippedMessage(skipped)}`);
         } else {
-          showDone(`Đã lưu điểm danh ${selectedScheduleItem.className}`);
+          const excused = excusedText(records, result.excusedIds);
+          showDone([`Đã lưu điểm danh ${selectedScheduleItem.className}`, excused].filter(Boolean).join(". "));
         }
       } else {
         Alert.alert(
@@ -1808,6 +1812,8 @@ export default function ScheduleScreen() {
           onMarkRemainingPresent={markRemainingPresent}
           onSave={handleSaveAttendance}
           saving={isSavingAttendance}
+          leavesFailed={sheetLeaves.failed}
+          onOpenLeave={sheetLeaves.openLeave}
         />
       </TeacherScheduleView>
     );

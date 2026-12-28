@@ -1,21 +1,27 @@
 import { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { ImageViewer } from "@/components/assignments/files";
 import { LoadingState, MessageState, Pill, ScreenHeader, styles as ui } from "@/components/assignments/ui";
 import { CancelButton, LeaveAnswer } from "@/components/leave/LeaveCard";
+import { RejectSheet } from "@/components/leave/RejectSheet";
+import { ReviewButtons } from "@/components/leave/ReviewCard";
 import { openPrivateFile } from "@/lib/assignments/files";
+import { formatPhone } from "@/lib/attendance/alerts";
+import { callPhone } from "@/lib/call-phone";
 import { formatTimeRangeVN } from "@/lib/format/date";
 import { fetchLeave, isNotOpen, leaveError, type LeaveImage, type LeaveRequest } from "@/lib/leave/api";
 import { historyText, lessonText, REASON_TEXT, STATUS_PILL } from "@/lib/leave/text";
 import { useCancelLeave } from "@/lib/leave/use-cancel-leave";
+import { useReviewLeave } from "@/lib/leave/use-review-leave";
 import { goBack } from "@/lib/navigation/go-back";
 import { colors } from "@/lib/theme/colors";
 
 const LESSON_NOTE = { active: "", cancelled: " (lớp nghỉ buổi này)", moved: " (đã dời sang ngày khác)" };
 
-/** One leave request. Opened from the list, the timetable or a notification; the server decides who sees what. */
+/** One leave request. Opened from the list, the timetable, attendance or a notification; the server decides who sees and does what. */
 export default function LeaveScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [leave, setLeave] = useState<LeaveRequest | null>(null);
@@ -39,6 +45,8 @@ export default function LeaveScreen() {
     }, [load]),
   );
   const { busyId, ask } = useCancelLeave(load);
+  const review = useReviewLeave(load);
+  const insets = useSafeAreaInsets();
 
   if (!leave) {
     return (
@@ -59,6 +67,7 @@ export default function LeaveScreen() {
     );
   }
 
+  const phone = leave.sender?.phone;
   return (
     <View style={styles.screen}>
       <ScreenHeader title="Đơn xin nghỉ" subtitle={[leave.student?.name, leave.class?.name].filter(Boolean).join(" · ")} />
@@ -92,8 +101,29 @@ export default function LeaveScreen() {
           ))}
         </View>
 
+        {leave.sender && (phone || leave.canReview) && (
+          <View style={ui.card}>
+            <Text style={styles.label}>Người gửi</Text>
+            <View style={styles.row}>
+              <Text style={[styles.text, styles.sender]}>{leave.sender.name}</Text>
+              {phone && (
+                <TouchableOpacity style={styles.call} onPress={() => callPhone(phone)} accessibilityRole="button">
+                  <Ionicons name="call-outline" size={18} color={colors.brandDark} />
+                  <Text style={styles.open}>Gọi {formatPhone(phone)}</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        )}
+
         {leave.canCancel && <CancelButton busy={busyId === leave._id} onPress={() => ask(leave._id)} />}
       </ScrollView>
+      {leave.canReview && (
+        <View style={[styles.bar, { paddingBottom: insets.bottom + 14 }]}>
+          <ReviewButtons busy={!!review.busyId} onApprove={() => review.approve(leave)} onReject={() => review.askReject(leave)} />
+        </View>
+      )}
+      <RejectSheet {...review.sheet} />
     </View>
   );
 }
@@ -146,6 +176,9 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: "700", color: colors.ink },
   text: { fontSize: 15, lineHeight: 21, color: colors.ink },
   muted: { fontSize: 13, color: colors.muted },
+  sender: { flex: 1 },
+  call: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 },
+  bar: { backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 14, paddingHorizontal: 14 },
   image: {
     minHeight: 44,
     flexDirection: "row",

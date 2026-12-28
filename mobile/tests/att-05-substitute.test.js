@@ -25,8 +25,15 @@ const S = load("lib/schedule/substitute.ts", {
 const calls = [];
 let answer = async () => ({ data: {} });
 const api = { get: (url, opts) => (calls.push({ url, params: opts?.params }), answer(url)) };
+const LA = load("lib/leave/attendance.ts", {
+  "@/lib/api": { __esModule: true, default: api },
+  "@/lib/format/date": load("lib/format/date.ts"),
+  "@/lib/schedule/cancelled-slots": load("lib/schedule/cancelled-slots.ts"),
+  "./text": { REASON_TEXT: { sick: "Ốm" } },
+});
 const R = load("lib/attendance/sheet-rows.ts", {
   "@/lib/api": { __esModule: true, default: api, isNetworkError: (e) => !!e && !e.response },
+  "@/lib/leave/attendance": LA,
   "@/lib/attendance/auto": load("lib/attendance/auto.ts"),
   "@/lib/date": load("lib/date.ts"),
   "@/lib/errors": load("lib/errors.ts"),
@@ -99,6 +106,17 @@ test("students of the lesson: name and code, saved status, automatic absence lab
     { studentId: "c", name: "Chi", email: "", code: "HS0003", status: "absent", auto: true },
   ]);
   assert.deepEqual(calls.map((c) => c.url), ["/attendance/session/s1/students"]);
+});
+test("substitute teacher: a student with an approved leave request starts as excused, no reason and no request to open", async () => {
+  answer = async () => ({ data: { students: [
+    { _id: "a", name: "An", status: null, leave: { requestId: null, status: "approved", reason: null } },
+    { _id: "b", name: "Bình", status: "present", source: "manual", leave: { requestId: null, status: "approved", reason: null } },
+    { _id: "c", name: "Chi", status: null, leave: null },
+  ] } });
+  const list = await R.sessionSheetRows("s1");
+  assert.deepEqual(list.map((r) => r.status), ["excused", "present", null]);
+  assert.equal(LA.leaveLabel(list[0].leave), "Có phép");
+  assert.equal(list[0].leave.requestId, null);
 });
 test("list loaded ahead is used without network; a refusal is not hidden; logout clears it", async () => {
   answer = async () => ({ data: { students: [{ _id: "a", name: "An", status: null }] } });

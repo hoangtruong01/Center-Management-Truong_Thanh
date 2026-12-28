@@ -1,10 +1,11 @@
 import { useCallback, useRef } from "react";
 import { FlatList, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { router, useFocusEffect } from "expo-router";
+import { Redirect, router, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import LoadMoreFooter from "@/components/LoadMoreFooter";
 import { LoadingState, MessageState, ScreenHeader, styles as ui } from "@/components/assignments/ui";
 import { LeaveCard } from "@/components/leave/LeaveCard";
+import { ReviewList } from "@/components/leave/ReviewList";
 import { getLeavePage, MSG_NOT_OPEN, type LeaveRequest } from "@/lib/leave/api";
 import { useCancelLeave } from "@/lib/leave/use-cancel-leave";
 import { usePagedList } from "@/lib/paging/use-paged-list";
@@ -14,9 +15,16 @@ import { colors } from "@/lib/theme/colors";
 const ALL = [{}];
 const newRequest = () => router.push("/leave/form");
 
-/** The parent's leave requests, all children together, newest first. */
+/** Teachers answer requests here, parents follow theirs; admins have them in "Yêu cầu cần xử lý". */
 export default function LeaveListScreen() {
-  const isParent = useAuthStore((s) => s.user?.role === "parent");
+  const role = useAuthStore((s) => s.user?.role);
+  if (role === "teacher") return <ReviewList />;
+  if (role === "admin") return <Redirect href="/(tabs)/admin/requests" />;
+  return <ParentLeaveList isParent={role === "parent"} />;
+}
+
+/** The parent's leave requests, all children together, newest first. */
+function ParentLeaveList({ isParent }: { isParent: boolean }) {
   const list = usePagedList<LeaveRequest>(getLeavePage, isParent ? ALL : null, "Không tải được đơn xin nghỉ.");
   const { busyId, ask } = useCancelLeave(list.reload);
 

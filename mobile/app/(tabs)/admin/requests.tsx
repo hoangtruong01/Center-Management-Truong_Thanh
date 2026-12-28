@@ -19,15 +19,17 @@ import {
   MSG_LOAD,
   nameOf,
   summaryOf,
-  timeText,
   TYPE_LABEL,
-  TYPES,
+  typesOf,
   type RequestItem,
 } from "@/lib/approvals/requests";
+import { dayText } from "@/lib/format/date";
+import { useOpenLeave } from "@/lib/leave/use-open-leave";
 import { colors } from "@/lib/theme/colors";
 
-/** "Yêu cầu cần xử lý" (approved draft UXM-10): contact, forgotten password, registration. */
+/** "Yêu cầu cần xử lý" (approved draft UXM-10): contact, forgotten password, registration, leave. */
 export default function RequestsScreen() {
+  useOpenLeave();
   const s = useRequestsStore();
   const { filter, counts, error, load, leaving, gone } = s;
   const items = withLeaving(s);
@@ -59,6 +61,7 @@ export default function RequestsScreen() {
   }, [q, load]);
 
   const open = (item: RequestItem) => {
+    if (item.type === "leave_request") return router.push({ pathname: "/leave/[id]", params: { id: item._id } });
     s.open(item);
     router.push(`/requests/${item._id}` as any);
   };
@@ -102,7 +105,7 @@ export default function RequestsScreen() {
         contentContainerStyle={styles.chipsContent}
         keyboardShouldPersistTaps="handled"
       >
-        {[null, ...TYPES].map((type) => {
+        {[null, ...typesOf(counts)].map((type) => {
           const selected = filter.type === type;
           const n = filter.closed || !counts ? "" : ` ${counts[type ?? "total"]}`;
           return (
@@ -199,7 +202,7 @@ export default function RequestsScreen() {
             <Text style={styles.summary} numberOfLines={2}>
               {summaryOf(item)}
             </Text>
-            <Text style={styles.time}>{timeText(item.createdAt)}</Text>
+            <Text style={styles.time}>{dayText(item.createdAt)}</Text>
           </TouchableOpacity>
         </LeavingRow>
       )}

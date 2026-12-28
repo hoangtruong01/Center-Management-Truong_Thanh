@@ -154,6 +154,8 @@ export interface StripGroup {
   /** Tên con hoặc cơ sở; không có khi chỉ một nhóm. */
   name?: string;
   lessons: DayLesson[];
+  /** Việc làm thêm khi bấm vào buổi của nhóm này, vd. chọn đúng con trước khi mở Lịch. */
+  onOpen?: () => void;
 }
 
 export interface StripRow extends StripGroup {
@@ -163,15 +165,15 @@ export interface StripRow extends StripGroup {
 
 /** Tối đa 4 hàng; mỗi nhóm có hàng đầu của mình trước khi nhóm nào có hàng thứ hai. */
 export function stripRows(groups: readonly StripGroup[], max = MAX_ROWS): { rows: StripRow[]; more: boolean } {
-  const all = groups.flatMap(({ name, lessons }, order) => {
+  const all = groups.flatMap(({ name, lessons, onOpen }, order) => {
     const rows = packRows(lessons);
-    return (rows.length ? rows : [[]]).map((row, turn) => ({ order, turn, name, lessons: row }));
+    return (rows.length ? rows : [[]]).map((row, turn) => ({ order, turn, name, onOpen, lessons: row }));
   });
   const kept = [...all].sort((a, b) => a.turn - b.turn || a.order - b.order).slice(0, max);
   return {
     rows: kept
       .sort((a, b) => a.order - b.order || a.turn - b.turn)
-      .map(({ name, lessons, turn }) => ({ name, lessons, isFirst: turn === 0 })),
+      .map(({ name, lessons, onOpen, turn }) => ({ name, lessons, onOpen, isFirst: turn === 0 })),
     more: all.length > max,
   };
 }
@@ -216,6 +218,33 @@ export function lessonGreeting(
   const left = remaining(real, now).length;
   if (left) return line(`hôm nay bạn ${left < real.length ? "còn" : "có"} ${left} buổi ${verb}`);
   return line(real.length ? `bạn đã ${verb} xong hôm nay` : `hôm nay bạn không có buổi ${verb}`);
+}
+
+/** Tên gọi của các con; trùng tên thì thêm tên đệm: "Gia Bảo", "Quốc Bảo". */
+export function childNames(fullNames: readonly string[]): string[] {
+  const short = fullNames.map(givenName);
+  return short.map((name, i) =>
+    short.filter((other) => other === name).length > 1
+      ? fullNames[i].trim().split(/\s+/).slice(-2).join(" ")
+      : name,
+  );
+}
+
+/** `children` là null khi chưa tải xong hoặc tải lỗi. */
+export function parentGreeting(
+  parentName: string | undefined,
+  children: ReadonlyArray<{ short: string; today: readonly DayLesson[] }> | null,
+): string {
+  if (!children?.length) return `Chào ${givenName(parentName) || "bạn"}`;
+  const counts = children.map(({ today }) => today.filter(takesPlace).length);
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  if (children.length === 1) {
+    return `Hôm nay ${children[0].short} ${total ? `có ${total}` : "không có"} buổi học`;
+  }
+  if (!total) return "Hôm nay các con không có buổi học";
+  if (children.length > 3) return `Hôm nay các con có ${total} buổi học`;
+  const each = children.map(({ short }, i) => `${short} ${counts[i] ? `có ${counts[i]}` : "không có"} buổi`);
+  return `Hôm nay ${each.join(", ")}`;
 }
 
 // ---------- Ngày khác ----------

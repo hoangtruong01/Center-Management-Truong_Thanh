@@ -1,7 +1,6 @@
 /** Buổi học cho màn Tổng quan, lấy từ cùng dữ liệu với lịch tuần để hai màn luôn khớp. */
 import api from "@/lib/api";
 import type { OccurrenceRecord } from "@/lib/attendance/occurrence-status";
-import { localDateKey } from "@/lib/schedule/cancelled-slots";
 import { addDays, getStartOfWeek } from "@/lib/schedule/week";
 import {
   buildWeekSchedule,
@@ -45,6 +44,12 @@ export const fetchThisWeekSessions = () => {
   return fetchSessions(monday, addDays(monday, 7));
 };
 
+/** Tuần này và tuần sau: đủ cho hôm nay và buổi gần nhất trong 7 ngày. */
+export const fetchTwoWeekSessions = () => {
+  const monday = getStartOfWeek(new Date());
+  return fetchSessions(monday, addDays(monday, 14));
+};
+
 const weekOf = (source: LessonSource, date: Date, now: Date) =>
   buildWeekSchedule({
     weekStart: date,
@@ -74,18 +79,10 @@ export function upcomingLessons(source: LessonSource, now: Date = new Date()): D
     );
 }
 
-/** "Hôm nay", "Ngày mai", "Chủ Nhật": trong 7 ngày tới mỗi thứ chỉ có một lần. */
-export function dayText(date: Date, now: Date = new Date()): string {
-  const key = localDateKey(date);
-  if (key === localDateKey(now)) return "Hôm nay";
-  if (key === localDateKey(addDays(now, 1))) return "Ngày mai";
-  return date.toLocaleDateString("vi-VN", { weekday: "long" });
-}
-
 /** "P.305"; phòng đã ghi sẵn chữ ("Phòng họp", "P.305") thì giữ nguyên. */
 export const roomText = (room: string) => (/^\d/.test(room) ? `P.${room}` : room);
 
-export type TagTone = "red" | "amber" | "gray";
+export type TagTone = "red" | "amber" | "gray" | "green";
 
 /** Nhãn của buổi khác thường; null với buổi học bình thường. */
 export function lessonTag(lesson: Lesson): { text: string; tone: TagTone } | null {

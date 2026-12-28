@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Linking, Platform, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -22,11 +22,12 @@ import {
   rejectRegister,
   resolveRequest,
   roleOf,
-  timeText,
   type RequestAction,
   type RequestItem,
 } from "@/lib/approvals/requests";
-import { formatPhone, telUrl } from "@/lib/attendance/alerts";
+import { formatPhone } from "@/lib/attendance/alerts";
+import { callPhone } from "@/lib/call-phone";
+import { dayText } from "@/lib/format/date";
 import { goBack } from "@/lib/navigation/go-back";
 import { useNetworkStatus } from "@/lib/network-status";
 import { useAuthStore } from "@/lib/stores/auth-store";
@@ -135,7 +136,7 @@ function RequestDetail({ item }: { item: RequestItem }) {
           <Text style={styles.name} accessibilityRole="header">
             {name}
           </Text>
-          <Text style={styles.time}>{timeText(item.createdAt)}</Text>
+          <Text style={styles.time}>{dayText(item.createdAt)}</Text>
           {item.message && (
             <Text style={styles.message} selectable>
               {item.message}
@@ -155,7 +156,7 @@ function RequestDetail({ item }: { item: RequestItem }) {
               title={`Gọi ${formatPhone(phone)}`}
               icon={<Ionicons name="call-outline" size={20} color={colors.ink} />}
               variant="outline"
-              onPress={() => call(phone)}
+              onPress={() => callPhone(phone)}
               style={styles.plain}
               textStyle={styles.plainText}
             />
@@ -213,20 +214,6 @@ const Row = ({ label, value }: { label: string; value: string }) => (
     </Text>
   </View>
 );
-
-function call(phone: string) {
-  Linking.openURL(telUrl(phone)).catch(() =>
-    Alert.alert("Không gọi được", `Thiết bị này không gọi điện được. Số: ${formatPhone(phone)}`, [
-      { text: "Đóng", style: "cancel" },
-      {
-        text: "Chia sẻ / sao chép số",
-        onPress: () => {
-          Share.share({ message: phone }).catch(() => undefined);
-        },
-      },
-    ]),
-  );
-}
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.page },

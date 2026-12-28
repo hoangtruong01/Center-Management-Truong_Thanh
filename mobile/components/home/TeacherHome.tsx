@@ -8,6 +8,7 @@ import { TEACHER_PAYROLL_ENABLED } from "@/lib/finance/flags";
 import { gradingRows, gradingText, planDays } from "@/lib/home/cards";
 import { onVnClock, refId, type DayLesson } from "@/lib/home/day-lessons";
 import { openSchedule } from "@/lib/home/open-schedule";
+import { fetchPendingLeaves } from "@/lib/leave/api";
 import { countDistinctStudents, formatRating } from "@/lib/home/overview";
 import { markedLessons, taughtThisMonth } from "@/lib/home/teacher-lessons";
 import { hhmm, lessonGreeting, minutesOf, nearestLesson, nextLine, phaseOf, roomText, stripItem } from "@/lib/home/today";
@@ -56,6 +57,8 @@ export function TeacherHome() {
       return { available: alertsFailure(e, false, "").kind !== "unavailable", count: 0 };
     }
   });
+  // Hidden when the server does not have it
+  const leaves = useLoad(id, fetchPendingLeaves);
 
   const days = useMemo(() => schedule.data && planDays(now, { ...schedule.data, teacherId: id }), [schedule.data, now, id]);
   const today = days?.today ?? [];
@@ -76,8 +79,9 @@ export function TeacherHome() {
   useOnReturn(() => {
     void marked.reload();
     void homework.reload();
+    void leaves.reload();
   });
-  const refresh = () => Promise.all([schedule.reload(), homework.reload(), alerts.reload(), marked.reload(), loadRest()]);
+  const refresh = () => Promise.all([schedule.reload(), homework.reload(), alerts.reload(), leaves.reload(), marked.reload(), loadRest()]);
 
   const nearest = days && nearestLesson(days.ahead);
   const classes = schedule.data?.classes ?? [];
@@ -106,6 +110,9 @@ export function TeacherHome() {
   if (alerts.data?.available)
     others.push({ icon: "alert-circle", tone: "red", label: "Cảnh báo vắng", badge: alerts.data.count, onPress: () => router.push("/attendance/alerts") });
 
+  const openLeaves = () => router.push("/leave");
+  if (leaves.data !== null) others.unshift({ icon: "document-text", tone: "brand", label: "Đơn xin nghỉ", badge: leaves.data, onPress: openLeaves });
+
   const studentsOf = (l: DayLesson) => classes.find((c) => c._id === l.classId)?.studentIds?.length;
   const endOf = (l: DayLesson) => {
     if (l.off || l.sessionStatus === "pending") return <Chip text={l.tag ?? "Nghỉ"} />;
@@ -132,6 +139,17 @@ export function TeacherHome() {
         />
       }
     >
+      {!!leaves.data && (
+        <HomeCard title="Đơn xin nghỉ">
+          <HomeRow
+            lead={<IconTile name="document-text" tone="brand" />}
+            title={`${leaves.data} đơn chờ duyệt`}
+            detail="Phụ huynh xin nghỉ cho con"
+            end={<RowButton text="Xem" label={`Xem ${leaves.data} đơn xin nghỉ chờ duyệt`} onPress={openLeaves} />}
+            onPress={openLeaves}
+          />
+        </HomeCard>
+      )}
       <Shortcuts
         items={[
           { icon: "checkbox", tone: "green", label: "Điểm danh", onPress: openDay },

@@ -5,8 +5,8 @@ import type { LeaveRequest } from "@/lib/leave/api";
 import { answerFrom, historyText, lessonText, REASON_TEXT, STATUS_PILL } from "@/lib/leave/text";
 import { colors } from "@/lib/theme/colors";
 
-/** One request in the parent's list. */
-export function LeaveCard({ item, busy, onCancel }: { item: LeaveRequest; busy: boolean; onCancel: () => void }) {
+/** One request in the parent's list, or an answered one in the teacher's. */
+export function LeaveCard({ item, busy = false, onCancel }: { item: LeaveRequest; busy?: boolean; onCancel?: () => void }) {
   const title = [item.student?.name, item.class?.name].filter(Boolean).join(" · ");
   const pill = STATUS_PILL[item.status];
   return (
@@ -29,7 +29,7 @@ export function LeaveCard({ item, busy, onCancel }: { item: LeaveRequest; busy: 
         <Text style={styles.muted}>{[REASON_TEXT[item.reason], historyText(item)].filter(Boolean).join(". ")}</Text>
         {item.status === "rejected" && <LeaveAnswer item={item} />}
       </TouchableOpacity>
-      {item.canCancel && <CancelButton busy={busy} onPress={onCancel} />}
+      {item.canCancel && onCancel && <CancelButton busy={busy} onPress={onCancel} />}
     </View>
   );
 }
