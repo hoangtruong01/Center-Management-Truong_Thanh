@@ -25,6 +25,7 @@ import { IMPORTABLE_ROLES, ImportUsersDto } from './dto/import-users.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
+import { CurrentActor, type Actor } from '../common/authz';
 import { UserRole } from '../common/enums/role.enum';
 import {
   FILE_HEAD_BYTES,
@@ -105,6 +106,7 @@ export class ImportsController {
   async importUsers(
     @UploadedFile() file: Express.Multer.File,
     @Body() dto: ImportUsersDto,
+    @CurrentActor() admin: Actor,
   ) {
     if (!file) {
       throw new BadRequestException({
@@ -114,7 +116,12 @@ export class ImportsController {
       });
     }
     this.assertFileContent(file);
-    return this.importsService.importUsers(file.buffer, file.mimetype, dto);
+    return this.importsService.importUsers(
+      file.buffer,
+      file.mimetype,
+      dto,
+      admin.id,
+    );
   }
 
   /**

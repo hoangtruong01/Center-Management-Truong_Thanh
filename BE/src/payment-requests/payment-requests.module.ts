@@ -11,6 +11,7 @@ import {
   StudentPaymentRequestSchema,
 } from './schemas/student-payment-request.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
+import { ScholarshipsModule } from '../scholarships/scholarships.module';
 import { ClassEntity, ClassSchema } from '../classes/schemas/class.schema';
 
 @Module({
@@ -21,6 +22,8 @@ import { ClassEntity, ClassSchema } from '../classes/schemas/class.schema';
       { name: User.name, schema: UserSchema },
       { name: ClassEntity.name, schema: ClassSchema },
     ]),
+    // FIN-13: học bổng của kỳ và trần giảm giá chung
+    ScholarshipsModule,
   ],
   controllers: [PaymentRequestsController],
   providers: [PaymentRequestsService],

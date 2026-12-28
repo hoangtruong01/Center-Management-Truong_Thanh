@@ -20,9 +20,10 @@ import {
   StudentScholarshipsSchema,
 } from './schemas/student-scholarships.schema';
 import { ScholarshipSettingsService } from './scholarship-settings.service';
-import { ScholarshipsController } from './scholarships.controller';
+import { ScholarshipDiscountService } from './scholarship-discount.service';
 import { ScholarshipsService } from './scholarships.service';
 
+/** API nằm ở ScholarshipsApiModule: cần PaymentsModule, mà PaymentsModule lại cần module này. */
 @Module({
   imports: [
     // Dùng model trực tiếp: UsersModule và PaymentRequestsModule import module này.
@@ -35,14 +36,15 @@ import { ScholarshipsService } from './scholarships.service';
       { name: StudentPaymentRequest.name, schema: StudentPaymentRequestSchema },
     ]),
   ],
-  controllers: [ScholarshipsController],
   providers: [
     ScholarshipsService,
+    ScholarshipDiscountService,
     ScholarshipSettingsService,
     AccountScholarshipService,
   ],
   exports: [
     ScholarshipsService,
+    ScholarshipDiscountService,
     ScholarshipSettingsService,
     AccountScholarshipService,
   ],

@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsIn,
   IsMongoId,
   IsNumber,
@@ -25,7 +26,14 @@ const trimEnds = ({ value }: { value: unknown }) =>
 
 const REASON = { message: 'Hãy ghi lý do, từ 5 đến 500 ký tự' };
 
-export class GrantScholarshipDto {
+class ApplyToUnpaidDto {
+  /** true: tính lại cả khoản chưa đóng trong thời hạn. Khoản đã đóng không bao giờ đổi. */
+  @IsOptional()
+  @IsBoolean({ message: 'Lựa chọn tính lại khoản chưa đóng không hợp lệ' })
+  applyToUnpaid?: boolean;
+}
+
+export class GrantScholarshipDto extends ApplyToUnpaidDto {
   @IsMongoId({ message: 'Hãy chọn học sinh' })
   studentId: string;
 
@@ -59,7 +67,7 @@ export class GrantScholarshipDto {
   replaceId?: string;
 }
 
-export class UpdateScholarshipDto {
+export class UpdateScholarshipDto extends ApplyToUnpaidDto {
   @IsOptional()
   @IsMongoId({ message: 'Hãy chọn loại học bổng' })
   typeId?: string;
@@ -88,7 +96,7 @@ export class UpdateScholarshipDto {
   reason: string;
 }
 
-export class StopScholarshipDto {
+export class StopScholarshipDto extends ApplyToUnpaidDto {
   @Transform(trimEnds)
   @IsString(REASON)
   @Length(5, 500, REASON)

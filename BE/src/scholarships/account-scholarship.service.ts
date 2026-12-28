@@ -1,10 +1,14 @@
-import { Injectable } from '@nestjs/common';
-import type { FilterQuery } from 'mongoose';
+import { Injectable, Logger } from '@nestjs/common';
+import { type FilterQuery, Types } from 'mongoose';
 import { UserRole } from '../common/enums/role.enum';
 import { ScholarshipType, UserDocument } from '../users/schemas/user.schema';
 import { vnMonthKey } from '../utils/vn-time';
 import type { ScholarshipItem } from './schemas/student-scholarships.schema';
-import { ScholarshipStatus, statusOf } from './scholarship-rules';
+import {
+  ScholarshipStatus,
+  hasLegacyScholarship,
+  statusOf,
+} from './scholarship-rules';
 import { ScholarshipSettingsService } from './scholarship-settings.service';
 import { ScholarshipsService } from './scholarships.service';
 
@@ -40,6 +44,8 @@ const REASON = 'Sửa trong hồ sơ tài khoản';
  */
 @Injectable()
 export class AccountScholarshipService {
+  private readonly logger = new Logger(AccountScholarshipService.name);
+
   constructor(
     private readonly scholarships: ScholarshipsService,
     private readonly settings: ScholarshipSettingsService,
@@ -139,15 +145,39 @@ export class AccountScholarshipService {
       return { changes, apply: nothing };
     }
     const id = String(plain._id);
-    // Chưa có bản ghi riêng thì hồ sơ vẫn là nơi lưu học bổng.
-    if (!(await this.scholarships.currentByStudent([id])).has(id)) {
+    const saved = (await this.scholarships.currentByStudent([id])).has(id);
+    const percent = next.scholarshipPercent ?? 0;
+    // Hồ sơ bật học bổng 0% không giảm gì nên chưa có gì để ghi vào học bổng.
+    if (
+      !saved &&
+      !hasLegacyScholarship({ ...plain, _id: new Types.ObjectId(id) }) &&
+      !(next.hasScholarship && percent > 0)
+    ) {
       return { changes, apply: nothing };
     }
+    for (const f of FIELDS) delete changes[f];
     return {
       changes,
       apply: () =>
         this.applyChange(id, next, { typeChanged, percentChanged }, adminId),
     };
+  }
+
+  /** Tài khoản học sinh vừa tạo (form admin, nhập Excel): đưa học bổng trên hồ sơ vào học bổng. */
+  async adoptNew(
+    user: UserLike & AccountScholarship & { _id?: unknown },
+    adminId: string,
+    reason: string,
+  ): Promise<void> {
+    if (!user.hasScholarship || !user.scholarshipPercent) return;
+    try {
+      await this.scholarships.adoptProfile(String(user._id), adminId, reason);
+    } catch (error) {
+      // Hồ sơ vẫn còn học bổng: em vẫn được giảm, script chuyển dữ liệu sẽ chuyển sau.
+      this.logger.warn(
+        `Chưa ghi được học bổng của tài khoản ${String(user._id)}: ${(error as Error).message}`,
+      );
+    }
   }
 
   private async applyChange(

@@ -104,6 +104,7 @@ describe('Học bổng (e2e)', () => {
     app.useGlobalPipes(new AppValidationPipe());
     await app.init();
     users = app.get(getModelToken(User.name));
+    await users.init(); // chờ tạo xong index, có unique số điện thoại
     docs = app.get(getModelToken(StudentScholarships.name));
     for (const role of ['admin', 'teacher', 'parent'] as const) {
       await student({
@@ -257,7 +258,7 @@ describe('Học bổng (e2e)', () => {
       [{ toPeriod: addMonths(NOW, -1) }, 'SCHOLARSHIP_PERIOD_INVALID'],
       [{ fromPeriod: '2027-13' }, 'VALIDATION_FAILED'],
       [{ reason: '  abc ' }, 'VALIDATION_FAILED'],
-      [{ applyToUnpaid: true }, 'VALIDATION_FAILED'],
+      [{ applyToUnpaid: 'yes' }, 'VALIDATION_FAILED'],
     ])('cấp với %j thì 400', async (extra, code) => {
       const hs = await student();
       const res = await call('post', '/scholarships', input(hs, extra)).expect(

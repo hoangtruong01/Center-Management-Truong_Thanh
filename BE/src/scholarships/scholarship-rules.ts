@@ -81,6 +81,16 @@ export function isExpiringSoon(
   );
 }
 
+/** Số tiền được giảm trên học phí một lớp trong một kỳ, không vượt học phí. */
+export function discountOn(
+  { mode, value }: { mode: ScholarshipMode; value: number },
+  baseAmount: number,
+): number {
+  return mode === 'percent'
+    ? Math.floor((baseAmount * value) / 100)
+    : Math.min(value, baseAmount);
+}
+
 /** Học bổng kiểu cũ nằm trên hồ sơ người dùng. */
 export interface LegacyScholarshipFields {
   _id: Types.ObjectId;

@@ -79,6 +79,13 @@ export class ClassPaymentRequest {
   @Prop()
   idempotencyKey?: string;
 
+  /**
+   * FIN-13: tạo ra ở trạng thái chờ duyệt và chưa từng được duyệt. Giữ cả khi bị từ chối hoặc
+   * huỷ, để học sinh và phụ huynh không bao giờ thấy khoản này. Bỏ khi duyệt.
+   */
+  @Prop()
+  neverApproved?: boolean;
+
   // FIN-01: ai huỷ, lúc nào, lý do
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User' })
   cancelledBy?: Types.ObjectId;

@@ -15,6 +15,7 @@ import { CurrentActor, type Actor } from '../common/authz';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { PaymentsService } from '../payments/payments.service';
 import {
   CreateScholarshipTypeDto,
   UpdateScholarshipSettingsDto,
@@ -28,7 +29,10 @@ import {
 } from './dto/scholarship.dto';
 import type { ScholarshipTypeEntry } from './schemas/scholarship-settings.schema';
 import { ScholarshipSettingsService } from './scholarship-settings.service';
-import { ScholarshipsService } from './scholarships.service';
+import {
+  ScholarshipsService,
+  type ScholarshipWriteResult,
+} from './scholarships.service';
 
 @ApiTags('Scholarships')
 @ApiBearerAuth()
@@ -39,6 +43,7 @@ export class ScholarshipsController {
   constructor(
     private readonly scholarships: ScholarshipsService,
     private readonly settings: ScholarshipSettingsService,
+    private readonly payments: PaymentsService,
   ) {}
 
   @Get('settings')
@@ -96,7 +101,7 @@ export class ScholarshipsController {
 
   @Post()
   grant(@Body() dto: GrantScholarshipDto, @CurrentActor() admin: Actor) {
-    return this.scholarships.grant(dto, admin.id);
+    return this.respond(this.scholarships.grant(dto, admin.id), dto, admin);
   }
 
   @Patch(':id')
@@ -105,17 +110,49 @@ export class ScholarshipsController {
     @Body() dto: UpdateScholarshipDto,
     @CurrentActor() admin: Actor,
   ) {
-    return this.scholarships.update(id, dto, admin.id);
+    return this.respond(
+      this.scholarships.update(id, dto, admin.id),
+      dto,
+      admin,
+    );
   }
 
+  /** Trả kèm `current`: học bổng còn hiệu lực sau khi dừng, null là em không còn học bổng nào. */
   @Post(':id/stop')
   @HttpCode(200)
-  stop(
+  async stop(
     @Param('id') id: string,
     @Body() dto: StopScholarshipDto,
     @CurrentActor() admin: Actor,
   ) {
-    return this.scholarships.stop(id, dto, admin.id);
+    const result = await this.respond(
+      this.scholarships.stop(id, dto, admin.id),
+      dto,
+      admin,
+    );
+    const { current } = await this.scholarships.ofStudent(
+      result.scholarship.student._id,
+    );
+    return { ...result, current };
+  }
+
+  /** `unpaid` là kết quả tính lại khoản chưa đóng, null khi admin không chọn. */
+  private async respond(
+    written: Promise<ScholarshipWriteResult>,
+    { applyToUnpaid }: { applyToUnpaid?: boolean },
+    admin: Actor,
+  ) {
+    const { scholarship, affects } = await written;
+    return {
+      scholarship,
+      unpaid: applyToUnpaid
+        ? await this.payments.repriceUnpaid(
+            scholarship.student._id,
+            affects,
+            admin.id,
+          )
+        : null,
+    };
   }
 
   private typeView(type: ScholarshipTypeEntry, counts: Map<string, number>) {

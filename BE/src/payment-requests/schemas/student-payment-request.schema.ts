@@ -58,8 +58,19 @@ export class StudentPaymentRequest {
   @Prop({ default: 0 })
   scholarshipPercent: number;
 
+  /** Mã loại cũ (teacher_child…), chỉ có khi loại có mã. */
   @Prop()
   scholarshipType?: string;
+
+  // FIN-13: học bổng đã áp dụng lúc tạo hoặc lúc tính lại khoản này.
+  @Prop({ type: MongooseSchema.Types.ObjectId })
+  scholarshipId?: Types.ObjectId;
+
+  @Prop({ type: String, enum: ['percent', 'amount'] })
+  scholarshipMode?: 'percent' | 'amount';
+
+  @Prop()
+  scholarshipTypeName?: string;
 
   @Prop({ default: 0 })
   discountAmount: number;

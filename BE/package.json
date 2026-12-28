@@ -28,6 +28,7 @@
     "submissions:orphans": "node dist/scripts/submission-orphans.js",
     "users:unset-expiry": "node dist/scripts/unset-user-expiry.js",
     "branches:sync-status": "node dist/scripts/branches-sync-status.js",
+    "scholarships:convert": "node dist/scripts/scholarships-convert.js",
     "payment-requests:backfill-period": "node dist/scripts/payment-requests-backfill-period.js",
     "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\" --fix",
     "lint:check": "eslint \"src/**/*.ts\" \"test/**/*.ts\"",

@@ -46,6 +46,13 @@ export class ClassPaymentCancelController {
     );
   }
 
+  /** Duyệt xong thì học sinh, phụ huynh mới thấy khoản thu và được báo. */
+  @Patch('class/:id/exception/approve')
+  @Roles(UserRole.Admin)
+  async approveClassRequestException(@Param('id') id: string, @Request() req) {
+    return this.paymentsService.approveException(id, req.user._id);
+  }
+
   @Patch('class/:id/exception/reject')
   @Roles(UserRole.Admin)
   async rejectClassRequestException(

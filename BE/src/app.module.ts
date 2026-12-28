@@ -37,7 +37,7 @@ import { SubmissionsModule } from './submissions/submissions.module';
 import { GradesModule } from './grades/grades.module';
 import { DocumentsModule } from './documents/documents.module';
 import { AdminStatsModule } from './admin-stats/admin-stats.module';
-import { ScholarshipsModule } from './scholarships/scholarships.module';
+import { ScholarshipsApiModule } from './scholarships/scholarships-api.module';
 import { ReportsModule } from './reports/reports.module';
 import { ScheduleModule } from '@nestjs/schedule';
 
@@ -106,7 +106,7 @@ const isTestEnv = process.env.NODE_ENV === 'test';
     DocumentsModule,
     AdminStatsModule,
     ReportsModule,
-    ScholarshipsModule,
+    ScholarshipsApiModule,
   ],
 
   controllers: [

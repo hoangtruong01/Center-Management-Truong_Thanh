@@ -45,14 +45,15 @@ import {
 import {
   LEGACY_SCHOLARSHIP_FILTER,
   LegacyScholarshipFields,
+  appliesTo,
   ScholarshipStatus,
-  hasLegacyScholarship,
   isExpiringSoon,
   lastPeriodOf,
   neverApplied,
   overlaps,
   statusOf,
 } from './scholarship-rules';
+import { legacyItems } from './legacy-scholarship';
 import { ScholarshipSettingsService } from './scholarship-settings.service';
 
 type Person = { _id: string; name: string };
@@ -88,7 +89,8 @@ export type ScholarshipDetail = ScholarshipView & {
 
 export interface ScholarshipWriteResult {
   scholarship: ScholarshipView;
-  unpaid: null;
+  /** Kỳ có mức giảm thay đổi bởi lần ghi này, để tính lại khoản chưa đóng nếu admin chọn. */
+  affects: (period: string) => boolean;
 }
 
 /** Mức giảm mới; loại null chỉ có khi form tài khoản cũ không gửi loại. */
@@ -116,12 +118,24 @@ interface Loaded {
   /** 0: chưa có bản ghi. */
   rev: number;
   items: ScholarshipItem[];
+  /** Như lúc đọc, để so kỳ nào đổi mức giảm. */
+  before: ScholarshipItem[];
 }
+
+/** Hai danh sách học bổng cho mức giảm khác nhau ở kỳ này. */
+const differsIn = (
+  before: ScholarshipItem[],
+  after: ScholarshipItem[],
+  period: string,
+): boolean => {
+  const [a, b] = [before, after].map((items) =>
+    items.find((i) => appliesTo(i, period)),
+  );
+  return a?.mode !== b?.mode || a?.value !== b?.value;
+};
 
 const STUDENT_FIELDS =
   'name studentCode role archivedAt hasScholarship scholarshipType scholarshipPercent createdAt';
-
-const LEGACY_REASON = 'Chuyển từ dữ liệu cũ';
 
 const currentOf = (items: ScholarshipItem[]) =>
   items.find((i) => statusOf(i) === 'active') ??
@@ -365,6 +379,29 @@ export class ScholarshipsService {
     return this.saveAndView(loaded, item, settings);
   }
 
+  /**
+   * Tài khoản vừa tạo có học bổng trên hồ sơ: ghi thành bản ghi riêng ngay, người cấp là admin tạo
+   * tài khoản. Lỗi thì hồ sơ vẫn còn học bổng nên em không mất mức giảm.
+   */
+  async adoptProfile(
+    studentId: string,
+    adminId: string,
+    reason: string,
+  ): Promise<void> {
+    const loaded = await this.load(await this.studentById(studentId));
+    const [item] = loaded.items;
+    if (loaded.rev !== 0 || !item) return;
+    const by = new Types.ObjectId(adminId);
+    Object.assign(item, {
+      reason,
+      createdBy: by,
+      history: [
+        { action: 'grant', at: item.createdAt, by, reason, changes: [] },
+      ],
+    });
+    await this.model.create({ _id: loaded.studentId, rev: 1, items: [item] });
+  }
+
   async update(
     id: string,
     dto: Omit<UpdateScholarshipDto, 'typeId'> & { typeId?: string | null },
@@ -424,7 +461,8 @@ export class ScholarshipsService {
         ],
         settings,
       );
-      return { scholarship, unpaid: null };
+      // Gửi lại y nguyên là cách chạy lại việc tính khoản chưa đóng.
+      return { scholarship, affects: (period) => appliesTo(item, period) };
     }
     assertNotArchived('user', await this.studentById(String(loaded.studentId)));
 
@@ -494,7 +532,7 @@ export class ScholarshipsService {
     ]);
     return students.flatMap((student) => {
       const doc = byId.get(String(student._id));
-      const items = doc?.items ?? this.legacyItems(student, settings);
+      const items = doc?.items ?? legacyItems(student, settings);
       return items.map((item) => ({
         studentId: String(student._id),
         item,
@@ -516,16 +554,24 @@ export class ScholarshipsService {
     return student;
   }
 
+  private loaded(
+    studentId: Types.ObjectId,
+    rev: number,
+    items: ScholarshipItem[],
+  ): Loaded {
+    return { studentId, rev, items, before: items.map((i) => ({ ...i })) };
+  }
+
   private async load(student: StudentRow): Promise<Loaded> {
     const doc = await this.model
       .findById(student._id)
       .lean<StudentScholarships>()
       .exec();
-    return {
-      studentId: student._id,
-      rev: doc?.rev ?? 0,
-      items: doc?.items ?? this.legacyItems(student, await this.settings.get()),
-    };
+    return this.loaded(
+      student._id,
+      doc?.rev ?? 0,
+      doc?.items ?? legacyItems(student, await this.settings.get()),
+    );
   }
 
   /** Học bổng còn nằm trên hồ sơ mang chính id của học sinh, giữ nguyên khi chuyển sang bản ghi. */
@@ -535,7 +581,7 @@ export class ScholarshipsService {
       .findOne({ 'items._id': new Types.ObjectId(id) })
       .lean<StudentScholarships>()
       .exec();
-    if (doc) return { studentId: doc._id, rev: doc.rev, items: doc.items };
+    if (doc) return this.loaded(doc._id, doc.rev, doc.items);
     const loaded = await this.load(
       await this.studentById(id).catch(() => {
         throw scholarshipNotFound();
@@ -549,42 +595,6 @@ export class ScholarshipsService {
     const item = items.find((i) => String(i._id) === id.toLowerCase());
     if (!item) throw scholarshipNotFound();
     return item;
-  }
-
-  private legacyItems(
-    user: LegacyScholarshipFields,
-    settings: ScholarshipSettings,
-  ): ScholarshipItem[] {
-    if (!hasLegacyScholarship(user)) return [];
-    const createdAt = user.createdAt ?? user._id.getTimestamp();
-    const type = settings.types.find(
-      (t) => t.legacyCode && t.legacyCode === user.scholarshipType,
-    );
-    return [
-      {
-        _id: user._id,
-        typeId: type?._id ?? null,
-        mode: 'percent',
-        value: user.scholarshipPercent,
-        fromPeriod: null,
-        toPeriod: null,
-        stoppedFrom: null,
-        stoppedAt: null,
-        stopReason: null,
-        reason: LEGACY_REASON,
-        createdAt,
-        createdBy: null,
-        history: [
-          {
-            action: 'convert',
-            at: createdAt,
-            by: null,
-            reason: LEGACY_REASON,
-            changes: [],
-          },
-        ],
-      },
-    ];
   }
 
   private typeOf(settings: ScholarshipSettings, id: Types.ObjectId | null) {
@@ -612,7 +622,7 @@ export class ScholarshipsService {
 
   /** Ghi nếu chưa ai ghi từ lúc đọc, không thì 409. */
   private async saveAndView(
-    { studentId, rev, items }: Loaded,
+    { studentId, rev, items, before }: Loaded,
     item: ScholarshipItem,
     settings: ScholarshipSettings,
   ): Promise<ScholarshipWriteResult> {
@@ -633,7 +643,12 @@ export class ScholarshipsService {
       [{ studentId: String(studentId), item, legacy: false }],
       settings,
     );
-    return { scholarship, unpaid: null };
+    return {
+      scholarship,
+      affects: (period) =>
+        differsIn(before, items, period) ||
+        (!item.stoppedAt && appliesTo(item, period)),
+    };
   }
 
   private async toViews(

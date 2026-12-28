@@ -2,6 +2,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { Types } from 'mongoose';
+import { ScholarshipDiscountService } from '../scholarships/scholarship-discount.service';
+import { defaultScholarshipSettings } from '../scholarships/schemas/scholarship-settings.schema';
 import { PaymentRequestsService } from './payment-requests.service';
 import { ClassPaymentRequestStatus } from './schemas/class-payment-request.schema';
 import { StudentPaymentRequestStatus } from './schemas/student-payment-request.schema';
@@ -30,12 +32,23 @@ describe('PaymentRequestsService financial controls', () => {
     findById: jest.fn(),
   };
 
+  // Chưa có bản ghi học bổng riêng: giảm theo hồ sơ học sinh.
+  const query: any = {
+    select: () => query,
+    lean: () => query,
+    exec: async () => [],
+  };
+  const noSavedScholarships: any = { find: () => query };
+  const settings: any = { get: async () => defaultScholarshipSettings() };
+
   const service = new PaymentRequestsService(
     classRequestModel,
     studentRequestModel,
     userModel,
     classModel,
     {} as any,
+    new ScholarshipDiscountService(noSavedScholarships, settings),
+    settings,
   );
 
   beforeEach(() => {
