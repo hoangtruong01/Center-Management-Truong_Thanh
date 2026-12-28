@@ -23,6 +23,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UpdateMyProfileDto } from './dto/update-my-profile.dto';
 import { ListUsersDto } from './dto/list-users.dto';
+import { AccountScholarshipService } from '../scholarships/account-scholarship.service';
 import { subjectVariants } from '../common/subject-codes';
 import { Page, paginate } from '../common/pagination/page-query';
 import { searchIn } from '../common/pagination/search';
@@ -83,6 +84,7 @@ export class UsersService {
     private readonly userCodes: UserCodesService,
     @InjectModel(ApprovalRequest.name)
     private readonly approvalModel: Model<ApprovalRequestDocument>,
+    private readonly accountScholarships: AccountScholarshipService,
   ) {}
 
   // Sinh mã số tự động cho học sinh, giáo viên, phụ huynh
@@ -197,19 +199,13 @@ export class UsersService {
       .exec();
   }
 
-  findPage(query: ListUsersDto): Promise<Page<UserDocument>> {
-    const { hasScholarship, scholarshipType } = query;
+  async findPage(query: ListUsersDto): Promise<Page<UserDocument>> {
+    const byScholarship = await this.accountScholarships.userFilter(query);
     return paginate(
       this.userModel
         .find(this.listFilter(query))
         .and([
-          hasScholarship
-            ? {
-                hasScholarship:
-                  hasScholarship === 'true' ? true : { $ne: true },
-              }
-            : {},
-          scholarshipType ? { scholarshipType } : {},
+          byScholarship,
           searchIn(query.q, [
             'name',
             'email',

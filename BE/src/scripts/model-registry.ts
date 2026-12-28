@@ -30,7 +30,9 @@ import { PaymentSchema } from '../payments/schemas/payment.schema';
 import { PaymentTransactionSchema } from '../payments/schemas/payment-transaction.schema';
 import { PushTokenSchema } from '../push/schemas/push-token.schema';
 import { RefreshSessionSchema } from '../auth/refresh-sessions/refresh-session.schema';
+import { ScholarshipSettingsSchema } from '../scholarships/schemas/scholarship-settings.schema';
 import { SessionSchema } from '../sessions/schemas/session.schema';
+import { StudentScholarshipsSchema } from '../scholarships/schemas/student-scholarships.schema';
 import { StudentPaymentRequestSchema } from '../payment-requests/schemas/student-payment-request.schema';
 import { SubmissionSchema } from '../submissions/schemas/submission.schema';
 import { SubmissionFileSchema } from '../submissions/schemas/submission-file.schema';
@@ -70,8 +72,10 @@ export const MODEL_REGISTRY: RegisteredModel[] = [
   { name: 'PaymentTransaction', schema: PaymentTransactionSchema },
   { name: 'PushToken', schema: PushTokenSchema },
   { name: 'RefreshSession', schema: RefreshSessionSchema },
+  { name: 'ScholarshipSettings', schema: ScholarshipSettingsSchema },
   { name: 'Session', schema: SessionSchema },
   { name: 'StudentPaymentRequest', schema: StudentPaymentRequestSchema },
+  { name: 'StudentScholarships', schema: StudentScholarshipsSchema },
   { name: 'Submission', schema: SubmissionSchema },
   { name: 'SubmissionFile', schema: SubmissionFileSchema },
   { name: 'TeacherPayout', schema: TeacherPayoutSchema },

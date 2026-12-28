@@ -16,10 +16,12 @@ import {
   RefreshSessionSchema,
 } from './refresh-sessions/refresh-session.schema';
 import { RefreshSessionsService } from './refresh-sessions/refresh-sessions.service';
+import { ScholarshipsModule } from '../scholarships/scholarships.module';
 
 @Module({
   imports: [
     UsersModule,
+    ScholarshipsModule,
     InvitesModule,
     ApprovalsModule,
     LoginAttemptsModule,

@@ -12,6 +12,7 @@ import {
 import { PushToken, PushTokenSchema } from '../push/schemas/push-token.schema';
 import { AvatarUrlConfigCheck } from '../common/security/avatar-url';
 import { LoginAttemptsModule } from '../auth/login-attempts/login-attempts.module';
+import { ScholarshipsModule } from '../scholarships/scholarships.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { LoginAttemptsModule } from '../auth/login-attempts/login-attempts.modul
       { name: PushToken.name, schema: PushTokenSchema },
     ]),
     LoginAttemptsModule,
+    ScholarshipsModule,
   ],
   controllers: [UsersController],
   providers: [UsersService, UserCodesService, AvatarUrlConfigCheck],
