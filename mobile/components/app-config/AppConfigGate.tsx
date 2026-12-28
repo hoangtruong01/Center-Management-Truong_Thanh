@@ -19,6 +19,7 @@ import axios from "axios";
 import { API_BASE_URL } from "@/lib/config";
 import { Button } from "@/components/ui";
 import { loadGate, OPEN, type Gate } from "@/lib/app-config/app-config";
+import { colors } from "@/lib/theme/colors";
 
 const TIMEOUT_MS = 8000;
 
@@ -90,7 +91,7 @@ export function AppConfigGate({ children }: { children: ReactNode }) {
           <Ionicons
             name={gate.kind === "update" ? "cloud-download-outline" : "construct-outline"}
             size={64}
-            color="#2563EB"
+            color={colors.brandDark}
           />
           <Text style={styles.title} accessibilityRole="header">
             {gate.kind === "update" ? "Cần cập nhật" : "Đang bảo trì"}
@@ -130,13 +131,13 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     zIndex: 1000,
     elevation: 1000,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
     gap: 16,
   },
-  title: { fontSize: 22, fontWeight: "700", color: "#1F2937" },
-  text: { fontSize: 15, lineHeight: 22, color: "#4B5563", textAlign: "center" },
-  error: { fontSize: 14, color: "#DC2626", textAlign: "center" },
+  title: { fontSize: 22, fontWeight: "700", color: colors.ink },
+  text: { fontSize: 15, lineHeight: 22, color: colors.muted, textAlign: "center" },
+  error: { fontSize: 14, color: colors.red, textAlign: "center" },
 });

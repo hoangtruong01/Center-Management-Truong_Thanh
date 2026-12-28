@@ -11,7 +11,7 @@ const load = (rel, stubs = {}) => {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2019 },
   }).outputText;
   const mod = { exports: {} };
-  new Function("require", "module", "exports", js)((n) => (n in stubs ? stubs[n] : require(n)), mod, mod.exports);
+  new Function("require", "module", "exports", js)((n) => (n in stubs ? stubs[n] : n === "@/lib/theme/colors" ? load("lib/theme/colors.ts") : require(n)), mod, mod.exports);
   return mod.exports;
 };
 

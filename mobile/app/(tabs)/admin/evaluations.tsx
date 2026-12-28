@@ -25,7 +25,6 @@ import {
 } from "@/lib/feedback/periods";
 import { formatDateVN } from "@/lib/format/date";
 import { decimalText } from "@/lib/format/numbers";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore, useBranchesStore, useClassesStore } from "@/lib/stores";
 import api from "@/lib/api";
@@ -33,6 +32,7 @@ import DateTimePicker, {
   DateTimePickerEvent,
 } from "@react-native-community/datetimepicker";
 import { Platform } from "react-native";
+import { colors } from "@/lib/theme/colors";
 
 // Types
 interface EvaluationPeriod {
@@ -161,7 +161,7 @@ function PeriodModal({
               {period ? "Chỉnh sửa kỳ đánh giá" : "Tạo kỳ đánh giá mới"}
             </Text>
             <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close" size={24} color="#6B7280" />
+              <Ionicons name="close" size={24} color={colors.muted} />
             </TouchableOpacity>
           </View>
 
@@ -172,7 +172,7 @@ function PeriodModal({
               placeholder="VD: Đánh giá giữa kỳ 1"
               value={name}
               onChangeText={setName}
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
             />
 
             <Text style={styles.label}>Mô tả</Text>
@@ -183,7 +183,7 @@ function PeriodModal({
               onChangeText={setDescription}
               multiline
               numberOfLines={3}
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
             />
 
             <Text style={styles.label}>Cơ sở</Text>
@@ -192,7 +192,7 @@ function PeriodModal({
               onPress={() => setShowBranchPicker(true)}
             >
               <Text style={styles.pickerButtonText}>{selectedBranchName}</Text>
-              <Ionicons name="chevron-down" size={20} color="#6B7280" />
+              <Ionicons name="chevron-down" size={20} color={colors.muted} />
             </TouchableOpacity>
 
             <View style={styles.dateRow}>
@@ -202,7 +202,7 @@ function PeriodModal({
                   style={styles.dateButton}
                   onPress={() => setShowStartPicker(true)}
                 >
-                  <Ionicons name="calendar" size={18} color="#3B82F6" />
+                  <Ionicons name="calendar" size={18} color={colors.brandDark} />
                   <Text style={styles.dateButtonText}>
                     {formatDate(startDate.toISOString())}
                   </Text>
@@ -214,7 +214,7 @@ function PeriodModal({
                   style={styles.dateButton}
                   onPress={() => setShowEndPicker(true)}
                 >
-                  <Ionicons name="calendar" size={18} color="#3B82F6" />
+                  <Ionicons name="calendar" size={18} color={colors.brandDark} />
                   <Text style={styles.dateButtonText}>
                     {formatDate(endDate.toISOString())}
                   </Text>
@@ -244,7 +244,7 @@ function PeriodModal({
             disabled={isLoading}
           >
             {isLoading ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.white} />
             ) : (
               <Text style={styles.submitButtonText}>
                 {period ? "Lưu thay đổi" : "Tạo kỳ đánh giá"}
@@ -269,7 +269,7 @@ function PeriodModal({
                 >
                   <Text style={styles.pickerItemText}>Tất cả cơ sở</Text>
                   {selectedBranch === "" && (
-                    <Ionicons name="checkmark" size={20} color="#3B82F6" />
+                    <Ionicons name="checkmark" size={20} color={colors.brandDark} />
                   )}
                 </TouchableOpacity>
                 {branches.map((branch) => (
@@ -283,7 +283,7 @@ function PeriodModal({
                   >
                     <Text style={styles.pickerItemText}>{branch.name}</Text>
                     {selectedBranch === branch._id && (
-                      <Ionicons name="checkmark" size={20} color="#3B82F6" />
+                      <Ionicons name="checkmark" size={20} color={colors.brandDark} />
                     )}
                   </TouchableOpacity>
                 ))}
@@ -423,14 +423,14 @@ export default function AdminEvaluationsScreen() {
 
     for (let i = 0; i < 5; i++) {
       if (i < fullStars) {
-        stars.push(<Ionicons key={i} name="star" size={14} color="#F59E0B" />);
+        stars.push(<Ionicons key={i} name="star" size={14} color={colors.amber} />);
       } else if (i === fullStars && hasHalf) {
         stars.push(
-          <Ionicons key={i} name="star-half" size={14} color="#F59E0B" />,
+          <Ionicons key={i} name="star-half" size={14} color={colors.amber} />,
         );
       } else {
         stars.push(
-          <Ionicons key={i} name="star-outline" size={14} color="#D1D5DB" />,
+          <Ionicons key={i} name="star-outline" size={14} color={colors.line} />,
         );
       }
     }
@@ -451,7 +451,7 @@ export default function AdminEvaluationsScreen() {
             accessibilityRole="button"
             accessibilityLabel="Quay lại"
           >
-            <Ionicons name="arrow-back" size={24} color="#1F2937" />
+            <Ionicons name="arrow-back" size={24} color={colors.ink} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={styles.statsTitle}>{selectedPeriod.name}</Text>
@@ -464,11 +464,11 @@ export default function AdminEvaluationsScreen() {
 
         {loading ? (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#EC4899" />
+            <ActivityIndicator size="large" color={colors.brandDark} />
           </View>
         ) : classStats.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <Ionicons name="analytics-outline" size={64} color="#D1D5DB" />
+            <Ionicons name="analytics-outline" size={64} color={colors.line} />
             <Text style={styles.emptyTitle}>Chưa có đánh giá</Text>
             <Text style={styles.emptySubtitle}>
               Chưa có học sinh nào gửi đánh giá trong kỳ này
@@ -484,14 +484,11 @@ export default function AdminEvaluationsScreen() {
               return (
               <View style={styles.classStatCard}>
                 <View style={styles.classStatHeader}>
-                  <LinearGradient
-                    colors={["#EC4899", "#DB2777"]}
-                    style={styles.classStatIcon}
-                  >
+                  <View style={[styles.classStatIcon, { backgroundColor: colors.brand }]}>
                     <Text style={styles.classStatIconText}>
                       {item.className.charAt(0)}
                     </Text>
-                  </LinearGradient>
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.classStatName}>{item.className}</Text>
                     <Text style={styles.classStatInfo}>
@@ -528,16 +525,16 @@ export default function AdminEvaluationsScreen() {
     <SafeAreaView style={styles.container} edges={["bottom"]}>
       {/* Add Button */}
       <TouchableOpacity style={styles.fab} onPress={handleCreatePeriod} accessibilityRole="button" accessibilityLabel="Thêm mới">
-        <Ionicons name="add" size={28} color="#FFFFFF" />
+        <Ionicons name="add" size={28} color={colors.white} />
       </TouchableOpacity>
 
       {loading && !refreshing ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#EC4899" />
+          <ActivityIndicator size="large" color={colors.brandDark} />
         </View>
       ) : periods.length === 0 ? (
         <View style={styles.emptyContainer}>
-          <Ionicons name="calendar-outline" size={64} color="#D1D5DB" />
+          <Ionicons name="calendar-outline" size={64} color={colors.line} />
           <Text style={styles.emptyTitle}>Chưa có kỳ đánh giá</Text>
           <Text style={styles.emptySubtitle}>
             Nhấn + để tạo kỳ đánh giá đầu tiên
@@ -584,7 +581,7 @@ export default function AdminEvaluationsScreen() {
                     <Ionicons
                       name="calendar-outline"
                       size={16}
-                      color="#6B7280"
+                      color={colors.muted}
                     />
                     <Text style={styles.periodDateText}>
                       {formatDate(period.startDate)} -{" "}
@@ -603,7 +600,7 @@ export default function AdminEvaluationsScreen() {
                       style={styles.actionButton}
                       onPress={() => handleViewStats(period)}
                     >
-                      <Ionicons name="stats-chart" size={18} color="#3B82F6" />
+                      <Ionicons name="stats-chart" size={18} color={colors.brandDark} />
                       <Text style={styles.actionButtonText}>Thống kê</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -613,7 +610,7 @@ export default function AdminEvaluationsScreen() {
                       <Ionicons
                         name="create-outline"
                         size={18}
-                        color="#6B7280"
+                        color={colors.muted}
                       />
                       <Text style={styles.actionButtonText}>Sửa</Text>
                     </TouchableOpacity>
@@ -624,10 +621,10 @@ export default function AdminEvaluationsScreen() {
                       <Ionicons
                         name="trash-outline"
                         size={18}
-                        color="#EF4444"
+                        color={colors.red}
                       />
                       <Text
-                        style={[styles.actionButtonText, { color: "#EF4444" }]}
+                        style={[styles.actionButtonText, { color: colors.red }]}
                       >
                         Xóa
                       </Text>
@@ -656,7 +653,7 @@ export default function AdminEvaluationsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   loadingContainer: {
     flex: 1,
@@ -672,12 +669,12 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 16,
   },
   emptySubtitle: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 8,
     textAlign: "center",
   },
@@ -688,11 +685,11 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: "#EC4899",
+    backgroundColor: colors.brand,
     justifyContent: "center",
     alignItems: "center",
     zIndex: 100,
-    shadowColor: "#EC4899",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
@@ -703,7 +700,7 @@ const styles = StyleSheet.create({
     paddingBottom: 80,
   },
   periodCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
@@ -721,11 +718,11 @@ const styles = StyleSheet.create({
   periodName: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   periodBranch: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   statusBadge: {
@@ -745,17 +742,17 @@ const styles = StyleSheet.create({
   },
   periodDateText: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   periodDescription: {
     fontSize: 13,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginBottom: 12,
   },
   periodActions: {
     flexDirection: "row",
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: colors.line,
     paddingTop: 12,
     gap: 16,
   },
@@ -766,7 +763,7 @@ const styles = StyleSheet.create({
   },
   actionButtonText: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
 
   // Stats styles
@@ -774,9 +771,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     padding: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   backButton: {
     padding: 8,
@@ -785,17 +782,17 @@ const styles = StyleSheet.create({
   statsTitle: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   statsSubtitle: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   statsList: {
     padding: 16,
   },
   classStatCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
@@ -813,24 +810,24 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   classStatIconText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 18,
     fontWeight: "bold",
   },
   classStatName: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   classStatInfo: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   teachersList: {
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: colors.line,
   },
   teacherStatRow: {
     flexDirection: "row",
@@ -840,7 +837,7 @@ const styles = StyleSheet.create({
   },
   teacherName: {
     fontSize: 14,
-    color: "#374151",
+    color: colors.ink,
     flex: 1,
   },
   teacherRating: {
@@ -855,11 +852,11 @@ const styles = StyleSheet.create({
   ratingText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#F59E0B",
+    color: colors.amber,
   },
   noRatingText: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
 
   // Modal styles
@@ -869,7 +866,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   modalContainer: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     maxHeight: "90%",
@@ -881,12 +878,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   modalForm: {
     padding: 16,
@@ -895,18 +892,18 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: "500",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 6,
     marginTop: 12,
   },
   input: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 8,
     padding: 12,
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
   textArea: {
     height: 80,
@@ -916,15 +913,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 8,
     padding: 12,
   },
   pickerButtonText: {
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
   dateRow: {
     flexDirection: "row",
@@ -935,25 +932,25 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 8,
     padding: 12,
   },
   dateButtonText: {
     fontSize: 14,
-    color: "#1F2937",
+    color: colors.ink,
   },
   submitButton: {
-    backgroundColor: "#EC4899",
+    backgroundColor: colors.brand,
     margin: 16,
     padding: 16,
     borderRadius: 12,
     alignItems: "center",
   },
   submitButtonText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 16,
     fontWeight: "600",
   },
@@ -964,7 +961,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   pickerList: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     maxHeight: 300,
     padding: 8,
@@ -975,10 +972,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   pickerItemText: {
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
 });

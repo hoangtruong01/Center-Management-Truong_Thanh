@@ -13,7 +13,6 @@ import {
   Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { IconText } from "@/components/ui/IconText";
 import DateTimePicker, {
@@ -57,25 +56,26 @@ import {
 } from "@/lib/attendance/admin-sessions";
 import { AttendanceRecord as StoreAttendanceRecord } from "@/lib/stores/attendance-store";
 import { Class as StoreClass } from "@/lib/stores/classes-store";
+import { colors } from "@/lib/theme/colors";
 
 const attendanceStatusConfig = {
   present: {
     label: "Có mặt",
-    color: "#10B981",
-    bg: "#D1FAE5",
+    color: colors.green,
+    bg: colors.greenSoft,
     icon: "checkmark-circle",
   },
   absent: {
     label: "Vắng",
-    color: "#EF4444",
-    bg: "#FEE2E2",
+    color: colors.red,
+    bg: colors.redSoft,
     icon: "close-circle",
   },
-  late: { label: "Đi muộn", color: "#F59E0B", bg: "#FEF3C7", icon: "time" },
+  late: { label: "Đi muộn", color: colors.amber, bg: colors.amberSoft, icon: "time" },
   excused: {
     label: "Có phép",
-    color: "#3B82F6",
-    bg: "#DBEAFE",
+    color: colors.brandDark,
+    bg: colors.brandSoft,
     icon: "document-text",
   },
 };
@@ -373,11 +373,11 @@ export default function AdminAttendanceScreen() {
       return (
         <View style={[styles.alertCard, styles.alertCardNeutral]}>
           <View style={styles.alertCardRow}>
-            <Ionicons name="warning-outline" size={20} color="#9CA3AF" />
-            <Text style={[styles.alertCardTitle, { color: "#6B7280" }]}>
+            <Ionicons name="warning-outline" size={20} color={colors.muted} />
+            <Text style={[styles.alertCardTitle, { color: colors.muted }]}>
               Cảnh báo vắng
             </Text>
-            <Text style={[styles.alertCardCount, { color: "#6B7280" }]}>—</Text>
+            <Text style={[styles.alertCardCount, { color: colors.muted }]}>—</Text>
           </View>
           <View style={styles.alertCardRow}>
             <Text style={[styles.alertCardSub, { flex: 1 }]}>
@@ -403,12 +403,12 @@ export default function AdminAttendanceScreen() {
       return (
         <View style={[styles.alertCard, styles.alertCardGood]}>
           <View style={styles.alertCardRow}>
-            <Ionicons name="checkmark-circle" size={20} color="#059669" />
-            <Text style={[styles.alertCardTitle, { color: "#065F46" }]}>
+            <Ionicons name="checkmark-circle" size={20} color={colors.green} />
+            <Text style={[styles.alertCardTitle, { color: colors.green }]}>
               {NO_CASES}
             </Text>
           </View>
-          <Text style={[styles.alertCardSub, { color: "#047857" }]}>
+          <Text style={[styles.alertCardSub, { color: colors.green }]}>
             {ruleText(data)}
           </Text>
         </View>
@@ -424,10 +424,10 @@ export default function AdminAttendanceScreen() {
         accessibilityLabel={`Cảnh báo vắng: ${casesText(data.total)} cần chú ý. Mở danh sách`}
       >
         <View style={styles.alertCardRow}>
-          <Ionicons name="warning" size={20} color="#D97706" />
+          <Ionicons name="warning" size={20} color={colors.amber} />
           <Text style={styles.alertCardTitle}>Cảnh báo vắng</Text>
           <Text style={styles.alertCardCount}>{casesText(data.total)}</Text>
-          <Ionicons name="chevron-forward" size={18} color="#B45309" />
+          <Ionicons name="chevron-forward" size={18} color={colors.amber} />
         </View>
         <Text style={styles.alertCardSub}>{ruleText(data)}</Text>
       </TouchableOpacity>
@@ -546,12 +546,9 @@ export default function AdminAttendanceScreen() {
       >
         <View style={styles.classCardContent}>
           <View style={styles.classCardLeft}>
-            <LinearGradient
-              colors={["#14B8A6", "#0D9488"]}
-              style={styles.classCardIcon}
-            >
-              <Ionicons name="people" size={20} color="#FFFFFF" />
-            </LinearGradient>
+            <View style={[styles.classCardIcon, { backgroundColor: colors.brand }]}>
+              <Ionicons name="people" size={20} color={colors.white} />
+            </View>
 
             <View style={styles.classCardInfo}>
               <Text style={styles.classCardName}>{classData.name}</Text>
@@ -573,7 +570,7 @@ export default function AdminAttendanceScreen() {
                 <Text
                   style={[
                     styles.statItemValue,
-                    { color: "#9CA3AF", fontSize: 11 },
+                    { color: colors.muted, fontSize: 11 },
                   ]}
                 >
                   Chọn để xem
@@ -633,7 +630,7 @@ export default function AdminAttendanceScreen() {
               accessibilityRole="button"
               accessibilityLabel={`${stats.atRisk} học sinh nguy cơ vắng. Mở danh sách`}
             >
-              <Ionicons name="warning" size={14} color="#B45309" />
+              <Ionicons name="warning" size={14} color={colors.amber} />
               <Text style={styles.riskPillText}>
                 {stats.atRisk} HS nguy cơ
               </Text>
@@ -643,9 +640,9 @@ export default function AdminAttendanceScreen() {
             style={styles.viewDetailButton}
             onPress={() => handleViewClassDetail(classData)}
           >
-            <Ionicons name="eye-outline" size={16} color="#3B82F6" />
+            <Ionicons name="eye-outline" size={16} color={colors.brandDark} />
             <Text style={styles.viewDetailText}>Xem chi tiết</Text>
-            <Ionicons name="chevron-forward" size={16} color="#D1D5DB" />
+            <Ionicons name="chevron-forward" size={16} color={colors.line} />
           </TouchableOpacity>
         </View>
       </TouchableOpacity>
@@ -661,12 +658,9 @@ export default function AdminAttendanceScreen() {
       activeOpacity={0.7}
     >
       <View style={styles.sessionHeader}>
-        <LinearGradient
-          colors={statusView.gradient}
-          style={styles.sessionIcon}
-        >
-          <Ionicons name="calendar" size={20} color="#FFFFFF" />
-        </LinearGradient>
+        <View style={[styles.sessionIcon, { backgroundColor: statusView.color }]}>
+          <Ionicons name="calendar" size={20} color={colors.white} />
+        </View>
 
         <View style={styles.sessionInfo}>
           <Text style={styles.sessionClass}>{getClassName(session)}</Text>
@@ -687,13 +681,13 @@ export default function AdminAttendanceScreen() {
               {statusView.label}
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color="#D1D5DB" />
+          <Ionicons name="chevron-forward" size={20} color={colors.line} />
         </View>
       </View>
 
       {getTeacherName(session) && (
         <View style={styles.sessionFooter}>
-          <Ionicons name="person-outline" size={14} color="#6B7280" />
+          <Ionicons name="person-outline" size={14} color={colors.muted} />
           <Text style={styles.teacherText}>GV: {getTeacherName(session)}</Text>
         </View>
       )}
@@ -742,7 +736,7 @@ export default function AdminAttendanceScreen() {
   const renderListHeader = () => (
     <>
       {/* Summary Header */}
-      <LinearGradient colors={["#14B8A6", "#0D9488"]} style={styles.header}>
+      <View style={[styles.header, { backgroundColor: colors.brand }]}>
         <View style={styles.headerContent}>
           <Ionicons name="checkbox" size={28} color="rgba(255,255,255,0.9)" />
           <View style={styles.headerInfo}>
@@ -750,42 +744,33 @@ export default function AdminAttendanceScreen() {
             <Text style={styles.headerSubtitle}>{todayRateSubtitle}</Text>
           </View>
         </View>
-      </LinearGradient>
+      </View>
 
       {/* Stats Cards */}
       <View style={styles.statsContainer}>
         <View style={styles.statCard}>
-          <LinearGradient
-            colors={["#6366F1", "#4F46E5"]}
-            style={styles.statCardIcon}
-          >
-            <Ionicons name="book" size={14} color="#FFFFFF" />
-          </LinearGradient>
-          <Text style={[styles.statValue, { color: "#6366F1" }]}>
+          <View style={[styles.statCardIcon, { backgroundColor: colors.brand }]}>
+            <Ionicons name="book" size={14} color={colors.white} />
+          </View>
+          <Text style={[styles.statValue, { color: colors.brandDark }]}>
             {stats.totalClasses}
           </Text>
           <Text style={styles.statLabel}>Lớp đã điểm danh</Text>
         </View>
         <View style={styles.statCard}>
-          <LinearGradient
-            colors={["#10B981", "#059669"]}
-            style={styles.statCardIcon}
-          >
-            <Ionicons name="checkmark" size={14} color="#FFFFFF" />
-          </LinearGradient>
-          <Text style={[styles.statValue, { color: "#10B981" }]}>
+          <View style={[styles.statCardIcon, { backgroundColor: colors.green }]}>
+            <Ionicons name="checkmark" size={14} color={colors.white} />
+          </View>
+          <Text style={[styles.statValue, { color: colors.green }]}>
             {todayRateText}
           </Text>
           <Text style={styles.statLabel}>Có mặt hôm nay</Text>
         </View>
         <View style={styles.statCard}>
-          <LinearGradient
-            colors={["#F59E0B", "#D97706"]}
-            style={styles.statCardIcon}
-          >
-            <Ionicons name="people" size={14} color="#FFFFFF" />
-          </LinearGradient>
-          <Text style={[styles.statValue, { color: "#F59E0B" }]}>
+          <View style={[styles.statCardIcon, { backgroundColor: colors.amber }]}>
+            <Ionicons name="people" size={14} color={colors.white} />
+          </View>
+          <Text style={[styles.statValue, { color: colors.amber }]}>
             {stats.totalStudents}
           </Text>
           <Text style={styles.statLabel}>Học sinh đã điểm danh</Text>
@@ -806,7 +791,7 @@ export default function AdminAttendanceScreen() {
           <Ionicons
             name="list"
             size={18}
-            color={viewMode === "classes" ? "#FFFFFF" : "#6B7280"}
+            color={viewMode === "classes" ? colors.white : colors.muted}
           />
           <Text
             style={[
@@ -827,7 +812,7 @@ export default function AdminAttendanceScreen() {
           <Ionicons
             name="calendar"
             size={18}
-            color={viewMode === "sessions" ? "#FFFFFF" : "#6B7280"}
+            color={viewMode === "sessions" ? colors.white : colors.muted}
           />
           <Text
             style={[
@@ -846,7 +831,7 @@ export default function AdminAttendanceScreen() {
           style={styles.datePickerButton}
           onPress={() => setShowDatePicker(true)}
         >
-          <Ionicons name="calendar-outline" size={18} color="#14B8A6" />
+          <Ionicons name="calendar-outline" size={18} color={colors.brandDark} />
           <Text style={styles.datePickerText}>
             {new Date(selectedDate).toLocaleDateString("vi-VN", {
               weekday: "long",
@@ -855,7 +840,7 @@ export default function AdminAttendanceScreen() {
               year: "numeric",
             })}
           </Text>
-          <Ionicons name="chevron-down" size={16} color="#6B7280" />
+          <Ionicons name="chevron-down" size={16} color={colors.muted} />
         </TouchableOpacity>
       </View>
       <Modal
@@ -876,7 +861,7 @@ export default function AdminAttendanceScreen() {
         >
           <View
             style={{
-              backgroundColor: "#FFFFFF",
+              backgroundColor: colors.white,
               borderRadius: 20,
               overflow: "hidden",
               marginHorizontal: 16,
@@ -894,19 +879,19 @@ export default function AdminAttendanceScreen() {
                 paddingTop: 14,
                 paddingBottom: 4,
                 borderBottomWidth: 1,
-                borderBottomColor: "#F3F4F6",
+                borderBottomColor: colors.line,
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "space-between",
               }}
             >
               <Text
-                style={{ fontSize: 16, fontWeight: "700", color: "#111827" }}
+                style={{ fontSize: 16, fontWeight: "700", color: colors.ink }}
               >
                 Chọn ngày
               </Text>
               <TouchableOpacity onPress={() => setShowDatePicker(false)} accessibilityRole="button" accessibilityLabel="Đóng">
-                <Ionicons name="close" size={22} color="#6B7280" />
+                <Ionicons name="close" size={22} color={colors.muted} />
               </TouchableOpacity>
             </View>
             <DateTimePicker
@@ -926,7 +911,7 @@ export default function AdminAttendanceScreen() {
                   setShowDatePicker(false);
                 }
               }}
-              style={{ backgroundColor: "#FFFFFF" }}
+              style={{ backgroundColor: colors.white }}
             />
             {false && (
               <TouchableOpacity
@@ -935,13 +920,13 @@ export default function AdminAttendanceScreen() {
                   margin: 12,
                   paddingVertical: 12,
                   borderRadius: 10,
-                  backgroundColor: "#14B8A6",
+                  backgroundColor: colors.brand,
                   alignItems: "center",
                 }}
               >
                 <Text
                   style={{
-                    color: "#FFFFFF",
+                    color: colors.white,
                     fontWeight: "700",
                     fontSize: 16,
                   }}
@@ -960,7 +945,7 @@ export default function AdminAttendanceScreen() {
           <Ionicons
             name="search"
             size={18}
-            color="#9CA3AF"
+            color={colors.muted}
             style={styles.searchIcon}
           />
           <TextInput
@@ -970,7 +955,7 @@ export default function AdminAttendanceScreen() {
                 ? "Tìm kiếm lớp học..."
                 : "Tìm kiếm buổi học..."
             }
-            placeholderTextColor="#9CA3AF"
+            placeholderTextColor={colors.muted}
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
@@ -1033,7 +1018,7 @@ export default function AdminAttendanceScreen() {
               accessibilityRole="button"
               accessibilityLabel="Tuần trước"
             >
-              <Ionicons name="chevron-back" size={20} color="#0D9488" />
+              <Ionicons name="chevron-back" size={20} color={colors.brandDark} />
             </TouchableOpacity>
             <Text style={styles.weekNavText}>Tuần {weekLabel(week)}</Text>
             <TouchableOpacity
@@ -1042,7 +1027,7 @@ export default function AdminAttendanceScreen() {
               accessibilityRole="button"
               accessibilityLabel="Tuần sau"
             >
-              <Ionicons name="chevron-forward" size={20} color="#0D9488" />
+              <Ionicons name="chevron-forward" size={20} color={colors.brandDark} />
             </TouchableOpacity>
           </View>
           <Text style={styles.filterTitle}>Lọc theo lớp</Text>
@@ -1094,7 +1079,7 @@ export default function AdminAttendanceScreen() {
 
       {/* List Section Title */}
       <View style={styles.sectionHeader}>
-        <Ionicons name="stats-chart" size={18} color="#374151" />
+        <Ionicons name="stats-chart" size={18} color={colors.ink} />
         <Text style={styles.sectionTitle}>
           {viewMode === "classes" ? `Điểm danh theo lớp` : "Danh sách buổi học"}
         </Text>
@@ -1119,7 +1104,7 @@ export default function AdminAttendanceScreen() {
           }
           ListEmptyComponent={() => (
             <View style={styles.emptyContainer}>
-              <Ionicons name="school-outline" size={48} color="#D1D5DB" />
+              <Ionicons name="school-outline" size={48} color={colors.line} />
               <Text style={styles.emptyTitle}>Chưa có lớp học</Text>
               <Text style={styles.emptyText}>
                 Tạo lớp học mới trong tab Khóa học
@@ -1142,12 +1127,12 @@ export default function AdminAttendanceScreen() {
           ListEmptyComponent={() =>
             sessionsLoading ? (
               <View style={styles.loadingContainer}>
-                <ActivityIndicator size="large" color="#14B8A6" />
+                <ActivityIndicator size="large" color={colors.brandDark} />
                 <Text style={styles.loadingText}>Đang tải...</Text>
               </View>
             ) : (
             <View style={styles.emptyContainer}>
-              <Ionicons name="calendar-outline" size={48} color="#D1D5DB" />
+              <Ionicons name="calendar-outline" size={48} color={colors.line} />
               <Text style={styles.emptyTitle}>
                 {sessionsError ? "Không tải được" : "Không có buổi học"}
               </Text>
@@ -1186,7 +1171,7 @@ export default function AdminAttendanceScreen() {
               accessibilityRole="button"
               accessibilityLabel="Quay lại"
             >
-              <Ionicons name="arrow-back" size={22} color="#1F2937" />
+              <Ionicons name="arrow-back" size={22} color={colors.ink} />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Chi tiết điểm danh</Text>
             <View style={{ width: 40 }} />
@@ -1200,12 +1185,9 @@ export default function AdminAttendanceScreen() {
             {selectedClassDetail && (
               <>
                 {/* Class Info Card */}
-                <LinearGradient
-                  colors={["#14B8A6", "#0D9488"]}
-                  style={styles.detailInfoCard}
-                >
+                <View style={[styles.detailInfoCard, { backgroundColor: colors.brand }]}>
                   <View style={styles.detailInfoIconBg}>
-                    <Ionicons name="school" size={24} color="#14B8A6" />
+                    <Ionicons name="school" size={24} color={colors.brandDark} />
                   </View>
                   <Text style={styles.detailInfoClass}>
                     {selectedClassDetail.name}
@@ -1221,18 +1203,18 @@ export default function AdminAttendanceScreen() {
                   <Text style={styles.detailInfoTeacher}>
                     GV: {getClassTeacherName(selectedClassDetail)}
                   </Text>
-                </LinearGradient>
+                </View>
 
                 {/* Attendance Stats */}
                 <View style={styles.attendanceStats}>
                   <View
                     style={[
                       styles.attendanceStatItem,
-                      { backgroundColor: "#D1FAE5" },
+                      { backgroundColor: colors.greenSoft },
                     ]}
                   >
                     <Text
-                      style={[styles.attendanceStatValue, { color: "#10B981" }]}
+                      style={[styles.attendanceStatValue, { color: colors.green }]}
                     >
                       {
                         classAttendanceData.filter(
@@ -1245,11 +1227,11 @@ export default function AdminAttendanceScreen() {
                   <View
                     style={[
                       styles.attendanceStatItem,
-                      { backgroundColor: "#FEE2E2" },
+                      { backgroundColor: colors.redSoft },
                     ]}
                   >
                     <Text
-                      style={[styles.attendanceStatValue, { color: "#EF4444" }]}
+                      style={[styles.attendanceStatValue, { color: colors.red }]}
                     >
                       {
                         classAttendanceData.filter((a) => a.status === "absent")
@@ -1261,11 +1243,11 @@ export default function AdminAttendanceScreen() {
                   <View
                     style={[
                       styles.attendanceStatItem,
-                      { backgroundColor: "#FEF3C7" },
+                      { backgroundColor: colors.amberSoft },
                     ]}
                   >
                     <Text
-                      style={[styles.attendanceStatValue, { color: "#F59E0B" }]}
+                      style={[styles.attendanceStatValue, { color: colors.amber }]}
                     >
                       {
                         classAttendanceData.filter((a) => a.status === "late")
@@ -1282,18 +1264,18 @@ export default function AdminAttendanceScreen() {
                 </Text>
                 {isLoadingAttendance ? (
                   <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="small" color="#14B8A6" />
+                    <ActivityIndicator size="small" color={colors.brandDark} />
                   </View>
                 ) : classAttendanceError ? (
                   <View style={styles.emptyAttendance}>
-                    <Ionicons name="cloud-offline-outline" size={40} color="#D1D5DB" />
+                    <Ionicons name="cloud-offline-outline" size={40} color={colors.line} />
                     <Text style={styles.emptyAttendanceText}>
                       {classAttendanceError}
                     </Text>
                   </View>
                 ) : classAttendanceData.length === 0 ? (
                   <View style={styles.emptyAttendance}>
-                    <Ionicons name="people-outline" size={40} color="#D1D5DB" />
+                    <Ionicons name="people-outline" size={40} color={colors.line} />
                     <Text style={styles.emptyAttendanceText}>
                       {(selectedClassDetail.students?.length ||
                         selectedClassDetail.studentIds?.length ||
@@ -1324,12 +1306,9 @@ export default function AdminAttendanceScreen() {
             {selectedSession && !selectedClassDetail && (
               <>
                 {/* Session Info */}
-                <LinearGradient
-                  colors={["#14B8A6", "#0D9488"]}
-                  style={styles.detailInfoCard}
-                >
+                <View style={[styles.detailInfoCard, { backgroundColor: colors.brand }]}>
                   <View style={styles.detailInfoIconBg}>
-                    <Ionicons name="calendar" size={24} color="#14B8A6" />
+                    <Ionicons name="calendar" size={24} color={colors.brandDark} />
                   </View>
                   <Text style={styles.detailInfoClass}>
                     {getClassName(selectedSession)}
@@ -1345,18 +1324,18 @@ export default function AdminAttendanceScreen() {
                       GV: {getTeacherName(selectedSession)}
                     </IconText>
                   )}
-                </LinearGradient>
+                </View>
 
                 {/* Attendance Stats */}
                 <View style={styles.attendanceStats}>
                   <View
                     style={[
                       styles.attendanceStatItem,
-                      { backgroundColor: "#D1FAE5" },
+                      { backgroundColor: colors.greenSoft },
                     ]}
                   >
                     <Text
-                      style={[styles.attendanceStatValue, { color: "#10B981" }]}
+                      style={[styles.attendanceStatValue, { color: colors.green }]}
                     >
                       {
                         sessionAttendance.filter((a) => a.status === "present")
@@ -1368,11 +1347,11 @@ export default function AdminAttendanceScreen() {
                   <View
                     style={[
                       styles.attendanceStatItem,
-                      { backgroundColor: "#FEE2E2" },
+                      { backgroundColor: colors.redSoft },
                     ]}
                   >
                     <Text
-                      style={[styles.attendanceStatValue, { color: "#EF4444" }]}
+                      style={[styles.attendanceStatValue, { color: colors.red }]}
                     >
                       {
                         sessionAttendance.filter((a) => a.status === "absent")
@@ -1384,11 +1363,11 @@ export default function AdminAttendanceScreen() {
                   <View
                     style={[
                       styles.attendanceStatItem,
-                      { backgroundColor: "#FEF3C7" },
+                      { backgroundColor: colors.amberSoft },
                     ]}
                   >
                     <Text
-                      style={[styles.attendanceStatValue, { color: "#F59E0B" }]}
+                      style={[styles.attendanceStatValue, { color: colors.amber }]}
                     >
                       {
                         sessionAttendance.filter((a) => a.status === "late")
@@ -1400,11 +1379,11 @@ export default function AdminAttendanceScreen() {
                   <View
                     style={[
                       styles.attendanceStatItem,
-                      { backgroundColor: "#DBEAFE" },
+                      { backgroundColor: colors.brandSoft },
                     ]}
                   >
                     <Text
-                      style={[styles.attendanceStatValue, { color: "#3B82F6" }]}
+                      style={[styles.attendanceStatValue, { color: colors.brandDark }]}
                     >
                       {
                         sessionAttendance.filter((a) => a.status === "excused")
@@ -1421,11 +1400,11 @@ export default function AdminAttendanceScreen() {
                 </Text>
                 {isLoadingAttendance ? (
                   <View style={styles.loadingContainer}>
-                    <ActivityIndicator size="small" color="#14B8A6" />
+                    <ActivityIndicator size="small" color={colors.brandDark} />
                   </View>
                 ) : sessionAttendance.length === 0 ? (
                   <View style={styles.emptyAttendance}>
-                    <Ionicons name="people-outline" size={40} color="#D1D5DB" />
+                    <Ionicons name="people-outline" size={40} color={colors.line} />
                     <Text style={styles.emptyAttendanceText}>
                       Chưa có dữ liệu điểm danh
                     </Text>
@@ -1450,7 +1429,7 @@ export default function AdminAttendanceScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   // Header
   header: {
@@ -1471,12 +1450,12 @@ const styles = StyleSheet.create({
   headerValue: {
     fontSize: 24,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   headerTitle: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   headerSubtitle: {
     fontSize: 14,
@@ -1492,7 +1471,7 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 10,
     alignItems: "center",
@@ -1516,7 +1495,7 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontSize: 10,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
     textAlign: "center",
   },
@@ -1525,7 +1504,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     marginHorizontal: 16,
     marginTop: 16,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.graySoft,
     borderRadius: 12,
     padding: 4,
   },
@@ -1539,15 +1518,15 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   viewModeTabActive: {
-    backgroundColor: "#14B8A6",
+    backgroundColor: colors.brand,
   },
   viewModeText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#6B7280",
+    color: colors.muted,
   },
   viewModeTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   // Search
   searchContainer: {
@@ -1557,11 +1536,11 @@ const styles = StyleSheet.create({
   searchInputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     paddingHorizontal: 12,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
   searchIcon: {
     marginRight: 8,
@@ -1570,7 +1549,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     fontSize: 14,
-    color: "#1F2937",
+    color: colors.ink,
   },
   // Date Picker
   datePickerRow: {
@@ -1580,19 +1559,19 @@ const styles = StyleSheet.create({
   datePickerButton: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     gap: 8,
   },
   datePickerText: {
     flex: 1,
     fontSize: 14,
     fontWeight: "500",
-    color: "#1F2937",
+    color: colors.ink,
   },
   // Week navigation (sessions view)
   weekNavRow: {
@@ -1601,7 +1580,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginHorizontal: 16,
     marginTop: 12,
-    backgroundColor: "#F0FDFA",
+    backgroundColor: colors.greenSoft,
     borderRadius: 10,
     paddingHorizontal: 4,
   },
@@ -1616,13 +1595,13 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 14,
     fontWeight: "600",
-    color: "#0F766E",
+    color: colors.brandDark,
   },
   // Filter
   filterTitle: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     paddingHorizontal: 16,
     marginTop: 16,
     marginBottom: 8,
@@ -1640,21 +1619,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
   filterChipActive: {
-    backgroundColor: "#14B8A6",
-    borderColor: "#14B8A6",
+    backgroundColor: colors.brand,
+    borderColor: colors.brand,
   },
   filterChipText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#4B5563",
+    color: colors.muted,
   },
   filterChipTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   // Section Header
   sectionHeader: {
@@ -1668,7 +1647,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
   },
   // List
   listContent: {
@@ -1677,11 +1656,11 @@ const styles = StyleSheet.create({
   },
   // Class Card (New web-like view)
   classCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     marginBottom: 12,
     borderWidth: 2,
-    borderColor: "#F3F4F6",
+    borderColor: colors.line,
     overflow: "hidden",
   },
   classCardContent: {
@@ -1711,17 +1690,17 @@ const styles = StyleSheet.create({
   classCardName: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
   },
   classCardTeacher: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 4,
   },
   classCardStats: {
     flexDirection: "row",
     justifyContent: "space-around",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 12,
     padding: 12,
   },
@@ -1730,19 +1709,19 @@ const styles = StyleSheet.create({
   },
   statItemLabel: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 4,
   },
   statItemValue: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
   },
   classCardFooter: {
     flexDirection: "row",
     alignItems: "center",
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: colors.line,
     paddingLeft: 12,
   },
   viewDetailButton: {
@@ -1757,7 +1736,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.amberSoft,
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -1765,17 +1744,17 @@ const styles = StyleSheet.create({
   riskPillText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#B45309",
+    color: colors.amber,
   },
   noRateText: {
     fontSize: 10,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 2,
   },
   rateTrack: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.graySoft,
     marginTop: 10,
     overflow: "hidden",
   },
@@ -1793,16 +1772,16 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   alertCardWarn: {
-    backgroundColor: "#FFFBEB",
-    borderColor: "#FDBA74",
+    backgroundColor: colors.amberSoft,
+    borderColor: colors.amber,
   },
   alertCardGood: {
-    backgroundColor: "#ECFDF5",
-    borderColor: "#A7F3D0",
+    backgroundColor: colors.greenSoft,
+    borderColor: colors.green,
   },
   alertCardNeutral: {
-    backgroundColor: "#FFFFFF",
-    borderColor: "#E5E7EB",
+    backgroundColor: colors.white,
+    borderColor: colors.line,
   },
   alertCardRow: {
     flexDirection: "row",
@@ -1813,35 +1792,35 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
     fontWeight: "700",
-    color: "#92400E",
+    color: colors.amber,
   },
   alertCardCount: {
     fontSize: 16,
     fontWeight: "800",
-    color: "#B45309",
+    color: colors.amber,
   },
   alertCardSub: {
     fontSize: 12,
-    color: "#92400E",
+    color: colors.amber,
   },
   alertCardRetry: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#2563EB",
+    color: colors.brandDark,
   },
   skeletonLine: {
     height: 12,
     borderRadius: 6,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.graySoft,
   },
   viewDetailText: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   // Session Card
   sessionCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
@@ -1869,16 +1848,16 @@ const styles = StyleSheet.create({
   sessionClass: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   sessionDate: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   sessionTime: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 2,
   },
   sessionRight: {
@@ -1900,12 +1879,12 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: colors.line,
     gap: 4,
   },
   teacherText: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
   },
   // Loading & Empty
   loadingContainer: {
@@ -1917,7 +1896,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 12,
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
   },
   emptyContainer: {
     flex: 1,
@@ -1928,19 +1907,19 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginTop: 12,
   },
   emptyText: {
     fontSize: 13,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 4,
     textAlign: "center",
   },
   // Modal
   modalContainer: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   modalHeader: {
     flexDirection: "row",
@@ -1949,20 +1928,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   modalBackButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     justifyContent: "center",
     alignItems: "center",
   },
   modalTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   modalContent: {
     flex: 1,
@@ -1978,7 +1957,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 12,
@@ -1986,7 +1965,7 @@ const styles = StyleSheet.create({
   detailInfoClass: {
     fontSize: 20,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
     marginBottom: 8,
     textAlign: "center",
   },
@@ -2023,14 +2002,14 @@ const styles = StyleSheet.create({
   },
   attendanceStatLabel: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 4,
   },
   // Attendance List
   attendanceListTitle: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 16,
   },
   attendanceItem: {
@@ -2040,7 +2019,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
     marginBottom: 8,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 12,
   },
   attendanceLeft: {
@@ -2063,11 +2042,11 @@ const styles = StyleSheet.create({
   attendanceName: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   attendanceSubtext: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   attendanceBadge: {
@@ -2088,7 +2067,7 @@ const styles = StyleSheet.create({
   },
   emptyAttendanceText: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 12,
   },
 });

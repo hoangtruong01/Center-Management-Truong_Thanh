@@ -634,6 +634,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   markAllButton: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.brandSoft,

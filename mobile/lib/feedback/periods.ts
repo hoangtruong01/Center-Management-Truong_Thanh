@@ -1,3 +1,5 @@
+import { colors } from "@/lib/theme/colors";
+
 /**
  * Branch label on an evaluation period card (admin).
  *
@@ -27,12 +29,12 @@ export function classRating(item: { totalEvaluated?: number; averageRating?: num
 export type PeriodStatus = "draft" | "active" | "closed";
 
 export const PERIOD_STATUS: Record<PeriodStatus, { label: string; color: string; bg: string }> = {
-  draft: { label: "Nháp", color: "#F59E0B", bg: "#FEF3C7" },
-  active: { label: "Đang mở", color: "#10B981", bg: "#D1FAE5" },
-  closed: { label: "Đã đóng", color: "#6B7280", bg: "#F3F4F6" },
+  draft: { label: "Nháp", color: colors.amber, bg: colors.amberSoft },
+  active: { label: "Đang mở", color: colors.green, bg: colors.greenSoft },
+  closed: { label: "Đã đóng", color: colors.muted, bg: colors.page },
 };
 
-const UNKNOWN_STATUS = { label: "Không rõ trạng thái", color: "#6B7280", bg: "#F3F4F6" };
+const UNKNOWN_STATUS = { label: "Không rõ trạng thái", color: colors.muted, bg: colors.page };
 
 /** Missing status = active (the server default); anything else unknown is shown as such. */
 export function periodStatusConfig(status: unknown): { label: string; color: string; bg: string } {

@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Input } from "@/components/ui";
 import { RESET_AGAIN } from "@/lib/accounts/temp-password";
 import { reasonError, TEXT_MAX, type RequestAction } from "@/lib/approvals/requests";
+import { colors } from "@/lib/theme/colors";
 
 export type SheetAction = Exclude<RequestAction, "approve">;
 
@@ -128,15 +129,15 @@ const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(15,23,42,0.5)" },
   sheet: {
     maxHeight: "85%",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
   },
   content: { padding: 18, gap: 10 },
-  title: { fontSize: 18, fontWeight: "700", color: "#111827" },
-  text: { fontSize: 15, lineHeight: 22, color: "#33404D" },
+  title: { fontSize: 18, fontWeight: "700", color: colors.ink },
+  text: { fontSize: 15, lineHeight: 22, color: colors.ink },
   input: { marginBottom: 4 },
-  error: { fontSize: 14, lineHeight: 20, color: "#B91C1C", fontWeight: "600" },
-  cancel: { borderWidth: 1, borderColor: "#CFD6DE" },
-  cancelText: { color: "#111827" },
+  error: { fontSize: 14, lineHeight: 20, color: colors.red, fontWeight: "600" },
+  cancel: { borderWidth: 1, borderColor: colors.line },
+  cancelText: { color: colors.ink },
 });

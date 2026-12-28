@@ -9,7 +9,9 @@ const ts = require(path.join(ROOT, "node_modules", "typescript"));
 const src = fs.readFileSync(path.join(ROOT, "lib/feedback/periods.ts"), "utf8");
 const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2019 } }).outputText;
 const mod = { exports: {} };
-new Function("require", "module", "exports", js)(require, mod, mod.exports);
+const palette = { exports: {} };
+new Function("module", "exports", ts.transpileModule(fs.readFileSync(path.join(ROOT, "lib/theme/colors.ts"), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(palette, palette.exports);
+new Function("require", "module", "exports", js)((id) => (id === "@/lib/theme/colors" ? palette.exports : require(id)), mod, mod.exports);
 const P = mod.exports;
 
 let passed = 0;

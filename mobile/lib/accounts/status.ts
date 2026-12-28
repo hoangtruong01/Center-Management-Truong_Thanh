@@ -1,5 +1,6 @@
 import api from "@/lib/api";
 import { friendlyError } from "@/lib/errors";
+import { colors } from "@/lib/theme/colors";
 
 /**
  * Account status (BE UserStatus): the server has no `isActive`, only
@@ -33,37 +34,37 @@ export const STATUS_UI: Record<AccountStatus, StatusUi> = {
   active: {
     label: "Đang hoạt động",
     short: "Hoạt động",
-    color: "#059669",
-    dot: "#10B981",
-    background: "#D1FAE5",
+    color: colors.green,
+    dot: colors.green,
+    background: colors.greenSoft,
     action: "Khoá tài khoản",
     next: "locked",
-    actionColor: "#DC2626",
-    actionBackground: "#FEE2E2",
+    actionColor: colors.red,
+    actionBackground: colors.redSoft,
     done: "Đã khoá tài khoản",
   },
   locked: {
     label: "Đã khoá",
     short: "Đã khoá",
-    color: "#DC2626",
-    dot: "#EF4444",
-    background: "#FEE2E2",
+    color: colors.red,
+    dot: colors.red,
+    background: colors.redSoft,
     action: "Mở khoá",
     next: "active",
-    actionColor: "#059669",
-    actionBackground: "#D1FAE5",
+    actionColor: colors.green,
+    actionBackground: colors.greenSoft,
     done: "Đã mở khoá tài khoản",
   },
   pending: {
     label: "Chờ duyệt",
     short: "Chờ duyệt",
-    color: "#B45309",
-    dot: "#F59E0B",
-    background: "#FEF3C7",
+    color: colors.amber,
+    dot: colors.amber,
+    background: colors.amberSoft,
     action: "Duyệt tài khoản",
     next: "active",
-    actionColor: "#059669",
-    actionBackground: "#D1FAE5",
+    actionColor: colors.green,
+    actionBackground: colors.greenSoft,
     done: "Đã duyệt tài khoản",
   },
 };

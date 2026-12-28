@@ -24,6 +24,7 @@ import {
   TYPES,
   type RequestItem,
 } from "@/lib/approvals/requests";
+import { colors } from "@/lib/theme/colors";
 
 /** "Yêu cầu cần xử lý" (approved draft UXM-10): contact, forgotten password, registration. */
 export default function RequestsScreen() {
@@ -224,7 +225,7 @@ const styles = StyleSheet.create({
   tabs: {
     flexDirection: "row",
     borderBottomWidth: 1,
-    borderBottomColor: "#D9DEE4",
+    borderBottomColor: colors.line,
     marginBottom: 12,
   },
   tab: {
@@ -236,7 +237,7 @@ const styles = StyleSheet.create({
     borderBottomColor: "transparent",
   },
   tabOn: { borderBottomColor: COLORS.primary },
-  tabText: { fontSize: 15, fontWeight: "600", color: "#5B6472" },
+  tabText: { fontSize: 15, fontWeight: "600", color: colors.muted },
   tabTextOn: { color: COLORS.primary },
   search: { marginBottom: 10 },
   chips: { marginHorizontal: -14, marginBottom: 10, flexGrow: 0 },
@@ -247,35 +248,35 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     justifyContent: "center",
   },
   chipOn: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  chipText: { fontSize: 14, fontWeight: "600", color: "#111827" },
-  chipTextOn: { color: "#FFFFFF" },
+  chipText: { fontSize: 14, fontWeight: "600", color: colors.ink },
+  chipTextOn: { color: colors.white },
   notice: {
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 14,
     marginBottom: 10,
-    backgroundColor: "#FDEECB",
-    color: "#6B3F00",
+    backgroundColor: colors.amberSoft,
+    color: colors.amber,
     fontSize: 14,
     lineHeight: 20,
     overflow: "hidden",
   },
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 14,
     padding: 14,
     marginBottom: 10,
     gap: 3,
   },
   cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 },
-  name: { flex: 1, fontSize: 16, fontWeight: "700", color: "#111827" },
-  summary: { fontSize: 14, lineHeight: 20, color: "#5B6472" },
-  time: { fontSize: 13, color: "#5B6472" },
+  name: { flex: 1, fontSize: 16, fontWeight: "700", color: colors.ink },
+  summary: { fontSize: 14, lineHeight: 20, color: colors.muted },
+  time: { fontSize: 13, color: colors.muted },
   more: { minHeight: 56, alignItems: "center", justifyContent: "center", gap: 4 },
-  errorText: { fontSize: 14, color: "#B91C1C", textAlign: "center" },
+  errorText: { fontSize: 14, color: colors.red, textAlign: "center" },
   retry: { fontSize: 15, fontWeight: "700", color: COLORS.primary },
 });

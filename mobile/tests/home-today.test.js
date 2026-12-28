@@ -51,6 +51,15 @@ test("frame: full hours around the lessons, five at least, inside 6 to 23", () =
   }
 });
 
+test("block too narrow for its name: without the subject, never empty", () => {
+  const name = (n, subject = "Toán", room = 80) => T.blockName({ name: n, subject }, room);
+  assert.equal(name("Toán - Lớp Demo 1"), "Lớp Demo 1");
+  assert.equal(name("Hóa học – 9A nâng cao", "Hóa học"), "9A nâng cao");
+  assert.equal(name("Toán - Lớp Demo 1", "Toán", 140), "Toán - Lớp Demo 1", "all of it when there is room");
+  for (const kept of ["Toán nâng cao 9A1", "Toán học kỳ hai - 9A", "Lớp luyện thi Toán - 9A", "Toán -          "]) assert.equal(name(kept), kept.trim());
+  assert.equal(T.blockName({ name: "Toán - Lớp Demo 1" }, 80), "Toán - Lớp Demo 1", "subject unknown");
+});
+
 test("sun: at the start before the frame, at the end after it, both without an hour", () => {
   const f = { from: 16, to: 21 };
   assert.deepEqual(T.sunIn(f, at("9:00")), { at: 0, text: null });

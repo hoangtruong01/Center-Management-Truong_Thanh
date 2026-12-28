@@ -13,11 +13,11 @@ import {
   TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useBranchesStore } from "@/lib/stores";
 import { friendlyError } from "@/lib/errors";
 import { isBranchOpen, toggleBranchBody } from "@/lib/branches/status";
+import { colors } from "@/lib/theme/colors";
 
 interface Branch {
   _id: string;
@@ -68,7 +68,7 @@ function BranchFormModal({
       <SafeAreaView style={styles.modalContainer}>
         <View style={styles.modalHeader}>
           <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Đóng">
-            <Ionicons name="close" size={24} color="#1F2937" />
+            <Ionicons name="close" size={24} color={colors.ink} />
           </TouchableOpacity>
           <Text style={styles.modalTitle}>{title}</Text>
           <TouchableOpacity onPress={onSubmit}>
@@ -84,7 +84,7 @@ function BranchFormModal({
               value={formData.name}
               onChangeText={(text) => setFormData({ ...formData, name: text })}
               placeholder="Nhập tên cơ sở"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
             />
           </View>
 
@@ -97,7 +97,7 @@ function BranchFormModal({
                 setFormData({ ...formData, address: text })
               }
               placeholder="Nhập địa chỉ"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
             />
           </View>
 
@@ -108,7 +108,7 @@ function BranchFormModal({
               value={formData.phone}
               onChangeText={(text) => setFormData({ ...formData, phone: text })}
               placeholder="Nhập số điện thoại"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
               keyboardType="phone-pad"
             />
           </View>
@@ -122,7 +122,7 @@ function BranchFormModal({
                 setFormData({ ...formData, description: text })
               }
               placeholder="Nhập mô tả"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
               multiline
               numberOfLines={4}
             />
@@ -144,7 +144,7 @@ function BranchFormModal({
                 }
                 size={20}
                 color={
-                  isBranchOpen(selectedBranch) ? "#DC2626" : "#059669"
+                  isBranchOpen(selectedBranch) ? colors.red : colors.green
                 }
               />
               <Text
@@ -152,7 +152,7 @@ function BranchFormModal({
                   styles.toggleButtonText,
                   {
                     color:
-                      isBranchOpen(selectedBranch) ? "#DC2626" : "#059669",
+                      isBranchOpen(selectedBranch) ? colors.red : colors.green,
                   },
                 ]}
               >
@@ -284,28 +284,21 @@ export default function BranchesManagementScreen() {
       onPress={() => openEditModal(branch)}
       activeOpacity={0.7}
     >
-      <LinearGradient
-        colors={
-          isBranchOpen(branch)
-            ? ["#8B5CF6", "#7C3AED"]
-            : ["#9CA3AF", "#6B7280"]
-        }
-        style={styles.branchIcon}
-      >
-        <Ionicons name="business" size={24} color="#FFFFFF" />
-      </LinearGradient>
+      <View style={[styles.branchIcon, { backgroundColor: isBranchOpen(branch) ? colors.brand : colors.muted }]}>
+        <Ionicons name="business" size={24} color={colors.white} />
+      </View>
 
       <View style={styles.branchInfo}>
         <Text style={styles.branchName}>{branch.name}</Text>
         {branch.address && (
           <View style={styles.infoRow}>
-            <Ionicons name="location-outline" size={14} color="#6B7280" />
+            <Ionicons name="location-outline" size={14} color={colors.muted} />
             <Text style={styles.branchAddress}>{branch.address}</Text>
           </View>
         )}
         {branch.phone && (
           <View style={styles.infoRow}>
-            <Ionicons name="call-outline" size={14} color="#6B7280" />
+            <Ionicons name="call-outline" size={14} color={colors.muted} />
             <Text style={styles.branchPhone}>{branch.phone}</Text>
           </View>
         )}
@@ -317,20 +310,20 @@ export default function BranchesManagementScreen() {
             styles.statusBadge,
             {
               backgroundColor:
-                isBranchOpen(branch) ? "#D1FAE5" : "#F3F4F6",
+                isBranchOpen(branch) ? colors.greenSoft : colors.page,
             },
           ]}
         >
           <Text
             style={[
               styles.statusText,
-              { color: isBranchOpen(branch) ? "#059669" : "#6B7280" },
+              { color: isBranchOpen(branch) ? colors.green : colors.muted },
             ]}
           >
             {isBranchOpen(branch) ? "Hoạt động" : "Ngưng"}
           </Text>
         </View>
-        <Ionicons name="chevron-forward" size={20} color="#D1D5DB" />
+        <Ionicons name="chevron-forward" size={20} color={colors.line} />
       </View>
     </TouchableOpacity>
   );
@@ -338,9 +331,9 @@ export default function BranchesManagementScreen() {
   return (
     <SafeAreaView style={styles.container} edges={["left", "right"]}>
       {/* Header */}
-      <LinearGradient colors={["#8B5CF6", "#7C3AED"]} style={styles.header}>
+      <View style={[styles.header, { backgroundColor: colors.brand }]}>
         <View style={styles.headerContent}>
-          <Ionicons name="business" size={28} color="#FFFFFF" />
+          <Ionicons name="business" size={28} color={colors.white} />
           <View style={styles.headerInfo}>
             <Text style={styles.headerValue}>{branches.length}</Text>
             <Text style={styles.headerSubtitle}>Cơ sở trong hệ thống</Text>
@@ -354,29 +347,29 @@ export default function BranchesManagementScreen() {
             accessibilityRole="button"
             accessibilityLabel="Thêm mới"
           >
-            <Ionicons name="add" size={24} color="#8B5CF6" />
+            <Ionicons name="add" size={24} color={colors.brandDark} />
           </TouchableOpacity>
         </View>
-      </LinearGradient>
+      </View>
 
       {/* Search Bar */}
       <View style={styles.searchContainer}>
         <Ionicons
           name="search"
           size={20}
-          color="#9CA3AF"
+          color={colors.muted}
           style={styles.searchIcon}
         />
         <TextInput
           style={styles.searchInput}
           placeholder="Tìm kiếm cơ sở..."
-          placeholderTextColor="#9CA3AF"
+          placeholderTextColor={colors.muted}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
         {searchQuery.length > 0 && (
           <TouchableOpacity onPress={() => setSearchQuery("")} accessibilityRole="button" accessibilityLabel="Đóng">
-            <Ionicons name="close-circle" size={20} color="#9CA3AF" />
+            <Ionicons name="close-circle" size={20} color={colors.muted} />
           </TouchableOpacity>
         )}
       </View>
@@ -384,7 +377,7 @@ export default function BranchesManagementScreen() {
       {/* Branch List */}
       {isLoading && !isRefreshing ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#8B5CF6" />
+          <ActivityIndicator size="large" color={colors.brandDark} />
           <Text style={styles.loadingText}>Đang tải...</Text>
         </View>
       ) : (
@@ -399,7 +392,7 @@ export default function BranchesManagementScreen() {
           }
           ListEmptyComponent={() => (
             <View style={styles.emptyContainer}>
-              <Ionicons name="business-outline" size={48} color="#D1D5DB" />
+              <Ionicons name="business-outline" size={48} color={colors.line} />
               <Text style={styles.emptyText}>Chưa có cơ sở nào</Text>
               <TouchableOpacity
                 style={styles.emptyButton}
@@ -408,7 +401,7 @@ export default function BranchesManagementScreen() {
                   setIsAddModalVisible(true);
                 }}
               >
-                <Ionicons name="add" size={20} color="#FFFFFF" />
+                <Ionicons name="add" size={20} color={colors.white} />
                 <Text style={styles.emptyButtonText}>Thêm cơ sở mới</Text>
               </TouchableOpacity>
             </View>
@@ -456,7 +449,7 @@ export default function BranchesManagementScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   // Header
   header: {
@@ -477,12 +470,12 @@ const styles = StyleSheet.create({
   headerValue: {
     fontSize: 28,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   headerTitle: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   headerSubtitle: {
     fontSize: 14,
@@ -493,7 +486,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -501,7 +494,7 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     margin: 16,
     borderRadius: 12,
     paddingHorizontal: 12,
@@ -518,7 +511,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
   // List
   listContent: {
@@ -528,7 +521,7 @@ const styles = StyleSheet.create({
   branchCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
@@ -552,7 +545,7 @@ const styles = StyleSheet.create({
   branchName: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 4,
   },
   infoRow: {
@@ -563,11 +556,11 @@ const styles = StyleSheet.create({
   },
   branchAddress: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   branchPhone: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   branchRight: {
     alignItems: "flex-end",
@@ -591,7 +584,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 12,
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
   },
   emptyContainer: {
     flex: 1,
@@ -601,14 +594,14 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 12,
     marginBottom: 16,
   },
   emptyButton: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#8B5CF6",
+    backgroundColor: colors.brand,
     paddingHorizontal: 20,
     paddingVertical: 12,
     borderRadius: 12,
@@ -617,12 +610,12 @@ const styles = StyleSheet.create({
   emptyButtonText: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   // Modal
   modalContainer: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   modalHeader: {
     flexDirection: "row",
@@ -631,17 +624,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   modalTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   submitButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#8B5CF6",
+    color: colors.brandDark,
   },
   modalContent: {
     flex: 1,
@@ -653,18 +646,18 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 8,
   },
   input: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
   textArea: {
     height: 100,
@@ -676,7 +669,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingVertical: 16,
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: colors.line,
     marginTop: 20,
     gap: 8,
   },

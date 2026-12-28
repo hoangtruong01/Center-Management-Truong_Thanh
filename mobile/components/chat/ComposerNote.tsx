@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 import { counterText } from "@/lib/chat/send";
+import { colors } from "@/lib/theme/colors";
 
 /**
  * Line above the chat box: why the last message was not sent, and the
@@ -25,8 +26,8 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 16,
     paddingTop: 6,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
-  error: { flex: 1, fontSize: 13, color: "#DC2626" },
-  counter: { fontSize: 12, color: "#6B7280", fontVariant: ["tabular-nums"] },
+  error: { flex: 1, fontSize: 13, color: colors.red },
+  counter: { fontSize: 12, color: colors.muted, fontVariant: ["tabular-nums"] },
 });

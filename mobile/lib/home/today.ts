@@ -65,6 +65,19 @@ export interface StripItem {
   label: string;
 }
 
+/**
+ * The name for a block too narrow for all of it: "Toán - Lớp 9A" gives "Lớp 9A",
+ * the subject being the colour of the block. Pressing it shows the full name.
+ */
+export function blockName({ name, subject }: Pick<StripItem, "name" | "subject">, room: number): string {
+  const full = name.trim();
+  // About 7 points a letter at this size
+  if (!subject || full.length * 7 <= room) return full;
+  if (!full.toLowerCase().startsWith(subject.trim().toLowerCase())) return full;
+  const rest = /^\s*[-–—:·|,]\s*(\S.*)$/.exec(full.slice(subject.trim().length));
+  return rest ? rest[1] : full;
+}
+
 export interface StripGroup {
   /** A child or a branch; none when there is only one. */
   name?: string;

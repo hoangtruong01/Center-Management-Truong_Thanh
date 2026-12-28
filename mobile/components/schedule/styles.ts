@@ -591,6 +591,7 @@ export const styles = StyleSheet.create({
     marginBottom: 10,
   },
   attendanceButton: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",

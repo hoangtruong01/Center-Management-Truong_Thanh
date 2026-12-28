@@ -1,3 +1,5 @@
+import { colors } from "@/lib/theme/colors";
+
 /**
  * Admin attendance, "Theo buổi học" view. Sessions come from
  * GET /sessions/schedule?startDate&endDate (one week at a time), which for
@@ -12,15 +14,14 @@ export interface SessionStatusView {
   label: string;
   color: string;
   bg: string;
-  gradient: [string, string];
 }
 
 const VIEWS: Record<SessionStatusKey, SessionStatusView> = {
-  done: { key: "done", label: "Đã học", color: "#059669", bg: "#D1FAE5", gradient: ["#10B981", "#059669"] },
-  ongoing: { key: "ongoing", label: "Đang học", color: "#0D9488", bg: "#CCFBF1", gradient: ["#14B8A6", "#0D9488"] },
-  upcoming: { key: "upcoming", label: "Sắp học", color: "#2563EB", bg: "#DBEAFE", gradient: ["#3B82F6", "#2563EB"] },
-  pending: { key: "pending", label: "Chờ duyệt", color: "#B45309", bg: "#FEF3C7", gradient: ["#F59E0B", "#D97706"] },
-  cancelled: { key: "cancelled", label: "Đã huỷ", color: "#DC2626", bg: "#FEE2E2", gradient: ["#EF4444", "#DC2626"] },
+  done: { key: "done", label: "Đã học", color: colors.green, bg: colors.greenSoft },
+  ongoing: { key: "ongoing", label: "Đang học", color: colors.green, bg: colors.greenSoft },
+  upcoming: { key: "upcoming", label: "Sắp học", color: colors.brandDark, bg: colors.brandSoft },
+  pending: { key: "pending", label: "Chờ duyệt", color: colors.amber, bg: colors.amberSoft },
+  cancelled: { key: "cancelled", label: "Đã huỷ", color: colors.red, bg: colors.redSoft },
 };
 
 const time = (v: unknown): number => {

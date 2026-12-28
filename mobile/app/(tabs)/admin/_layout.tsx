@@ -21,7 +21,7 @@ export default function AdminLayout() {
       accessibilityRole="button"
       accessibilityLabel="Quay lại"
     >
-      <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+      <Ionicons name="arrow-back" size={24} color={colors.white} />
     </TouchableOpacity>
   );
 
@@ -32,7 +32,7 @@ export default function AdminLayout() {
         headerStyle: {
           backgroundColor: colors.brand,
         },
-        headerTintColor: "#FFFFFF",
+        headerTintColor: colors.white,
         headerTitleStyle: {
           fontWeight: "600",
         },

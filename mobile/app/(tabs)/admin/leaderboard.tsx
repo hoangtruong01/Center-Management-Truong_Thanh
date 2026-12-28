@@ -11,7 +11,6 @@ import {
   Modal,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { DuoIcon } from "@/components/ui/icons";
 import { IconText } from "@/components/ui/IconText";
@@ -32,23 +31,18 @@ const leaderboardOptions: Record<
     label: "Top điểm",
     desc: "Điểm trung bình cao",
     icon: "trophy",
-    color: "#F59E0B",
+    color: colors.amber,
   },
   attendance: {
     label: "Chuyên cần",
     desc: "Đi học đầy đủ",
     icon: "checkbox",
-    color: "#10B981",
+    color: colors.green,
   },
 };
 
-const rankColors = {
-  1: ["#FFD700", "#FFC107"],
-  2: ["#C0C0C0", "#9E9E9E"],
-  3: ["#CD7F32", "#A0522D"],
-};
-/** Dark enough to be seen on white. */
-const medalColors = { 1: colors.sun, 2: colors.muted, 3: "#A0522D" };
+/** Gold, silver, bronze. */
+const medalColors = { 1: colors.sun, 2: colors.muted, 3: colors.amber };
 
 export default function LeaderboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
@@ -90,7 +84,7 @@ export default function LeaderboardScreen() {
   const getRankStyle = (rank: number) => {
     if (rank <= 3) {
       return {
-        borderColor: rankColors[rank as 1 | 2 | 3][0],
+        borderColor: medalColors[rank as 1 | 2 | 3],
         borderWidth: 2,
       };
     }
@@ -129,7 +123,7 @@ export default function LeaderboardScreen() {
   // and the colours follow the server's rank (equal results share one).
   const renderPodiumPlace = (item: (typeof displayData)[number], place: 1 | 2 | 3) => {
     const isFirst = place === 1;
-    const rankColor = rankColors[item.rank as 1 | 2 | 3]?.[0] ?? rankColors[3][0];
+    const rankColor = medalColors[item.rank as 1 | 2 | 3] ?? medalColors[3];
     const baseHeight = { 1: styles.podiumBase1, 2: styles.podiumBase2, 3: styles.podiumBase3 }[place];
     return (
       <View style={[styles.podiumItem, isFirst && styles.podiumItemFirst]}>
@@ -178,7 +172,7 @@ export default function LeaderboardScreen() {
                 <IconText icon="business" style={[styles.pickerOptionText, !selectedBranch && styles.pickerOptionTextActive]}>
                   Tất cả cơ sở
                 </IconText>
-                {!selectedBranch && <Ionicons name="checkmark-circle" size={20} color="#F59E0B" />}
+                {!selectedBranch && <Ionicons name="checkmark-circle" size={20} color={colors.brandDark} />}
               </TouchableOpacity>
               {branches.map((branch) => (
                 <TouchableOpacity
@@ -189,7 +183,7 @@ export default function LeaderboardScreen() {
                   <IconText icon="location" style={[styles.pickerOptionText, selectedBranch === branch._id && styles.pickerOptionTextActive]}>
                     {branch.name}
                   </IconText>
-                  {selectedBranch === branch._id && <Ionicons name="checkmark-circle" size={20} color="#F59E0B" />}
+                  {selectedBranch === branch._id && <Ionicons name="checkmark-circle" size={20} color={colors.brandDark} />}
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -206,9 +200,9 @@ export default function LeaderboardScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <LinearGradient colors={[colors.brand, colors.brand]} style={styles.header}>
+        <View style={[styles.header, { backgroundColor: colors.brand }]}>
           <View style={styles.headerContent}>
-            <Ionicons name="trophy" size={28} color="#FFFFFF" />
+            <Ionicons name="trophy" size={28} color={colors.white} />
             <View style={styles.headerInfo}>
               <Text style={styles.headerValue}>Bảng xếp hạng</Text>
               <Text style={styles.headerSubtitle}>
@@ -216,7 +210,7 @@ export default function LeaderboardScreen() {
               </Text>
             </View>
           </View>
-        </LinearGradient>
+        </View>
 
         {/* Branch Picker */}
         <View style={styles.branchPickerSection}>
@@ -224,9 +218,9 @@ export default function LeaderboardScreen() {
             style={styles.branchPickerTrigger}
             onPress={() => setShowBranchPicker(true)}
           >
-            <Ionicons name="business" size={18} color="#F59E0B" />
+            <Ionicons name="business" size={18} color={colors.brandDark} />
             <Text style={styles.branchPickerText} numberOfLines={1}>{selectedBranchName}</Text>
-            <Ionicons name="chevron-down" size={18} color="#6B7280" />
+            <Ionicons name="chevron-down" size={18} color={colors.muted} />
           </TouchableOpacity>
         </View>
 
@@ -263,7 +257,7 @@ export default function LeaderboardScreen() {
                       size={20}
                       color={
                         selectedCategory === category
-                          ? "#FFFFFF"
+                          ? colors.white
                           : leaderboardOptions[category].color
                       }
                     />
@@ -289,7 +283,7 @@ export default function LeaderboardScreen() {
         {/* Loading */}
         {loading && !leaderboard && (
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#F59E0B" />
+            <ActivityIndicator size="large" color={colors.brandDark} />
             <Text style={styles.loadingText}>Đang tải bảng xếp hạng...</Text>
           </View>
         )}
@@ -310,7 +304,7 @@ export default function LeaderboardScreen() {
         {!loading && displayData.length === 0 && (
           <View style={styles.section}>
             <View style={styles.emptyContainer}>
-              <Ionicons name="trophy-outline" size={64} color="#D1D5DB" />
+              <Ionicons name="trophy-outline" size={64} color={colors.line} />
               <Text style={styles.emptyText}>Chưa có dữ liệu xếp hạng</Text>
               <Text style={styles.emptySubtext}>
                 Dữ liệu sẽ xuất hiện khi có điểm số và điểm danh
@@ -350,8 +344,8 @@ export default function LeaderboardScreen() {
                         {
                           backgroundColor:
                             selectedCategory === "score"
-                              ? "#FEF3C7"
-                              : "#D1FAE5",
+                              ? colors.amberSoft
+                              : colors.greenSoft,
                         },
                       ]}
                     >
@@ -361,8 +355,8 @@ export default function LeaderboardScreen() {
                           {
                             color:
                               selectedCategory === "score"
-                                ? "#D97706"
-                                : "#10B981",
+                                ? colors.amber
+                                : colors.green,
                           },
                         ]}
                       >
@@ -399,52 +393,40 @@ export default function LeaderboardScreen() {
             <IconText icon="stats-chart" tone="violet" style={styles.sectionTitle}>Thống kê</IconText>
             <View style={styles.statsGrid}>
               <View style={styles.statCard}>
-                <LinearGradient
-                  colors={["#F59E0B", "#D97706"]}
-                  style={styles.statCardGradient}
-                >
-                  <Ionicons name="people" size={24} color="#FFFFFF" />
+                <View style={styles.statCardBody}>
+                  <Ionicons name="people" size={24} color={colors.amber} />
                   <Text style={styles.statValue}>
                     {summary.totalStudents}
                   </Text>
                   <Text style={styles.statLabel}>Học sinh</Text>
-                </LinearGradient>
+                </View>
               </View>
               <View style={styles.statCard}>
-                <LinearGradient
-                  colors={["#10B981", "#059669"]}
-                  style={styles.statCardGradient}
-                >
-                  <Ionicons name="star" size={24} color="#FFFFFF" />
+                <View style={styles.statCardBody}>
+                  <Ionicons name="star" size={24} color={colors.green} />
                   <Text style={styles.statValue}>
                     {summary.averageScore > 0 ? decimalText(summary.averageScore, 1) : "—"}
                   </Text>
                   <Text style={styles.statLabel}>Điểm TB</Text>
-                </LinearGradient>
+                </View>
               </View>
               <View style={styles.statCard}>
-                <LinearGradient
-                  colors={["#3B82F6", "#2563EB"]}
-                  style={styles.statCardGradient}
-                >
-                  <Ionicons name="checkbox" size={24} color="#FFFFFF" />
+                <View style={styles.statCardBody}>
+                  <Ionicons name="checkbox" size={24} color={colors.brandDark} />
                   <Text style={styles.statValue}>
                     {summary.averageAttendanceRate > 0 ? `${decimalText(summary.averageAttendanceRate)}%` : "—"}
                   </Text>
                   <Text style={styles.statLabel}>Chuyên cần</Text>
-                </LinearGradient>
+                </View>
               </View>
               <View style={styles.statCard}>
-                <LinearGradient
-                  colors={["#8B5CF6", "#7C3AED"]}
-                  style={styles.statCardGradient}
-                >
-                  <Ionicons name="podium" size={24} color="#FFFFFF" />
+                <View style={styles.statCardBody}>
+                  <Ionicons name="podium" size={24} color={colors.violet} />
                   <Text style={styles.statValue}>
                     {currentScoreData.length}
                   </Text>
                   <Text style={styles.statLabel}>Có xếp hạng</Text>
-                </LinearGradient>
+                </View>
               </View>
             </View>
           </View>
@@ -457,7 +439,7 @@ export default function LeaderboardScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   scrollView: {
     flex: 1,
@@ -473,25 +455,25 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: "#6B7280",
+    color: colors.muted,
   },
   emptyContainer: {
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 60,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
   },
   emptyText: {
     marginTop: 16,
     fontSize: 16,
-    color: "#9CA3AF",
+    color: colors.muted,
     fontWeight: "600",
   },
   emptySubtext: {
     marginTop: 8,
     fontSize: 13,
-    color: "#D1D5DB",
+    color: colors.line,
   },
   // Header
   header: {
@@ -512,7 +494,7 @@ const styles = StyleSheet.create({
   headerValue: {
     fontSize: 24,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   headerSubtitle: {
     fontSize: 14,
@@ -527,7 +509,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 12,
   },
   // Category
@@ -536,7 +518,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   categoryCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     width: 140,
@@ -550,7 +532,7 @@ const styles = StyleSheet.create({
   },
   categoryCardActive: {
     borderWidth: 2,
-    borderColor: "#F59E0B",
+    borderColor: colors.brand,
   },
   categoryIcon: {
     width: 44,
@@ -563,15 +545,15 @@ const styles = StyleSheet.create({
   categoryLabel: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     textAlign: "center",
   },
   categoryLabelActive: {
-    color: "#F59E0B",
+    color: colors.brandDark,
   },
   categoryDesc: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.muted,
     textAlign: "center",
     marginTop: 4,
   },
@@ -582,7 +564,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     paddingTop: 20,
     paddingBottom: 10,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     marginTop: 8,
   },
@@ -604,7 +586,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 3,
@@ -617,12 +599,12 @@ const styles = StyleSheet.create({
   podiumAvatarText: {
     fontSize: 20,
     fontWeight: "bold",
-    color: "#4B5563",
+    color: colors.muted,
   },
   podiumAvatarTextFirst: {
     fontSize: 26,
     fontWeight: "bold",
-    color: "#4B5563",
+    color: colors.muted,
   },
   podiumRankBadge: {
     position: "absolute",
@@ -637,12 +619,12 @@ const styles = StyleSheet.create({
   podiumRankText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   podiumName: {
     fontSize: 12,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     marginTop: 8,
     maxWidth: 80,
     textAlign: "center",
@@ -650,7 +632,7 @@ const styles = StyleSheet.create({
   podiumNameFirst: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
     marginTop: 8,
     maxWidth: 100,
     textAlign: "center",
@@ -658,13 +640,13 @@ const styles = StyleSheet.create({
   podiumMetric: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#F59E0B",
+    color: colors.amber,
     marginTop: 4,
   },
   podiumMetricFirst: {
     fontSize: 20,
     fontWeight: "800",
-    color: "#F59E0B",
+    color: colors.amber,
     marginTop: 4,
   },
   podiumBase: {
@@ -683,7 +665,7 @@ const styles = StyleSheet.create({
   },
   // Ranking List
   rankingList: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     overflow: "hidden",
     shadowColor: "#000",
@@ -697,7 +679,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   rankBadge: {
     width: 32,
@@ -709,7 +691,7 @@ const styles = StyleSheet.create({
   rankMedalText: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
   },
   rankAvatarContainer: {
     marginRight: 12,
@@ -731,11 +713,11 @@ const styles = StyleSheet.create({
   rankName: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   rankClass: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   rankMetricContainer: {
@@ -747,7 +729,7 @@ const styles = StyleSheet.create({
   },
   rankDetail: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   // Stats Grid
@@ -761,27 +743,27 @@ const styles = StyleSheet.create({
     marginHorizontal: 6,
     marginBottom: 12,
     borderRadius: 16,
-    overflow: "hidden",
+    backgroundColor: colors.white,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
     elevation: 3,
   },
-  statCardGradient: {
+  statCardBody: {
     padding: 16,
     alignItems: "center",
   },
   statValue: {
     fontSize: 28,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: colors.ink,
     marginTop: 8,
   },
   statLabel: {
     fontSize: 14,
     fontWeight: "600",
-    color: "rgba(255,255,255,0.9)",
+    color: colors.muted,
     marginTop: 4,
   },
   // Branch Picker
@@ -793,13 +775,13 @@ const styles = StyleSheet.create({
   branchPickerTrigger: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
     gap: 10,
     borderWidth: 1.5,
-    borderColor: "#FCD34D",
+    borderColor: colors.brand,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
@@ -809,7 +791,7 @@ const styles = StyleSheet.create({
   branchPickerText: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     flex: 1,
   },
   pickerOverlay: {
@@ -822,7 +804,7 @@ const styles = StyleSheet.create({
   pickerContainer: {
     width: "100%",
     maxWidth: 360,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 20,
     padding: 20,
     shadowColor: "#000",
@@ -834,7 +816,7 @@ const styles = StyleSheet.create({
   pickerTitle: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 12,
     textAlign: "center",
   },
@@ -848,15 +830,15 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   pickerOptionActive: {
-    backgroundColor: "#FFFBEB",
+    backgroundColor: colors.amberSoft,
   },
   pickerOptionText: {
     fontSize: 14,
-    color: "#374151",
+    color: colors.ink,
     fontWeight: "500",
   },
   pickerOptionTextActive: {
-    color: "#D97706",
+    color: colors.brandDark,
     fontWeight: "700",
   },
 });

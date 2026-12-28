@@ -6,6 +6,7 @@ import ArchiveFilter from "@/components/archive/ArchiveFilter";
 import { styles as schedule } from "@/components/schedule/styles";
 import { useArchivedSessionsStore } from "@/lib/archive/archived-sessions";
 import { confirmRestoreSession } from "@/lib/archive/confirm-restore-session";
+import { colors } from "@/lib/theme/colors";
 
 /** Admin's timetable, "Đã lưu trữ" side: archived sessions with "Khôi phục". */
 export default function ArchivedSessionsView({
@@ -60,7 +61,7 @@ export default function ArchivedSessionsView({
           error ? null : items ? (
             <Text style={styles.empty}>Chưa có mục nào được lưu trữ</Text>
           ) : (
-            <ActivityIndicator style={styles.center} color="#3B82F6" accessibilityLabel="Đang tải" />
+            <ActivityIndicator style={styles.center} color={colors.brandDark} accessibilityLabel="Đang tải" />
           )
         }
         renderItem={({ item }) => (
@@ -101,24 +102,24 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
     overflow: "hidden",
-    backgroundColor: "#ECFDF5",
-    color: "#065F46",
+    backgroundColor: colors.greenSoft,
+    color: colors.green,
     fontSize: 14,
     lineHeight: 20,
   },
   center: { paddingVertical: 24, alignItems: "center", gap: 14 },
-  error: { fontSize: 14, lineHeight: 20, color: "#B91C1C", textAlign: "center" },
-  empty: { paddingVertical: 40, fontSize: 14, color: "#4B5563", textAlign: "center" },
+  error: { fontSize: 14, lineHeight: 20, color: colors.red, textAlign: "center" },
+  empty: { paddingVertical: 40, fontSize: 14, color: colors.muted, textAlign: "center" },
   card: {
     padding: 14,
     gap: 4,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.line,
+    backgroundColor: colors.white,
   },
-  name: { fontSize: 16, fontWeight: "700", color: "#111827" },
-  detail: { fontSize: 14, color: "#374151" },
-  archived: { fontSize: 13, lineHeight: 18, color: "#4B5563" },
+  name: { fontSize: 16, fontWeight: "700", color: colors.ink },
+  detail: { fontSize: 14, color: colors.ink },
+  archived: { fontSize: 13, lineHeight: 18, color: colors.muted },
   button: { marginTop: 8, alignSelf: "flex-start", minHeight: 44, borderWidth: 1 },
 });

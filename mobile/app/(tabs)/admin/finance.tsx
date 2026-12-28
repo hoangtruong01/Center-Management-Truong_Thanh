@@ -17,7 +17,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
 import { formatDateVN } from "@/lib/format/date";
 import { compactMoney } from "@/lib/format/numbers";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useFinanceStore } from "@/lib/stores/finance-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
@@ -27,6 +26,7 @@ import ExpenseDateField from "@/components/finance/ExpenseDateField";
 import { getSubjectStyle } from "@/lib/constants/subjects";
 import { DuoIcon, IconTile } from "@/components/ui/icons";
 import { IconText } from "@/components/ui/IconText";
+import { colors } from "@/lib/theme/colors";
 
 const { width } = Dimensions.get("window");
 
@@ -103,7 +103,7 @@ function ExpenseModal({
           <View style={modalStyles.header}>
             <IconText icon="receipt" tone="red" style={modalStyles.headerTitle}>Thêm chi phí</IconText>
             <TouchableOpacity onPress={handleClose} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close-circle" size={28} color="#9CA3AF" />
+              <Ionicons name="close-circle" size={28} color={colors.muted} />
             </TouchableOpacity>
           </View>
 
@@ -116,7 +116,7 @@ function ExpenseModal({
               onChangeText={setAmount}
               placeholder="Nhập số tiền..."
               keyboardType="numeric"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
             />
           </View>
 
@@ -130,7 +130,7 @@ function ExpenseModal({
               placeholder="Nhập nội dung chi phí..."
               multiline
               numberOfLines={3}
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
             />
           </View>
 
@@ -147,7 +147,7 @@ function ExpenseModal({
           {/* Error */}
           {error ? (
             <View style={modalStyles.errorBox}>
-              <Ionicons name="alert-circle" size={16} color="#DC2626" />
+              <Ionicons name="alert-circle" size={16} color={colors.red} />
               <Text style={modalStyles.errorText}>{error}</Text>
             </View>
           ) : null}
@@ -163,7 +163,7 @@ function ExpenseModal({
               disabled={isSubmitting}
             >
               {isSubmitting ? (
-                <ActivityIndicator color="#FFF" size="small" />
+                <ActivityIndicator color={colors.white} size="small" />
               ) : (
                 <Text style={modalStyles.submitBtnText}>Thêm chi phí</Text>
               )}
@@ -193,9 +193,9 @@ function BranchPicker({
   return (
     <>
       <TouchableOpacity style={pickerStyles.trigger} onPress={() => setShowPicker(true)}>
-        <Ionicons name="business" size={16} color="#10B981" />
+        <Ionicons name="business" size={16} color={colors.green} />
         <Text style={pickerStyles.triggerText} numberOfLines={1}>{selectedName}</Text>
-        <Ionicons name="chevron-down" size={16} color="#6B7280" />
+        <Ionicons name="chevron-down" size={16} color={colors.muted} />
       </TouchableOpacity>
 
       <Modal visible={showPicker} transparent animationType="fade" onRequestClose={() => setShowPicker(false)}>
@@ -210,7 +210,7 @@ function BranchPicker({
                 <IconText icon="business" style={[pickerStyles.optionText, selectedBranch === "ALL" && pickerStyles.optionTextActive]}>
                   Tất cả cơ sở
                 </IconText>
-                {selectedBranch === "ALL" && <Ionicons name="checkmark-circle" size={20} color="#10B981" />}
+                {selectedBranch === "ALL" && <Ionicons name="checkmark-circle" size={20} color={colors.green} />}
               </TouchableOpacity>
               {branches.map((branch) => (
                 <TouchableOpacity
@@ -221,7 +221,7 @@ function BranchPicker({
                   <IconText icon="location" style={[pickerStyles.optionText, selectedBranch === branch._id && pickerStyles.optionTextActive]}>
                     {branch.name}
                   </IconText>
-                  {selectedBranch === branch._id && <Ionicons name="checkmark-circle" size={20} color="#10B981" />}
+                  {selectedBranch === branch._id && <Ionicons name="checkmark-circle" size={20} color={colors.green} />}
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -246,9 +246,9 @@ function YearPicker({
   return (
     <>
       <TouchableOpacity style={pickerStyles.triggerSmall} onPress={() => setShowPicker(true)}>
-        <Ionicons name="calendar" size={16} color="#10B981" />
+        <Ionicons name="calendar" size={16} color={colors.green} />
         <Text style={pickerStyles.triggerText}>{selectedYear}</Text>
-        <Ionicons name="chevron-down" size={16} color="#6B7280" />
+        <Ionicons name="chevron-down" size={16} color={colors.muted} />
       </TouchableOpacity>
 
       <Modal visible={showPicker} transparent animationType="fade" onRequestClose={() => setShowPicker(false)}>
@@ -264,7 +264,7 @@ function YearPicker({
                 <IconText icon="calendar" style={[pickerStyles.optionText, selectedYear === year && pickerStyles.optionTextActive]}>
                   {year}
                 </IconText>
-                {selectedYear === year && <Ionicons name="checkmark-circle" size={20} color="#10B981" />}
+                {selectedYear === year && <Ionicons name="checkmark-circle" size={20} color={colors.green} />}
               </TouchableOpacity>
             ))}
           </View>
@@ -375,13 +375,13 @@ export default function FinanceScreen() {
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#10B981"]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.brand]} />}
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <LinearGradient colors={["#10B981", "#059669"]} style={styles.header}>
+        <View style={[styles.header, { backgroundColor: colors.brand }]}>
           <View style={styles.headerContent}>
-            <Ionicons name="wallet" size={28} color="#FFFFFF" />
+            <Ionicons name="wallet" size={28} color={colors.white} />
             <View style={styles.headerInfo}>
               <Text style={styles.headerValue}>
                 {financeDashboard ? compactMoney(financeDashboard.summary.profit) : "---"}
@@ -391,7 +391,7 @@ export default function FinanceScreen() {
               </Text>
             </View>
           </View>
-        </LinearGradient>
+        </View>
 
         {/* Filters: Branch + Year */}
         <View style={styles.filterSection}>
@@ -408,7 +408,7 @@ export default function FinanceScreen() {
         {/* Loading State */}
         {financeLoading && !refreshing && (
           <View style={styles.stateCard}>
-            <ActivityIndicator size="large" color="#10B981" />
+            <ActivityIndicator size="large" color={colors.green} />
             <Text style={styles.stateText}>Đang tải dữ liệu tài chính...</Text>
           </View>
         )}
@@ -417,7 +417,7 @@ export default function FinanceScreen() {
         {financeError && !financeLoading && (
           <View style={styles.stateCard}>
             <IconTile name="alert-circle" tone="red" size={56} />
-            <Text style={[styles.stateText, { color: "#DC2626" }]}>{financeError}</Text>
+            <Text style={[styles.stateText, { color: colors.red }]}>{financeError}</Text>
             <TouchableOpacity
               style={styles.retryBtn}
               onPress={() => {
@@ -439,10 +439,9 @@ export default function FinanceScreen() {
               <View style={styles.summaryGrid}>
                 {/* Total Revenue */}
                 <View style={styles.summaryCard}>
-                  <LinearGradient colors={["#10B981", "#059669"]} style={styles.summaryCardGradient}>
+                  <View style={styles.summaryCardBody}>
                     <View style={styles.summaryCardHeader}>
-                      <Ionicons name="trending-up" size={22} color="#FFFFFF" />
-                      <DuoIcon name="cash" size={20} color="rgba(255,255,255,0.8)" />
+                      <Ionicons name="trending-up" size={22} color={colors.green} />
                     </View>
                     <Text style={styles.summaryValue}>{compactMoney(financeDashboard.summary.totalRevenue)}</Text>
                     <Text style={styles.summaryLabel}>Tổng Thu</Text>
@@ -451,14 +450,14 @@ export default function FinanceScreen() {
                         ? selectedBranch === "ALL" ? "Tất cả cơ sở" : "Cơ sở này"
                         : "Chưa có dữ liệu"}
                     </Text>
-                  </LinearGradient>
+                  </View>
                 </View>
 
                 {/* Total Expense */}
                 <View style={styles.summaryCard}>
-                  <LinearGradient colors={["#EF4444", "#DC2626"]} style={styles.summaryCardGradient}>
+                  <View style={styles.summaryCardBody}>
                     <View style={styles.summaryCardHeader}>
-                      <Ionicons name="trending-down" size={22} color="#FFFFFF" />
+                      <Ionicons name="trending-down" size={22} color={colors.amber} />
                       {selectedBranch !== "ALL" && (
                         <TouchableOpacity
                           style={styles.addExpenseBtn}
@@ -473,27 +472,19 @@ export default function FinanceScreen() {
                     <Text style={styles.summarySubLabel}>
                       {financeDashboard.summary.totalExpense > 0 ? "Chi phí vận hành" : "Chưa có chi phí"}
                     </Text>
-                  </LinearGradient>
+                  </View>
                 </View>
 
                 {/* Profit */}
                 <View style={styles.summaryCard}>
-                  <LinearGradient
-                    colors={financeDashboard.summary.profit >= 0 ? ["#3B82F6", "#4F46E5"] : ["#F97316", "#DC2626"]}
-                    style={styles.summaryCardGradient}
-                  >
+                  <View style={styles.summaryCardBody}>
                     <View style={styles.summaryCardHeader}>
-                      <Ionicons name="diamond" size={22} color="#FFFFFF" />
-                      <DuoIcon
-                        name={financeDashboard.summary.profit >= 0 ? "stats-chart" : "trending-down"}
-                        size={20}
-                        color="rgba(255,255,255,0.8)"
-                      />
+                      <Ionicons name="diamond" size={22} color={financeDashboard.summary.profit >= 0 ? colors.brandDark : colors.red} />
                     </View>
                     <Text style={styles.summaryValue}>{compactMoney(financeDashboard.summary.profit)}</Text>
                     <Text style={styles.summaryLabel}>Lợi nhuận</Text>
                     <Text style={styles.summarySubLabel}>= Thu - Chi</Text>
-                  </LinearGradient>
+                  </View>
                 </View>
               </View>
             </View>
@@ -510,17 +501,11 @@ export default function FinanceScreen() {
                           <View style={styles.barPair}>
                             {/* Revenue Bar */}
                             <View style={styles.barBackground}>
-                              <LinearGradient
-                                colors={["#10B981", "#059669"]}
-                                style={[styles.bar, { height: `${(item.revenue / maxChartValue) * 100}%` }]}
-                              />
+                              <View style={[styles.bar, { height: `${(item.revenue / maxChartValue) * 100}%` }, { backgroundColor: colors.brand }]} />
                             </View>
                             {/* Expense Bar */}
                             <View style={styles.barBackground}>
-                              <LinearGradient
-                                colors={["#EF4444", "#DC2626"]}
-                                style={[styles.bar, { height: `${(item.expense / maxChartValue) * 100}%` }]}
-                              />
+                              <View style={[styles.bar, { height: `${(item.expense / maxChartValue) * 100}%` }, { backgroundColor: colors.sun }]} />
                             </View>
                           </View>
                           <Text style={styles.barLabel}>{getMonthName(item.month)}</Text>
@@ -529,11 +514,11 @@ export default function FinanceScreen() {
                     </View>
                     <View style={styles.chartLegend}>
                       <View style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: "#10B981" }]} />
+                        <View style={[styles.legendDot, { backgroundColor: colors.brand }]} />
                         <Text style={styles.legendText}>Doanh thu</Text>
                       </View>
                       <View style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: "#EF4444" }]} />
+                        <View style={[styles.legendDot, { backgroundColor: colors.sun }]} />
                         <Text style={styles.legendText}>Chi phí</Text>
                       </View>
                     </View>
@@ -600,15 +585,15 @@ export default function FinanceScreen() {
                   </View>
                   <View style={styles.reportGrid}>
                     <View style={styles.reportItem}>
-                      <Text style={[styles.reportValue, { color: "#EF4444" }]}>{weeklyClassReport.summary.red}</Text>
+                      <Text style={[styles.reportValue, { color: colors.red }]}>{weeklyClassReport.summary.red}</Text>
                       <Text style={styles.reportLabel}>Rủi ro cao</Text>
                     </View>
                     <View style={styles.reportItem}>
-                      <Text style={[styles.reportValue, { color: "#F59E0B" }]}>{weeklyClassReport.summary.yellow}</Text>
+                      <Text style={[styles.reportValue, { color: colors.amber }]}>{weeklyClassReport.summary.yellow}</Text>
                       <Text style={styles.reportLabel}>Cảnh báo</Text>
                     </View>
                     <View style={styles.reportItem}>
-                      <Text style={[styles.reportValue, { color: "#10B981" }]}>{weeklyClassReport.summary.green}</Text>
+                      <Text style={[styles.reportValue, { color: colors.green }]}>{weeklyClassReport.summary.green}</Text>
                       <Text style={styles.reportLabel}>An toàn</Text>
                     </View>
                   </View>
@@ -629,21 +614,21 @@ export default function FinanceScreen() {
                   classHealth.map((item) => (
                     <View key={item.classId} style={styles.tableRow}>
                       <View style={{ flex: 2 }}>
-                        <Text style={[styles.tableCell, { fontWeight: "600", color: "#1F2937" }]} numberOfLines={1}>
+                        <Text style={[styles.tableCell, { fontWeight: "600", color: colors.ink }]} numberOfLines={1}>
                           {item.className}
                         </Text>
                         <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
-                          <View style={[styles.riskDot, { backgroundColor: item.snapshot.riskLevel === "red" ? "#EF4444" : item.snapshot.riskLevel === "yellow" ? "#F59E0B" : "#10B981" }]} />
-                          <Text style={{ fontSize: 11, color: "#6B7280" }}>{item.paidCount}/{item.totalStudents} HS</Text>
+                          <View style={[styles.riskDot, { backgroundColor: item.snapshot.riskLevel === "red" ? colors.red : item.snapshot.riskLevel === "yellow" ? colors.amber : colors.green }]} />
+                          <Text style={{ fontSize: 11, color: colors.muted }}>{item.paidCount}/{item.totalStudents} HS</Text>
                         </View>
                       </View>
                       <View style={{ flex: 1, alignItems: "center" }}>
-                        <Text style={[styles.tableCell, { color: "#3B82F6", fontWeight: "600" }]}>
+                        <Text style={[styles.tableCell, { color: colors.brandDark, fontWeight: "600" }]}>
                           {paidRateText(item.paidRate)}
                         </Text>
                       </View>
                       <View style={{ flex: 1.2, alignItems: "flex-end" }}>
-                        <Text style={[styles.tableCell, { fontWeight: "700", color: item.snapshot.actualProfit >= item.snapshot.minProfitTarget ? "#059669" : "#DC2626" }]}>
+                        <Text style={[styles.tableCell, { fontWeight: "700", color: item.snapshot.actualProfit >= item.snapshot.minProfitTarget ? colors.green : colors.red }]}>
                           {compactMoney(item.snapshot.actualProfit)}
                         </Text>
                       </View>
@@ -651,7 +636,7 @@ export default function FinanceScreen() {
                   ))
                 ) : (
                   <View style={{ padding: 20, alignItems: "center" }}>
-                    <Text style={{ fontSize: 13, color: "#9CA3AF" }}>Chưa có dữ liệu sức khỏe lớp</Text>
+                    <Text style={{ fontSize: 13, color: colors.muted }}>Chưa có dữ liệu sức khỏe lớp</Text>
                   </View>
                 )}
               </View>
@@ -671,18 +656,18 @@ export default function FinanceScreen() {
                 {/* Table Rows */}
                 {financeDashboard.detailByMonth.map((row) => (
                   <View key={row.month} style={styles.tableRow}>
-                    <Text style={[styles.tableCell, { flex: 1, fontWeight: "600", color: "#1F2937" }]}>
+                    <Text style={[styles.tableCell, { flex: 1, fontWeight: "600", color: colors.ink }]}>
                       T{row.month}
                     </Text>
-                    <Text style={[styles.tableCell, { flex: 1.2, textAlign: "right", color: "#3B82F6", fontWeight: "600" }]}>
+                    <Text style={[styles.tableCell, { flex: 1.2, textAlign: "right", color: colors.brandDark, fontWeight: "600" }]}>
                       {compactMoney(row.revenue)}
                     </Text>
-                    <Text style={[styles.tableCell, { flex: 1.2, textAlign: "right", color: "#EF4444", fontWeight: "600" }]}>
+                    <Text style={[styles.tableCell, { flex: 1.2, textAlign: "right", color: colors.red, fontWeight: "600" }]}>
                       {compactMoney(row.expense)}
                     </Text>
                     <View style={{ flex: 1.2, alignItems: "flex-end" }}>
-                      <View style={[styles.profitBadge, { backgroundColor: row.profit >= 0 ? "#D1FAE5" : "#FEE2E2" }]}>
-                        <Text style={[styles.profitBadgeText, { color: row.profit >= 0 ? "#059669" : "#DC2626" }]}>
+                      <View style={[styles.profitBadge, { backgroundColor: row.profit >= 0 ? colors.greenSoft : colors.redSoft }]}>
+                        <Text style={[styles.profitBadgeText, { color: row.profit >= 0 ? colors.green : colors.red }]}>
                           {compactMoney(row.profit)}
                         </Text>
                       </View>
@@ -700,7 +685,7 @@ export default function FinanceScreen() {
                   {expenses.map((expense) => (
                     <View key={expense._id} style={styles.expenseItem}>
                       <View style={styles.expenseIcon}>
-                        <Ionicons name="receipt-outline" size={20} color="#DC2626" />
+                        <Ionicons name="receipt-outline" size={20} color={colors.red} />
                       </View>
                       <View style={styles.expenseInfo}>
                         <Text style={styles.expenseDesc} numberOfLines={2}>{expense.description}</Text>
@@ -716,7 +701,7 @@ export default function FinanceScreen() {
                           style={styles.deleteBtn}
                           onPress={() => handleDeleteExpense(expense._id)}
                         >
-                          <Ionicons name="trash-outline" size={16} color="#EF4444" />
+                          <Ionicons name="trash-outline" size={16} color={colors.red} />
                           <Text style={styles.deleteBtnText}>Xóa</Text>
                         </TouchableOpacity>
                       </View>
@@ -742,7 +727,7 @@ export default function FinanceScreen() {
 
 // =================== Styles ===================
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F3F4F6" },
+  container: { flex: 1, backgroundColor: colors.page },
   scrollView: { flex: 1 },
   scrollContent: { paddingBottom: 40 },
 
@@ -756,7 +741,7 @@ const styles = StyleSheet.create({
   },
   headerContent: { flexDirection: "row", alignItems: "center", gap: 12 },
   headerInfo: { flex: 1 },
-  headerValue: { fontSize: 28, fontWeight: "700", color: "#FFFFFF" },
+  headerValue: { fontSize: 28, fontWeight: "700", color: colors.white },
   headerSubtitle: { fontSize: 14, color: "rgba(255,255,255,0.8)", marginTop: 4 },
 
   // Filters
@@ -767,7 +752,7 @@ const styles = StyleSheet.create({
   stateCard: {
     margin: 16,
     padding: 32,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     alignItems: "center",
     shadowColor: "#000",
@@ -776,52 +761,53 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 3,
   },
-  stateText: { fontSize: 15, color: "#6B7280", marginTop: 12, fontWeight: "500" },
+  stateText: { fontSize: 15, color: colors.muted, marginTop: 12, fontWeight: "500" },
   retryBtn: {
     marginTop: 16,
     paddingHorizontal: 24,
     paddingVertical: 10,
-    backgroundColor: "#10B981",
+    backgroundColor: colors.brand,
     borderRadius: 12,
   },
-  retryBtnText: { color: "#FFF", fontWeight: "700", fontSize: 14 },
+  retryBtnText: { color: colors.white, fontWeight: "700", fontSize: 14 },
 
   // Section
   section: { marginTop: 20, paddingHorizontal: 16 },
-  sectionTitle: { fontSize: 17, fontWeight: "700", color: "#1F2937", marginBottom: 12 },
+  sectionTitle: { fontSize: 17, fontWeight: "700", color: colors.ink, marginBottom: 12 },
 
   // Summary Cards
   summaryGrid: { gap: 12 },
   summaryCard: {
     borderRadius: 16,
-    overflow: "hidden",
+    backgroundColor: colors.white,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
     elevation: 3,
   },
-  summaryCardGradient: { padding: 16 },
+  summaryCardBody: { padding: 16 },
   summaryCardHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 8,
   },
-  summaryValue: { fontSize: 26, fontWeight: "800", color: "#FFFFFF" },
-  summaryLabel: { fontSize: 14, fontWeight: "600", color: "rgba(255,255,255,0.9)", marginTop: 4 },
-  summarySubLabel: { fontSize: 11, color: "rgba(255,255,255,0.7)", marginTop: 2 },
+  summaryValue: { fontSize: 26, fontWeight: "800", color: colors.ink },
+  summaryLabel: { fontSize: 14, fontWeight: "600", color: colors.ink, marginTop: 4 },
+  summarySubLabel: { fontSize: 12, color: colors.muted, marginTop: 2 },
   addExpenseBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: "rgba(255,255,255,0.95)",
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 14,
+    backgroundColor: colors.brandSoft,
     borderRadius: 10,
   },
-  addExpenseBtnText: { fontSize: 12, fontWeight: "700", color: "#DC2626" },
+  addExpenseBtnText: { fontSize: 14, fontWeight: "700", color: colors.brandDark },
 
   // Bar Chart
   chartCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     shadowColor: "#000",
@@ -842,28 +828,28 @@ const styles = StyleSheet.create({
   barBackground: {
     width: 12,
     height: 130,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 6,
     overflow: "hidden",
     justifyContent: "flex-end",
   },
   bar: { width: "100%", borderRadius: 6 },
-  barLabel: { fontSize: 10, color: "#6B7280", marginTop: 6, fontWeight: "500" },
+  barLabel: { fontSize: 10, color: colors.muted, marginTop: 6, fontWeight: "500" },
   chartLegend: {
     flexDirection: "row",
     justifyContent: "center",
     marginTop: 14,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: colors.line,
     gap: 24,
   },
   legendItem: { flexDirection: "row", alignItems: "center" },
   legendDot: { width: 10, height: 10, borderRadius: 5, marginRight: 6 },
-  legendText: { fontSize: 12, color: "#6B7280" },
+  legendText: { fontSize: 12, color: colors.muted },
   emptyChart: { alignItems: "center", paddingVertical: 32 },
   emptyIcon: { marginBottom: 8 },
-  emptyText: { fontSize: 14, color: "#9CA3AF" },
+  emptyText: { fontSize: 14, color: colors.muted },
 
   // Subject Breakdown
   subjectRow: {
@@ -877,23 +863,23 @@ const styles = StyleSheet.create({
     width: 90,
   },
   subjectDot: { width: 10, height: 10, borderRadius: 5, marginRight: 6 },
-  subjectName: { fontSize: 12, color: "#374151", fontWeight: "500", flex: 1 },
+  subjectName: { fontSize: 12, color: colors.ink, fontWeight: "500", flex: 1 },
   subjectBarContainer: {
     flex: 1,
     height: 8,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 4,
     marginHorizontal: 8,
     overflow: "hidden",
   },
   subjectBar: { height: "100%", borderRadius: 4 },
   subjectValues: { width: 70, alignItems: "flex-end" },
-  subjectPercent: { fontSize: 11, fontWeight: "700", color: "#374151" },
-  subjectAmount: { fontSize: 10, color: "#9CA3AF" },
+  subjectPercent: { fontSize: 11, fontWeight: "700", color: colors.ink },
+  subjectAmount: { fontSize: 10, color: colors.muted },
 
   // Table
   tableCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     overflow: "hidden",
     shadowColor: "#000",
@@ -906,18 +892,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     paddingHorizontal: 14,
     paddingVertical: 12,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
-  tableHeaderCell: { fontSize: 12, fontWeight: "700", color: "#6B7280" },
+  tableHeaderCell: { fontSize: 12, fontWeight: "700", color: colors.muted },
   tableRow: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   tableCell: { fontSize: 13 },
   profitBadge: {
@@ -933,22 +919,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 14,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   expenseIcon: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#FEE2E2",
+    backgroundColor: colors.redSoft,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
   },
   expenseInfo: { flex: 1 },
-  expenseDesc: { fontSize: 13, fontWeight: "600", color: "#1F2937" },
-  expenseDate: { fontSize: 11, color: "#9CA3AF", marginTop: 2 },
+  expenseDesc: { fontSize: 13, fontWeight: "600", color: colors.ink },
+  expenseDate: { fontSize: 11, color: colors.muted, marginTop: 2 },
   expenseRight: { alignItems: "flex-end" },
-  expenseAmount: { fontSize: 13, fontWeight: "700", color: "#DC2626" },
+  expenseAmount: { fontSize: 13, fontWeight: "700", color: colors.red },
   deleteBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -957,19 +943,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
-    backgroundColor: "#FEF2F2",
+    backgroundColor: colors.redSoft,
   },
-  deleteBtnText: { fontSize: 11, color: "#EF4444", fontWeight: "600" },
+  deleteBtnText: { fontSize: 11, color: colors.red, fontWeight: "600" },
 
   // Weekly Report
   reportHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
-  reportDate: { fontSize: 12, color: "#6B7280" },
-  reportBadge: { backgroundColor: "#EEF2FF", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  reportBadgeText: { fontSize: 12, fontWeight: "700", color: "#4F46E5" },
+  reportDate: { fontSize: 12, color: colors.muted },
+  reportBadge: { backgroundColor: colors.brandSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
+  reportBadgeText: { fontSize: 12, fontWeight: "700", color: colors.brandDark },
   reportGrid: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 8 },
   reportItem: { alignItems: "center", flex: 1 },
   reportValue: { fontSize: 20, fontWeight: "800", marginBottom: 4 },
-  reportLabel: { fontSize: 11, color: "#6B7280", fontWeight: "500" },
+  reportLabel: { fontSize: 11, color: colors.muted, fontWeight: "500" },
   
   // Class Health
   riskDot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
@@ -987,7 +973,7 @@ const modalStyles = StyleSheet.create({
   container: {
     width: "100%",
     maxWidth: 400,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 20,
     padding: 24,
     shadowColor: "#000",
@@ -1002,46 +988,46 @@ const modalStyles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 20,
   },
-  headerTitle: { fontSize: 18, fontWeight: "700", color: "#1F2937" },
+  headerTitle: { fontSize: 18, fontWeight: "700", color: colors.ink },
   field: { marginBottom: 16 },
-  label: { fontSize: 13, fontWeight: "600", color: "#374151", marginBottom: 6 },
+  label: { fontSize: 13, fontWeight: "600", color: colors.ink, marginBottom: 6 },
   input: {
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
-    color: "#1F2937",
-    backgroundColor: "#F9FAFB",
+    color: colors.ink,
+    backgroundColor: colors.page,
   },
   errorBox: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#FEF2F2",
+    backgroundColor: colors.redSoft,
     padding: 10,
     borderRadius: 10,
     marginBottom: 16,
   },
-  errorText: { fontSize: 13, color: "#DC2626", flex: 1 },
+  errorText: { fontSize: 13, color: colors.red, flex: 1 },
   actions: { flexDirection: "row", gap: 10, marginTop: 4 },
   cancelBtn: {
     flex: 1,
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     alignItems: "center",
   },
-  cancelBtnText: { fontSize: 14, fontWeight: "600", color: "#6B7280" },
+  cancelBtnText: { fontSize: 14, fontWeight: "600", color: colors.muted },
   submitBtn: {
     flex: 1,
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: "#DC2626",
+    backgroundColor: colors.brand,
     alignItems: "center",
   },
-  submitBtnText: { fontSize: 14, fontWeight: "700", color: "#FFFFFF" },
+  submitBtnText: { fontSize: 14, fontWeight: "700", color: colors.white },
 });
 
 // =================== Picker Styles ===================
@@ -1049,13 +1035,13 @@ const pickerStyles = StyleSheet.create({
   trigger: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
     gap: 8,
     borderWidth: 1,
-    borderColor: "#D1FAE5",
+    borderColor: colors.brand,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
@@ -1065,20 +1051,20 @@ const pickerStyles = StyleSheet.create({
   triggerSmall: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
     gap: 6,
     borderWidth: 1,
-    borderColor: "#D1FAE5",
+    borderColor: colors.brand,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
     shadowRadius: 4,
     elevation: 2,
   },
-  triggerText: { fontSize: 14, fontWeight: "600", color: "#1F2937", flex: 1 },
+  triggerText: { fontSize: 14, fontWeight: "600", color: colors.ink, flex: 1 },
   overlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.5)",
@@ -1089,7 +1075,7 @@ const pickerStyles = StyleSheet.create({
   container: {
     width: "100%",
     maxWidth: 360,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 20,
     padding: 20,
     shadowColor: "#000",
@@ -1101,7 +1087,7 @@ const pickerStyles = StyleSheet.create({
   title: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 12,
     textAlign: "center",
   },
@@ -1114,7 +1100,7 @@ const pickerStyles = StyleSheet.create({
     borderRadius: 12,
     marginBottom: 4,
   },
-  optionActive: { backgroundColor: "#ECFDF5" },
-  optionText: { fontSize: 14, color: "#374151", fontWeight: "500" },
-  optionTextActive: { color: "#059669", fontWeight: "700" },
+  optionActive: { backgroundColor: colors.greenSoft },
+  optionText: { fontSize: 14, color: colors.ink, fontWeight: "500" },
+  optionTextActive: { color: colors.green, fontWeight: "700" },
 });

@@ -60,7 +60,7 @@ export default function RootLayout() {
               headerShown: true,
               title: "Chi tiết yêu cầu",
               headerStyle: { backgroundColor: colors.brand },
-              headerTintColor: "#FFFFFF",
+              headerTintColor: colors.white,
               headerBackTitle: "Quay lại",
             }}
           />

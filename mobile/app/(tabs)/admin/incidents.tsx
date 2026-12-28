@@ -13,13 +13,13 @@ import {
   TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
   useIncidentsStore,
   type Incident as StoreIncident,
   type IncidentStatus,
 } from "@/lib/stores";
+import { colors } from "@/lib/theme/colors";
 
 type IncidentType =
   | "bug_error"
@@ -34,26 +34,26 @@ const statusConfig: Record<
 > = {
   pending: {
     label: "Chờ xử lý",
-    color: "#F59E0B",
-    bg: "#FEF3C7",
+    color: colors.amber,
+    bg: colors.amberSoft,
     icon: "time",
   },
   in_progress: {
     label: "Đang xử lý",
-    color: "#3B82F6",
-    bg: "#DBEAFE",
+    color: colors.brandDark,
+    bg: colors.brandSoft,
     icon: "construct",
   },
   resolved: {
     label: "Đã giải quyết",
-    color: "#10B981",
-    bg: "#D1FAE5",
+    color: colors.green,
+    bg: colors.greenSoft,
     icon: "checkmark-circle",
   },
   rejected: {
     label: "Đã từ chối",
-    color: "#6B7280",
-    bg: "#F3F4F6",
+    color: colors.muted,
+    bg: colors.page,
     icon: "close-circle",
   },
 };
@@ -62,32 +62,32 @@ const typeConfig: Record<
   string,
   { label: string; icon: string; color: string }
 > = {
-  bug_error: { label: "Lỗi hệ thống", icon: "bug", color: "#EF4444" },
-  ui_issue: { label: "Lỗi giao diện", icon: "desktop", color: "#8B5CF6" },
+  bug_error: { label: "Lỗi hệ thống", icon: "bug", color: colors.red },
+  ui_issue: { label: "Lỗi giao diện", icon: "desktop", color: colors.violet },
   feature_request: {
     label: "Yêu cầu tính năng",
     icon: "bulb",
-    color: "#10B981",
+    color: colors.green,
   },
-  data_issue: { label: "Lỗi dữ liệu", icon: "server", color: "#F59E0B" },
+  data_issue: { label: "Lỗi dữ liệu", icon: "server", color: colors.amber },
   performance_issue: {
     label: "Hiệu suất chậm",
     icon: "speedometer",
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
-  login_issue: { label: "Lỗi đăng nhập", icon: "log-in", color: "#EC4899" },
-  payment_issue: { label: "Vấn đề thanh toán", icon: "card", color: "#22C55E" },
-  other: { label: "Khác", icon: "help-circle", color: "#6B7280" },
+  login_issue: { label: "Lỗi đăng nhập", icon: "log-in", color: colors.violet },
+  payment_issue: { label: "Vấn đề thanh toán", icon: "card", color: colors.green },
+  other: { label: "Khác", icon: "help-circle", color: colors.muted },
 };
 
 const priorityConfig: Record<
   string,
   { label: string; color: string; bg: string }
 > = {
-  low: { label: "Thấp", color: "#10B981", bg: "#D1FAE5" },
-  medium: { label: "Trung bình", color: "#F59E0B", bg: "#FEF3C7" },
-  high: { label: "Cao", color: "#EF4444", bg: "#FEE2E2" },
-  critical: { label: "Nghiêm trọng", color: "#DC2626", bg: "#FEE2E2" },
+  low: { label: "Thấp", color: colors.green, bg: colors.greenSoft },
+  medium: { label: "Trung bình", color: colors.amber, bg: colors.amberSoft },
+  high: { label: "Cao", color: colors.red, bg: colors.redSoft },
+  critical: { label: "Nghiêm trọng", color: colors.red, bg: colors.redSoft },
 };
 
 const statusTabs = [
@@ -241,7 +241,7 @@ export default function AdminIncidentsScreen() {
         <View style={styles.cardFooter}>
           <View style={styles.footerLeft}>
             <View style={styles.reporterInfo}>
-              <Ionicons name="person-outline" size={14} color="#6B7280" />
+              <Ionicons name="person-outline" size={14} color={colors.muted} />
               <Text style={styles.reporterText}>
                 {getReporterName(incident)} ({getReporterRole(incident)})
               </Text>
@@ -260,9 +260,9 @@ export default function AdminIncidentsScreen() {
   return (
     <SafeAreaView style={styles.container} edges={["left", "right"]}>
       {/* Header */}
-      <LinearGradient colors={["#F97316", "#EA580C"]} style={styles.header}>
+      <View style={[styles.header, { backgroundColor: colors.brand }]}>
         <View style={styles.headerContent}>
-          <Ionicons name="bug" size={28} color="#FFFFFF" />
+          <Ionicons name="bug" size={28} color={colors.white} />
           <View style={styles.headerInfo}>
             <Text style={styles.headerValue}>{stats.total}</Text>
             <Text style={styles.headerSubtitle}>
@@ -270,9 +270,9 @@ export default function AdminIncidentsScreen() {
             </Text>
           </View>
         </View>
-      </LinearGradient>
+      </View>
 
-      <View style={{ backgroundColor: "#F3F4F6" }}>
+      <View style={{ backgroundColor: colors.page }}>
         {/* Stats Cards */}
         <ScrollView
           horizontal
@@ -283,26 +283,26 @@ export default function AdminIncidentsScreen() {
             { alignItems: "center" } 
           ]}
         >
-          <View style={[styles.statCard, { borderColor: "#6366F1" }]}>
-            <Text style={[styles.statValue, { color: "#6366F1" }]}>
+          <View style={[styles.statCard, { borderColor: colors.brand }]}>
+            <Text style={[styles.statValue, { color: colors.brandDark }]}>
               {stats.total}
             </Text>
             <Text style={styles.statLabel}>Tổng số</Text>
           </View>
-          <View style={[styles.statCard, { borderColor: "#F59E0B" }]}>
-            <Text style={[styles.statValue, { color: "#F59E0B" }]}>
+          <View style={[styles.statCard, { borderColor: colors.amber }]}>
+            <Text style={[styles.statValue, { color: colors.amber }]}>
               {stats.pending}
             </Text>
             <Text numberOfLines={1} style={styles.statLabel}>Chờ xử lý</Text>
           </View>
-          <View style={[styles.statCard, { borderColor: "#3B82F6" }]}>
-            <Text style={[styles.statValue, { color: "#3B82F6" }]}>
+          <View style={[styles.statCard, { borderColor: colors.brand }]}>
+            <Text style={[styles.statValue, { color: colors.brandDark }]}>
               {stats.inProgress}
             </Text>
             <Text numberOfLines={1} style={styles.statLabel}>Đang xử lý</Text>
           </View>
-          <View style={[styles.statCard, { borderColor: "#10B981" }]}>
-            <Text style={[styles.statValue, { color: "#10B981" }]}>
+          <View style={[styles.statCard, { borderColor: colors.green }]}>
+            <Text style={[styles.statValue, { color: colors.green }]}>
               {stats.resolved}
             </Text>
             <Text numberOfLines={1} style={styles.statLabel}>Đã xử lý</Text>
@@ -344,7 +344,7 @@ export default function AdminIncidentsScreen() {
       {/* Incidents List */}
       {isLoading && !isRefreshing ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#F97316" />
+          <ActivityIndicator size="large" color={colors.brandDark} />
           <Text style={styles.loadingText}>Đang tải...</Text>
         </View>
       ) : (
@@ -362,7 +362,7 @@ export default function AdminIncidentsScreen() {
               <Ionicons
                 name="checkmark-circle-outline"
                 size={48}
-                color="#10B981"
+                color={colors.green}
               />
               <Text style={styles.emptyText}>Không có sự cố nào cần xử lý</Text>
             </View>
@@ -380,7 +380,7 @@ export default function AdminIncidentsScreen() {
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={() => setIsDetailVisible(false)} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close" size={24} color="#1F2937" />
+              <Ionicons name="close" size={24} color={colors.ink} />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Chi tiết sự cố</Text>
             <View style={{ width: 24 }} />
@@ -395,7 +395,7 @@ export default function AdminIncidentsScreen() {
                     styles.typeIconLarge,
                     {
                       backgroundColor: `${
-                        typeConfig[selectedIncident.type]?.color || "#6B7280"
+                        typeConfig[selectedIncident.type]?.color || colors.muted
                       }20`,
                     },
                   ]}
@@ -407,7 +407,7 @@ export default function AdminIncidentsScreen() {
                     }
                     size={32}
                     color={
-                      typeConfig[selectedIncident.type]?.color || "#6B7280"
+                      typeConfig[selectedIncident.type]?.color || colors.muted
                     }
                   />
                 </View>
@@ -419,7 +419,7 @@ export default function AdminIncidentsScreen() {
                     styles.statusBadgeLarge,
                     {
                       backgroundColor:
-                        statusConfig[selectedIncident.status]?.bg || "#F3F4F6",
+                        statusConfig[selectedIncident.status]?.bg || colors.page,
                     },
                   ]}
                 >
@@ -429,7 +429,7 @@ export default function AdminIncidentsScreen() {
                       {
                         color:
                           statusConfig[selectedIncident.status]?.color ||
-                          "#6B7280",
+                          colors.muted,
                       },
                     ]}
                   >
@@ -480,7 +480,7 @@ export default function AdminIncidentsScreen() {
                       value={resolution}
                       onChangeText={setResolution}
                       placeholder="Nhập nội dung giải quyết..."
-                      placeholderTextColor="#9CA3AF"
+                      placeholderTextColor={colors.muted}
                       multiline
                       numberOfLines={4}
                     />
@@ -495,7 +495,7 @@ export default function AdminIncidentsScreen() {
                     <Ionicons
                       name="checkmark-circle"
                       size={20}
-                      color="#10B981"
+                      color={colors.green}
                     />
                     <Text style={styles.resolutionText}>
                       {selectedIncident.adminNote}
@@ -510,15 +510,15 @@ export default function AdminIncidentsScreen() {
                   <TouchableOpacity
                     style={[
                       styles.actionButton,
-                      { backgroundColor: "#DBEAFE" },
+                      { backgroundColor: colors.brandSoft },
                     ]}
                     onPress={() =>
                       handleUpdateStatus(selectedIncident, "in_progress")
                     }
                   >
-                    <Ionicons name="construct" size={20} color="#3B82F6" />
+                    <Ionicons name="construct" size={20} color={colors.brandDark} />
                     <Text
-                      style={[styles.actionButtonText, { color: "#3B82F6" }]}
+                      style={[styles.actionButtonText, { color: colors.brandDark }]}
                     >
                       Bắt đầu xử lý
                     </Text>
@@ -529,17 +529,17 @@ export default function AdminIncidentsScreen() {
                   <TouchableOpacity
                     style={[
                       styles.actionButton,
-                      { backgroundColor: "#D1FAE5" },
+                      { backgroundColor: colors.greenSoft },
                     ]}
                     onPress={handleResolve}
                   >
                     <Ionicons
                       name="checkmark-circle"
                       size={20}
-                      color="#059669"
+                      color={colors.green}
                     />
                     <Text
-                      style={[styles.actionButtonText, { color: "#059669" }]}
+                      style={[styles.actionButtonText, { color: colors.green }]}
                     >
                       Đánh dấu đã xử lý
                     </Text>
@@ -550,15 +550,15 @@ export default function AdminIncidentsScreen() {
                   <TouchableOpacity
                     style={[
                       styles.actionButton,
-                      { backgroundColor: "#FEE2E2" },
+                      { backgroundColor: colors.redSoft },
                     ]}
                     onPress={() =>
                       handleUpdateStatus(selectedIncident, "rejected")
                     }
                   >
-                    <Ionicons name="close-circle" size={20} color="#DC2626" />
+                    <Ionicons name="close-circle" size={20} color={colors.red} />
                     <Text
-                      style={[styles.actionButtonText, { color: "#DC2626" }]}
+                      style={[styles.actionButtonText, { color: colors.red }]}
                     >
                       Từ chối
                     </Text>
@@ -576,7 +576,7 @@ export default function AdminIncidentsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   // Header
   header: {
@@ -597,12 +597,12 @@ const styles = StyleSheet.create({
   headerValue: {
     fontSize: 28,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   headerTitle: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   headerSubtitle: {
     fontSize: 14,
@@ -637,7 +637,7 @@ const styles = StyleSheet.create({
   gap: 6,
   paddingHorizontal: 12,
   borderRadius: 14,
-  backgroundColor: "#fff",
+  backgroundColor: colors.white,
   borderWidth: 2,
 },
   statValue: {
@@ -647,7 +647,7 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     // marginTop: 4,
     // textAlign: "center",
   },
@@ -671,18 +671,18 @@ const styles = StyleSheet.create({
   paddingHorizontal: 16,
   justifyContent: "center",
   borderRadius: 14,
-  backgroundColor: "#FFFFFF",
+  backgroundColor: colors.white,
 },
   statusTabActive: {
-    backgroundColor: "#F97316",
+    backgroundColor: colors.brand,
   },
   statusTabText: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#4B5563",
+    color: colors.muted,
   },
   statusTabTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   // List
   listContent: {
@@ -690,7 +690,7 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
   incidentCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
@@ -718,11 +718,11 @@ const styles = StyleSheet.create({
   incidentTitle: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   incidentType: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   statusBadge: {
@@ -739,7 +739,7 @@ const styles = StyleSheet.create({
   },
   incidentDescription: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 12,
     lineHeight: 20,
   },
@@ -750,7 +750,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: colors.line,
   },
   footerLeft: {
     flex: 1,
@@ -762,11 +762,11 @@ const styles = StyleSheet.create({
   },
   reporterText: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
   },
   dateText: {
     fontSize: 11,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 4,
   },
   priorityBadge: {
@@ -787,7 +787,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 12,
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
   },
   emptyContainer: {
     justifyContent: "center",
@@ -796,14 +796,14 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 14,
-    color: "#10B981",
+    color: colors.green,
     marginTop: 12,
     fontWeight: "600",
   },
   // Modal
   modalContainer: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   modalHeader: {
     flexDirection: "row",
@@ -812,12 +812,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   modalTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   modalContent: {
     flex: 1,
@@ -838,7 +838,7 @@ const styles = StyleSheet.create({
   modalIncidentTitle: {
     fontSize: 18,
     fontWeight: "700",
-    color: "#1F2937",
+    color: colors.ink,
     textAlign: "center",
     marginBottom: 12,
   },
@@ -857,21 +857,21 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 8,
   },
   descriptionText: {
     fontSize: 15,
-    color: "#4B5563",
+    color: colors.muted,
     lineHeight: 22,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     padding: 14,
     borderRadius: 12,
   },
   reporterCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     padding: 14,
     borderRadius: 12,
   },
@@ -879,7 +879,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#E0E7FF",
+    backgroundColor: colors.brandSoft,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
@@ -887,7 +887,7 @@ const styles = StyleSheet.create({
   reporterAvatarText: {
     fontSize: 20,
     fontWeight: "700",
-    color: "#6366F1",
+    color: colors.brandDark,
   },
   reporterDetails: {
     flex: 1,
@@ -895,34 +895,34 @@ const styles = StyleSheet.create({
   reporterName: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   reporterEmail: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   reporterRole: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 2,
     textTransform: "capitalize",
   },
   resolutionInput: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 12,
     padding: 14,
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
     height: 100,
     textAlignVertical: "top",
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
   resolutionCard: {
     flexDirection: "row",
     alignItems: "flex-start",
-    backgroundColor: "#D1FAE5",
+    backgroundColor: colors.greenSoft,
     padding: 14,
     borderRadius: 12,
     gap: 10,
@@ -930,7 +930,7 @@ const styles = StyleSheet.create({
   resolutionText: {
     flex: 1,
     fontSize: 14,
-    color: "#065F46",
+    color: colors.green,
     lineHeight: 20,
   },
   actionButtons: {

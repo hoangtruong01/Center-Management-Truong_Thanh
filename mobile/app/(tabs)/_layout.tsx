@@ -15,7 +15,7 @@ import { useNotificationsRealtime } from "@/lib/notifications/use-notifications-
 import { usePushSetup } from "@/lib/push/use-push";
 import { DuoIcon, type DuoName } from "@/components/ui/icons";
 import { TabPill } from "@/components/navigation/TabPill";
-import { colors } from "@/lib/theme/colors";
+import { colors, dark } from "@/lib/theme/colors";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   View,
@@ -69,7 +69,7 @@ export default function TabsLayout() {
   if (isLoading && !isAuthenticated) {
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" color="#3B82F6" />
+        <ActivityIndicator size="large" color={colors.brandDark} />
       </View>
     );
   }
@@ -86,7 +86,7 @@ export default function TabsLayout() {
   if (isLoading || !user) {
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" color="#3B82F6" />
+        <ActivityIndicator size="large" color={colors.brandDark} />
       </View>
     );
   }
@@ -143,7 +143,7 @@ export default function TabsLayout() {
       accessibilityRole="button"
       accessibilityLabel="Quay lại"
     >
-      <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+      <Ionicons name="arrow-back" size={24} color={colors.white} />
     </TouchableOpacity>
   );
 
@@ -155,7 +155,7 @@ export default function TabsLayout() {
       accessibilityRole="button"
       accessibilityLabel="Quay lại"
     >
-      <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
+      <Ionicons name="arrow-back" size={24} color={colors.white} />
     </TouchableOpacity>
   );
 
@@ -164,19 +164,19 @@ export default function TabsLayout() {
       // Back returns to the tab the user came from, not always to Home
       backBehavior="history"
       screenOptions={({ route }) => ({
-        tabBarActiveTintColor: isDark ? "#A9CBFF" : colors.brandDark,
-        tabBarInactiveTintColor: isDark ? "#9CA3AF" : colors.muted,
+        tabBarActiveTintColor: isDark ? dark.brand : colors.brandDark,
+        tabBarInactiveTintColor: isDark ? dark.muted : colors.muted,
         tabBarBackground: () => (
           <TabPill
             index={visibleTabs.indexOf(route.name)}
             count={visibleTabs.length}
-            color={isDark ? "#1B3A6B" : colors.brandSoft}
+            color={isDark ? dark.brandSoft : colors.brandSoft}
             top={TAB_GAP}
             height={TAB_HEIGHT}
           />
         ),
         tabBarStyle: {
-          backgroundColor: isDark ? "#111827" : "#FFFFFF",
+          backgroundColor: isDark ? dark.card : colors.white,
           borderTopWidth: 0,
           // Above the phone's own navigation bar
           paddingBottom: Math.max(insets.bottom, TAB_GAP),
@@ -201,7 +201,7 @@ export default function TabsLayout() {
           elevation: 0,
           shadowOpacity: 0,
         },
-        headerTintColor: "#FFFFFF",
+        headerTintColor: colors.white,
         headerTitleStyle: {
           fontWeight: "700",
           fontSize: 18,
@@ -342,10 +342,10 @@ const tabBadgeStyles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 4,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.white,
   },
   badgeText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 10,
     fontWeight: "700",
     textAlign: "center",

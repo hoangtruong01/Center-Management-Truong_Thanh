@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native
 import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
 import { dateToYmd, ymdToDate, ymdToVN } from "@/lib/finance/expense";
+import { colors } from "@/lib/theme/colors";
 
 /**
  * "Ngày chi" of an expense: a date picker instead of free text, so the value
@@ -37,7 +38,7 @@ export default function ExpenseDateField({
         accessibilityLabel={`Ngày chi ${shown || "hôm nay"}, bấm để đổi`}
       >
         <Text style={shown ? local.value : local.placeholder}>{shown || "Hôm nay"}</Text>
-        <Ionicons name="calendar-outline" size={18} color="#6B7280" />
+        <Ionicons name="calendar-outline" size={18} color={colors.muted} />
       </TouchableOpacity>
       {open && (
         <View>
@@ -60,8 +61,8 @@ export default function ExpenseDateField({
 
 const local = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  value: { fontSize: 15, color: "#1F2937" },
-  placeholder: { fontSize: 15, color: "#9CA3AF" },
+  value: { fontSize: 15, color: colors.ink },
+  placeholder: { fontSize: 15, color: colors.muted },
   done: { alignSelf: "flex-end", paddingHorizontal: 16, paddingVertical: 8 },
-  doneText: { fontSize: 15, fontWeight: "600", color: "#2563EB" },
+  doneText: { fontSize: 15, fontWeight: "600", color: colors.brandDark },
 });

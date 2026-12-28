@@ -169,27 +169,14 @@ test("no emoji left in the app: every icon is drawn", () => {
 });
 
 // Screens already moved to lib/theme/colors.ts; add the next ones here. Black is for shadows.
-const MOVED = [
-  "app/(tabs)/payments.tsx", "components/PaymentModal.tsx", "components/SavedCopyNote.tsx",
-  "app/(tabs)/classes.tsx", "components/SearchBar.tsx",
-  "components/assignments/ui.tsx", "components/assignments/files.tsx", "lib/assignments/api.ts",
-  "app/assignments/index.tsx", "app/assignments/form.tsx", "app/assignments/[id].tsx",
-  "app/assignments/submissions/[id].tsx", "app/assignments/grade/[submissionId].tsx",
-  "lib/makeup/requests.ts", "components/approvals/TypePill.tsx",
-  "app/attendance/index.tsx", "app/attendance/alerts.tsx",
-  "app/grades/index.tsx", "app/grades/[id].tsx", "app/grades/teacher-grading.tsx",
-  "app/(tabs)/materials.tsx", "app/(tabs)/index.tsx",
-  ...fs.readdirSync(path.join(ROOT, "components/home")).map((f) => `components/home/${f}`),
-  "app/(tabs)/schedule.tsx", "components/ChildSelector.tsx", "components/PendingAttendanceBanner.tsx",
-  "app/payment-result.tsx", "components/ui/DoneLayer.tsx", "components/ui/DoneScreen.tsx", "components/ui/Leaving.tsx",
-  "app/(tabs)/profile.tsx", "components/push/PushSettingsRow.tsx", "components/push/PushPromptCard.tsx",
-  "app/(tabs)/notifications.tsx", "components/LoadMoreFooter.tsx", "lib/notifications/type-config.ts",
-  ...fs.readdirSync(path.join(ROOT, "components/schedule")).map((f) => `components/schedule/${f}`),
-  ...fs.readdirSync(path.join(ROOT, "lib/schedule")).map((f) => `lib/schedule/${f}`),
-];
-test("moved screens write no colour codes of their own", () => {
+/** Everything but the sign-in screen, which keeps its look, and the two palettes. */
+const OWN = ["app/(auth)/login.tsx", "lib/theme/colors.ts", "lib/constants/subjects.ts"];
+const MOVED = ["app", "components", "lib"].flatMap((dir) =>
+  fs.readdirSync(path.join(ROOT, dir), { recursive: true }).map((f) => `${dir}/${f.replace(/\\/g, "/")}`),
+).filter((f) => /\.tsx?$/.test(f) && !OWN.includes(f));
+test("no screen writes colour codes of its own", () => {
   const left = MOVED.flatMap((f) =>
-    read(f).split("\n").flatMap((line, i) => (/#[0-9a-f]{3,8}\b/i.test(line) && !/shadowColor: "#000"/.test(line) ? [`${f}:${i + 1} ${line.trim()}`] : [])),
+    read(f).split("\n").flatMap((line, i) => (/#[0-9a-f]{3,8}\b/i.test(line) && !/shadowColor: "#000"|^\s*\/\//.test(line) ? [`${f}:${i + 1} ${line.trim()}`] : [])),
   );
   assert.deepEqual(left, []);
 });

@@ -32,6 +32,7 @@ import { useNetworkStatus } from "@/lib/network-status";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { showDone } from "@/lib/stores/done-store";
 import { useRequestsStore } from "@/lib/stores/requests-store";
+import { colors } from "@/lib/theme/colors";
 
 const LIST = "/(tabs)/admin/requests";
 
@@ -152,7 +153,7 @@ function RequestDetail({ item }: { item: RequestItem }) {
           {phone && (
             <Button
               title={`Gọi ${formatPhone(phone)}`}
-              icon={<Ionicons name="call-outline" size={20} color="#111827" />}
+              icon={<Ionicons name="call-outline" size={20} color={colors.ink} />}
               variant="outline"
               onPress={() => call(phone)}
               style={styles.plain}
@@ -228,41 +229,41 @@ function call(phone: string) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#F3F4F6" },
+  screen: { flex: 1, backgroundColor: colors.page },
   content: { padding: 14, gap: 10 },
-  closed: { borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, backgroundColor: "#DCF5E5", gap: 2 },
-  closedTitle: { fontSize: 15, fontWeight: "700", color: "#0B5229" },
-  closedNote: { fontSize: 15, lineHeight: 21, color: "#0B5229" },
+  closed: { borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, backgroundColor: colors.greenSoft, gap: 2 },
+  closedTitle: { fontSize: 15, fontWeight: "700", color: colors.green },
+  closedNote: { fontSize: 15, lineHeight: 21, color: colors.green },
   error: {
     borderRadius: 12,
     paddingVertical: 12,
     paddingHorizontal: 14,
-    backgroundColor: "#FDEECB",
-    color: "#6B3F00",
+    backgroundColor: colors.amberSoft,
+    color: colors.amber,
     fontSize: 14,
     lineHeight: 20,
     overflow: "hidden",
   },
-  card: { backgroundColor: "#FFFFFF", borderRadius: 14, padding: 14 },
-  name: { fontSize: 19, fontWeight: "800", color: "#111827", marginTop: 8 },
-  time: { fontSize: 13, color: "#5B6472", marginTop: 3 },
-  message: { fontSize: 15, lineHeight: 22, color: "#111827", marginTop: 12, marginBottom: 4 },
+  card: { backgroundColor: colors.white, borderRadius: 14, padding: 14 },
+  name: { fontSize: 19, fontWeight: "800", color: colors.ink, marginTop: 8 },
+  time: { fontSize: 13, color: colors.muted, marginTop: 3 },
+  message: { fontSize: 15, lineHeight: 22, color: colors.ink, marginTop: 12, marginBottom: 4 },
   row: { flexDirection: "row", gap: 8, marginTop: 8 },
-  rowLabel: { width: 96, fontSize: 15, color: "#5B6472" },
-  rowValue: { flex: 1, fontSize: 15, color: "#111827" },
-  gone: { fontSize: 14, fontWeight: "600", color: "#8A5300", marginTop: 12 },
+  rowLabel: { width: 96, fontSize: 15, color: colors.muted },
+  rowValue: { flex: 1, fontSize: 15, color: colors.ink },
+  gone: { fontSize: 14, fontWeight: "600", color: colors.amber, marginTop: 12 },
   bar: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: colors.line,
     paddingTop: 14,
     paddingHorizontal: 14,
     gap: 10,
   },
-  plain: { borderWidth: 1, borderColor: "#CFD6DE" },
-  plainText: { color: "#111827" },
+  plain: { borderWidth: 1, borderColor: colors.line },
+  plainText: { color: colors.ink },
   pair: { flexDirection: "row", gap: 10 },
   half: { flex: 1 },
-  reject: { flex: 1, borderWidth: 1, borderColor: "#EFB5B5" },
-  rejectText: { color: "#B91C1C" },
+  reject: { flex: 1, borderWidth: 1, borderColor: colors.red },
+  rejectText: { color: colors.red },
 });
