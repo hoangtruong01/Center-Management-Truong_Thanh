@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import api from "@/lib/api";
 import { friendlyError } from "@/lib/errors";
+import { colors } from "@/lib/theme/colors";
 
 // Incident types
 export type IncidentType =
@@ -119,13 +120,13 @@ export const getIncidentStatusLabel = (status: IncidentStatus): string => {
 export const getIncidentStatusColor = (
   status: IncidentStatus,
 ): { bg: string; text: string } => {
-  const colors: Record<IncidentStatus, { bg: string; text: string }> = {
-    pending: { bg: "#FEF3C7", text: "#D97706" },
-    in_progress: { bg: "#DBEAFE", text: "#2563EB" },
-    resolved: { bg: "#D1FAE5", text: "#059669" },
-    rejected: { bg: "#FEE2E2", text: "#DC2626" },
+  const byStatus: Record<IncidentStatus, { bg: string; text: string }> = {
+    pending: { bg: colors.amberSoft, text: colors.amber },
+    in_progress: { bg: colors.brandSoft, text: colors.brandDark },
+    resolved: { bg: colors.greenSoft, text: colors.green },
+    rejected: { bg: colors.redSoft, text: colors.red },
   };
-  return colors[status] || { bg: "#F3F4F6", text: "#6B7280" };
+  return byStatus[status] || { bg: colors.page, text: colors.muted };
 };
 
 export const useIncidentsStore = create<IncidentsState>((set, get) => ({

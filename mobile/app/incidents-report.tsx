@@ -17,7 +17,6 @@ import { friendlyError } from "@/lib/errors";
 import { goBack } from "@/lib/navigation/go-back";
 import { formatDateTimeVN } from "@/lib/format/date";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import {
   useIncidentsStore,
   getIncidentTypeLabel,
@@ -26,6 +25,7 @@ import {
 } from "@/lib/stores";
 import type { IncidentType, IncidentStatus, Incident } from "@/lib/stores";
 import { resolverName } from "@/lib/incidents/resolved";
+import { colors } from "@/lib/theme/colors";
 
 // ============ HELPERS ============
 
@@ -101,7 +101,7 @@ function ReportIncidentModal({
           {/* Header */}
           <View style={styles.modalHeader}>
             <TouchableOpacity onPress={handleClose} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close" size={24} color="#6B7280" />
+              <Ionicons name="close" size={24} color={colors.muted} />
             </TouchableOpacity>
             <Text style={styles.modalTitle}>Báo cáo sự cố</Text>
             <View style={{ width: 40 }} />
@@ -131,24 +131,17 @@ function ReportIncidentModal({
                       onPress={() => setSelectedType(option.value)}
                       activeOpacity={0.7}
                     >
-                      <LinearGradient
-                        colors={
-                          selectedType === option.value
-                            ? ["#3B82F6", "#2563EB"]
-                            : ["#F3F4F6", "#E5E7EB"]
-                        }
-                        style={styles.typeOptionIcon}
-                      >
+                      <View style={[styles.typeOptionIcon, { backgroundColor: selectedType === option.value ? colors.brandDark : colors.graySoft }]}>
                         <Ionicons
                           name={option.icon as any}
                           size={24}
                           color={
                             selectedType === option.value
-                              ? "#FFFFFF"
-                              : "#6B7280"
+                              ? colors.white
+                              : colors.muted
                           }
                         />
-                      </LinearGradient>
+                      </View>
                       <Text
                         style={[
                           styles.typeOptionLabel,
@@ -172,7 +165,7 @@ function ReportIncidentModal({
                   activeOpacity={0.8}
                 >
                   <Text style={styles.nextButtonText}>Tiếp tục</Text>
-                  <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+                  <Ionicons name="arrow-forward" size={20} color={colors.white} />
                 </TouchableOpacity>
               </>
             ) : (
@@ -181,21 +174,18 @@ function ReportIncidentModal({
                   style={styles.backStepButton}
                   onPress={() => setStep("type")}
                 >
-                  <Ionicons name="arrow-back" size={20} color="#3B82F6" />
+                  <Ionicons name="arrow-back" size={20} color={colors.brandDark} />
                   <Text style={styles.backStepButtonText}>Quay lại</Text>
                 </TouchableOpacity>
 
                 <View style={styles.selectedTypePreview}>
-                  <LinearGradient
-                    colors={["#3B82F6", "#2563EB"]}
-                    style={styles.selectedTypeIconBox}
-                  >
+                  <View style={[styles.selectedTypeIconBox, { backgroundColor: colors.brand }]}>
                     <Ionicons
                       name={getIncidentTypeIcon(selectedType!) as any}
                       size={20}
-                      color="#FFFFFF"
+                      color={colors.white}
                     />
-                  </LinearGradient>
+                  </View>
                   <Text style={styles.selectedTypeLabel}>
                     {getIncidentTypeLabel(selectedType!)}
                   </Text>
@@ -209,7 +199,7 @@ function ReportIncidentModal({
                 <TextInput
                   style={styles.descriptionInput}
                   placeholder="Vui lòng mô tả chi tiết sự cố bạn gặp phải..."
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.muted}
                   multiline
                   numberOfLines={6}
                   textAlignVertical="top"
@@ -232,23 +222,16 @@ function ReportIncidentModal({
                   disabled={description.trim().length < 10 || isLoading}
                   activeOpacity={0.8}
                 >
-                  <LinearGradient
-                    colors={
-                      description.trim().length < 10 || isLoading
-                        ? ["#D1D5DB", "#9CA3AF"]
-                        : ["#10B981", "#059669"]
-                    }
-                    style={styles.submitButtonGradient}
-                  >
+                  <View style={[styles.submitButtonGradient, { backgroundColor: description.trim().length < 10 || isLoading ? colors.muted : colors.green }]}>
                     {isLoading ? (
                       <Text style={styles.submitButtonText}>Đang gửi...</Text>
                     ) : (
                       <>
-                        <Ionicons name="send" size={20} color="#FFFFFF" />
+                        <Ionicons name="send" size={20} color={colors.white} />
                         <Text style={styles.submitButtonText}>Gửi báo cáo</Text>
                       </>
                     )}
-                  </LinearGradient>
+                  </View>
                 </TouchableOpacity>
               </>
             )}
@@ -284,7 +267,7 @@ function IncidentDetailModal({
       <SafeAreaView style={styles.modalContainer}>
         <View style={styles.modalHeader}>
           <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Đóng">
-            <Ionicons name="close" size={24} color="#6B7280" />
+            <Ionicons name="close" size={24} color={colors.muted} />
           </TouchableOpacity>
           <Text style={styles.modalTitle}>Chi tiết sự cố</Text>
           <View style={{ width: 40 }} />
@@ -319,7 +302,7 @@ function IncidentDetailModal({
                 <Ionicons
                   name={getIncidentTypeIcon(incident.type) as any}
                   size={20}
-                  color="#3B82F6"
+                  color={colors.brandDark}
                 />
               </View>
               <View style={styles.detailInfoContent}>
@@ -334,7 +317,7 @@ function IncidentDetailModal({
 
             <View style={styles.detailInfoRow}>
               <View style={styles.detailInfoIcon}>
-                <Ionicons name="calendar" size={20} color="#10B981" />
+                <Ionicons name="calendar" size={20} color={colors.green} />
               </View>
               <View style={styles.detailInfoContent}>
                 <Text style={styles.detailInfoLabel}>Thời gian báo cáo</Text>
@@ -355,7 +338,7 @@ function IncidentDetailModal({
                       : "desktop"
                   }
                   size={20}
-                  color="#F59E0B"
+                  color={colors.amber}
                 />
               </View>
               <View style={styles.detailInfoContent}>
@@ -384,7 +367,7 @@ function IncidentDetailModal({
                 Phản hồi từ quản trị
               </Text>
               <View style={styles.adminNoteCard}>
-                <Ionicons name="chatbubble" size={16} color="#3B82F6" />
+                <Ionicons name="chatbubble" size={16} color={colors.brandDark} />
                 <Text style={styles.adminNoteContent}>
                   {incident.adminNote}
                 </Text>
@@ -399,7 +382,7 @@ function IncidentDetailModal({
                 Thông tin giải quyết
               </Text>
               <View style={styles.resolvedCard}>
-                <Ionicons name="checkmark-circle" size={20} color="#10B981" />
+                <Ionicons name="checkmark-circle" size={20} color={colors.green} />
                 <View style={styles.resolvedContent}>
                   <Text style={styles.resolvedText}>
                     Đã giải quyết vào {formatDate(incident.resolvedAt)}
@@ -499,7 +482,7 @@ export default function IncidentsReportScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => goBack()} style={styles.backBtn} accessibilityRole="button" accessibilityLabel="Quay lại">
-          <Ionicons name="arrow-back" size={24} color="#1F2937" />
+          <Ionicons name="arrow-back" size={24} color={colors.ink} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Báo cáo sự cố</Text>
         <TouchableOpacity
@@ -508,7 +491,7 @@ export default function IncidentsReportScreen() {
           accessibilityRole="button"
           accessibilityLabel="Thêm mới"
         >
-          <Ionicons name="add-circle" size={28} color="#8B5CF6" />
+          <Ionicons name="add-circle" size={28} color={colors.brandDark} />
         </TouchableOpacity>
       </View>
 
@@ -521,10 +504,7 @@ export default function IncidentsReportScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Summary */}
-        <LinearGradient
-          colors={["#8B5CF6", "#7C3AED"]}
-          style={styles.summaryCard}
-        >
+        <View style={[styles.summaryCard, { backgroundColor: colors.brand }]}>
           <View style={styles.summaryContent}>
             <View style={styles.summaryMain}>
               <Text style={styles.summaryLabel}>Sự cố của tôi</Text>
@@ -551,7 +531,7 @@ export default function IncidentsReportScreen() {
               <Text style={styles.statLabel}>Đã xong</Text>
             </View>
           </View>
-        </LinearGradient>
+        </View>
 
         {/* Filter Tabs */}
         <View style={styles.filterContainer}>
@@ -602,12 +582,9 @@ export default function IncidentsReportScreen() {
         <View style={styles.listContent}>
           {filteredIncidents.length === 0 ? (
             <View style={styles.emptyState}>
-              <LinearGradient
-                colors={["#F3F4F6", "#E5E7EB"]}
-                style={styles.emptyIcon}
-              >
-                <Ionicons name="checkmark-circle" size={48} color="#10B981" />
-              </LinearGradient>
+              <View style={[styles.emptyIcon, { backgroundColor: colors.graySoft }]}>
+                <Ionicons name="checkmark-circle" size={48} color={colors.green} />
+              </View>
               <Text style={styles.emptyStateTitle}>
                 {activeFilter === "all"
                   ? "Chưa có báo cáo sự cố nào"
@@ -676,7 +653,7 @@ export default function IncidentsReportScreen() {
                   </Text>
                   {incident.adminNote && (
                     <View style={styles.incidentAdminNote}>
-                      <Ionicons name="chatbubble" size={12} color="#3B82F6" />
+                      <Ionicons name="chatbubble" size={12} color={colors.brandDark} />
                       <Text
                         style={styles.incidentAdminNoteText}
                         numberOfLines={1}
@@ -698,12 +675,9 @@ export default function IncidentsReportScreen() {
         onPress={() => setShowReportModal(true)}
         activeOpacity={0.8}
       >
-        <LinearGradient
-          colors={["#8B5CF6", "#7C3AED"]}
-          style={styles.fabGradient}
-        >
-          <Ionicons name="add" size={28} color="#FFFFFF" />
-        </LinearGradient>
+        <View style={[styles.fabGradient, { backgroundColor: colors.brand }]}>
+          <Ionicons name="add" size={28} color={colors.white} />
+        </View>
       </TouchableOpacity>
 
       {/* Report Modal */}
@@ -732,7 +706,7 @@ export default function IncidentsReportScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
   },
   header: {
     flexDirection: "row",
@@ -740,9 +714,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   backBtn: {
     width: 40,
@@ -753,7 +727,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   addBtn: {
     width: 40,
@@ -786,7 +760,7 @@ const styles = StyleSheet.create({
   summaryTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   statsRow: {
     flexDirection: "row",
@@ -803,7 +777,7 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 24,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   statLabel: {
     fontSize: 12,
@@ -825,12 +799,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   filterTab: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: 20,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     gap: 6,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
@@ -839,18 +814,18 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   filterTabActive: {
-    backgroundColor: "#8B5CF6",
+    backgroundColor: colors.brand,
   },
   filterText: {
     fontSize: 13,
     fontWeight: "500",
-    color: "#6B7280",
+    color: colors.muted,
   },
   filterTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   filterBadge: {
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.graySoft,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 10,
@@ -863,10 +838,10 @@ const styles = StyleSheet.create({
   filterBadgeText: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#6B7280",
+    color: colors.muted,
   },
   filterBadgeTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
 
   // List
@@ -877,7 +852,7 @@ const styles = StyleSheet.create({
 
   // Incident Card
   incidentCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
@@ -913,12 +888,12 @@ const styles = StyleSheet.create({
   incidentCardTitle: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
     marginBottom: 2,
   },
   incidentCardDate: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
   },
   incidentStatusBadge: {
     paddingHorizontal: 8,
@@ -931,14 +906,14 @@ const styles = StyleSheet.create({
   },
   incidentCardDescription: {
     fontSize: 14,
-    color: "#4B5563",
+    color: colors.muted,
     lineHeight: 20,
     marginBottom: 8,
   },
   incidentAdminNote: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     padding: 10,
     borderRadius: 8,
     gap: 8,
@@ -946,7 +921,7 @@ const styles = StyleSheet.create({
   incidentAdminNoteText: {
     flex: 1,
     fontSize: 13,
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
 
   // FAB
@@ -955,7 +930,7 @@ const styles = StyleSheet.create({
     bottom: 24,
     right: 20,
     borderRadius: 28,
-    shadowColor: "#8B5CF6",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
@@ -972,7 +947,7 @@ const styles = StyleSheet.create({
   // Modal shared
   modalContainer: {
     flex: 1,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
   },
   modalHeader: {
     flexDirection: "row",
@@ -980,9 +955,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   closeBtn: {
     width: 40,
@@ -993,7 +968,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   modalContent: {
     flex: 1,
@@ -1006,12 +981,12 @@ const styles = StyleSheet.create({
   stepTitle: {
     fontSize: 20,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.ink,
     marginBottom: 8,
   },
   stepSubtitle: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 24,
   },
   typeGrid: {
@@ -1022,7 +997,7 @@ const styles = StyleSheet.create({
   },
   typeOption: {
     width: "47%",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 16,
     alignItems: "center",
@@ -1035,8 +1010,8 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   typeOptionSelected: {
-    borderColor: "#3B82F6",
-    backgroundColor: "#EFF6FF",
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
   },
   typeOptionIcon: {
     width: 48,
@@ -1049,15 +1024,15 @@ const styles = StyleSheet.create({
   typeOptionLabel: {
     fontSize: 13,
     fontWeight: "500",
-    color: "#4B5563",
+    color: colors.muted,
     textAlign: "center",
   },
   typeOptionLabelSelected: {
-    color: "#3B82F6",
+    color: colors.brandDark,
     fontWeight: "600",
   },
   nextButton: {
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -1066,12 +1041,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   nextButtonDisabled: {
-    backgroundColor: "#D1D5DB",
+    backgroundColor: colors.muted,
   },
   nextButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   backStepButton: {
     flexDirection: "row",
@@ -1081,13 +1056,13 @@ const styles = StyleSheet.create({
   },
   backStepButtonText: {
     fontSize: 15,
-    color: "#3B82F6",
+    color: colors.brandDark,
     fontWeight: "500",
   },
   selectedTypePreview: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     padding: 12,
     borderRadius: 12,
     marginBottom: 24,
@@ -1108,22 +1083,22 @@ const styles = StyleSheet.create({
   selectedTypeLabel: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   descriptionInput: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 16,
     fontSize: 15,
-    color: "#111827",
+    color: colors.ink,
     minHeight: 150,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     marginBottom: 8,
   },
   charCount: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
     textAlign: "right",
     marginBottom: 24,
   },
@@ -1144,7 +1119,7 @@ const styles = StyleSheet.create({
   submitButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
 
   // Detail Modal
@@ -1165,7 +1140,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   detailInfoCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 20,
@@ -1183,7 +1158,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
@@ -1193,17 +1168,17 @@ const styles = StyleSheet.create({
   },
   detailInfoLabel: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 2,
   },
   detailInfoValue: {
     fontSize: 15,
     fontWeight: "500",
-    color: "#111827",
+    color: colors.ink,
   },
   detailDivider: {
     height: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     marginVertical: 12,
   },
   detailSection: {
@@ -1212,11 +1187,11 @@ const styles = StyleSheet.create({
   detailSectionTitle: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 12,
   },
   detailDescriptionCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 16,
     shadowColor: "#000",
@@ -1227,12 +1202,12 @@ const styles = StyleSheet.create({
   },
   detailDescription: {
     fontSize: 14,
-    color: "#4B5563",
+    color: colors.muted,
     lineHeight: 22,
   },
   adminNoteCard: {
     flexDirection: "row",
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     borderRadius: 12,
     padding: 16,
     gap: 12,
@@ -1241,12 +1216,12 @@ const styles = StyleSheet.create({
   adminNoteContent: {
     flex: 1,
     fontSize: 14,
-    color: "#3B82F6",
+    color: colors.brandDark,
     lineHeight: 22,
   },
   resolvedCard: {
     flexDirection: "row",
-    backgroundColor: "#D1FAE5",
+    backgroundColor: colors.greenSoft,
     borderRadius: 12,
     padding: 16,
     gap: 12,
@@ -1257,12 +1232,12 @@ const styles = StyleSheet.create({
   },
   resolvedText: {
     fontSize: 14,
-    color: "#059669",
+    color: colors.green,
     fontWeight: "500",
   },
   resolvedBy: {
     fontSize: 13,
-    color: "#10B981",
+    color: colors.green,
     marginTop: 2,
   },
 
@@ -1283,13 +1258,13 @@ const styles = StyleSheet.create({
   emptyStateTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
     marginBottom: 8,
     textAlign: "center",
   },
   emptyStateSubtitle: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     textAlign: "center",
     lineHeight: 20,
   },

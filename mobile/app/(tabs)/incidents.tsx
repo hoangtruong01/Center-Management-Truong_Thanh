@@ -17,7 +17,6 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import ComposerNote from "@/components/chat/ComposerNote";
 import { useOlderMessages } from "@/components/chat/older-messages";
 import { DASH, formatDateTimeVN, toDate } from "@/lib/format/date";
@@ -39,6 +38,7 @@ import type {
   Incident,
 } from "@/lib/stores";
 import { resolverName } from "@/lib/incidents/resolved";
+import { colors } from "@/lib/theme/colors";
 
 // ============ SHARED HELPERS ============
 
@@ -82,18 +82,18 @@ const getRoleLabel = (role: string) => {
   }
 };
 
-const getRoleColors = (role: string): [string, string] => {
+const getRoleColor = (role: string): string => {
   switch (role) {
     case "teacher":
-      return ["#10B981", "#059669"];
+      return colors.green;
     case "student":
-      return ["#3B82F6", "#2563EB"];
+      return colors.brandDark;
     case "parent":
-      return ["#F59E0B", "#D97706"];
+      return colors.amber;
     case "admin":
-      return ["#8B5CF6", "#7C3AED"];
+      return colors.violet;
     default:
-      return ["#6B7280", "#4B5563"];
+      return colors.muted;
   }
 };
 
@@ -255,18 +255,15 @@ function ChatDetailModal({
               accessibilityRole="button"
               accessibilityLabel="Quay lại"
             >
-              <Ionicons name="arrow-back" size={24} color="#1F2937" />
+              <Ionicons name="arrow-back" size={24} color={colors.ink} />
             </TouchableOpacity>
             <View style={styles.chatDetailInfo}>
               <View style={styles.chatAvatarWrapper}>
-                <LinearGradient
-                  colors={getRoleColors(recipient.role)}
-                  style={styles.chatDetailAvatar}
-                >
+                <View style={[styles.chatDetailAvatar, { backgroundColor: getRoleColor(recipient.role) }]}>
                   <Text style={styles.chatDetailAvatarText}>
                     {recipient.name.charAt(0).toUpperCase()}
                   </Text>
-                </LinearGradient>
+                </View>
                 {isOnline && <View style={styles.chatOnlineDot} />}
               </View>
               <View>
@@ -280,14 +277,14 @@ function ChatDetailModal({
           </View>
 
           {/* Messages Area */}
-          <View style={{ flex: 1, backgroundColor: '#F3F4F6' }}>
+          <View style={{ flex: 1, backgroundColor: colors.page }}>
             {isLoading && conversationMessages.length === 0 ? (
               <View style={styles.loadingContainer}>
-                <ActivityIndicator size="large" color="#3B82F6" />
+                <ActivityIndicator size="large" color={colors.brandDark} />
               </View>
             ) : conversationMessages.length === 0 ? (
               <View style={styles.emptyMessages}>
-                <Ionicons name="chatbubbles-outline" size={64} color="#D1D5DB" />
+                <Ionicons name="chatbubbles-outline" size={64} color={colors.line} />
                 <Text style={styles.emptyMsgText}>Chưa có tin nhắn</Text>
                 <Text style={styles.emptyMsgSubtext}>Hãy gửi tin nhắn đầu tiên!</Text>
               </View>
@@ -330,7 +327,7 @@ function ChatDetailModal({
               }}
               maxLength={CHAT_MAX_LENGTH}
               multiline
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
             />
             <TouchableOpacity
               style={[
@@ -344,12 +341,12 @@ function ChatDetailModal({
               accessibilityState={{ disabled: !canSend, busy: sending }}
             >
               {sending ? (
-                <ActivityIndicator size="small" color="#9CA3AF" />
+                <ActivityIndicator size="small" color={colors.muted} />
               ) : (
                 <Ionicons
                   name="send"
                   size={20}
-                  color={canSend ? "#FFFFFF" : "#9CA3AF"}
+                  color={canSend ? colors.white : colors.muted}
                 />
               )}
             </TouchableOpacity>
@@ -403,7 +400,7 @@ function NewChatModal({
       >
         {/* 3. Dùng SafeAreaView bọc nội dung, bỏ overlay dư thừa */}
         <SafeAreaView
-          style={[styles.newChatContainer, { flex: 1, backgroundColor: '#FFFFFF' }]}
+          style={[styles.newChatContainer, { flex: 1, backgroundColor: colors.white }]}
           edges={['top', 'bottom']}
         >
           {/* Header */}
@@ -415,19 +412,19 @@ function NewChatModal({
               accessibilityRole="button"
               accessibilityLabel="Đóng"
             >
-              <Ionicons name="close" size={24} color="#6B7280" />
+              <Ionicons name="close" size={24} color={colors.muted} />
             </TouchableOpacity>
           </View>
 
           {/* Search Input */}
           <View style={styles.newChatSearch}>
-            <Ionicons name="search" size={20} color="#9CA3AF" />
+            <Ionicons name="search" size={20} color={colors.muted} />
             <TextInput
               style={styles.newChatSearchInput}
               placeholder="Tìm kiếm người dùng..."
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
               autoFocus={false} // Mẹo: Đặt true nếu muốn mở modal lên là bàn phím bật sẵn
             />
           </View>
@@ -436,7 +433,7 @@ function NewChatModal({
           {isLoading ? (
             <ActivityIndicator
               size="large"
-              color="#3B82F6"
+              color={colors.brandDark}
               style={{ marginTop: 20 }}
             />
           ) : (
@@ -454,18 +451,11 @@ function NewChatModal({
                   }}
                 >
                   <View style={styles.userAvatarContainer}>
-                    <LinearGradient
-                      colors={
-                        onlineUsers.includes(item._id)
-                          ? getRoleColors(item.role)
-                          : (["#9CA3AF", "#6B7280"] as [string, string])
-                      }
-                      style={styles.userAvatar}
-                    >
+                    <View style={[styles.userAvatar, { backgroundColor: onlineUsers.includes(item._id) ? getRoleColor(item.role) : colors.muted }]}>
                       <Text style={styles.userAvatarText}>
                         {item.name.charAt(0).toUpperCase()}
                       </Text>
-                    </LinearGradient>
+                    </View>
                     {onlineUsers.includes(item._id) && (
                       <View style={styles.onlineDot} />
                     )}
@@ -548,7 +538,7 @@ function ReportIncidentModal({
               accessibilityRole="button"
               accessibilityLabel="Đóng"
             >
-              <Ionicons name="close" size={24} color="#6B7280" />
+              <Ionicons name="close" size={24} color={colors.muted} />
             </TouchableOpacity>
             <Text style={styles.incidentModalTitle}>Báo cáo sự cố</Text>
             <View style={{ width: 40 }} />
@@ -578,24 +568,17 @@ function ReportIncidentModal({
                       onPress={() => setSelectedType(option.value)}
                       activeOpacity={0.7}
                     >
-                      <LinearGradient
-                        colors={
-                          selectedType === option.value
-                            ? ["#3B82F6", "#2563EB"]
-                            : ["#F3F4F6", "#E5E7EB"]
-                        }
-                        style={styles.typeOptionIcon}
-                      >
+                      <View style={[styles.typeOptionIcon, { backgroundColor: selectedType === option.value ? colors.brandDark : colors.graySoft }]}>
                         <Ionicons
                           name={option.icon as any}
                           size={24}
                           color={
                             selectedType === option.value
-                              ? "#FFFFFF"
-                              : "#6B7280"
+                              ? colors.white
+                              : colors.muted
                           }
                         />
-                      </LinearGradient>
+                      </View>
                       <Text
                         style={[
                           styles.typeOptionLabel,
@@ -619,7 +602,7 @@ function ReportIncidentModal({
                   activeOpacity={0.8}
                 >
                   <Text style={styles.nextButtonText}>Tiếp tục</Text>
-                  <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+                  <Ionicons name="arrow-forward" size={20} color={colors.white} />
                 </TouchableOpacity>
               </>
             ) : (
@@ -629,21 +612,18 @@ function ReportIncidentModal({
                   onPress={() => setStep("type")}
                   hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
                 >
-                  <Ionicons name="arrow-back" size={20} color="#3B82F6" />
+                  <Ionicons name="arrow-back" size={20} color={colors.brandDark} />
                   <Text style={styles.backStepButtonText}>Quay lại</Text>
                 </TouchableOpacity>
 
                 <View style={styles.selectedTypePreview}>
-                  <LinearGradient
-                    colors={["#3B82F6", "#2563EB"]}
-                    style={styles.selectedTypeIcon}
-                  >
+                  <View style={[styles.selectedTypeIcon, { backgroundColor: colors.brand }]}>
                     <Ionicons
                       name={getIncidentTypeIcon(selectedType!) as any}
                       size={20}
-                      color="#FFFFFF"
+                      color={colors.white}
                     />
-                  </LinearGradient>
+                  </View>
                   <Text style={styles.selectedTypeLabel}>
                     {getIncidentTypeLabel(selectedType!)}
                   </Text>
@@ -657,7 +637,7 @@ function ReportIncidentModal({
                 <TextInput
                   style={styles.descriptionInput}
                   placeholder="Vui lòng mô tả chi tiết sự cố bạn gặp phải..."
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.muted}
                   multiline
                   numberOfLines={6}
                   textAlignVertical="top"
@@ -680,25 +660,18 @@ function ReportIncidentModal({
                   disabled={description.trim().length < 10 || isLoading}
                   activeOpacity={0.8}
                 >
-                  <LinearGradient
-                    colors={
-                      description.trim().length < 10 || isLoading
-                        ? ["#D1D5DB", "#9CA3AF"]
-                        : ["#10B981", "#059669"]
-                    }
-                    style={styles.submitButtonGradient}
-                  >
+                  <View style={[styles.submitButtonGradient, { backgroundColor: description.trim().length < 10 || isLoading ? colors.muted : colors.green }]}>
                     {isLoading ? (
                       <Text style={styles.submitButtonText}>Đang gửi...</Text>
                     ) : (
                       <>
-                        <Ionicons name="send" size={20} color="#FFFFFF" />
+                        <Ionicons name="send" size={20} color={colors.white} />
                         <Text style={styles.submitButtonText}>
                           Gửi báo cáo
                         </Text>
                       </>
                     )}
-                  </LinearGradient>
+                  </View>
                 </TouchableOpacity>
               </>
             )}
@@ -739,7 +712,7 @@ function IncidentDetailModal({
             accessibilityRole="button"
             accessibilityLabel="Đóng"
           >
-            <Ionicons name="close" size={24} color="#6B7280" />
+            <Ionicons name="close" size={24} color={colors.muted} />
           </TouchableOpacity>
           <Text style={styles.incidentModalTitle}>Chi tiết sự cố</Text>
           <View style={{ width: 40 }} />
@@ -777,7 +750,7 @@ function IncidentDetailModal({
                 <Ionicons
                   name={getIncidentTypeIcon(incident.type) as any}
                   size={20}
-                  color="#3B82F6"
+                  color={colors.brandDark}
                 />
               </View>
               <View style={styles.detailInfoContent}>
@@ -792,7 +765,7 @@ function IncidentDetailModal({
 
             <View style={styles.detailInfoRow}>
               <View style={styles.detailInfoIcon}>
-                <Ionicons name="calendar" size={20} color="#10B981" />
+                <Ionicons name="calendar" size={20} color={colors.green} />
               </View>
               <View style={styles.detailInfoContent}>
                 <Text style={styles.detailInfoLabel}>Thời gian báo cáo</Text>
@@ -813,7 +786,7 @@ function IncidentDetailModal({
                       : "desktop"
                   }
                   size={20}
-                  color="#F59E0B"
+                  color={colors.amber}
                 />
               </View>
               <View style={styles.detailInfoContent}>
@@ -842,7 +815,7 @@ function IncidentDetailModal({
                 Phản hồi từ quản trị
               </Text>
               <View style={styles.adminNoteCard}>
-                <Ionicons name="chatbubble" size={16} color="#3B82F6" />
+                <Ionicons name="chatbubble" size={16} color={colors.brandDark} />
                 <Text style={styles.adminNoteContent}>
                   {incident.adminNote}
                 </Text>
@@ -860,7 +833,7 @@ function IncidentDetailModal({
                 <Ionicons
                   name="checkmark-circle"
                   size={20}
-                  color="#10B981"
+                  color={colors.green}
                 />
                 <View style={styles.resolvedContent}>
                   <Text style={styles.resolvedText}>
@@ -978,7 +951,7 @@ function IncidentsListModal({
             accessibilityRole="button"
             accessibilityLabel="Đóng"
           >
-            <Ionicons name="close" size={24} color="#6B7280" />
+            <Ionicons name="close" size={24} color={colors.muted} />
           </TouchableOpacity>
           <Text style={styles.incidentModalTitle}>Báo cáo sự cố</Text>
           <TouchableOpacity
@@ -987,7 +960,7 @@ function IncidentsListModal({
             accessibilityRole="button"
             accessibilityLabel="Thêm mới"
           >
-            <Ionicons name="add-circle" size={28} color="#8B5CF6" />
+            <Ionicons name="add-circle" size={28} color={colors.brandDark} />
           </TouchableOpacity>
         </View>
 
@@ -1003,10 +976,7 @@ function IncidentsListModal({
           showsVerticalScrollIndicator={false}
         >
           {/* Summary */}
-          <LinearGradient
-            colors={["#8B5CF6", "#7C3AED"]}
-            style={styles.incidentSummaryCard}
-          >
+          <View style={[styles.incidentSummaryCard, { backgroundColor: colors.brand }]}>
             <View style={styles.summaryContent}>
               <View style={styles.summaryMain}>
                 <Text style={styles.summaryLabel}>Sự cố của tôi</Text>
@@ -1033,7 +1003,7 @@ function IncidentsListModal({
                 <Text style={styles.statLabel}>Đã xong</Text>
               </View>
             </View>
-          </LinearGradient>
+          </View>
 
           {/* Filter Tabs */}
           <View style={styles.filterContainer}>
@@ -1085,16 +1055,13 @@ function IncidentsListModal({
           <View style={styles.incidentListContent}>
             {filteredIncidents.length === 0 ? (
               <View style={styles.emptyState}>
-                <LinearGradient
-                  colors={["#F3F4F6", "#E5E7EB"]}
-                  style={styles.emptyIcon}
-                >
+                <View style={[styles.emptyIcon, { backgroundColor: colors.graySoft }]}>
                   <Ionicons
                     name="checkmark-circle"
                     size={48}
-                    color="#10B981"
+                    color={colors.green}
                   />
-                </LinearGradient>
+                </View>
                 <Text style={styles.emptyStateTitle}>
                   {activeFilter === "all"
                     ? "Chưa có báo cáo sự cố nào"
@@ -1166,7 +1133,7 @@ function IncidentsListModal({
                         <Ionicons
                           name="chatbubble"
                           size={12}
-                          color="#3B82F6"
+                          color={colors.brandDark}
                         />
                         <Text
                           style={styles.incidentAdminNoteText}
@@ -1280,8 +1247,10 @@ export default function ChatScreen() {
           <TouchableOpacity
             style={styles.headerBtn}
             onPress={() => setShowIncidentsList(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Báo cáo sự cố"
           >
-            <Ionicons name="warning-outline" size={22} color="#F59E0B" />
+            <Ionicons name="warning-outline" size={22} color={colors.amber} />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.headerBtn}
@@ -1289,7 +1258,7 @@ export default function ChatScreen() {
             accessibilityRole="button"
             accessibilityLabel="Tạo cuộc trò chuyện mới"
           >
-            <Ionicons name="create-outline" size={22} color="#3B82F6" />
+            <Ionicons name="create-outline" size={22} color={colors.brandDark} />
           </TouchableOpacity>
         </View>
       </View>
@@ -1297,17 +1266,17 @@ export default function ChatScreen() {
       {/* Search Bar */}
       <View style={styles.searchContainer}>
         <View style={styles.searchWrapper}>
-          <Ionicons name="search" size={20} color="#9CA3AF" />
+          <Ionicons name="search" size={20} color={colors.muted} />
           <TextInput
             style={styles.searchInput}
             placeholder="Tìm kiếm cuộc trò chuyện..."
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholderTextColor="#9CA3AF"
+            placeholderTextColor={colors.muted}
           />
           {searchQuery ? (
             <TouchableOpacity onPress={() => setSearchQuery("")} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close-circle" size={18} color="#9CA3AF" />
+              <Ionicons name="close-circle" size={18} color={colors.muted} />
             </TouchableOpacity>
           ) : null}
         </View>
@@ -1316,15 +1285,15 @@ export default function ChatScreen() {
       {/* Conversations List */}
       {isLoading && conversations.length === 0 ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#3B82F6" />
+          <ActivityIndicator size="large" color={colors.brandDark} />
         </View>
       ) : filteredConversations.length === 0 ? (
         <View style={styles.emptyContainer}>
-          <Ionicons name="chatbubbles-outline" size={64} color="#D1D5DB" />
+          <Ionicons name="chatbubbles-outline" size={64} color={colors.line} />
           <Text style={styles.emptyTitle}>Chưa có cuộc trò chuyện</Text>
           <Text style={styles.emptySubtitle}>
             Nhấn nút{" "}
-            <Ionicons name="create-outline" size={18} color="#3B82F6" /> để bắt
+            <Ionicons name="create-outline" size={18} color={colors.brandDark} /> để bắt
             đầu trò chuyện mới
           </Text>
         </View>
@@ -1347,18 +1316,11 @@ export default function ChatScreen() {
                   activeOpacity={0.7}
                 >
                   <View style={styles.avatarContainer}>
-                    <LinearGradient
-                      colors={
-                        isOnline
-                          ? getRoleColors(conv.otherUser.role)
-                          : (["#9CA3AF", "#6B7280"] as [string, string])
-                      }
-                      style={styles.avatar}
-                    >
+                    <View style={[styles.avatar, { backgroundColor: isOnline ? getRoleColor(conv.otherUser.role) : colors.muted }]}>
                       <Text style={styles.avatarText}>
                         {conv.otherUser.name.charAt(0).toUpperCase()}
                       </Text>
-                    </LinearGradient>
+                    </View>
                     {isOnline && <View style={styles.onlineBadge} />}
                   </View>
 
@@ -1440,7 +1402,7 @@ const styles = StyleSheet.create({
   // Main container
   container: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   header: {
     flexDirection: "row",
@@ -1448,7 +1410,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 20,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   headerLeft: {
     flexDirection: "row",
@@ -1458,10 +1420,10 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 28,
     fontWeight: "bold",
-    color: "#1F2937",
+    color: colors.ink,
   },
   headerUnreadBadge: {
-    backgroundColor: "#EF4444",
+    backgroundColor: colors.red,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 12,
@@ -1469,7 +1431,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   headerUnreadText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 12,
     fontWeight: "bold",
   },
@@ -1478,8 +1440,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerBtn: {
-    padding: 8,
-    backgroundColor: "#F3F4F6",
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.page,
     borderRadius: 12,
   },
   searchContainer: {
@@ -1489,7 +1454,7 @@ const styles = StyleSheet.create({
   searchWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1498,7 +1463,7 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: 8,
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
   scrollView: {
     flex: 1,
@@ -1512,7 +1477,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   avatarContainer: {
     position: "relative",
@@ -1526,7 +1491,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   avatarText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 20,
     fontWeight: "bold",
   },
@@ -1537,9 +1502,9 @@ const styles = StyleSheet.create({
     width: 14,
     height: 14,
     borderRadius: 7,
-    backgroundColor: "#10B981",
+    backgroundColor: colors.green,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.white,
   },
   chatContent: {
     flex: 1,
@@ -1554,13 +1519,13 @@ const styles = StyleSheet.create({
   chatName: {
     fontSize: 16,
     fontWeight: "bold",
-    color: "#1F2937",
+    color: colors.ink,
     flex: 1,
     marginRight: 8,
   },
   chatTime: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
   },
   chatFooter: {
     flexDirection: "row",
@@ -1569,16 +1534,16 @@ const styles = StyleSheet.create({
   },
   lastMessage: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     flex: 1,
     marginRight: 16,
   },
   lastMessageUnread: {
-    color: "#1F2937",
+    color: colors.ink,
     fontWeight: "600",
   },
   unreadBadge: {
-    backgroundColor: "#EF4444",
+    backgroundColor: colors.red,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 10,
@@ -1587,7 +1552,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   unreadText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 10,
     fontWeight: "bold",
   },
@@ -1605,12 +1570,12 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 16,
   },
   emptySubtitle: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 8,
     textAlign: "center",
   },
@@ -1618,7 +1583,7 @@ const styles = StyleSheet.create({
   // Chat Detail Modal
   modalContainer: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   chatDetailHeader: {
     flexDirection: "row",
@@ -1626,8 +1591,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-    backgroundColor: "#FFFFFF",
+    borderBottomColor: colors.line,
+    backgroundColor: colors.white,
   },
   headerBackBtn: {
     padding: 8,
@@ -1650,7 +1615,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   chatDetailAvatarText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 16,
     fontWeight: "bold",
   },
@@ -1661,18 +1626,18 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: "#10B981",
+    backgroundColor: colors.green,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.white,
   },
   chatDetailName: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   chatDetailRole: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
   },
   messagesContainer: {
     flex: 1,
@@ -1695,23 +1660,23 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   ownBubble: {
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     borderBottomRightRadius: 4,
   },
   otherBubble: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomLeftRadius: 4,
   },
   messageText: {
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
   ownMessageText: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   messageTime: {
     fontSize: 10,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 4,
   },
   ownMessageTime: {
@@ -1723,7 +1688,7 @@ const styles = StyleSheet.create({
   },
   typingText: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
     fontStyle: "italic",
   },
   inputContainer: {
@@ -1731,29 +1696,29 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     padding: 12,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: colors.line,
   },
   chatInput: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 20,
     paddingHorizontal: 16,
     paddingVertical: 10,
     fontSize: 15,
     maxHeight: 100,
-    color: "#1F2937",
+    color: colors.ink,
   },
   sendButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     justifyContent: "center",
     alignItems: "center",
     marginLeft: 8,
   },
   sendButtonDisabled: {
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.graySoft,
   },
   emptyMessages: {
     flex: 1,
@@ -1762,12 +1727,12 @@ const styles = StyleSheet.create({
   },
   emptyMsgText: {
     fontSize: 16,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 12,
   },
   emptyMsgSubtext: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 4,
   },
 
@@ -1778,7 +1743,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   newChatContainer: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     maxHeight: "80%",
@@ -1790,26 +1755,26 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   newChatTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   newChatSearch: {
     flexDirection: "row",
     alignItems: "center",
     margin: 16,
     padding: 12,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 12,
   },
   newChatSearchInput: {
     flex: 1,
     marginLeft: 8,
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
   userItem: {
     flexDirection: "row",
@@ -1817,7 +1782,7 @@ const styles = StyleSheet.create({
     padding: 12,
     marginHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   userAvatarContainer: {
     position: "relative",
@@ -1831,7 +1796,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   userAvatarText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 18,
     fontWeight: "bold",
   },
@@ -1842,9 +1807,9 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
-    backgroundColor: "#10B981",
+    backgroundColor: colors.green,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.white,
   },
   userInfo: {
     flex: 1,
@@ -1852,11 +1817,11 @@ const styles = StyleSheet.create({
   userName: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   userRole: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   emptyUsers: {
     padding: 40,
@@ -1864,13 +1829,13 @@ const styles = StyleSheet.create({
   },
   emptyUsersText: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
   },
 
   // Incident Modal Styles
   incidentModalContainer: {
     flex: 1,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
   },
   incidentModalHeader: {
     flexDirection: "row",
@@ -1878,9 +1843,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   incidentCloseBtn: {
     width: 40,
@@ -1897,7 +1862,7 @@ const styles = StyleSheet.create({
   incidentModalTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   incidentModalContent: {
     flex: 1,
@@ -1928,7 +1893,7 @@ const styles = StyleSheet.create({
   summaryTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   statsRow: {
     flexDirection: "row",
@@ -1945,7 +1910,7 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 24,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   statLabel: {
     fontSize: 12,
@@ -1971,7 +1936,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 14,
     borderRadius: 20,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     gap: 6,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
@@ -1980,18 +1945,18 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   filterTabActive: {
-    backgroundColor: "#8B5CF6",
+    backgroundColor: colors.brand,
   },
   filterText: {
     fontSize: 13,
     fontWeight: "500",
-    color: "#6B7280",
+    color: colors.muted,
   },
   filterTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   filterBadge: {
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.graySoft,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 10,
@@ -2004,10 +1969,10 @@ const styles = StyleSheet.create({
   filterBadgeText: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#6B7280",
+    color: colors.muted,
   },
   filterBadgeTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   incidentListContent: {
     paddingHorizontal: 16,
@@ -2016,7 +1981,7 @@ const styles = StyleSheet.create({
 
   // Incident Card
   incidentCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
@@ -2052,12 +2017,12 @@ const styles = StyleSheet.create({
   incidentCardTitle: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
     marginBottom: 2,
   },
   incidentCardDate: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
   },
   incidentStatusBadge: {
     paddingHorizontal: 8,
@@ -2070,14 +2035,14 @@ const styles = StyleSheet.create({
   },
   incidentCardDescription: {
     fontSize: 14,
-    color: "#4B5563",
+    color: colors.muted,
     lineHeight: 20,
     marginBottom: 8,
   },
   incidentAdminNote: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     padding: 10,
     borderRadius: 8,
     gap: 8,
@@ -2085,19 +2050,19 @@ const styles = StyleSheet.create({
   incidentAdminNoteText: {
     flex: 1,
     fontSize: 13,
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
 
   // Report Modal Styles
   stepTitle: {
     fontSize: 20,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.ink,
     marginBottom: 8,
   },
   stepSubtitle: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 24,
   },
   typeGrid: {
@@ -2108,7 +2073,7 @@ const styles = StyleSheet.create({
   },
   typeOption: {
     width: "47%",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 16,
     alignItems: "center",
@@ -2121,8 +2086,8 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   typeOptionSelected: {
-    borderColor: "#3B82F6",
-    backgroundColor: "#EFF6FF",
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
   },
   typeOptionIcon: {
     width: 48,
@@ -2135,15 +2100,15 @@ const styles = StyleSheet.create({
   typeOptionLabel: {
     fontSize: 13,
     fontWeight: "500",
-    color: "#4B5563",
+    color: colors.muted,
     textAlign: "center",
   },
   typeOptionLabelSelected: {
-    color: "#3B82F6",
+    color: colors.brandDark,
     fontWeight: "600",
   },
   nextButton: {
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -2152,12 +2117,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   nextButtonDisabled: {
-    backgroundColor: "#D1D5DB",
+    backgroundColor: colors.muted,
   },
   nextButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
   backStepButton: {
     flexDirection: "row",
@@ -2167,13 +2132,13 @@ const styles = StyleSheet.create({
   },
   backStepButtonText: {
     fontSize: 15,
-    color: "#3B82F6",
+    color: colors.brandDark,
     fontWeight: "500",
   },
   selectedTypePreview: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     padding: 12,
     borderRadius: 12,
     marginBottom: 24,
@@ -2194,22 +2159,22 @@ const styles = StyleSheet.create({
   selectedTypeLabel: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   descriptionInput: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 16,
     fontSize: 15,
-    color: "#111827",
+    color: colors.ink,
     minHeight: 150,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     marginBottom: 8,
   },
   charCount: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
     textAlign: "right",
     marginBottom: 24,
   },
@@ -2230,7 +2195,7 @@ const styles = StyleSheet.create({
   submitButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.white,
   },
 
   // Detail Modal Styles
@@ -2251,7 +2216,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   detailInfoCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 20,
@@ -2269,7 +2234,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
@@ -2279,17 +2244,17 @@ const styles = StyleSheet.create({
   },
   detailInfoLabel: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 2,
   },
   detailInfoValue: {
     fontSize: 15,
     fontWeight: "500",
-    color: "#111827",
+    color: colors.ink,
   },
   detailDivider: {
     height: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     marginVertical: 12,
   },
   detailSection: {
@@ -2298,11 +2263,11 @@ const styles = StyleSheet.create({
   detailSectionTitle: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 12,
   },
   detailDescriptionCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 16,
     shadowColor: "#000",
@@ -2313,12 +2278,12 @@ const styles = StyleSheet.create({
   },
   detailDescription: {
     fontSize: 14,
-    color: "#4B5563",
+    color: colors.muted,
     lineHeight: 22,
   },
   adminNoteCard: {
     flexDirection: "row",
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     borderRadius: 12,
     padding: 16,
     gap: 12,
@@ -2327,12 +2292,12 @@ const styles = StyleSheet.create({
   adminNoteContent: {
     flex: 1,
     fontSize: 14,
-    color: "#3B82F6",
+    color: colors.brandDark,
     lineHeight: 22,
   },
   resolvedCard: {
     flexDirection: "row",
-    backgroundColor: "#D1FAE5",
+    backgroundColor: colors.greenSoft,
     borderRadius: 12,
     padding: 16,
     gap: 12,
@@ -2343,12 +2308,12 @@ const styles = StyleSheet.create({
   },
   resolvedText: {
     fontSize: 14,
-    color: "#059669",
+    color: colors.green,
     fontWeight: "500",
   },
   resolvedBy: {
     fontSize: 13,
-    color: "#10B981",
+    color: colors.green,
     marginTop: 2,
   },
 
@@ -2369,13 +2334,13 @@ const styles = StyleSheet.create({
   emptyStateTitle: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
     marginBottom: 8,
     textAlign: "center",
   },
   emptyStateSubtitle: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     textAlign: "center",
     lineHeight: 20,
   },
