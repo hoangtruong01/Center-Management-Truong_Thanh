@@ -140,7 +140,7 @@ export default function TeacherAssignments() {
 
             {/* Assignments Table */}
             {assignments.length === 0 ? (
-                <div className="text-center py-12 bg-gray-50 rounded-lg">
+                <div className="text-center py-12 bg-white rounded-[20px]">
                     <svg
                         className="mx-auto h-12 w-12 text-gray-500"
                         fill="none"
@@ -166,9 +166,9 @@ export default function TeacherAssignments() {
                     </div>
                 </div>
             ) : (
-                <div className="bg-white shadow-md rounded-lg overflow-x-auto">
+                <div className="overflow-x-auto rounded-[20px] bg-white">
                     <table className="min-w-full divide-y divide-gray-200">
-                        <thead className="bg-gray-50">
+                        <thead>
                             <tr>
                                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                                     Tên Bài

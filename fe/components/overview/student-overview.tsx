@@ -6,6 +6,7 @@ import {
   LoadFailed,
   OverviewCard,
   OverviewColumns,
+  OverviewLoading,
   OverviewNote,
   OverviewRow,
   StatStrip,
@@ -71,7 +72,7 @@ export default function StudentOverview({
           {assignments.failed ? (
             <LoadFailed onRetry={assignments.retry}>Chưa tải được bài tập.</LoadFailed>
           ) : !assignments.data ? (
-            <OverviewNote loading>Đang tải bài tập...</OverviewNote>
+            <OverviewLoading>Đang tải bài tập...</OverviewLoading>
           ) : todo.length === 0 ? (
             <OverviewNote>Không còn bài nào cần nộp.</OverviewNote>
           ) : (

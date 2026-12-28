@@ -69,6 +69,7 @@ import {
 } from "@/lib/grades/grade-summary";
 import { logError } from "@/lib/log";
 import { ALL_ITEMS } from "@/lib/navigation";
+import { useReducedMotion } from "@/lib/motion";
 
 interface ParentDashboardProps {
   user: {
@@ -444,6 +445,7 @@ function DetailModal({
   grades: StudentGradeRecord[];
   summary: GradeSummary | null;
 }) {
+  const animated = !useReducedMotion();
   // Process grades into courses
   const courses = useMemo(() => {
     const groups = new Map<string | undefined, StudentGradeRecord[]>();
@@ -508,25 +510,25 @@ function DetailModal({
 
         <div className="px-6 py-5 space-y-5">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Card className="p-3 bg-blue-50 border-blue-100">
+            <Card className="p-3 bg-blue-50">
               <p className="text-xs text-gray-600">Điểm TB (Hệ 10)</p>
               <p className="text-xl font-bold text-blue-700">
                 {averageText(summary)}
               </p>
             </Card>
-            <Card className="p-3 bg-green-50 border-green-100">
+            <Card className="p-3 bg-green-50">
               <p className="text-xs text-gray-600">Khóa học</p>
               <p className="text-xl font-bold text-green-700">
                 {courses.length}
               </p>
             </Card>
-            <Card className="p-3 bg-purple-50 border-purple-100">
+            <Card className="p-3 bg-purple-50">
               <p className="text-xs text-gray-600">Bài kiểm tra</p>
               <p className="text-xl font-bold text-purple-700">
                 {grades.length}
               </p>
             </Card>
-            <Card className="p-3 bg-amber-50 border-amber-100">
+            <Card className="p-3 bg-amber-50">
               <p className="text-xs text-gray-600">Xếp loại</p>
               <p className="text-xl font-bold text-amber-600">--</p>
             </Card>
@@ -541,22 +543,23 @@ function DetailModal({
                     data={chartData}
                     margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-gray-200)" />
                     <XAxis
                       dataKey="week"
-                      tick={{ fontSize: 12, fill: "#4b5563" }}
+                      tick={{ fontSize: 12, fill: "var(--color-gray-600)" }}
                     />
                     <YAxis
                       domain={[0, 10]}
-                      tick={{ fontSize: 12, fill: "#4b5563" }}
+                      tick={{ fontSize: 12, fill: "var(--color-gray-600)" }}
                     />
                     <Tooltip
                       formatter={(value: number) => [decimal(value), "Điểm"]}
                     />
                     <Line
+                      isAnimationActive={animated}
                       type="monotone"
                       dataKey="score"
-                      stroke="#2563eb"
+                      stroke="var(--color-blue-600)"
                       strokeWidth={3}
                       dot={{ r: 4 }}
                     />
@@ -603,7 +606,7 @@ function DetailModal({
             </p>
             {feedbackList.length > 0 ? (
               feedbackList.map((note, idx) => (
-                <Card key={idx} className="p-3 bg-blue-50 border-blue-100">
+                <Card key={idx} className="p-3 bg-blue-50">
                   <div className="flex items-center justify-between">
                     <p className="font-semibold text-gray-900">
                       {note.teacher}
@@ -637,6 +640,7 @@ export default function ParentDashboard({
   user,
   onLogout,
 }: ParentDashboardProps) {
+  const animated = !useReducedMotion();
   const [chatWith, setChatWith] = useState<{
     name: string;
     role: string;
@@ -1022,7 +1026,7 @@ export default function ParentDashboard({
 
       <Section name="schedule">
         <ChildPanel>
-          <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
+          <Card className="p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <p className="text-sm text-gray-600">
                 {isCurrentWeek ? "Tuần này" : `Tuần ${formatWeekRange(selectedWeekStart)}`}
@@ -1089,7 +1093,7 @@ export default function ParentDashboard({
                     >
                       <div
                         className={`px-3 py-3 text-center text-white ${day.isToday
-                            ? "bg-linear-to-r from-amber-600 to-orange-600"
+                            ? "bg-linear-to-r from-orange-600 to-orange-700"
                             : day.isPast
                               ? "bg-linear-to-r from-gray-500 to-gray-600"
                               : "bg-linear-to-r from-gray-700 to-gray-800"
@@ -1196,7 +1200,7 @@ export default function ParentDashboard({
       <Section name="progress">
         <ChildPanel>
           <div className="grid gap-6 lg:grid-cols-3">
-            <Card className="lg:col-span-2 p-6 bg-white border-0 shadow-lg">
+            <Card className="lg:col-span-2 p-6">
               <div className="flex items-center gap-3 mb-6">
                 <span className="text-2xl">📈</span>
                 <div>
@@ -1225,17 +1229,17 @@ export default function ParentDashboard({
                       data={progressData}
                       margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--color-gray-200)" />
                       <XAxis
                         dataKey="name"
-                        tick={{ fontSize: 10, fill: "#4b5563" }}
+                        tick={{ fontSize: 10, fill: "var(--color-gray-600)" }}
                         angle={-20}
                         textAnchor="end"
                         height={60}
                       />
                       <YAxis
                         domain={[0, 10]}
-                        tick={{ fontSize: 12, fill: "#4b5563" }}
+                        tick={{ fontSize: 12, fill: "var(--color-gray-600)" }}
                       />
                       <Tooltip
                         contentStyle={{
@@ -1256,13 +1260,14 @@ export default function ParentDashboard({
                         }}
                       />
                       <Line
+                        isAnimationActive={animated}
                         type="monotone"
                         dataKey="score"
-                        stroke="#2563eb"
+                        stroke="var(--color-blue-600)"
                         strokeWidth={3}
                         dot={{
                           r: 6,
-                          fill: "#2563eb",
+                          fill: "var(--color-blue-600)",
                           stroke: "#fff",
                           strokeWidth: 2,
                         }}
@@ -1273,7 +1278,7 @@ export default function ParentDashboard({
               )}
             </Card>
 
-            <Card className="p-6 bg-white border-0 shadow-lg">
+            <Card className="p-6">
               <p className="font-bold text-gray-900 text-lg mb-4">
                 📊 Thống kê nhanh
               </p>
@@ -1327,7 +1332,7 @@ export default function ParentDashboard({
 
           {/* Chi tiết điểm theo từng môn */}
           {progressBySubject.length > 0 && (
-            <Card className="mt-6 p-6 bg-white border-0 shadow-lg">
+            <Card className="mt-6 p-6">
               <p className="font-bold text-gray-900 text-lg mb-4">
                 📚 Chi tiết điểm theo môn học
               </p>

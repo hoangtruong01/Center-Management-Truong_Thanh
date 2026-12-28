@@ -92,7 +92,7 @@ export default function RequestsView() {
         <section
           aria-label="Chi tiết yêu cầu"
           className={cn(
-            "min-h-0 min-w-0 overflow-y-auto rounded-xl border border-gray-200 bg-white px-5 py-4",
+            "min-h-0 min-w-0 overflow-y-auto rounded-[20px] bg-white px-5 py-4",
             !detailOpen && "max-lg:hidden",
           )}
         >

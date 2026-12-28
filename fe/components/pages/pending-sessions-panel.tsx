@@ -181,7 +181,7 @@ export default function PendingSessionsPanel({
   if (items.length === 0) return null;
 
   return (
-    <Card className="border-amber-200 bg-amber-50/40 p-0">
+    <Card className="border border-amber-200 bg-amber-50 p-0">
       <button
         ref={toggleRef}
         type="button"

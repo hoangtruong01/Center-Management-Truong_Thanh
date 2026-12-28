@@ -306,31 +306,31 @@ export default function IncidentsManager() {
       {/* Statistics */}
       {statistics && (
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <Card className="p-4 bg-linear-to-br from-gray-50 to-gray-100">
+          <Card className="border border-gray-200 p-4 bg-linear-to-br from-gray-50 to-gray-100">
             <p className="text-sm text-gray-500">Tổng cộng</p>
             <p className="text-2xl font-bold text-gray-900">
               {statistics.total}
             </p>
           </Card>
-          <Card className="p-4 bg-linear-to-br from-yellow-50 to-yellow-100">
+          <Card className="border border-yellow-200 p-4 bg-linear-to-br from-yellow-50 to-yellow-100">
             <p className="text-sm text-yellow-600">Chờ xử lý</p>
             <p className="text-2xl font-bold text-yellow-700">
               {statistics.pending}
             </p>
           </Card>
-          <Card className="p-4 bg-linear-to-br from-blue-50 to-blue-100">
+          <Card className="border border-blue-200 p-4 bg-linear-to-br from-blue-50 to-blue-100">
             <p className="text-sm text-blue-600">Đang xử lý</p>
             <p className="text-2xl font-bold text-blue-700">
               {statistics.inProgress}
             </p>
           </Card>
-          <Card className="p-4 bg-linear-to-br from-green-50 to-green-100">
+          <Card className="border border-green-200 p-4 bg-linear-to-br from-green-50 to-green-100">
             <p className="text-sm text-green-600">Đã giải quyết</p>
             <p className="text-2xl font-bold text-green-700">
               {statistics.resolved}
             </p>
           </Card>
-          <Card className="p-4 bg-linear-to-br from-red-50 to-red-100">
+          <Card className="border border-red-200 p-4 bg-linear-to-br from-red-50 to-red-100">
             <p className="text-sm text-red-600">Từ chối</p>
             <p className="text-2xl font-bold text-red-700">
               {statistics.rejected}

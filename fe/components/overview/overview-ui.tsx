@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import type { TagTone } from "@/lib/overview/lessons";
 import { cn } from "@/lib/utils";
 
@@ -9,7 +10,7 @@ export interface Stat {
   value: ReactNode;
 }
 
-const BOX = "overflow-hidden rounded-xl border border-gray-200 bg-white";
+const BOX = "overflow-hidden rounded-[20px] bg-white";
 
 /** Dải số liệu ở đầu màn Tổng quan. */
 export function StatStrip({ stats }: { stats: Stat[] }) {
@@ -18,7 +19,7 @@ export function StatStrip({ stats }: { stats: Stat[] }) {
       {stats.map(({ label, value }) => (
         <div key={label} className="flex-[1_1_130px] bg-white px-4 py-3">
           <dt className="text-[13px] text-gray-600">{label}</dt>
-          <dd className="text-[22px] font-bold leading-snug tabular-nums text-gray-900">{value}</dd>
+          <dd className="text-2xl font-extrabold leading-snug tabular-nums text-gray-900">{value}</dd>
         </div>
       ))}
     </dl>
@@ -42,7 +43,7 @@ export function OverviewCard({
   const id = useId();
   return (
     <section aria-labelledby={id} className={BOX}>
-      <h2 id={id} className="px-4 pb-1.5 pt-3.5 text-[15px] font-bold text-gray-900">
+      <h2 id={id} className="px-4 pb-1.5 pt-3.5 text-[17px] font-extrabold text-gray-900">
         {title}
       </h2>
       {children}
@@ -80,8 +81,8 @@ export function OverviewRow({
 }
 
 const TONE: Record<TagTone, string> = {
-  red: "bg-red-50 text-red-700",
-  amber: "bg-amber-50 text-amber-800",
+  red: "bg-red-100 text-red-600",
+  amber: "bg-amber-100 text-amber-700",
   gray: "bg-gray-100 text-gray-700",
 };
 
@@ -94,7 +95,7 @@ export function Tag({ tone, children }: { tone: TagTone; children: ReactNode }) 
 }
 
 const ACTION =
-  "inline-flex min-h-10 shrink-0 items-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-900 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 lg:min-h-9";
+  "inline-flex min-h-10 shrink-0 items-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-900 transition hover:bg-gray-50 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 lg:min-h-9";
 
 /** `target` nói rõ nút này cho dòng nào, để người dùng trình đọc màn hình phân biệt. */
 type ActionProps = { label: string; target: string };
@@ -126,16 +127,48 @@ export function FooterLink({ href, children }: { href: string; children: ReactNo
   );
 }
 
-/** Dòng chữ khi thẻ đang tải hoặc không có gì. */
-export function OverviewNote({ loading, children }: { loading?: boolean; children: ReactNode }) {
+/** Dòng chữ khi thẻ không có gì. */
+export function OverviewNote({ children }: { children: ReactNode }) {
   return (
-    <p
-      role={loading ? "status" : undefined}
-      className="border-t border-gray-200 px-4 py-6 text-center text-sm text-gray-600"
-    >
-      {children}
-    </p>
+    <p className="border-t border-gray-200 px-4 py-6 text-center text-sm text-gray-600">{children}</p>
   );
+}
+
+/** Khung xám cùng dáng với OverviewRow khi thẻ đang tải; `children` là câu cho trình đọc màn hình. */
+export function OverviewLoading({ children }: { children: ReactNode }) {
+  return (
+    <SkeletonRegion label={children}>
+      <SkeletonRows />
+    </SkeletonRegion>
+  );
+}
+
+/** Khung xám cho cả hai thẻ, khi chưa có danh sách lớp nên chưa dựng được thẻ nào. */
+export function OverviewPageLoading() {
+  return (
+    <SkeletonRegion label="Đang tải dữ liệu...">
+      <OverviewColumns>
+        {[0, 1].map((card) => (
+          <div key={card} className={BOX}>
+            <Skeleton className="mx-4 mb-3 mt-4 h-5 w-36" />
+            <SkeletonRows />
+          </div>
+        ))}
+      </OverviewColumns>
+    </SkeletonRegion>
+  );
+}
+
+function SkeletonRows() {
+  return [0, 1, 2].map((row) => (
+    <div key={row} className="flex items-center gap-3 border-t border-gray-200 px-4 py-3">
+      <Skeleton className="h-4 w-11 shrink-0" />
+      <div className="flex-1 space-y-2">
+        <Skeleton className="h-4 w-2/5" />
+        <Skeleton className="h-3 w-3/5" />
+      </div>
+    </div>
+  ));
 }
 
 export function LoadFailed({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {

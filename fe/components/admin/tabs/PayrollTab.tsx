@@ -90,7 +90,7 @@ export default function PayrollTab({
   return (
     <div className="mt-6 space-y-6">
       {/* Filters */}
-      <div className="flex flex-wrap gap-4 items-end bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+      <div className="flex flex-wrap gap-4 items-end bg-white p-4 rounded-[20px]">
         <div className="flex-1 min-w-[200px]">
           <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Cơ sở</label>
           <select
@@ -145,7 +145,7 @@ export default function PayrollTab({
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card className="p-6 border-none shadow-md bg-linear-to-br from-blue-600 to-indigo-700 text-white relative overflow-hidden">
+        <Card className="p-6 bg-linear-to-br from-blue-600 to-indigo-700 text-white relative overflow-hidden">
           <div className="absolute right-[-10px] top-[-10px] opacity-10">
             <DollarSign size={100} />
           </div>
@@ -159,7 +159,7 @@ export default function PayrollTab({
           </div>
         </Card>
 
-        <Card className="p-6 border-none shadow-md bg-linear-to-br from-emerald-600 to-teal-700 text-white relative overflow-hidden">
+        <Card className="p-6 bg-linear-to-br from-emerald-600 to-teal-700 text-white relative overflow-hidden">
           <div className="absolute right-[-10px] top-[-10px] opacity-10">
             <Users size={100} />
           </div>
@@ -173,7 +173,7 @@ export default function PayrollTab({
           </div>
         </Card>
 
-        <Card className="p-6 border-none shadow-md bg-linear-to-br from-violet-600 to-purple-700 text-white relative overflow-hidden">
+        <Card className="p-6 bg-linear-to-br from-violet-600 to-purple-700 text-white relative overflow-hidden">
           <div className="absolute right-[-10px] top-[-10px] opacity-10">
             <Calendar size={100} />
           </div>
@@ -189,7 +189,7 @@ export default function PayrollTab({
       </div>
 
       {/* Main Content */}
-      <Card className="border-none shadow-lg overflow-hidden bg-white">
+      <Card className="overflow-hidden">
         <div className="p-6 border-b border-gray-100 flex justify-between items-center">
           <h2 className="text-xl font-bold text-gray-800">Chi tiết tính lương theo lớp</h2>
           <Badge variant="outline" className="text-gray-500">{payrollSummaries.length} lớp học</Badge>
@@ -349,7 +349,7 @@ export default function PayrollTab({
       </Card>
 
       {/* Makeup Section - Dedicated list for Late Joiners */}
-      <Card className="border-none shadow-lg overflow-hidden bg-white">
+      <Card className="overflow-hidden">
         <div className="p-6 border-b border-gray-100 bg-amber-50/50">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-3">

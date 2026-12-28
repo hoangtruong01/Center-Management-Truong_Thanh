@@ -11,6 +11,7 @@ import {
   useChatStore,
 } from "@/lib/stores/chat-store";
 import { useAuthStore } from "@/lib/stores/auth-store";
+import { prefersReducedMotion } from "@/lib/motion";
 
 interface ChatWindowProps {
   recipient?: {
@@ -128,7 +129,7 @@ export default function ChatWindow({
     if (atEnd) {
       list.scrollTo({
         top: list.scrollHeight,
-        behavior: hasNew && !isOpening ? "smooth" : "instant",
+        behavior: hasNew && !isOpening && !prefersReducedMotion() ? "smooth" : "instant",
       });
     } else if (before.first?.isConnected) {
       list.scrollTop += before.first.offsetTop - before.firstTop;
@@ -175,7 +176,10 @@ export default function ChatWindow({
       setText("");
       // Tin có thể đã hiện trước, hoặc hiện ngay sau dòng này.
       view.current.atEnd = true;
-      listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+      listRef.current?.scrollTo({
+        top: listRef.current.scrollHeight,
+        behavior: prefersReducedMotion() ? "instant" : "smooth",
+      });
     } catch {
       // Tin bị từ chối: giữ nguyên nội dung trong ô nhập để gửi lại, hiện lỗi bên dưới.
       setSendError(useChatStore.getState().error || "Chưa gửi được tin nhắn");

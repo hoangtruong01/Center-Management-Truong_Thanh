@@ -1065,7 +1065,7 @@ export default function ScheduleManager({
           </div>
 
           {/* Time grid */}
-          <div className="border rounded-xl overflow-hidden bg-white">
+          <div className="rounded-[20px] overflow-hidden bg-white">
             {hourRows(weekCards.flat()).map((hour) => (
               <div
                 key={hour}
@@ -1133,7 +1133,7 @@ export default function ScheduleManager({
     }
 
     return (
-      <div className="bg-white rounded-xl border overflow-hidden">
+      <div className="bg-white rounded-[20px] overflow-hidden">
         {/* Header */}
         <div className="grid grid-cols-7 bg-gray-50 border-b">
           {DAYS_OF_WEEK.map((day) => (
@@ -1267,7 +1267,7 @@ export default function ScheduleManager({
       {/* Statistics */}
       {statistics && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Card className="p-4 bg-linear-to-br from-blue-50 to-indigo-50 border-blue-100">
+          <Card className="border border-blue-200 p-4 bg-linear-to-br from-blue-50 to-indigo-50">
             <div className="text-sm text-gray-600">Tổng buổi học</div>
             <div className="text-2xl font-bold text-blue-700">
               {statistics.total}
@@ -1378,7 +1378,7 @@ export default function ScheduleManager({
           value={viewMode}
           onValueChange={(v) => setViewMode(v as "week" | "month" | "list")}
         >
-          <TabsList className="bg-gray-100">
+          <TabsList className="border border-gray-200">
             <TabsTrigger value="week" className="text-sm">
               📅 Tuần
             </TabsTrigger>

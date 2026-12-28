@@ -2,40 +2,125 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Bảng màu chung (docs/backlog/08-giao-dien-2027.md). Đổi màu ở đây thì cả web đổi theo.
+ * Mỗi dãy: 600 là màu chính, 700 là lúc di chuột; 100 là nền nhãn (dãy blue là 50).
+ */
+@theme {
+  /* Màu thương hiệu: nút chính, liên kết, mục đang chọn */
+  --color-blue-50: #e8f1ff;
+  --color-blue-100: #d3e4ff;
+  --color-blue-200: #b0ceff;
+  --color-blue-300: #7fb0ff;
+  --color-blue-400: #4a90ff;
+  --color-blue-500: #1f75ff;
+  --color-blue-600: #0061ff;
+  --color-blue-700: #0052d9;
+  --color-blue-800: #0041ad;
+  --color-blue-900: #0c2c66;
+  /* Đang dùng cặp với blue trong các dải màu: cho cùng tông, không ngả tím */
+  --color-indigo-50: #eef4ff;
+  --color-indigo-100: #dce9ff;
+  --color-indigo-200: #b8d2ff;
+  --color-indigo-300: #8ab6ff;
+  --color-indigo-400: #4a90ff;
+  --color-indigo-500: #0061ff;
+  --color-indigo-600: #0052d9;
+  --color-indigo-700: #0041ad;
+  --color-indigo-800: #003894;
+  --color-indigo-900: #0c2c66;
+
+  /* Chữ, đường kẻ, nền trang */
+  --color-gray-50: #f4f6f9;
+  --color-gray-100: #e9edf4;
+  --color-gray-200: #e3e8f0;
+  --color-gray-300: #cbd2de;
+  --color-gray-400: #97a0b2;
+  --color-gray-500: #5b6478;
+  --color-gray-600: #5b6478;
+  --color-gray-700: #454e62;
+  --color-gray-800: #323b50;
+  --color-gray-900: #232b3d;
+
+  /* Đã xong, có mặt */
+  --color-green-50: #f0faf4;
+  --color-green-100: #e1f5e9;
+  --color-green-200: #bfe6cf;
+  --color-green-600: #0b7a3b;
+  --color-green-700: #096a33;
+  --color-green-800: #07572a;
+  --color-emerald-50: var(--color-green-50);
+  --color-emerald-100: var(--color-green-100);
+  --color-emerald-200: var(--color-green-200);
+  --color-emerald-600: var(--color-green-600);
+  --color-emerald-700: var(--color-green-700);
+  --color-emerald-800: var(--color-green-800);
+
+  /* Sắp tới hạn, đi muộn. 500 là màu cam của logo, không dùng cho chữ nhỏ */
+  --color-amber-50: #fff8e7;
+  --color-amber-100: #fff1cf;
+  --color-amber-200: #ffe2a0;
+  --color-amber-500: #ff9000;
+  --color-amber-600: #956200;
+  --color-amber-700: #7a5200;
+  --color-amber-800: #6b4700;
+  --color-amber-900: #573a00;
+  --color-yellow-50: var(--color-amber-50);
+  --color-yellow-100: var(--color-amber-100);
+  --color-yellow-200: var(--color-amber-200);
+  --color-yellow-600: var(--color-amber-600);
+  --color-yellow-700: var(--color-amber-700);
+  --color-yellow-800: var(--color-amber-800);
+
+  /* Quá hạn, vắng, lỗi */
+  --color-red-50: #fff3f4;
+  --color-red-100: #fde9ea;
+  --color-red-200: #f8c9cc;
+  --color-red-500: #d92d35;
+  --color-red-600: #b4232a;
+  --color-red-700: #991d23;
+  --color-red-800: #80181d;
+
+  /* Nhịp chuyển động chung */
+  --ease-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --default-transition-timing-function: var(--ease-soft);
+  --default-transition-duration: 150ms;
+}
+
 :root {
-  --background: oklch(0.88 0.05 220); /* Baby blue background #89CFF0 equivalent */
-  --foreground: oklch(0.15 0 0);
-  --card: oklch(1 0 0); /* White for cards */
-  --card-foreground: oklch(0.15 0 0);
+  --background: #f4f6f9;
+  --foreground: #232b3d;
+  --card: oklch(1 0 0);
+  --card-foreground: #232b3d;
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.15 0 0);
-  --primary: oklch(0.45 0.22 262);
+  --popover-foreground: #232b3d;
+  --primary: #0061ff;
   --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.92 0.08 262);
-  --secondary-foreground: oklch(0.2 0 0);
-  --muted: oklch(0.88 0.05 220); /* Baby blue muted */
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: oklch(0.5 0.25 262);
+  --secondary: #e8f1ff;
+  --secondary-foreground: #232b3d;
+  --muted: #e9edf4;
+  --muted-foreground: #5b6478;
+  --accent: #0052d9;
   --accent-foreground: oklch(0.98 0 0);
-  --destructive: oklch(0.58 0.25 27);
+  --destructive: #b4232a;
   --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(0.88 0.05 220); /* Baby blue border */
-  --input: oklch(0.95 0.02 220);
-  --ring: oklch(0.45 0.22 262);
-  --chart-1: oklch(0.45 0.22 262);
+  --border: #e3e8f0;
+  --input: #cbd2de;
+  --ring: #0061ff;
+  --chart-1: #0061ff;
   --chart-2: oklch(0.65 0.2 350);
   --chart-3: oklch(0.7 0.18 120);
   --chart-4: oklch(0.6 0.22 30);
   --chart-5: oklch(0.55 0.25 50);
   --radius: 0.625rem;
-  --sidebar: oklch(0.88 0.05 220); /* Baby blue sidebar */
-  --sidebar-foreground: oklch(0.15 0 0);
-  --sidebar-primary: oklch(0.45 0.22 262);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: #232b3d;
+  --sidebar-primary: #0061ff;
   --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.92 0.05 220);
-  --sidebar-accent-foreground: oklch(0.2 0 0);
-  --sidebar-border: oklch(0.88 0.05 220);
-  --sidebar-ring: oklch(0.45 0.22 262);
+  --sidebar-accent: #e8f1ff;
+  --sidebar-accent-foreground: #232b3d;
+  --sidebar-border: #e3e8f0;
+  --sidebar-ring: #0061ff;
 }
 
 .dark {
@@ -109,7 +194,38 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Bấm nút thì thu nhẹ. Nút tự đặt "transition" riêng vẫn thu, chỉ khác nhịp. */
+  button {
+    transition: scale 150ms var(--ease-soft);
   }
+  button:not(:disabled):active {
+    scale: 0.97;
+  }
+}
+
+@layer components {
+  /* Thẻ trắng nằm trong thẻ khác: giữ viền mảnh để phân biệt */
+  [data-card] [data-card].bg-white {
+    border: 1px solid var(--color-gray-200);
+  }
+}
+
+/*
+ * Máy bật "giảm chuyển động" thì hiện ngay, không hiệu ứng. Để 0.01ms thay vì "none" vì react-toastify
+ * chờ sự kiện kết thúc animation; thanh thời gian của nó là bộ đếm giờ tự đóng nên không đụng tới.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.Toastify__progress-bar),
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 
   .nice-select {
     appearance: none;
@@ -121,15 +237,15 @@
     background-position: right 1rem center;
     background-size: 10px 6px;
     padding-right: 2.5rem;
-    border: 1px solid #bee3f8;
+    border: 1px solid var(--color-gray-300);
     border-radius: 0.75rem;
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
   }
 
   .nice-select:focus {
     outline: none;
-    border-color: #60a5fa;
-    box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25);
+    border-color: var(--color-blue-600);
+    box-shadow: 0 0 0 2px rgba(0, 97, 255, 0.25);
   }
 
   /* Custom Animation Utilities */
@@ -145,7 +261,7 @@
   }
 
   .animate-in {
-    animation: enter 0.15s ease-out;
+    animation: enter 0.15s var(--ease-soft);
     --tw-enter-opacity: 1;
     --tw-enter-scale: 1;
   }

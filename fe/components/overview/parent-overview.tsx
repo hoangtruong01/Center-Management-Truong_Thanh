@@ -6,6 +6,7 @@ import {
   LoadFailed,
   OverviewCard,
   OverviewColumns,
+  OverviewLoading,
   OverviewNote,
   OverviewRow,
   StatStrip,
@@ -79,7 +80,7 @@ export default function ParentOverview({
           {error ? (
             <LoadFailed onRetry={() => void fetchChildrenRequests()}>Chưa tải được học phí.</LoadFailed>
           ) : !feesReady ? (
-            <OverviewNote loading>Đang tải học phí...</OverviewNote>
+            <OverviewLoading>Đang tải học phí...</OverviewLoading>
           ) : unpaid.length === 0 ? (
             <OverviewNote>Không có khoản cần thanh toán.</OverviewNote>
           ) : (

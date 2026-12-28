@@ -41,6 +41,7 @@ import { uploadToCloudinary } from "@/lib/cloudinary";
 import LessonAttendanceDialog from "@/components/teacher/attendance/lesson-attendance-dialog";
 import UploadDocumentDialog from "@/components/teacher/documents/upload-document-dialog";
 import TeacherOverview from "@/components/overview/teacher-overview";
+import { OverviewPageLoading } from "@/components/overview/overview-ui";
 import TeacherGradingTab from "@/components/teacher-grading-tab";
 import TeacherAssignments from "@/components/teacher/assignments/teacher-assignments";
 import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
@@ -63,6 +64,7 @@ import { formatAttendanceRate } from "@/lib/attendance-rate";
 import { decimal } from "@/lib/decimal";
 import { averageText, type GradeSummary } from "@/lib/grades/grade-summary";
 import { studentGradingService } from "@/lib/services/student-grading.service";
+import { useReducedMotion } from "@/lib/motion";
 
 // Leaderboard types
 // Grade item returned from API
@@ -134,6 +136,7 @@ function StudentDetailModal({
   student: StudentItem;
   onClose: () => void;
 }) {
+  const animated = !useReducedMotion();
   const [grades, setGrades] = useState<GradeItem[]>([]);
   const [summary, setSummary] = useState<GradeSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -213,7 +216,7 @@ function StudentDetailModal({
 
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 text-sm">
-            <Card className="p-4 bg-blue-50 border-blue-100">
+            <Card className="p-4 bg-blue-50">
               <p className="text-xs text-gray-600">Tên học sinh</p>
               <p className="font-semibold text-gray-900">{student.name}</p>
               <p className="text-xs text-gray-600 mt-2">Mã HS</p>
@@ -223,7 +226,7 @@ function StudentDetailModal({
               <p className="text-xs text-gray-600 mt-2">Email</p>
               <p className="text-sm text-gray-800">{student.email}</p>
             </Card>
-            <Card className="p-4 bg-purple-50 border-purple-100">
+            <Card className="p-4 bg-purple-50">
               <p className="text-xs text-gray-600">Số bài kiểm tra</p>
               <p className="text-gray-900 font-bold text-lg">{grades.length}</p>
               <p className="text-xs text-gray-600 mt-2">Cập nhật gần nhất</p>
@@ -235,7 +238,7 @@ function StudentDetailModal({
             </Card>
           </div>
 
-          <Card className="p-4 bg-green-50 border-green-100">
+          <Card className="p-4 bg-green-50">
             <p className="font-semibold text-gray-900 mb-2">
               Biểu đồ điểm số (Thang 10)
             </p>
@@ -250,20 +253,21 @@ function StudentDetailModal({
                     data={chartData}
                     margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#d1fae5" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-green-200)" />
                     <XAxis
                       dataKey="week"
-                      tick={{ fontSize: 12, fill: "#047857" }}
+                      tick={{ fontSize: 12, fill: "var(--color-green-700)" }}
                     />
                     <YAxis
                       domain={[0, 10]}
-                      tick={{ fontSize: 12, fill: "#047857" }}
+                      tick={{ fontSize: 12, fill: "var(--color-green-700)" }}
                     />
                     <Tooltip formatter={(value: number) => decimal(value)} />
                     <Line
+                      isAnimationActive={animated}
                       type="monotone"
                       dataKey="score"
-                      stroke="#16a34a"
+                      stroke="var(--color-green-600)"
                       strokeWidth={3}
                       dot={{ r: 4 }}
                       name="Điểm số"
@@ -278,7 +282,7 @@ function StudentDetailModal({
             </div>
           </Card>
 
-          <Card className="p-4 bg-amber-50 border-amber-100">
+          <Card className="p-4 bg-amber-50">
             <p className="font-semibold text-gray-900 mb-2">Điểm chi tiết</p>
             <div className="grid grid-cols-3 gap-3 text-sm">
               <div>
@@ -792,6 +796,7 @@ export default function TeacherDashboard({
   user,
   onLogout,
 }: TeacherDashboardProps) {
+  const animated = !useReducedMotion();
   const [chatWith, setChatWith] = useState<{
     name: string;
     role: string;
@@ -1074,9 +1079,7 @@ export default function TeacherDashboard({
 
       <Section name="overview" className="space-y-4">
         {classesLoading || scheduleLoading ? (
-          <div className="text-center py-8 text-gray-500">
-            Đang tải dữ liệu...
-          </div>
+          <OverviewPageLoading />
         ) : (
           <>
             <TeacherOverview
@@ -1096,20 +1099,21 @@ export default function TeacherDashboard({
                     data={barData}
                     margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-gray-200)" />
                     <XAxis
                       dataKey="day"
-                      tick={{ fontSize: 12, fill: "#4b5563" }}
+                      tick={{ fontSize: 12, fill: "var(--color-gray-600)" }}
                     />
                     <YAxis
                       allowDecimals={false}
-                      tick={{ fontSize: 12, fill: "#4b5563" }}
+                      tick={{ fontSize: 12, fill: "var(--color-gray-600)" }}
                     />
                     <Tooltip />
                     <Bar
+                      isAnimationActive={animated}
                       dataKey="students"
                       name="Học sinh"
-                      fill="#1d4ed8"
+                      fill="var(--color-blue-600)"
                       radius={[4, 4, 0, 0]}
                     />
                   </BarChart>
@@ -1333,13 +1337,13 @@ export default function TeacherDashboard({
 
           <div className="grid gap-4">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <Card className="p-4 bg-blue-50 border-blue-100">
+              <Card className="p-4 bg-blue-50">
                 <p className="text-sm text-gray-600">Tổng tài liệu</p>
                 <p className="text-2xl font-bold text-blue-600">
                   {teachingDocuments.length}
                 </p>
               </Card>
-              <Card className="p-4 bg-green-50 border-green-100">
+              <Card className="p-4 bg-green-50">
                 <p className="text-sm text-gray-600">Lượt tải xuống</p>
                 <p className="text-2xl font-bold text-green-600">
                   {teachingDocuments.reduce(
@@ -1348,7 +1352,7 @@ export default function TeacherDashboard({
                   )}
                 </p>
               </Card>
-              <Card className="p-4 bg-orange-50 border-orange-100">
+              <Card className="p-4 bg-orange-50">
                 <p className="text-sm text-gray-600">Lớp được chia sẻ</p>
                 <p className="text-2xl font-bold text-orange-600">
                   {
@@ -1360,7 +1364,7 @@ export default function TeacherDashboard({
                   }
                 </p>
               </Card>
-              <Card className="p-4 bg-purple-50 border-purple-100">
+              <Card className="p-4 bg-purple-50">
                 <p className="text-sm text-gray-600">Chia sẻ cộng đồng</p>
                 <p className="text-2xl font-bold text-purple-600">
                   {
@@ -1598,7 +1602,7 @@ export default function TeacherDashboard({
       </Section>
 
       <Section name="leaderboard">
-        <Card className="p-6 space-y-5 bg-white border-0 shadow-lg">
+        <Card className="p-6 space-y-5">
           {/* Ranking Category Tabs */}
           <div className="grid grid-cols-2 gap-2 rounded-xl bg-gray-100 p-1">
             {Object.entries(leaderboardOptions).map(([key, opt]) => (
@@ -1815,7 +1819,7 @@ export default function TeacherDashboard({
           ) : (
             <div className="space-y-3">
               {myPayouts.map((payout) => (
-                <Card key={payout._id} className="p-4 bg-white border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+                <Card key={payout._id} className="p-4">
                   <div className="flex items-center justify-between gap-4">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1">

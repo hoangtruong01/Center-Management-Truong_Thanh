@@ -344,7 +344,7 @@ export default function AdminEvaluationManager() {
 
   return (
     <div className="space-y-6">
-      <Card className="border-0 shadow-lg rounded-2xl bg-white">
+      <Card>
         <div className="px-4 py-3 lg:px-6">
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium text-gray-600 flex items-center gap-2">
@@ -372,7 +372,7 @@ export default function AdminEvaluationManager() {
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-3 rounded-xl bg-gray-100 p-1">
+        <TabsList className="grid w-full grid-cols-3 rounded-xl border border-gray-200 bg-gray-100 p-1">
           <TabsTrigger
             value="periods"
             className="flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-gray-600 transition-colors data-[state=active]:bg-white data-[state=active]:text-blue-700 data-[state=active]:shadow-sm"
@@ -398,7 +398,7 @@ export default function AdminEvaluationManager() {
 
         {/* Periods Tab */}
         <TabsContent value="periods" className="space-y-4">
-          <Card className="p-6 space-y-5 bg-white border-0 shadow-lg rounded-2xl">
+          <Card className="p-6 space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
                 <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold">
@@ -503,7 +503,7 @@ export default function AdminEvaluationManager() {
 
         {/* Classes Tab */}
         <TabsContent value="classes" className="space-y-4">
-          <Card className="p-6 space-y-5 bg-white border-0 shadow-lg rounded-2xl">
+          <Card className="p-6 space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
                 <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold">

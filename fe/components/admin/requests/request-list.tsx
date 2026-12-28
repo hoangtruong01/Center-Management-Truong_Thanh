@@ -86,7 +86,7 @@ export default function RequestList({ onOpen }: { onOpen: (item: RequestItem) =>
       </div>
 
       <div
-        className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-gray-200 bg-white"
+        className="min-h-0 flex-1 overflow-y-auto rounded-[20px] bg-white"
         aria-busy={isLoading}
       >
         {items.map((item) => (

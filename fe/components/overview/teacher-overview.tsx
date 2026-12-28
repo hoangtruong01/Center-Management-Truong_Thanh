@@ -8,6 +8,7 @@ import {
   LoadFailed,
   OverviewCard,
   OverviewColumns,
+  OverviewLoading,
   OverviewNote,
   OverviewRow,
   StatStrip,
@@ -103,7 +104,7 @@ function TodayLessons({
         </LoadFailed>
       )}
       {!week.data && !week.failed ? (
-        <OverviewNote loading>Đang tải lịch dạy...</OverviewNote>
+        <OverviewLoading>Đang tải lịch dạy...</OverviewLoading>
       ) : lessons.length === 0 ? (
         <OverviewNote>Hôm nay không có buổi dạy nào.</OverviewNote>
       ) : (
@@ -161,7 +162,7 @@ function WaitingPapers({
       {assignments.failed ? (
         <LoadFailed onRetry={assignments.retry}>Chưa tải được bài chờ chấm.</LoadFailed>
       ) : !assignments.data ? (
-        <OverviewNote loading>Đang tải bài tập...</OverviewNote>
+        <OverviewLoading>Đang tải bài tập...</OverviewLoading>
       ) : waiting.length === 0 ? (
         <OverviewNote>Không có bài nào chờ chấm.</OverviewNote>
       ) : (

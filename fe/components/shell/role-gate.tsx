@@ -23,7 +23,7 @@ interface RoleGateProps {
  */
 export default function RoleGate({ role, children }: RoleGateProps) {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading, logout } = useAuthStore();
+  const { user, isAuthenticated, isLoading, signOut } = useAuthStore();
   const isClient = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -44,7 +44,7 @@ export default function RoleGate({ role, children }: RoleGateProps) {
   if (!dashboardUser) return <LoginPage />;
 
   return children(dashboardUser, async () => {
-    await logout();
+    signOut();
     router.replace("/");
   });
 }

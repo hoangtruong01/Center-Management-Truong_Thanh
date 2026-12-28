@@ -1,6 +1,9 @@
 "use client";
 import AdminOverview from "@/components/overview/admin-overview";
 import { Card } from "@/components/ui/card";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
+import { subjectChartColor } from "@/lib/constants/subjects";
+import { useReducedMotion } from "@/lib/motion";
 import type { DashboardOverviewResponse } from "@/lib/stores/admin-stats-store";
 import type { Class } from "@/lib/stores/classes-store";
 import {
@@ -22,39 +25,57 @@ interface OverviewTabProps {
   statsLoading: boolean;
   dashboardData: DashboardOverviewResponse | null;
   classes: Class[];
-  pieColors: string[];
 }
 
 export default function OverviewTab({
   statsLoading,
   dashboardData,
   classes,
-  pieColors,
 }: OverviewTabProps) {
   return (
     <div className="space-y-6">
       <AdminOverview stats={dashboardData?.overview ?? null} classes={classes} />
       {statsLoading && !dashboardData ? (
-        <div role="status" className="flex justify-center items-center py-12">
-          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
-          <span className="ml-3 text-gray-600">Đang tải dữ liệu...</span>
-        </div>
+        <ChartsLoading />
       ) : (
-        <OverviewCharts dashboardData={dashboardData} pieColors={pieColors} />
+        <OverviewCharts dashboardData={dashboardData} />
       )}
     </div>
   );
 }
 
-function OverviewCharts({
-  dashboardData,
-  pieColors,
-}: Pick<OverviewTabProps, "dashboardData" | "pieColors">) {
+/** Khung xám cùng chỗ với biểu đồ, để trang không nhảy khi số liệu về. */
+function ChartsLoading() {
+  return (
+    <SkeletonRegion label="Đang tải dữ liệu..." className="space-y-6">
+      <div className="grid gap-6 lg:grid-cols-2">
+        {[0, 1].map((card) => (
+          <Card key={card} className="p-6">
+            <Skeleton className="mb-2 h-5 w-2/5" />
+            <Skeleton className="mb-4 h-4 w-3/5" />
+            <Skeleton className="h-72 rounded-xl" />
+          </Card>
+        ))}
+      </div>
+      <div className="grid gap-4 md:grid-cols-3">
+        {[0, 1, 2].map((card) => (
+          <Card key={card} className="p-5">
+            <Skeleton className="mb-2 h-4 w-1/2" />
+            <Skeleton className="h-8 w-1/3" />
+          </Card>
+        ))}
+      </div>
+    </SkeletonRegion>
+  );
+}
+
+function OverviewCharts({ dashboardData }: Pick<OverviewTabProps, "dashboardData">) {
+  const animated = !useReducedMotion();
   return (
     <div className="space-y-6">
       {/* Charts Section */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="p-6 bg-white border-0 shadow-lg">
+        <Card className="p-6">
           <div className="flex items-center gap-3 mb-4">
             <span className="text-2xl">📈</span>
             <div>
@@ -69,13 +90,13 @@ function OverviewCharts({
               <AreaChart data={dashboardData?.revenueByMonth || []}>
                 <defs>
                   <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                    <stop offset="5%" stopColor="var(--color-blue-600)" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="var(--color-blue-600)" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#6b7280" }} />
-                <YAxis tick={{ fontSize: 11, fill: "#6b7280" }} tickFormatter={decimal} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-gray-200)" />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "var(--color-gray-600)" }} />
+                <YAxis tick={{ fontSize: 11, fill: "var(--color-gray-600)" }} tickFormatter={decimal} />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: "white",
@@ -86,9 +107,10 @@ function OverviewCharts({
                   formatter={(value: number) => [`${decimal(value)} triệu`, "Doanh thu"]}
                 />
                 <Area
+                  isAnimationActive={animated}
                   type="monotone"
                   dataKey="revenue"
-                  stroke="#3b82f6"
+                  stroke="var(--color-blue-600)"
                   strokeWidth={3}
                   fill="url(#colorRevenue)"
                 />
@@ -97,7 +119,7 @@ function OverviewCharts({
           </div>
         </Card>
 
-        <Card className="p-6 bg-white border-0 shadow-lg">
+        <Card className="p-6">
           <div className="flex items-center gap-3 mb-4">
             <span className="text-2xl">🎯</span>
             <div>
@@ -117,6 +139,7 @@ function OverviewCharts({
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart accessibilityLayer={false}>
                     <Pie
+                      isAnimationActive={animated}
                       rootTabIndex={-1}
                       data={dashboardData?.studentsBySubject || []}
                       dataKey="value"
@@ -127,8 +150,8 @@ function OverviewCharts({
                       innerRadius={60}
                       label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
                     >
-                      {(dashboardData?.studentsBySubject || []).map((_, idx) => (
-                        <Cell key={idx} fill={pieColors[idx % pieColors.length]} />
+                      {(dashboardData?.studentsBySubject || []).map((item, idx) => (
+                        <Cell key={idx} fill={subjectChartColor(item.name, idx)} />
                       ))}
                     </Pie>
                     <Tooltip />
@@ -142,7 +165,7 @@ function OverviewCharts({
 
       {/* Quick Stats */}
       <div className="grid gap-4 md:grid-cols-3">
-        <Card className="p-5 bg-linear-to-br from-emerald-50 to-green-50 border-2 border-emerald-200">
+        <Card className="border border-emerald-200 p-5 bg-linear-to-br from-emerald-50 to-green-50">
           <div className="flex items-center gap-3">
             <span className="text-3xl">✅</span>
             <div>
@@ -154,7 +177,7 @@ function OverviewCharts({
             </div>
           </div>
         </Card>
-        <Card className="p-5 bg-linear-to-br from-blue-50 to-indigo-50 border-2 border-blue-200">
+        <Card className="border border-blue-200 p-5 bg-linear-to-br from-blue-50 to-indigo-50">
           <div className="flex items-center gap-3">
             <span className="text-3xl">📊</span>
             <div>
@@ -165,7 +188,7 @@ function OverviewCharts({
             </div>
           </div>
         </Card>
-        <Card className="p-5 bg-linear-to-br from-amber-50 to-orange-50 border-2 border-amber-200">
+        <Card className="border border-amber-200 p-5 bg-linear-to-br from-amber-50 to-orange-50">
           <div className="flex items-center gap-3">
             <span className="text-3xl">🎓</span>
             <div>
