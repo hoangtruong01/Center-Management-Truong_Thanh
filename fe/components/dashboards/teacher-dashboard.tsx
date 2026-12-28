@@ -59,7 +59,10 @@ import {
   isSameWeek,
 } from "@/lib/schedule/week";
 import { logError } from "@/lib/log";
+import { formatAttendanceRate } from "@/lib/attendance-rate";
 import { decimal } from "@/lib/decimal";
+import { averageText, type GradeSummary } from "@/lib/grades/grade-summary";
+import { studentGradingService } from "@/lib/services/student-grading.service";
 
 // Leaderboard types
 // Grade item returned from API
@@ -132,7 +135,22 @@ function StudentDetailModal({
   onClose: () => void;
 }) {
   const [grades, setGrades] = useState<GradeItem[]>([]);
+  const [summary, setSummary] = useState<GradeSummary | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Điểm trung bình do server tính, chỉ gồm các lớp giáo viên này dạy
+  useEffect(() => {
+    let cancelled = false;
+    studentGradingService
+      .getSummary(student._id)
+      .then((data) => {
+        if (!cancelled) setSummary(data);
+      })
+      .catch((err: unknown) => logError("Failed to fetch grade summary", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [student._id]);
 
   useEffect(() => {
     const fetchGrades = async () => {
@@ -151,19 +169,12 @@ function StudentDetailModal({
 
   // Calculate statistics
   const stats = useMemo(() => {
-    if (!grades.length) return { average: 0, midterm: 0, final: 0 };
-
-    const total = grades.reduce((acc, g) => acc + g.score, 0);
-    const maxTotal = grades.reduce((acc, g) => acc + g.maxScore, 0);
-    const average = maxTotal > 0 ? (total / maxTotal) * 10 : 0;
-
     const midterm = grades.find(
       (g) => g.gradingSheetId?.category === "giua_ky",
     );
     const final = grades.find((g) => g.gradingSheetId?.category === "cuoi_ky");
 
     return {
-      average: decimal(average),
       midterm: midterm ? midterm.score.toLocaleString("vi-VN") : "—",
       final: final ? final.score.toLocaleString("vi-VN") : "—",
     };
@@ -203,19 +214,19 @@ function StudentDetailModal({
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 text-sm">
             <Card className="p-4 bg-blue-50 border-blue-100">
-              <p className="text-xs text-gray-500">Tên học sinh</p>
+              <p className="text-xs text-gray-600">Tên học sinh</p>
               <p className="font-semibold text-gray-900">{student.name}</p>
-              <p className="text-xs text-gray-500 mt-2">Mã HS</p>
+              <p className="text-xs text-gray-600 mt-2">Mã HS</p>
               <p className="font-semibold text-gray-900">
                 {student._id.substring(0, 8)}...
               </p>
-              <p className="text-xs text-gray-500 mt-2">Email</p>
+              <p className="text-xs text-gray-600 mt-2">Email</p>
               <p className="text-sm text-gray-800">{student.email}</p>
             </Card>
             <Card className="p-4 bg-purple-50 border-purple-100">
-              <p className="text-xs text-gray-500">Số bài kiểm tra</p>
+              <p className="text-xs text-gray-600">Số bài kiểm tra</p>
               <p className="text-gray-900 font-bold text-lg">{grades.length}</p>
-              <p className="text-xs text-gray-500 mt-2">Cập nhật gần nhất</p>
+              <p className="text-xs text-gray-600 mt-2">Cập nhật gần nhất</p>
               <p className="text-sm text-gray-900">
                 {grades.length > 0
                   ? new Date(grades[0].gradedAt).toLocaleDateString("vi-VN")
@@ -280,7 +291,7 @@ function StudentDetailModal({
               </div>
               <div>
                 <p className="text-gray-600">Điểm trung bình (hệ 10):</p>
-                <p className="font-bold text-green-700">{stats.average}</p>
+                <p className="font-bold text-green-700">{averageText(summary)}</p>
               </div>
             </div>
 
@@ -1716,7 +1727,7 @@ export default function TeacherDashboard({
                     </div>
                     <div className="text-right">
                       <p className="text-xl font-bold text-emerald-600">
-                        {row.attendanceRate}%
+                        {formatAttendanceRate(row.attendanceRate)}
                       </p>
                       <p className="text-xs text-gray-500">
                         {row.presentCount}/{row.totalSessions} buổi
@@ -1765,7 +1776,7 @@ export default function TeacherDashboard({
             </div>
             <div className="text-center p-4 rounded-xl bg-linear-to-br from-amber-50 to-orange-50">
               <p className="text-2xl font-bold text-amber-600">
-                {leaderboard?.summary?.averageAttendanceRate || 0}%
+                {formatAttendanceRate(leaderboard?.summary?.averageAttendanceRate || null)}
               </p>
               <p className="text-xs text-gray-500">Tỷ lệ chuyên cần</p>
             </div>

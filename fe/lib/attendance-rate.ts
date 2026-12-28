@@ -5,6 +5,8 @@
  * total = 0 hoặc lỗi tải là "chưa có số" (rate = null) và hiện "—" thay vì 0%.
  */
 
+import { decimal } from "@/lib/decimal";
+
 export const ATTENDANCE_RATE_HINT = "Đi muộn vẫn tính là có mặt";
 
 export interface AttendanceStats {
@@ -44,7 +46,7 @@ export function normalizeAttendanceStats(raw: unknown): AttendanceStats {
   };
 }
 
-/** "92%" hoặc "—" khi chưa có số. */
+/** "92%", "81,5%" hoặc "—" khi chưa có số. */
 export function formatAttendanceRate(rate: number | null | undefined): string {
-  return typeof rate === "number" && Number.isFinite(rate) ? `${rate}%` : "—";
+  return typeof rate === "number" && Number.isFinite(rate) ? `${decimal(rate)}%` : "—";
 }

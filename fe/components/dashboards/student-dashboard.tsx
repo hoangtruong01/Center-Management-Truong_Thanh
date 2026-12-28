@@ -40,6 +40,7 @@ import {
 } from "@/lib/services/student-grading.service";
 import { GRADE_CATEGORY_LABELS } from "@/lib/services/teacher-grading.service";
 import StudentOverview from "@/components/overview/student-overview";
+import { formatAttendanceRate } from "@/lib/attendance-rate";
 import { decimal } from "@/lib/decimal";
 import {
   averageBefore,
@@ -1955,7 +1956,7 @@ export default function StudentDashboard({
                     </div>
                     <div className="text-right">
                       <p className="text-lg font-bold text-emerald-700">
-                        {row.attendanceRate}%
+                        {formatAttendanceRate(row.attendanceRate)}
                       </p>
                       <p className="text-xs text-gray-600">Chuyên cần</p>
                     </div>
