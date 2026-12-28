@@ -9,8 +9,13 @@ import { Attendance, AttendanceDocument } from '../attendance/schemas/attendance
 import { Grade, GradeDocument } from '../grades/schemas/grade.schema';
 import { NOT_ARCHIVED } from '../common/archive/archive';
 import { UserRole } from '../common/enums/role.enum';
+import { Subject } from '../common/enums/subject.enum';
+import { subjectName } from '../common/subject-codes';
 import { Session, SessionDocument } from '../sessions/schemas/session.schema';
 import { SessionStatus } from '../sessions/dto/create-session.dto';
+
+/** Số dòng tối đa của biểu đồ học sinh theo môn, tính cả dòng "Khác". */
+const MAX_SUBJECT_ROWS = 5;
 
 export interface OverviewStats {
   students: {
@@ -323,22 +328,15 @@ export class AdminStatsService {
       { $sort: { value: -1 } },
     ]);
 
-    // Map to friendly names or use original
-    const subjectMap: Record<string, string> = {
-      math: 'Toán',
-      english: 'Anh Văn',
-      physics: 'Vật Lý',
-      chemistry: 'Hóa Học',
-      literature: 'Văn Học',
-      biology: 'Sinh Học',
-      history: 'Lịch Sử',
-      geography: 'Địa Lý',
-    };
-
-    const results = classes.map((c) => ({
-      name: subjectMap[c._id] || c._id || 'Khác',
-      value: c.value,
-    }));
+    // Dữ liệu cũ còn lưu mã ("math"): gộp chung với tên môn để không đếm thành hai môn.
+    const byName = new Map<string, number>();
+    for (const c of classes) {
+      const name = c._id ? subjectName(c._id) : Subject.Other;
+      byName.set(name, (byName.get(name) ?? 0) + c.value);
+    }
+    const results = [...byName]
+      .map(([name, value]) => ({ name, value }))
+      .sort((x, y) => y.value - x.value);
 
     // If no data, return default
     if (results.length === 0) {
@@ -349,11 +347,16 @@ export class AdminStatsService {
       ];
     }
 
-    // Limit to top 4, group rest as "Khác"
-    if (results.length > 4) {
-      const top3 = results.slice(0, 3);
-      const others = results.slice(3).reduce((sum, r) => sum + r.value, 0);
-      return [...top3, { name: 'Khác', value: others }];
+    // Đủ chỗ thì hiện hết tên môn. Quá thì giữ các môn đông nhất, còn lại gộp vào "Khác"
+    // (kể cả lớp chưa có môn hoặc chọn sẵn môn "Khác", để không có hai dòng "Khác").
+    if (results.length > MAX_SUBJECT_ROWS) {
+      const top = results
+        .filter((r) => r.name !== Subject.Other)
+        .slice(0, MAX_SUBJECT_ROWS - 1);
+      const others = results
+        .filter((r) => !top.includes(r))
+        .reduce((sum, r) => sum + r.value, 0);
+      return [...top, { name: Subject.Other, value: others }];
     }
 
     return results;
