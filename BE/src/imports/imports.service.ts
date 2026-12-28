@@ -14,7 +14,12 @@ import {
   ImportResponse,
 } from './dto/import-users.dto';
 import { UNREADABLE, readImportCell } from './import-cell';
-import { readBirthDate, readPhone, readSubjects } from './import-fields';
+import {
+  branchMismatch,
+  readBirthDate,
+  readPhone,
+  readSubjects,
+} from './import-fields';
 import { readScholarshipPercent } from './import-percent';
 
 const FIX_CELL =
@@ -181,6 +186,14 @@ export class ImportsService {
       throw new BadRequestException('File không có dữ liệu');
     }
 
+    // Lấy tên cơ sở trước khi tạo tài khoản nào: cơ sở không tồn tại thì từ chối cả file.
+    const hasBranchColumn = rawData.some(
+      ({ data }) => this.mapColumns(data).branch,
+    );
+    const selectedBranch = hasBranchColumn
+      ? (await this.branchesService.findOne(dto.branchId)).name
+      : '';
+
     const results: ImportResult[] = [];
     let successful = 0;
     let failed = 0;
@@ -240,6 +253,11 @@ export class ImportsService {
           } else {
             gender = 'other';
           }
+        }
+
+        const wrongBranch = branchMismatch(row.branch, selectedBranch);
+        if (wrongBranch) {
+          throw new BadRequestException(`Dòng ${rowIndex}: ${wrongBranch}`);
         }
 
         const birthDate = readBirthDate(row.dateOfBirth);

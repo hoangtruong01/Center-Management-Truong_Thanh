@@ -11,6 +11,7 @@ import request from 'supertest';
 import * as bcrypt from 'bcrypt';
 import * as ExcelJS from 'exceljs';
 import { AppModule } from '../src/app.module';
+import { Branch } from '../src/branches/schemas/branch.schema';
 import { User, UserDocument } from '../src/users/schemas/user.schema';
 import { UserRole } from '../src/common/enums/role.enum';
 import { UserStatus } from '../src/common/enums/user-status.enum';
@@ -24,14 +25,21 @@ describe('POST /imports/users: cách đọc ô Excel (e2e)', () => {
   let mongo: MongoMemoryServer;
   let users: Model<UserDocument>;
   let adminToken: string;
+  // Tên lưu dạng dấu rời (NFD), giống tên gõ trên máy Mac.
+  const BRANCH = 'Cơ sở Quận 1';
   const branchId = new Types.ObjectId().toString();
 
-  const send = async (role: UserRole, wb: ExcelJS.Workbook, status = 201) =>
+  const send = async (
+    role: UserRole,
+    wb: ExcelJS.Workbook,
+    status = 201,
+    branch = branchId,
+  ) =>
     request(app.getHttpServer())
       .post('/imports/users')
       .set('Authorization', `Bearer ${adminToken}`)
       .field('role', role)
-      .field('branchId', branchId)
+      .field('branchId', branch)
       .attach('file', Buffer.from(await wb.xlsx.writeBuffer()), {
         filename: 'ds.xlsx',
         contentType: XLSX_MIME,
@@ -106,6 +114,13 @@ describe('POST /imports/users: cách đọc ô Excel (e2e)', () => {
     );
     await app.init();
     users = app.get(getModelToken(User.name));
+    await app
+      .get<Model<Branch>>(getModelToken(Branch.name))
+      .create({
+        _id: branchId,
+        name: BRANCH.normalize('NFD'),
+        address: 'Số 1',
+      });
 
     await users.create({
       name: 'Admin',
@@ -346,6 +361,62 @@ describe('POST /imports/users: cách đọc ô Excel (e2e)', () => {
     }
   });
 
+  it.each([UserRole.Student, UserRole.Teacher, UserRole.Parent])(
+    '%s: cột Cơ sở khác cơ sở đang chọn => lỗi dòng nêu cả hai tên; trùng tên hoặc để trống thì nhập',
+    async (role) => {
+      const cells = [
+        BRANCH.normalize('NFC'),
+        BRANCH.normalize('NFD'),
+        '  CƠ  SỞ quận 1 ',
+        rich('Cơ sở ', 'Quận 1'),
+        null,
+        '   ',
+        'Cơ sở Quận 2',
+        'Cơ sở Quận 10',
+      ];
+      const res = await importFile(
+        role,
+        ['Họ tên', 'Email', 'Cơ sở'],
+        cells.map((cell, i) => [
+          'A',
+          `cs${i}-${role}@imports-cells.test`,
+          cell,
+        ]),
+      );
+      expect(res).toMatchObject({ successful: 6, failed: 2 });
+      ['Cơ sở Quận 2', 'Cơ sở Quận 10'].forEach((name, i) => {
+        const { row, error } = res.results[6 + i];
+        expect(row).toBe(8 + i);
+        expect(error.normalize('NFC')).toBe(
+          `Dòng ${8 + i}: Cơ sở trong file là "${name}" nhưng đang chọn nhập vào "${BRANCH}". Chọn lại cơ sở hoặc sửa cột Cơ sở.`.normalize(
+            'NFC',
+          ),
+        );
+      });
+      const saved = await users
+        .find({ email: new RegExp(`^cs\\d-${role}@`) })
+        .lean();
+      expect(saved).toHaveLength(6);
+      for (const u of saved) expect(String(u.branchId)).toBe(branchId);
+    },
+  );
+
+  it('cơ sở đang chọn không tồn tại mà file có cột Cơ sở => 404, không tạo tài khoản', async () => {
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet('DS').addRows([
+      ['Họ tên', 'Email', 'Cơ sở'],
+      ['A', 'khongco@imports-cells.test', BRANCH],
+    ]);
+    const res = await send(
+      UserRole.Student,
+      wb,
+      404,
+      new Types.ObjectId().toString(),
+    );
+    expect(res.body.message).toBe('Không tìm thấy cơ sở');
+    expect(await byEmail('khongco@imports-cells.test')).toBeNull();
+  });
+
   describe('file mẫu tải từ API: mọi cột vào đúng trường', () => {
     /** Tên cột => ô điền vào và trường phải có. Thêm cột vào file mẫu thì phải thêm ở đây. */
     type Filled = Record<string, [ExcelJS.CellValue, Record<string, unknown>]>;
@@ -375,8 +446,8 @@ describe('POST /imports/users: cách đọc ô Excel (e2e)', () => {
           'Học bổng': ['Có', { hasScholarship: true }],
           'Loại học bổng': ['Con mồ côi', { scholarshipType: 'orphan' }],
           'Phần trăm (%)': ['70%', { scholarshipPercent: 70 }],
-          // Cơ sở lấy theo lựa chọn trên màn hình nhập, không theo cột trong file.
-          'Cơ sở': ['Cơ sở 1', {}],
+          // Chỉ để đối chiếu; cơ sở lưu lại được kiểm riêng bên dưới.
+          'Cơ sở': [BRANCH, {}],
         },
       ],
       [
@@ -423,12 +494,19 @@ describe('POST /imports/users: cách đọc ô Excel (e2e)', () => {
 
     it('dòng ví dụ trong file mẫu nhập được, không có dòng nào sai cách ghi', async () => {
       for (const [role, count] of [
+        [UserRole.Student, 3],
         [UserRole.Teacher, 2],
         [UserRole.Parent, 2],
       ] as const) {
         const wb = await template(role);
         const res = await send(role, wb);
-        expect(res.body).toMatchObject({ successful: count, failed: 0 });
+        // File mẫu học sinh có thêm dòng ghi chú, dòng đó không phải học sinh.
+        const people = res.body.results.filter(
+          (r: any) => !String(r.name).startsWith('[GHI CHÚ'),
+        );
+        expect(people.map((r: any) => r.error)).toEqual(
+          Array(count).fill(undefined),
+        );
       }
     });
   });

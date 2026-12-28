@@ -72,3 +72,19 @@ export function readSubjects(raw: unknown): string[] {
     .map((name) => SUBJECT_BY_LOWER_NAME.get(name.toLowerCase()) ?? name);
   return subjectNames(names);
 }
+
+const nameKey = (name: string): string =>
+  name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Tài khoản luôn vào cơ sở đang chọn trên màn hình. Cột "Cơ sở" trong file chỉ để đối chiếu:
+ * khác tên thì trả câu báo lỗi, để trống thì bỏ qua.
+ */
+export function branchMismatch(
+  raw: unknown,
+  selected: string,
+): string | undefined {
+  const inFile = String(raw ?? '').trim();
+  if (!inFile || nameKey(inFile) === nameKey(selected)) return undefined;
+  return `Cơ sở trong file là "${inFile}" nhưng đang chọn nhập vào "${selected}". Chọn lại cơ sở hoặc sửa cột Cơ sở.`;
+}
