@@ -7,6 +7,7 @@ import { useAuthStore } from "@/lib/stores";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { OfflineLayout } from "@/components/OfflineBanner";
 import { AppConfigGate } from "@/components/app-config/AppConfigGate";
+import { DoneLayer } from "@/components/ui/DoneLayer";
 import { colors } from "@/lib/theme/colors";
 
 // Friendly screen with "Thử lại" when any route crashes while rendering.
@@ -25,6 +26,7 @@ export default function RootLayout() {
         <AppConfigGate>
         {/* Offline banner in the layout flow (not floating): pushes screens
             down instead of covering their header / back button. */}
+        <DoneLayer>
         <OfflineLayout>
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="index" options={{ headerShown: false }} />
@@ -68,6 +70,7 @@ export default function RootLayout() {
           />
         </Stack>
         </OfflineLayout>
+        </DoneLayer>
         </AppConfigGate>
         <StatusBar style="auto" />
       </SafeAreaProvider>

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
   RefreshControl,
   StyleSheet,
   Text,
@@ -10,7 +9,10 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { closeGap, LeavingRow, useLeaving } from "@/components/ui";
+import { showDone } from "@/lib/stores/done-store";
 import { Ionicons } from "@expo/vector-icons";
 import {
   useClassesStore,
@@ -45,8 +47,11 @@ export default function AdminClassTransferScreen() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("pending");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  const loadRequests = useCallback(async () => {
-    setLoading(true);
+  const { leave, show, isLeaving } = useLeaving<ClassTransferRequest>();
+
+  /** `quiet`: the list stays on screen meanwhile. */
+  const loadRequests = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     setError(null);
     try {
       const data = await fetchClassTransferRequests();
@@ -75,7 +80,7 @@ export default function AdminClassTransferScreen() {
   const filteredRequests = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
-    return requests.filter((item) => {
+    return show(requests).filter((item) => {
       if (statusFilter !== "all" && item.status !== statusFilter) {
         return false;
       }
@@ -92,7 +97,7 @@ export default function AdminClassTransferScreen() {
         studentName.includes(q) || fromClass.includes(q) || toClass.includes(q)
       );
     });
-  }, [requests, searchQuery, statusFilter]);
+  }, [requests, searchQuery, show, statusFilter]);
 
   const sortedRequests = useMemo(() => {
     return [...filteredRequests].sort((a, b) => {
@@ -111,8 +116,8 @@ export default function AdminClassTransferScreen() {
 
   const pendingIds = useMemo(
     () =>
-      sortedRequests.filter((r) => r.status === "pending").map((r) => r._id),
-    [sortedRequests],
+      sortedRequests.filter((r) => r.status === "pending" && !isLeaving(r._id)).map((r) => r._id),
+    [isLeaving, sortedRequests],
   );
 
   const allPendingSelected =
@@ -133,6 +138,18 @@ export default function AdminClassTransferScreen() {
     );
   };
 
+  /** These went through: they slide out of "Chờ duyệt", elsewhere only their status changes. */
+  const settle = async (ids: string[], status: "approved" | "rejected") => {
+    if (ids.length > 0) {
+      const what = ids.length > 1 ? `${ids.length} yêu cầu` : "yêu cầu";
+      showDone(`${status === "approved" ? "Đã duyệt" : "Đã từ chối"} ${what} chuyển lớp`);
+      if (statusFilter === "pending") leave(requests.filter((r) => ids.includes(r._id)));
+      setRequests((all) => all.map((r) => (ids.includes(r._id) ? { ...r, status } : r)));
+      setSelectedIds((all) => all.filter((id) => !ids.includes(id)));
+    }
+    await loadRequests(true);
+  };
+
   const handleApprove = async (requestId: string) => {
     Alert.alert("Duyệt yêu cầu", "Xác nhận duyệt yêu cầu chuyển lớp này?", [
       { text: "Hủy", style: "cancel" },
@@ -142,7 +159,7 @@ export default function AdminClassTransferScreen() {
         onPress: async () => {
           try {
             await approveClassTransferRequest(requestId);
-            await loadRequests();
+            await settle([requestId], "approved");
           } catch (err: any) {
             Alert.alert("Lỗi", err?.message || "Duyệt yêu cầu thất bại");
           }
@@ -160,7 +177,7 @@ export default function AdminClassTransferScreen() {
         onPress: async () => {
           try {
             await rejectClassTransferRequest(requestId);
-            await loadRequests();
+            await settle([requestId], "rejected");
           } catch (err: any) {
             Alert.alert("Lỗi", err?.message || "Từ chối yêu cầu thất bại");
           }
@@ -173,8 +190,11 @@ export default function AdminClassTransferScreen() {
     const nameOf = (id: string) => requests.find((r) => r._id === id)?.metadata?.studentName;
     const text = bulkFailureText(result, nameOf, verb);
     if (text) Alert.alert(`Có yêu cầu chưa ${verb} được`, text);
-    await loadRequests();
-    setSelectedIds(failedIds(result));
+    const failed = failedIds(result);
+    // A refusal without its id: only the server knows which ones went through.
+    const passed = failed.length === result.failed ? selectedIds.filter((id) => !failed.includes(id)) : [];
+    await settle(passed, verb === "duyệt" ? "approved" : "rejected");
+    setSelectedIds(failed);
   };
 
   const handleBulkApprove = async () => {
@@ -388,15 +408,22 @@ export default function AdminClassTransferScreen() {
           <Text style={styles.loadingText}>Đang tải yêu cầu...</Text>
         </View>
       ) : (
-        <FlatList
+        <Animated.FlatList
+          itemLayoutAnimation={closeGap}
           data={sortedRequests}
           keyExtractor={(item) => item._id}
-          renderItem={renderItem}
+          renderItem={(row) => (
+            <LeavingRow out={isLeaving(row.item._id)}>{renderItem(row)}</LeavingRow>
+          )}
           contentContainerStyle={styles.listContent}
           ListEmptyComponent={
-            <Text style={styles.emptyText}>
-              Không có yêu cầu phù hợp với bộ lọc hiện tại.
-            </Text>
+            error ? null : (
+              <Text style={styles.emptyText}>
+                {statusFilter === "pending" && !searchQuery.trim()
+                  ? "Đã xử lý hết yêu cầu chuyển lớp."
+                  : "Không có yêu cầu phù hợp với bộ lọc hiện tại."}
+              </Text>
+            )
           }
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />

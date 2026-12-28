@@ -21,6 +21,7 @@ import { friendlyError } from "@/lib/errors";
 import { formatDateVN } from "@/lib/format/date";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore, useClassesStore, Class } from "@/lib/stores";
+import { showDone } from "@/lib/stores/done-store";
 import { colors, tones, type Tone } from "@/lib/theme/colors";
 
 import {
@@ -510,7 +511,7 @@ export default function TeacherGradingScreen() {
       await gradingService.createGradingSheet(data);
       setShowCreateModal(false);
       fetchSheets();
-      Alert.alert("Thành công", "Đã tạo bảng điểm mới");
+      showDone("Đã tạo bảng điểm mới");
     } catch (error: any) {
       Alert.alert("Lỗi", friendlyError(error, "Không thể tạo bảng điểm"));
     } finally {
@@ -544,7 +545,7 @@ export default function TeacherGradingScreen() {
       setShowGradeModal(false);
       setSelectedSheet(null);
       fetchSheets();
-      Alert.alert("Thành công", "Đã lưu điểm");
+      showDone("Đã lưu điểm");
     } catch (error: any) {
       Alert.alert("Lỗi", friendlyError(error, "Không thể lưu điểm"));
     } finally {

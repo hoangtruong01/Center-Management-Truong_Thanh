@@ -9,3 +9,7 @@ export const SLIDE = { duration: 380, easing };
 export const PRESS = { duration: 150, easing };
 /** The day opens on the home screen, once per launch. */
 export const OPENING = { duration: 1300, easing };
+/** Something is finished: drawn once, never in the way of a touch. */
+export const FINISH = { duration: 900, easing };
+/** A row that has been dealt with leaves its list. */
+export const LEAVE = { duration: 280, easing };

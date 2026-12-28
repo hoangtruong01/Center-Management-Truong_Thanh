@@ -67,7 +67,7 @@ test("summary covers the whole list", () => {
 test("screens wired: no status param sent, percent via helper", () => {
   const pay = read("app/(tabs)/admin/payments.tsx");
   assert.ok(!/params\.status/.test(pay));
-  assert.ok(pay.includes("filterPaymentsByTab(allPayments, selectedStatus)"));
+  assert.ok(pay.includes("filterPaymentsByTab(show(allPayments), selectedStatus)"));
   const fin = read("app/(tabs)/admin/finance.tsx");
   assert.ok(!/\{item\.paidRate\}%/.test(fin));
   assert.ok(fin.includes("paidRateText(item.paidRate)"));

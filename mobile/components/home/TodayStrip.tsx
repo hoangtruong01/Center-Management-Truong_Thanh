@@ -233,11 +233,11 @@ function Lesson({ item, now, left, right, turn, opened, onPress }: LessonProps) 
           />
         )}
         <Text style={[styles.lessonName, { color: ink }]} numberOfLines={1}>
-          {phase === "past" && <Ionicons name="checkmark" size={12} color={colors.green} />}
           {item.name}
         </Text>
         <Text style={[styles.lessonTime, { color: ink }]} numberOfLines={1}>
           {hhmm(item.from)}
+          {phase === "past" && <Ionicons name="checkmark" size={12} color={colors.green} />}
         </Text>
         {!!item.tag && (
           <Text style={[styles.lessonTag, { color: ink }]} numberOfLines={1}>

@@ -12,7 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useChildrenStore } from "@/lib/stores/children-store";
@@ -23,6 +23,7 @@ import {
   Assignment,
   fetchAssignment,
   fetchOwnSubmission,
+  fetchStudentAssignments,
   formatDue,
   formatScore,
   formatShort,
@@ -36,6 +37,9 @@ import {
   typeLabel,
   UPLOAD_ENABLED,
 } from "@/lib/assignments/api";
+import { handedInText } from "@/lib/done-text";
+import { openHomework } from "@/lib/home/cards";
+import { addAction, celebrate } from "@/lib/stores/done-store";
 import { SUBMISSION_FILE_MAX_MB } from "@/lib/assignments/files";
 import { useSubmissionAttachments } from "@/lib/assignments/use-attachments";
 import { AttachmentPicker, AttachmentRow } from "@/components/assignments/files";
@@ -70,6 +74,8 @@ export default function AssignmentDetailScreen() {
 
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  /** A second press before the button turns gray. */
+  const sending = useRef(false);
   const draftLoaded = useRef(false);
   // Names of the files just submitted (the server does not send them back yet)
   const [fileNames, setFileNames] = useState<Record<string, string>>({});
@@ -132,7 +138,8 @@ export default function AssignmentDetailScreen() {
   }, [submission, attachmentItems.length, clearAttachments]);
 
   const doSubmit = async () => {
-    if (!assignment || !user?._id) return;
+    if (!assignment || !user?._id || sending.current) return;
+    sending.current = true;
     setSubmitting(true);
     try {
       const created = await submitAssignment({
@@ -149,12 +156,18 @@ export default function AssignmentDetailScreen() {
       AsyncStorage.removeItem(draftKey(user._id, assignment._id)).catch(() => {});
       attachments.clear();
       setContent("");
-      Alert.alert(
-        "Đã nộp bài",
-        created.status === "late"
-          ? "Bài của em đã được ghi nhận là nộp muộn."
-          : "Bài của em đã được gửi cho giáo viên.",
-      );
+      const shown = celebrate({ ...handedInText(assignment, created), actions: [{ label: "Xem lại bài" }] });
+      // Only an offer: nothing is said when it cannot be loaded
+      fetchStudentAssignments(user._id)
+        .then(({ items }) => {
+          const next = openHomework(items).find((i) => i.assignment._id !== assignment._id)?.assignment._id;
+          if (next)
+            addAction(shown, {
+              label: "Bài tiếp theo",
+              onPress: () => router.replace({ pathname: "/assignments/[id]", params: { id: next } }),
+            });
+        })
+        .catch(() => {});
     } catch (e: any) {
       // Submitted already (e.g. from another phone): show that submission
       // Backend code once available; English text kept as a fallback.
@@ -171,6 +184,7 @@ export default function AssignmentDetailScreen() {
         `${friendlyError(e, "Vui lòng thử lại.")}\nBài làm vẫn được giữ trên máy.`,
       );
     } finally {
+      sending.current = false;
       setSubmitting(false);
     }
   };

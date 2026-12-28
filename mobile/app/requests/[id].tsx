@@ -30,9 +30,17 @@ import { formatPhone, telUrl } from "@/lib/attendance/alerts";
 import { goBack } from "@/lib/navigation/go-back";
 import { useNetworkStatus } from "@/lib/network-status";
 import { useAuthStore } from "@/lib/stores/auth-store";
+import { showDone } from "@/lib/stores/done-store";
 import { useRequestsStore } from "@/lib/stores/requests-store";
 
 const LIST = "/(tabs)/admin/requests";
+
+/** A temporary password has its own box: nothing more to say. */
+const DONE_TEXT = {
+  resolve: "Đã đánh dấu đã xử lý",
+  reject: "Đã từ chối yêu cầu",
+  approve: "Đã duyệt yêu cầu",
+};
 
 /** One request (approved draft UXM-10). Outside the tabs: admins only. */
 export default function RequestScreen() {
@@ -79,6 +87,7 @@ function RequestDetail({ item }: { item: RequestItem }) {
       } else if (action === "resolve") done(await resolveRequest(item, text));
       else if (action === "reject") done(await rejectRegister(item, text));
       else done(await approveRegister(item));
+      if (action !== "reset") showDone(DONE_TEXT[action]);
       setSheet(null);
     } catch (e) {
       if (handleTaken(e)) {

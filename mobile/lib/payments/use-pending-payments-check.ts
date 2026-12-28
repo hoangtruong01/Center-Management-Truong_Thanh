@@ -1,18 +1,25 @@
 import { useEffect } from "react";
 import { Alert, AppState } from "react-native";
 import * as Linking from "expo-linking";
+import { router } from "expo-router";
+import { feeReceived } from "@/lib/done-text";
+import { celebrate } from "@/lib/stores/done-store";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePendingPaymentsStore } from "./pending-payments";
 import { refreshFeesForCurrentUser } from "./refresh-fees";
 
-/** Popup for a final result found outside the payment-result screen. */
+/** Tells a final result found outside the payment-result screen. */
 export function announcePaymentResult(
   label: string | undefined,
   kind: "success" | "cancelled",
+  amount?: number,
 ) {
   const what = label ? `"${label}"` : "khoản phí";
   if (kind === "success") {
-    Alert.alert("Thanh toán thành công", `Giao dịch cho ${what} đã được xác nhận.`);
+    celebrate({
+      ...feeReceived(label, amount),
+      actions: [{ label: "Xem khoản thu", onPress: () => router.push("/(tabs)/payments") }, { label: "Đóng" }],
+    });
   } else {
     Alert.alert(
       "Giao dịch không thành công",
@@ -52,9 +59,8 @@ export function usePendingPaymentsCheck() {
         refreshFeesForCurrentUser();
       }
       toAnnounce.forEach(({ payment, result }) => {
-        if (result.kind === "success" || result.kind === "cancelled") {
-          announcePaymentResult(payment.label, result.kind);
-        }
+        if (result.kind === "success") announcePaymentResult(payment.label, "success", result.amount);
+        else if (result.kind === "cancelled") announcePaymentResult(payment.label, "cancelled");
       });
     };
 

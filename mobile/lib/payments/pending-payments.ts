@@ -24,7 +24,7 @@ export interface PendingPayment {
 }
 
 export type PaymentCheck =
-  | { kind: "success" }
+  | { kind: "success"; amount?: number }
   | { kind: "cancelled" } // cancelled or failed
   | { kind: "pending" }
   | { kind: "not_found" } // not ours / removed: stop tracking
@@ -38,7 +38,7 @@ export async function fetchPaymentStatus(paymentId: string): Promise<PaymentChec
   try {
     const res = await api.get(`/payments/${paymentId}`);
     const status = String(res.data?.status || "").toLowerCase();
-    if (status === "success") return { kind: "success" };
+    if (status === "success") return { kind: "success", amount: Number(res.data?.amount) || undefined };
     if (status === "cancelled" || status === "failed") return { kind: "cancelled" };
     return { kind: "pending" };
   } catch (error: any) {

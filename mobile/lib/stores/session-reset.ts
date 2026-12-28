@@ -4,6 +4,7 @@ import { useAttendanceStore } from "./attendance-store";
 import { useChatStore } from "./chat-store";
 import { useChildrenStore } from "./children-store";
 import { useClassesStore } from "./classes-store";
+import { useDoneStore } from "./done-store";
 import { useFeedbackStore } from "./feedback-store";
 import { useFinanceStore } from "./finance-store";
 import { useIncidentsStore } from "./incidents-store";
@@ -54,6 +55,7 @@ export function resetSessionStores() {
     useAttendanceStore,
     useChildrenStore,
     useClassesStore,
+    useDoneStore,
     useFeedbackStore,
     useFinanceStore,
     useIncidentsStore,

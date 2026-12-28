@@ -1,6 +1,6 @@
 /** Money of the centre on the admin home: by month, and the totals of one branch. */
 import { useEffect, useState } from "react";
-import { Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import ExpenseDateField from "@/components/finance/ExpenseDateField";
@@ -14,6 +14,7 @@ import { checkExpenseDate } from "@/lib/finance/expense";
 import { compactMoney } from "@/lib/format/numbers";
 import { moneyByMonth } from "@/lib/home/admin";
 import { useBranchesStore, useFinanceStore } from "@/lib/stores";
+import { showDone } from "@/lib/stores/done-store";
 import { colors, type Tone } from "@/lib/theme/colors";
 import { HomeCard, HomeRow, RowButton } from "./HomeCard";
 
@@ -152,7 +153,7 @@ function AddExpense({ branchId, branchName, onClose, onAdded }: AddExpenseProps)
       return setError(friendlyError(e, "Không thể thêm chi phí. Vui lòng thử lại."));
     }
     onClose();
-    Alert.alert("Thành công", "Đã thêm chi phí thành công");
+    showDone("Đã thêm khoản chi");
     await onAdded();
   };
 
@@ -174,7 +175,7 @@ function AddExpense({ branchId, branchName, onClose, onAdded }: AddExpenseProps)
           )}
           <View style={styles.actions}>
             <Button title="Hủy" variant="outline" onPress={onClose} disabled={saving} style={styles.act} />
-            <Button title="Thêm chi phí" onPress={save} loading={saving} style={styles.act} />
+            <Button title="Lưu" onPress={save} loading={saving} style={styles.act} />
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

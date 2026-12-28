@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -9,11 +8,13 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
+import Animated from "react-native-reanimated";
 import { COLORS, LoadingState, MessageState } from "@/components/assignments/ui";
 import { TypePill } from "@/components/approvals/TypePill";
-import { Input } from "@/components/ui";
-import { NO_FILTER, useRequestsStore } from "@/lib/stores/requests-store";
+import { closeGap, Input, LeavingRow } from "@/components/ui";
+import { NO_FILTER, useRequestsStore, withLeaving } from "@/lib/stores/requests-store";
+import { LEAVE } from "@/lib/theme/motion";
 import {
   MSG_LOAD,
   nameOf,
@@ -27,8 +28,23 @@ import {
 /** "Yêu cầu cần xử lý" (approved draft UXM-10): contact, forgotten password, registration. */
 export default function RequestsScreen() {
   const s = useRequestsStore();
-  const { filter, counts, items, error, load } = s;
+  const { filter, counts, error, load, leaving, gone } = s;
+  const items = withLeaving(s);
   const [q, setQ] = useState("");
+  const [out, setOut] = useState(false);
+
+  // Only once the list is on screen again: the request is handled on the page above it.
+  useFocusEffect(
+    useCallback(() => {
+      if (!leaving) return;
+      setOut(true);
+      const timer = setTimeout(gone, LEAVE.duration);
+      return () => {
+        clearTimeout(timer);
+        setOut(false);
+      };
+    }, [leaving, gone]),
+  );
 
   useEffect(() => {
     void load(NO_FILTER);
@@ -113,7 +129,8 @@ export default function RequestsScreen() {
   );
 
   return (
-    <FlatList
+    <Animated.FlatList
+      itemLayoutAnimation={closeGap}
       style={styles.screen}
       // Stretched only for the empty state: a list as tall as the screen whatever
       // it holds never asks for its next page.
@@ -167,21 +184,23 @@ export default function RequestsScreen() {
         ) : null
       }
       renderItem={({ item }) => (
-        <TouchableOpacity
-          style={styles.card}
-          onPress={() => open(item)}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-        >
-          <View style={styles.cardTop}>
-            <Text style={styles.name}>{nameOf(item)}</Text>
-            <TypePill request={item} />
-          </View>
-          <Text style={styles.summary} numberOfLines={2}>
-            {summaryOf(item)}
-          </Text>
-          <Text style={styles.time}>{timeText(item.createdAt)}</Text>
-        </TouchableOpacity>
+        <LeavingRow out={out && item._id === leaving?.item._id}>
+          <TouchableOpacity
+            style={styles.card}
+            onPress={() => open(item)}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+          >
+            <View style={styles.cardTop}>
+              <Text style={styles.name}>{nameOf(item)}</Text>
+              <TypePill request={item} />
+            </View>
+            <Text style={styles.summary} numberOfLines={2}>
+              {summaryOf(item)}
+            </Text>
+            <Text style={styles.time}>{timeText(item.createdAt)}</Text>
+          </TouchableOpacity>
+        </LeavingRow>
       )}
       // After a failed page only "Thử lại" asks again.
       onEndReached={() => !error && s.loadMore()}

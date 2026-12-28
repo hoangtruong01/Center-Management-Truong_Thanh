@@ -28,6 +28,8 @@ interface RequestsState {
   /** Amber line above the list, e.g. someone else was first. */
   notice: string | null;
   current: RequestItem | null;
+  /** Just handled: the list shows it sliding out when the admin comes back to it. */
+  leaving: { item: RequestItem; at: number } | null;
 
   loadCounts: () => Promise<void>;
   /** Loads from the top; a new filter clears what is shown. */
@@ -36,11 +38,17 @@ interface RequestsState {
   open: (item: RequestItem) => void;
   /** The request was handled here: shown as closed, taken off the waiting list. */
   done: (item: RequestItem) => void;
+  /** The handled request has left the screen. */
+  gone: () => void;
   /** Handled elsewhere meanwhile: reloads and says so. True when it was that. */
   handleTaken: (error: unknown) => boolean;
 }
 
 export const NO_FILTER: RequestFilter = { closed: false, type: null, q: "" };
+/** The waiting requests with the one just handled still at its place. */
+export const withLeaving = ({ items, leaving }: Pick<RequestsState, "items" | "leaving">): RequestItem[] =>
+  leaving ? [...items.slice(0, leaving.at), leaving.item, ...items.slice(leaving.at)] : items;
+
 /** Only the latest list request may change the list. */
 let latest = 0;
 
@@ -55,6 +63,7 @@ export const useRequestsStore = create<RequestsState>((set, get) => ({
   error: null,
   notice: null,
   current: null,
+  leaving: null,
 
   loadCounts: async () => {
     try {
@@ -74,6 +83,7 @@ export const useRequestsStore = create<RequestsState>((set, get) => ({
       isLoadingMore: false,
       error: null,
       notice: null,
+      leaving: null,
       ...(change ? { items: [], hasMore: false } : {}),
     });
     try {
@@ -101,14 +111,18 @@ export const useRequestsStore = create<RequestsState>((set, get) => ({
   open: (item) => set({ current: item, notice: null }),
 
   done: (item) => {
+    const at = get().items.findIndex((r) => r._id === item._id);
     set((s) => ({
       current: item,
+      leaving: at < 0 ? null : { item: s.items[at], at },
       items: s.items.filter((r) => r._id !== item._id),
       // The rest moved up by one: read the last page again next time.
       page: Math.max(0, s.page - 1),
     }));
     void get().loadCounts();
   },
+
+  gone: () => set({ leaving: null }),
 
   handleTaken: (error) => {
     if (!isTaken(error)) return false;
