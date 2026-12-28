@@ -16,6 +16,9 @@ import {
   fullDaysOfWeek,
   type TimetableItem,
 } from "@/lib/schedule/constants";
+import { LessonLeave } from "@/components/leave/LessonLeave";
+import { lessonBadge } from "@/lib/leave/text";
+import { useWeekLeaves } from "@/lib/leave/use-week-leaves";
 import SavedCopyNote from "@/components/SavedCopyNote";
 import { subjectLine } from "@/lib/schedule/week-marks";
 import { getSubjectStyle } from "@/lib/constants/subjects";
@@ -31,6 +34,8 @@ export type StudentTimetableItem = TimetableItem & { attendanceStatus?: string }
 
 interface Props {
   isParent: boolean;
+  /** The learner shown: the signed-in student, or the parent's selected child. */
+  studentId?: string;
   weekStart: Date;
   weekDates: Date[];
   selectedDate: Date;
@@ -48,6 +53,7 @@ interface Props {
 
 export default function StudentScheduleView({
   isParent,
+  studentId,
   weekStart,
   weekDates,
   selectedDate,
@@ -62,6 +68,7 @@ export default function StudentScheduleView({
   refreshing,
   onRefresh,
 }: Props) {
+  const leaves = useWeekLeaves(studentId, weekStart);
   return (
     <SafeAreaView style={styles.container} edges={["left", "right"]}>
       {/* Child Selector for Parent */}
@@ -161,7 +168,13 @@ export default function StudentScheduleView({
         style={styles.scheduleList}
         contentContainerStyle={styles.scheduleContent}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              onRefresh();
+              void leaves.reload();
+            }}
+          />
         }
         showsVerticalScrollIndicator={false}
       >
@@ -235,7 +248,11 @@ export default function StudentScheduleView({
                   };
               }
             };
-            const attendanceConfig = getAttendanceConfig(item.attendanceStatus);
+            const lesson = leaves.lessonAt(item.classId, selectedDate, item.startTime);
+            const leaveBadge = lessonBadge(lesson?.leave, item.attendanceStatus);
+            const attendanceConfig = leaveBadge
+              ? { ...leaveBadge, tone: tones[leaveBadge.tone], strip: leaveBadge.tone === "amber" ? getSubjectStyle(item.subject).color : undefined }
+              : getAttendanceConfig(item.attendanceStatus);
 
             return (
               <View
@@ -259,7 +276,7 @@ export default function StudentScheduleView({
                   <View style={styles.scheduleHeader}>
                     <Text
                       style={styles.className}
-                      numberOfLines={1}
+                      numberOfLines={leaveBadge ? 2 : 1}
                       ellipsizeMode="tail"
                     >
                       {item.className}
@@ -327,6 +344,7 @@ export default function StudentScheduleView({
                       </View>
                     )}
                   </View>
+                  <LessonLeave lesson={lesson} studentId={studentId} />
                 </View>
               </View>
             );
