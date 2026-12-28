@@ -48,6 +48,13 @@ import {
   toIdString,
 } from '../common/authz';
 import { UserRole } from '../common/enums/role.enum';
+import {
+  type ChargeDiscount,
+  ScholarshipDiscountService,
+} from '../scholarships/scholarship-discount.service';
+import { PERIOD_PATTERN } from '../scholarships/scholarship-rules';
+import { ScholarshipSettingsService } from '../scholarships/scholarship-settings.service';
+import type { ScholarshipSettings } from '../scholarships/schemas/scholarship-settings.schema';
 
 /** Khoản HS còn nợ: huỷ được, và là trạng thái duy nhất được chuyển sang PAID. */
 const CANCELLABLE_STUDENT_STATUSES = [
@@ -137,6 +144,69 @@ function assertRequestId(id: string): void {
   if (!isObjectIdString(id)) notFound();
 }
 
+/**
+ * Kỳ để tính học bổng: periodKey nếu là một tháng; kỳ tự đặt ("HK1-2027") thì lấy tháng của hạn
+ * nộp, không có hạn nộp thì tháng tạo.
+ */
+function scholarshipPeriodOf(request: {
+  periodKey?: string;
+  dueDate?: Date;
+  createdAt?: Date;
+}): string {
+  if (request.periodKey && PERIOD_PATTERN.test(request.periodKey)) {
+    return request.periodKey;
+  }
+  return vnMonthKey(request.dueDate ?? request.createdAt ?? new Date());
+}
+
+/** Phần học bổng và số phải trả của một khoản học sinh. */
+function pricingOf(baseAmount: number, discount: ChargeDiscount | null) {
+  const discountAmount = discount?.discountAmount ?? 0;
+  const finalAmount = Math.max(baseAmount - discountAmount, 0);
+  return {
+    scholarshipId: discount?.scholarshipId,
+    scholarshipMode: discount?.mode,
+    scholarshipPercent: discount?.mode === 'percent' ? discount.value : 0,
+    scholarshipType: discount?.legacyCode,
+    scholarshipTypeName: discount?.typeName,
+    discountAmount,
+    finalAmount,
+    status:
+      finalAmount === 0
+        ? StudentPaymentRequestStatus.PAID
+        : StudentPaymentRequestStatus.PENDING,
+    paidAt: finalAmount === 0 ? new Date() : undefined,
+  };
+}
+
+/** Khoản học sinh, phụ huynh nhận: không có loại học bổng (thông tin riêng của gia đình). */
+export type FamilyPaymentRequest = Omit<
+  StudentPaymentRequest,
+  'scholarshipId' | 'scholarshipType' | 'scholarshipTypeName'
+>;
+
+function toFamilyView(
+  request: StudentPaymentRequestDocument,
+): FamilyPaymentRequest {
+  const view = request.toObject<StudentPaymentRequest>();
+  delete view.scholarshipId;
+  delete view.scholarshipType;
+  delete view.scholarshipTypeName;
+  return view;
+}
+
+/** Một khoản học sinh vừa đổi số tiền phải trả. */
+export interface RepricedRequest {
+  id: string;
+  className: string;
+  title: string;
+  from: number;
+  to: number;
+  discountAmount: number;
+  /** Khoản của lớp đang chờ duyệt thì gia đình chưa thấy. */
+  visibleToFamily: boolean;
+}
+
 interface FinancialInputs {
   expectedCollectionRate: number;
   estimatedCost: number;
@@ -181,6 +251,8 @@ export class PaymentRequestsService {
     @InjectModel(User.name) private userModel: Model<UserDocument>,
     @InjectModel(ClassEntity.name) private classModel: Model<ClassDocument>,
     private readonly authz: AccessPolicyService,
+    private readonly discounts: ScholarshipDiscountService,
+    private readonly scholarshipSettings: ScholarshipSettingsService,
   ) {}
 
   // ==================== ADMIN METHODS ====================
@@ -257,7 +329,11 @@ export class PaymentRequestsService {
       throw duplicatePeriod(periodKey);
     }
 
-    const financialInputs = this.getFinancialInputs(dto);
+    const [discountOf, settings] = await Promise.all([
+      this.discounts.forStudents(students),
+      this.scholarshipSettings.get(),
+    ]);
+    const financialInputs = this.getFinancialInputs(dto, settings);
 
     // 5. Bản ghi lớp (chưa lưu; _id sinh sẵn để gắn vào khoản HS)
     const classRequest = new this.classRequestModel({
@@ -279,37 +355,24 @@ export class PaymentRequestsService {
     });
 
     // 5. Tạo StudentPaymentRequest cho từng học sinh
-    const studentRequests = students.map((student) => {
-      const scholarshipPercent =
-        student.hasScholarship && student.scholarshipPercent
-          ? student.scholarshipPercent
-          : 0;
-      const discountAmount = Math.floor((amount * scholarshipPercent) / 100);
-      const finalAmount = Math.max(amount - discountAmount, 0);
-
-      return {
-        classPaymentRequestId: classRequest._id,
-        classId: new Types.ObjectId(dto.classId),
-        studentId: student._id,
-        studentName: student.name,
-        studentCode: student.studentCode,
-        className: classEntity.name,
-        classSubject: classEntity.subject,
-        title: dto.title,
-        description: dto.description,
-        dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
-        baseAmount: amount,
-        scholarshipPercent,
-        scholarshipType: student.scholarshipType,
-        discountAmount,
-        finalAmount,
-        status:
-          finalAmount === 0
-            ? StudentPaymentRequestStatus.PAID
-            : StudentPaymentRequestStatus.PENDING,
-        paidAt: finalAmount === 0 ? new Date() : undefined,
-      };
-    });
+    const scholarshipPeriod = scholarshipPeriodOf(classRequest);
+    const studentRequests = students.map((student) => ({
+      classPaymentRequestId: classRequest._id,
+      classId: new Types.ObjectId(dto.classId),
+      studentId: student._id,
+      studentName: student.name,
+      studentCode: student.studentCode,
+      className: classEntity.name,
+      classSubject: classEntity.subject,
+      title: dto.title,
+      description: dto.description,
+      dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
+      baseAmount: amount,
+      ...pricingOf(
+        amount,
+        discountOf(String(student._id), scholarshipPeriod, amount),
+      ),
+    }));
 
     const initialSnapshot = this.buildFinancialSnapshot(
       amount,
@@ -334,6 +397,7 @@ export class PaymentRequestsService {
       financialInputs.capExceedPolicy === 'request_exception'
     ) {
       classRequest.status = ClassPaymentRequestStatus.PENDING_EXCEPTION;
+      classRequest.neverApproved = true;
     }
 
     // 6. Ghi: khoản HS trước, bản ghi lớp sau. Lỗi ở bước nào cũng dọn khoản HS.
@@ -375,8 +439,9 @@ export class PaymentRequestsService {
   private classRequestFilter(
     classId?: string,
     includeCancelled = false,
+    status?: ClassPaymentRequestStatus,
   ): FilterQuery<ClassPaymentRequestDocument> {
-    const statuses = [
+    const statuses = status ? [status] : [
       ClassPaymentRequestStatus.ACTIVE,
       ClassPaymentRequestStatus.PENDING_EXCEPTION,
       ...(includeCancelled ? [ClassPaymentRequestStatus.CANCELLED] : []),
@@ -391,13 +456,14 @@ export class PaymentRequestsService {
   private async classRequestSearch(
     { classId, branchId, q }: ClassPaymentSummaryDto,
     includeCancelled = false,
+    status?: ClassPaymentRequestStatus,
   ): Promise<FilterQuery<ClassPaymentRequestDocument>> {
     const classesInBranch = branchId
       ? await this.classModel.distinct('_id', inBranch(branchId)).exec()
       : undefined;
     return {
       $and: [
-        this.classRequestFilter(classId, includeCancelled),
+        this.classRequestFilter(classId, includeCancelled, status),
         searchIn(q, ['title', 'className', 'classSubject']),
         classesInBranch ? { classId: { $in: classesInBranch } } : {},
       ],
@@ -428,7 +494,11 @@ export class PaymentRequestsService {
   ): Promise<Page<ClassPaymentRequest>> {
     const page = await paginate(
       this.classRequestQuery(
-        await this.classRequestSearch(query, query.includeCancelled === 'true'),
+        await this.classRequestSearch(
+          query,
+          query.includeCancelled === 'true',
+          query.status,
+        ),
       ),
       query,
     );
@@ -568,21 +638,25 @@ export class PaymentRequestsService {
     if (!request) {
       throw new NotFoundException('Không tìm thấy yêu cầu');
     }
+    // Khoản chưa từng được duyệt thì huỷ cả khoản 0đ, như khi từ chối.
+    const includeFree =
+      !!request.neverApproved ||
+      request.status === ClassPaymentRequestStatus.PENDING_EXCEPTION;
     if (request.status === ClassPaymentRequestStatus.CANCELLED) {
-      const done = await this.cancelStudentRequests(classObjectId, {
-        cancelledBy:
-          request.cancelledBy ?? new Types.ObjectId(String(cancelledBy)),
-        cancelledAt: request.cancelledAt ?? new Date(),
-        cancelReason: request.cancelReason ?? reason,
-      });
+      const done = await this.cancelStudentRequests(
+        classObjectId,
+        {
+          cancelledBy:
+            request.cancelledBy ?? new Types.ObjectId(String(cancelledBy)),
+          cancelledAt: request.cancelledAt ?? new Date(),
+          cancelReason: request.cancelReason ?? reason,
+        },
+        includeFree,
+      );
       return { ...done, wasCancelled: true };
     }
-    const openFilter = {
-      classPaymentRequestId: classObjectId,
-      status: { $in: CANCELLABLE_STUDENT_STATUSES },
-    };
     const open = await this.studentRequestModel
-      .find(openFilter, { _id: 1 })
+      .find(this.cancellableFilter(classObjectId, includeFree), { _id: 1 })
       .lean();
     if (open.length === 0) {
       throw new ConflictException({
@@ -602,15 +676,40 @@ export class PaymentRequestsService {
     const flipped = await this.classRequestModel.findOneAndUpdate(
       { _id: classObjectId, status: { $ne: ClassPaymentRequestStatus.CANCELLED } },
       {
-        $set: { status: ClassPaymentRequestStatus.CANCELLED, ...audit },
+        $set: {
+          status: ClassPaymentRequestStatus.CANCELLED,
+          ...audit,
+          ...(includeFree ? { neverApproved: true } : {}),
+        },
         $unset: { activePeriodKey: 1 }, // FIN-03: được tạo lại cùng kỳ
       },
       { new: true },
     );
     if (!flipped) throw alreadyCancelled();
 
-    const done = await this.cancelStudentRequests(classObjectId, audit);
+    const done = await this.cancelStudentRequests(
+      classObjectId,
+      audit,
+      includeFree,
+    );
     return { ...done, wasCancelled: false };
+  }
+
+  /** Khoản HS huỷ được: còn nợ, và khoản 0đ (học bổng 100%, không có giao dịch) nếu `includeFree`. */
+  private cancellableFilter(
+    classPaymentRequestId: Types.ObjectId,
+    includeFree: boolean,
+  ): FilterQuery<StudentPaymentRequestDocument> {
+    const owing = { status: { $in: CANCELLABLE_STUDENT_STATUSES } };
+    const free = {
+      status: StudentPaymentRequestStatus.PAID,
+      finalAmount: 0,
+      paymentId: null,
+    };
+    return {
+      classPaymentRequestId,
+      ...(includeFree ? { $or: [owing, free] } : owing),
+    };
   }
 
   /** Huỷ các khoản HS chưa trả (có điều kiện: webhook có thể đã kịp chuyển PAID). */
@@ -621,10 +720,14 @@ export class PaymentRequestsService {
       cancelledAt: Date;
       cancelReason: string;
     },
+    includeFree = false,
   ): Promise<{ cancelledRequestIds: string[]; newlyCancelled: number }> {
     const updated = await this.studentRequestModel.updateMany(
-      { classPaymentRequestId, status: { $in: CANCELLABLE_STUDENT_STATUSES } },
-      { $set: { status: StudentPaymentRequestStatus.CANCELLED, ...audit } },
+      this.cancellableFilter(classPaymentRequestId, includeFree),
+      {
+        $set: { status: StudentPaymentRequestStatus.CANCELLED, ...audit },
+        $unset: { paidAt: 1 },
+      },
     );
     const cancelled = await this.studentRequestModel
       .find(
@@ -641,10 +744,13 @@ export class PaymentRequestsService {
   async approveException(
     classRequestId: string,
     adminId: string,
-  ): Promise<ClassPaymentRequest> {
+  ): Promise<ClassPaymentRequestDocument> {
     return this.decideException(
       classRequestId,
-      { $set: { status: ClassPaymentRequestStatus.ACTIVE } },
+      {
+        $set: { status: ClassPaymentRequestStatus.ACTIVE },
+        $unset: { neverApproved: 1 },
+      },
       {
         exceptionApprovedAt: new Date(),
         exceptionApprovedBy: new Types.ObjectId(adminId),
@@ -653,8 +759,8 @@ export class PaymentRequestsService {
   }
 
   /**
-   * Từ chối ngoại lệ là huỷ khoản thu: huỷ mọi khoản HS còn nợ, kể cả quá hạn; khoản đã PAID giữ
-   * nguyên. Trả kèm id các khoản HS đã huỷ để PaymentsService đóng giao dịch đang mở.
+   * Từ chối ngoại lệ là huỷ khoản thu: huỷ mọi khoản HS còn nợ, kể cả quá hạn, và khoản 0đ của
+   * HS giảm 100%. Khoản đã đóng tiền thật giữ nguyên. Trả kèm id các khoản HS đã huỷ để PaymentsService đóng giao dịch đang mở.
    * Lỗi sau khi khoản của lớp đã huỷ thì chạy lại bằng cancelClassPaymentRequest.
    */
   async rejectException(
@@ -670,7 +776,12 @@ export class PaymentRequestsService {
     const request = await this.decideException(
       classRequestId,
       {
-        $set: { status: ClassPaymentRequestStatus.CANCELLED, ...audit },
+        // neverApproved: khoản cũ chưa có dấu này cũng không bao giờ hiện với gia đình.
+        $set: {
+          status: ClassPaymentRequestStatus.CANCELLED,
+          neverApproved: true,
+          ...audit,
+        },
         $unset: { activePeriodKey: 1 }, // FIN-03: được tạo lại cùng kỳ
       },
       {
@@ -682,6 +793,7 @@ export class PaymentRequestsService {
     const { cancelledRequestIds } = await this.cancelStudentRequests(
       request._id as Types.ObjectId,
       audit,
+      true,
     );
     return { request, cancelledRequestIds };
   }
@@ -718,12 +830,139 @@ export class PaymentRequestsService {
     throw new BadRequestException(whyNotPendingException(current ?? found));
   }
 
+  /** Khoản còn phải trả của một khoản thu lớp, để báo gia đình sau khi duyệt. */
+  async findOwingStudents(
+    classRequestId: Types.ObjectId,
+  ): Promise<Array<{ studentId: Types.ObjectId; finalAmount: number }>> {
+    return this.studentRequestModel
+      .find(this.cancellableFilter(classRequestId, false), {
+        studentId: 1,
+        finalAmount: 1,
+      })
+      .lean();
+  }
+
+  // ==================== TÍNH LẠI HỌC BỔNG (FIN-13) ====================
+
+  /**
+   * Tính lại các khoản chưa đóng của một học sinh ở những kỳ mà học bổng vừa đổi. Khoản đã đóng
+   * không bao giờ bị sửa. Ghi có điều kiện: khoản vừa được trả thì bỏ qua. Khoản đã gửi gia đình
+   * không bị rút lại chờ duyệt dù lớp vượt trần, chỉ trả tên lớp để cảnh báo.
+   */
+  async repriceUnpaid(
+    studentId: string,
+    affects: (period: string) => boolean,
+  ): Promise<{ repriced: RepricedRequest[]; capExceededClasses: string[] }> {
+    const nothing = { repriced: [], capExceededClasses: [] };
+    const student = await this.userModel.findById(studentId).lean();
+    if (!student) return nothing;
+    const unpaid = await this.studentRequestModel.find({
+      studentId: { $in: idVariants(studentId) },
+      status: { $in: CANCELLABLE_STUDENT_STATUSES },
+    });
+    const classRequests = await this.classRequestModel
+      .find({
+        _id: { $in: unpaid.map((r) => r.classPaymentRequestId) },
+        status: { $ne: ClassPaymentRequestStatus.CANCELLED },
+      })
+      .lean();
+    const classById = new Map(classRequests.map((c) => [String(c._id), c]));
+    const discountOf = await this.discounts.forStudents([student]);
+
+    const repriced: RepricedRequest[] = [];
+    const touched: Types.ObjectId[] = [];
+    for (const request of unpaid) {
+      const cls = classById.get(String(request.classPaymentRequestId));
+      const period = cls && scholarshipPeriodOf(cls);
+      if (!cls || !period || !affects(period)) continue;
+      const { status, paidAt, ...pricing } = pricingOf(
+        request.baseAmount,
+        discountOf(studentId, period, request.baseAmount),
+      );
+      const free = status === StudentPaymentRequestStatus.PAID;
+      const fields = Object.entries(pricing);
+      const updated = await this.studentRequestModel.updateOne(
+        {
+          _id: request._id,
+          status: request.status,
+          finalAmount: request.finalAmount,
+        },
+        {
+          $set: {
+            ...Object.fromEntries(fields.filter(([, v]) => v !== undefined)),
+            ...(free ? { status, paidAt } : {}),
+          },
+          $unset: Object.fromEntries(
+            fields.filter(([, v]) => v === undefined).map(([k]) => [k, 1]),
+          ),
+        },
+      );
+      if (updated.matchedCount === 0) continue;
+      if (pricing.finalAmount === request.finalAmount) continue;
+      touched.push(request._id);
+      repriced.push({
+        id: String(request._id),
+        className: request.className,
+        title: request.title,
+        from: request.finalAmount,
+        to: pricing.finalAmount,
+        discountAmount: pricing.discountAmount,
+        visibleToFamily: cls.status === ClassPaymentRequestStatus.ACTIVE,
+      });
+    }
+    if (touched.length === 0) return nothing;
+
+    await this.recomputeClassTotals(touched);
+    const exceeded: string[] = await this.classRequestModel.distinct(
+      'className',
+      {
+        _id: {
+          $in: unpaid
+            .filter((r) => touched.includes(r._id))
+            .map((r) => r.classPaymentRequestId),
+        },
+        'financialSnapshot.isCapExceeded': true,
+      },
+    );
+    return { repriced, capExceededClasses: exceeded };
+  }
+
   // ==================== STUDENT METHODS ====================
+
+  /** Khoản thu của lớp mà gia đình không được thấy: đang chờ duyệt, hoặc chưa từng được duyệt. */
+  private async hiddenFromFamily(
+    requests: StudentPaymentRequestDocument[],
+  ): Promise<Set<string>> {
+    if (requests.length === 0) return new Set();
+    const hidden = await this.classRequestModel
+      .find(
+        {
+          _id: { $in: requests.map((r) => r.classPaymentRequestId) },
+          $or: [
+            { status: ClassPaymentRequestStatus.PENDING_EXCEPTION },
+            { neverApproved: true },
+          ],
+        },
+        { _id: 1 },
+      )
+      .lean();
+    return new Set(hidden.map((c) => String(c._id)));
+  }
+
+  /** Bỏ khoản chờ duyệt và loại học bổng trước khi trả cho học sinh, phụ huynh. */
+  private async forFamily(
+    requests: StudentPaymentRequestDocument[],
+  ): Promise<FamilyPaymentRequest[]> {
+    const hidden = await this.hiddenFromFamily(requests);
+    return requests
+      .filter((r) => !hidden.has(String(r.classPaymentRequestId)))
+      .map(toFamilyView);
+  }
 
   async getStudentPaymentRequests(
     studentId: string,
     status?: StudentPaymentRequestStatus,
-  ): Promise<StudentPaymentRequest[]> {
+  ): Promise<FamilyPaymentRequest[]> {
     const query: any = { studentId: new Types.ObjectId(studentId) };
     if (status) {
       query.status = status;
@@ -736,32 +975,38 @@ export class PaymentRequestsService {
         ],
       };
     }
-    return this.studentRequestModel.find(query).sort({ dueDate: 1 });
+    return this.forFamily(
+      await this.studentRequestModel.find(query).sort({ dueDate: 1 }),
+    );
   }
 
   async getAllStudentPaymentRequests(
     studentId: string,
-  ): Promise<StudentPaymentRequest[]> {
-    return this.studentRequestModel
-      .find({ studentId: new Types.ObjectId(studentId) })
-      .sort({ createdAt: -1 });
+  ): Promise<FamilyPaymentRequest[]> {
+    return this.forFamily(
+      await this.studentRequestModel
+        .find({ studentId: new Types.ObjectId(studentId) })
+        .sort({ createdAt: -1 }),
+    );
   }
 
   /**
    * GET /payment-requests/:id (SEC-04): admin xem mọi yêu cầu; HS chỉ yêu cầu của mình;
    * PH chỉ yêu cầu của con (childrenIds + childEmail). GV và người khác: 404.
    * Không có và không được xem trả cùng một 404 để không lộ yêu cầu có tồn tại hay không.
+   * Khoản chờ duyệt vượt trần cũng là 404 với HS, PH.
    */
   async getStudentPaymentRequestById(
     actor: Actor,
     id: string,
-  ): Promise<StudentPaymentRequest> {
+  ): Promise<StudentPaymentRequest | FamilyPaymentRequest> {
     assertRequestId(id);
     const request = await this.studentRequestModel.findById(id);
     if (!request || !(await this.canViewStudentRequest(actor, request.studentId))) {
       notFound();
     }
-    return request;
+    if (this.authz.isAdmin(actor)) return request;
+    return (await this.forFamily([request]))[0] ?? notFound();
   }
 
   private async canViewStudentRequest(
@@ -788,7 +1033,7 @@ export class PaymentRequestsService {
     {
       studentId: string;
       studentName: string;
-      requests: StudentPaymentRequest[];
+      requests: FamilyPaymentRequest[];
     }[]
   > {
     const ids = [...(await this.authz.getChildIds(actor))].filter(isObjectIdString);
@@ -810,10 +1055,12 @@ export class PaymentRequestsService {
     };
     children.sort((a, b) => rank(a) - rank(b));
 
-    const requests = await this.studentRequestModel
-      .find({ studentId: { $in: children.flatMap((c) => idVariants(c._id)) } })
-      .sort({ createdAt: -1 });
-    const byStudent = new Map<string, StudentPaymentRequest[]>();
+    const requests = await this.forFamily(
+      await this.studentRequestModel
+        .find({ studentId: { $in: children.flatMap((c) => idVariants(c._id)) } })
+        .sort({ createdAt: -1 }),
+    );
+    const byStudent = new Map<string, FamilyPaymentRequest[]>();
     for (const r of requests) {
       const key = toIdString(r.studentId);
       if (!key) continue;
@@ -836,13 +1083,27 @@ export class PaymentRequestsService {
    * khoản đã huỷ hoặc đã trả bằng giao dịch khác. Trả `unsettled` = số khoản KHÔNG thuộc
    * về giao dịch này sau khi cập nhật, để PaymentsService gắn cờ đối soát (hoàn tiền).
    * Gọi lại cho cùng giao dịch (webhook gửi lại) thì `unsettled = 0`.
+   *
+   * `receivedAmount`: số tiền thật nhận được. Học bổng có thể vừa đổi số phải trả khi link cũ đang
+   * được trả (FIN-13): thiếu tiền thì không ghi khoản nào là đã đóng; thừa thì ghi đã đóng và trả
+   * `overpaid`. Cả hai để PaymentsService gắn cờ đối soát.
    */
   async markAsPaid(
     requestIds: string[],
     paymentId: Types.ObjectId,
-    paidAt: Date = new Date(),
-  ): Promise<{ settled: number; unsettled: number }> {
+    {
+      paidAt = new Date(),
+      receivedAmount,
+    }: { paidAt?: Date; receivedAmount?: number } = {},
+  ): Promise<{ settled: number; unsettled: number; overpaid?: number }> {
     const objectIds = requestIds.map((id) => new Types.ObjectId(id));
+
+    if (receivedAmount !== undefined) {
+      const due = await this.findDueRequests(objectIds);
+      if (due.reduce((sum, r) => sum + r.finalAmount, 0) > receivedAmount) {
+        return { settled: 0, unsettled: requestIds.length };
+      }
+    }
 
     await this.studentRequestModel.updateMany(
       { _id: { $in: objectIds }, status: { $in: CANCELLABLE_STUDENT_STATUSES } },
@@ -856,15 +1117,23 @@ export class PaymentRequestsService {
     );
     const after = await this.studentRequestModel.find(
       { _id: { $in: objectIds } },
-      { status: 1, paymentId: 1 },
+      { status: 1, paymentId: 1, finalAmount: 1 },
     );
     const settled = after.filter(
       (r) =>
         r.status === StudentPaymentRequestStatus.PAID &&
         String(r.paymentId) === String(paymentId),
-    ).length;
+    );
+    const settledAmount = settled.reduce((sum, r) => sum + r.finalAmount, 0);
     // Chỉ tính khoản có thật: khoản đã huỷ hoặc đã trả bằng giao dịch khác.
-    const result = { settled, unsettled: after.length - settled };
+    const result = {
+      settled: settled.length,
+      unsettled: after.length - settled.length,
+      ...(receivedAmount !== undefined &&
+        settled.length > 0 && {
+          overpaid: Math.max(receivedAmount - settledAmount, 0),
+        }),
+    };
 
     await this.recomputeClassTotals(objectIds);
     return result;
@@ -990,12 +1259,21 @@ export class PaymentRequestsService {
     await this.recomputeClassTotals(requestIds);
   }
 
-  /** Có khoản nào trong danh sách đã bị huỷ không (kiểm lại sau khi tạo link thanh toán). */
-  async hasCancelledRequest(requestIds: Types.ObjectId[]): Promise<boolean> {
-    return !!(await this.studentRequestModel.exists({
-      _id: { $in: requestIds },
-      status: StudentPaymentRequestStatus.CANCELLED,
-    }));
+  /**
+   * Kiểm lại sau khi tạo link thanh toán: có khoản đã bị huỷ, hoặc học bổng vừa đổi nên tổng phải
+   * trả không còn bằng số tiền của giao dịch.
+   */
+  async isPaymentStale(
+    requestIds: Types.ObjectId[],
+    amount: number,
+  ): Promise<boolean> {
+    const requests = await this.studentRequestModel
+      .find({ _id: { $in: requestIds } }, { status: 1, finalAmount: 1 })
+      .lean();
+    return (
+      requests.some((r) => r.status === StudentPaymentRequestStatus.CANCELLED) ||
+      requests.reduce((sum, r) => sum + r.finalAmount, 0) !== amount
+    );
   }
 
   async validateRequestsForPayment(
@@ -1043,13 +1321,14 @@ export class PaymentRequestsService {
 
   private getFinancialInputs(
     dto: CreateClassPaymentRequestDto,
+    settings: ScholarshipSettings,
   ): FinancialInputs {
     return {
       expectedCollectionRate: dto.expectedCollectionRate ?? 0.97,
       estimatedCost: dto.estimatedCost ?? 0,
       minProfitTarget: dto.minProfitTarget ?? 0,
-      scholarshipCapPercent: dto.scholarshipCapPercent ?? 40,
-      capExceedPolicy: dto.capExceedPolicy ?? 'block',
+      scholarshipCapPercent: dto.scholarshipCapPercent ?? settings.scholarshipCapPercent,
+      capExceedPolicy: dto.capExceedPolicy ?? settings.capExceedPolicy,
       capExceedReason: dto.capExceedReason,
     };
   }

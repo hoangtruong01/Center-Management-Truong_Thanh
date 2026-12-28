@@ -67,7 +67,7 @@ function buildService() {
   const paymentRequestsService: any = {
     markAsPaid: jest.fn(async () => undefined),
     validateRequestsForPayment: jest.fn(),
-    hasCancelledRequest: jest.fn(async () => false),
+    isPaymentStale: jest.fn(async () => false),
     findRequestsPaidBy: jest.fn(async () => []),
     findDueRequests: jest.fn(async () => []),
     finishRelease: jest.fn(async () => undefined),
@@ -547,6 +547,7 @@ describe('PaymentsService reconciliation (trả trùng / link cũ)', () => {
     expect(ctx.paymentRequestsService.markAsPaid).toHaveBeenCalledWith(
       payment.requestIds.map(String),
       payment._id,
+      { receivedAmount: payment.amount },
     );
     const [flagFilter] = ctx.paymentModel.updateMany.mock.calls[0];
     expect(flagFilter._id.$in.map(String)).toEqual([laterId.toString()]);

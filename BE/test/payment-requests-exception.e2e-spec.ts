@@ -264,7 +264,8 @@ describe('Payment requests: từ chối ngoại lệ (e2e)', () => {
 
     it('khoản quá hạn cũng bị huỷ, HS không còn thấy nợ; khoản đã đóng giữ nguyên', async () => {
       const s = await seed();
-      expect(await owed()).toHaveLength(1);
+      // FIN-13: khoản chờ duyệt không hiện với học sinh, trước cũng như sau khi từ chối.
+      expect(await owed()).toEqual([]);
       const res = await reject(s.id).send({ reason: 'Vượt trần giảm giá' }).expect(200);
       expect(await statuses(s)).toEqual(CANCELLED);
       expect(await owed()).toEqual([]);

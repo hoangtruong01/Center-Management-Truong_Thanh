@@ -76,15 +76,8 @@ export class PaymentRequestsController {
     return this.service.getStudentsByClassRequest(classRequestId);
   }
 
-  // DELETE class/:id (huỷ khoản thu) nằm ở payments/class-payment-cancel.controller.ts (FIN-01).
-
-  @Patch('class/:id/exception/approve')
-  @Roles(UserRole.Admin)
-  async approveClassRequestException(@Param('id') id: string, @Request() req) {
-    return this.service.approveException(id, req.user._id);
-  }
-
-  // PATCH class/:id/exception/reject cũng nằm ở đó: từ chối là huỷ khoản thu.
+  // DELETE class/:id và PATCH class/:id/exception/approve|reject nằm ở
+  // payments/class-payment-cancel.controller.ts (đóng giao dịch, gửi thông báo).
 
   @Get('my')
   @Roles(UserRole.Student)
