@@ -19,6 +19,7 @@ import {
   withdrawRequest,
 } from "@/lib/makeup/requests";
 import { COLORS, LoadingState, MessageState, Pill, ScreenHeader, styles as ui } from "@/components/assignments/ui";
+import { colors } from "@/lib/theme/colors";
 
 /** One make-up request: status, reason, the centre's answer, and what can still be done. */
 export default function MakeupRequestScreen() {
@@ -143,7 +144,7 @@ export default function MakeupRequestScreen() {
       <ScrollView contentContainerStyle={local.body}>
         {flash && (
           <View style={local.flash} accessibilityLiveRegion="polite">
-            <Ionicons name="checkmark-circle" size={18} color="#047857" />
+            <Ionicons name="checkmark-circle" size={18} color={colors.green} />
             <Text style={local.flashText}>{flash}</Text>
           </View>
         )}
@@ -166,10 +167,10 @@ export default function MakeupRequestScreen() {
 
         {refused && (
           <View style={[ui.card, local.refusedCard]}>
-            <Text style={[local.label, { color: "#991B1B" }]}>
+            <Text style={[local.label, { color: colors.red }]}>
               {req.status === "rejected" ? "Trung tâm không duyệt" : "Buổi này đã huỷ"}
             </Text>
-            <Text style={[local.text, { color: "#991B1B" }]}>{req.cancelReason || "Không ghi lý do."}</Text>
+            <Text style={[local.text, { color: colors.red }]}>{req.cancelReason || "Không ghi lý do."}</Text>
           </View>
         )}
 
@@ -192,7 +193,7 @@ export default function MakeupRequestScreen() {
             </TouchableOpacity>
             {WITHDRAW_ENABLED && (
               <TouchableOpacity style={local.secondary} onPress={withdraw} disabled={busy} accessibilityRole="button">
-                {busy ? <ActivityIndicator color="#B91C1C" /> : <Text style={local.secondaryText}>Rút yêu cầu</Text>}
+                {busy ? <ActivityIndicator color={colors.red} /> : <Text style={local.secondaryText}>Rút yêu cầu</Text>}
               </TouchableOpacity>
             )}
           </>
@@ -225,23 +226,23 @@ const local = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   body: { padding: 16, gap: 12, paddingBottom: 40 },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  label: { fontSize: 13, fontWeight: "700", color: "#374151" },
+  label: { fontSize: 13, fontWeight: "700", color: colors.ink },
   text: { flex: 1, fontSize: 15, color: COLORS.text, lineHeight: 21 },
   info: { flexDirection: "row", alignItems: "center", gap: 8 },
   hint: { fontSize: 13, color: COLORS.muted, lineHeight: 19 },
-  refusedCard: { backgroundColor: "#FEF2F2" },
-  flash: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 12, backgroundColor: "#D1FAE5" },
-  flashText: { flex: 1, fontSize: 14, fontWeight: "600", color: "#065F46" },
+  refusedCard: { backgroundColor: colors.redSoft },
+  flash: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 12, backgroundColor: colors.greenSoft },
+  flashText: { flex: 1, fontSize: 14, fontWeight: "600", color: colors.green },
   primary: { minHeight: 50, borderRadius: 12, backgroundColor: COLORS.primary, alignItems: "center", justifyContent: "center" },
-  primaryText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+  primaryText: { color: colors.white, fontSize: 16, fontWeight: "700" },
   secondary: {
     minHeight: 50,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#FCA5A5",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.red,
+    backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
   },
-  secondaryText: { color: "#B91C1C", fontSize: 16, fontWeight: "700" },
+  secondaryText: { color: colors.red, fontSize: 16, fontWeight: "700" },
 });

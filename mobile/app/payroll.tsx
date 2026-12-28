@@ -13,9 +13,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
 import { goBack } from "@/lib/navigation/go-back";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useFinanceStore } from "@/lib/stores";
 import { payoutConfirmedAt, payoutNotifiedAt } from "@/lib/finance/payout";
+import { colors } from "@/lib/theme/colors";
 
 // dd/MM/yyyy HH:mm in device local time (date-fns was imported here but never
 // added to package.json, which broke the bundle on a clean install)
@@ -113,10 +113,10 @@ export default function PayrollScreen() {
             disabled={isConfirming === payout._id}
           >
             {isConfirming === payout._id ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
+              <ActivityIndicator color={colors.white} size="small" />
             ) : (
               <>
-                <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
+                <Ionicons name="checkmark-circle" size={20} color={colors.white} />
                 <Text style={styles.confirmButtonText}>Xác nhận đã nhận tiền mặt</Text>
               </>
             )}
@@ -130,7 +130,7 @@ export default function PayrollScreen() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => goBack()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Quay lại">
-          <Ionicons name="arrow-back" size={24} color="#1F2937" />
+          <Ionicons name="arrow-back" size={24} color={colors.ink} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Lịch sử tiền lương</Text>
         <View style={{ width: 44 }} />
@@ -144,7 +144,7 @@ export default function PayrollScreen() {
       >
         {myPayouts.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <Ionicons name="cash-outline" size={64} color="#D1D5DB" />
+            <Ionicons name="cash-outline" size={64} color={colors.line} />
             <Text style={styles.emptyText}>Chưa có thông tin phiếu lương nào</Text>
           </View>
         ) : (
@@ -158,7 +158,7 @@ export default function PayrollScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
   },
   header: {
     flexDirection: "row",
@@ -166,9 +166,9 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   backButton: {
     padding: 8,
@@ -176,14 +176,14 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   scrollContent: {
     padding: 16,
     paddingBottom: 32,
   },
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     padding: 16,
     marginBottom: 16,
@@ -202,11 +202,11 @@ const styles = StyleSheet.create({
   className: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.ink,
   },
   blockInfo: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   statusBadge: {
@@ -215,24 +215,24 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   statusPending: {
-    backgroundColor: "#FFF7ED",
+    backgroundColor: colors.amberSoft,
   },
   statusConfirmed: {
-    backgroundColor: "#F0FDF4",
+    backgroundColor: colors.greenSoft,
   },
   statusText: {
     fontSize: 12,
     fontWeight: "600",
   },
   statusTextPending: {
-    color: "#C2410C",
+    color: colors.amber,
   },
   statusTextConfirmed: {
-    color: "#15803D",
+    color: colors.green,
   },
   divider: {
     height: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     marginBottom: 12,
   },
   cardBody: {
@@ -245,20 +245,20 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
   },
   value: {
     fontSize: 14,
-    color: "#374151",
+    color: colors.ink,
     fontWeight: "500",
   },
   amount: {
     fontSize: 16,
     fontWeight: "700",
-    color: "#10B981",
+    color: colors.green,
   },
   confirmButton: {
-    backgroundColor: "#10B981",
+    backgroundColor: colors.brand,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -267,7 +267,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   confirmButtonText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 15,
     fontWeight: "600",
   },
@@ -278,7 +278,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 16,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 12,
   },
 });

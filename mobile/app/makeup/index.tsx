@@ -23,6 +23,7 @@ import {
   Segmented,
   styles as ui,
 } from "@/components/assignments/ui";
+import { colors } from "@/lib/theme/colors";
 
 const EMPTY: Record<RequestTab, string> = {
   pending: "Không có yêu cầu nào đang chờ duyệt",
@@ -93,14 +94,14 @@ export default function MakeupRequestsScreen() {
         title="Yêu cầu buổi bù"
         right={
           <TouchableOpacity onPress={newRequest} style={ui.headerAction} accessibilityRole="button" accessibilityLabel="Yêu cầu buổi bù mới">
-            <Ionicons name="add" size={18} color="#FFFFFF" />
+            <Ionicons name="add" size={18} color={colors.white} />
             <Text style={ui.headerActionText}>Mới</Text>
           </TouchableOpacity>
         }
       />
       {flash && (
         <View style={local.flash} accessibilityLiveRegion="polite">
-          <Ionicons name="checkmark-circle" size={18} color="#047857" />
+          <Ionicons name="checkmark-circle" size={18} color={colors.green} />
           <Text style={local.flashText}>{flash}</Text>
         </View>
       )}
@@ -208,7 +209,7 @@ const local = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: 8 },
   cls: { flex: 1, fontSize: 15, fontWeight: "700", color: COLORS.text },
   meta: { fontSize: 13, color: COLORS.muted },
-  refused: { fontSize: 13, color: "#B91C1C" },
+  refused: { fontSize: 13, color: colors.red },
   flash: {
     flexDirection: "row",
     alignItems: "center",
@@ -217,19 +218,19 @@ const local = StyleSheet.create({
     marginTop: 12,
     padding: 12,
     borderRadius: 12,
-    backgroundColor: "#D1FAE5",
+    backgroundColor: colors.greenSoft,
   },
-  flashText: { flex: 1, fontSize: 14, fontWeight: "600", color: "#065F46" },
+  flashText: { flex: 1, fontSize: 14, fontWeight: "600", color: colors.green },
   banner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     marginHorizontal: 16,
     marginTop: 12,
-    backgroundColor: "#FEE2E2",
+    backgroundColor: colors.redSoft,
     borderRadius: 12,
     padding: 12,
   },
-  bannerText: { flex: 1, fontSize: 13, color: "#991B1B" },
-  bannerAction: { fontSize: 13, fontWeight: "700", color: "#991B1B" },
+  bannerText: { flex: 1, fontSize: 13, color: colors.red },
+  bannerAction: { fontSize: 13, fontWeight: "700", color: colors.red },
 });

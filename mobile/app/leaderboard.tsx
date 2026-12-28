@@ -103,13 +103,13 @@ export default function LeaderboardScreen() {
             accessibilityRole="button"
             accessibilityLabel="Quay lại"
           >
-            <Ionicons name="arrow-back" size={24} color="#1F2937" />
+            <Ionicons name="arrow-back" size={24} color={colors.ink} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Bảng xếp hạng</Text>
           <View style={{ width: 40 }} />
         </View>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#3B82F6" />
+          <ActivityIndicator size="large" color={colors.brandDark} />
           <Text style={styles.loadingText}>Đang tải bảng xếp hạng...</Text>
         </View>
       </SafeAreaView>
@@ -127,9 +127,9 @@ export default function LeaderboardScreen() {
     const { rank } = item;
     const avatarSize = isFirst ? 80 : 64;
     const borderColor =
-      rank === 1 ? "#F59E0B" : rank === 2 ? "#E5E7EB" : "#FEE2E2";
+      rank === 1 ? colors.sun : rank === 2 ? colors.line : colors.sunSoft;
     const badgeColor =
-      rank === 1 ? "#F59E0B" : rank === 2 ? "#E5E7EB" : "#FCA5A5";
+      rank === 1 ? colors.sun : rank === 2 ? colors.line : colors.sunSoft;
 
     return (
       <View
@@ -152,12 +152,12 @@ export default function LeaderboardScreen() {
           </View>
           <View style={[styles.rankBadge, { backgroundColor: badgeColor }]}>
             {rank === 1 ? (
-              <Ionicons name="trophy" size={14} color="#FFFFFF" />
+              <Ionicons name="trophy" size={14} color={colors.white} />
             ) : (
               <Text
                 style={[
                   styles.rankText,
-                  rank === 3 && { color: "#7F1D1D" },
+                  rank === 3 && { color: colors.amber },
                 ]}
               >
                 {rank}
@@ -178,7 +178,7 @@ export default function LeaderboardScreen() {
           style={[
             styles.podiumScore,
             isFirst && { fontSize: 18 },
-            rank === 1 && { color: "#D97706" },
+            rank === 1 && { color: colors.amber },
           ]}
         >
           {fixedOrDash(item.averageScore, 1)} điểm
@@ -202,9 +202,9 @@ export default function LeaderboardScreen() {
     const { rank } = item;
     const avatarSize = isFirst ? 80 : 64;
     const borderColor =
-      rank === 1 ? "#10B981" : rank === 2 ? "#E5E7EB" : "#FEE2E2";
+      rank === 1 ? colors.sun : rank === 2 ? colors.line : colors.sunSoft;
     const badgeColor =
-      rank === 1 ? "#10B981" : rank === 2 ? "#E5E7EB" : "#FCA5A5";
+      rank === 1 ? colors.sun : rank === 2 ? colors.line : colors.sunSoft;
 
     return (
       <View
@@ -227,12 +227,12 @@ export default function LeaderboardScreen() {
           </View>
           <View style={[styles.rankBadge, { backgroundColor: badgeColor }]}>
             {rank === 1 ? (
-              <Ionicons name="trophy" size={14} color="#FFFFFF" />
+              <Ionicons name="trophy" size={14} color={colors.white} />
             ) : (
               <Text
                 style={[
                   styles.rankText,
-                  rank === 3 && { color: "#7F1D1D" },
+                  rank === 3 && { color: colors.amber },
                 ]}
               >
                 {rank}
@@ -252,7 +252,7 @@ export default function LeaderboardScreen() {
         <Text
           style={[
             styles.podiumScore,
-            { color: "#10B981" },
+            { color: colors.green },
             isFirst && { fontSize: 18 },
           ]}
         >
@@ -280,7 +280,7 @@ export default function LeaderboardScreen() {
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
         >
-          <Ionicons name="arrow-back" size={24} color="#1F2937" />
+          <Ionicons name="arrow-back" size={24} color={colors.ink} />
         </TouchableOpacity>
         <IconText icon="trophy" size={22} color={colors.sun} style={styles.headerTitle}>
           Bảng xếp hạng
@@ -320,7 +320,7 @@ export default function LeaderboardScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            colors={["#3B82F6"]}
+            colors={[colors.brand]}
           />
         }
       >
@@ -328,7 +328,7 @@ export default function LeaderboardScreen() {
         {leaderboard?.summary && (
           <View style={styles.summaryBanner}>
             <View style={styles.summaryItem}>
-              <Ionicons name="people" size={20} color="#3B82F6" />
+              <Ionicons name="people" size={20} color={colors.brandDark} />
               <Text style={styles.summaryValue}>
                 {leaderboard.summary.totalStudents ?? DASH}
               </Text>
@@ -336,7 +336,7 @@ export default function LeaderboardScreen() {
             </View>
             <View style={styles.summaryDivider} />
             <View style={styles.summaryItem}>
-              <Ionicons name="school" size={20} color="#F59E0B" />
+              <Ionicons name="school" size={20} color={colors.amber} />
               <Text style={styles.summaryValue}>
                 {fixedOrDash(leaderboard.summary.averageScore, 1)}
               </Text>
@@ -344,7 +344,7 @@ export default function LeaderboardScreen() {
             </View>
             <View style={styles.summaryDivider} />
             <View style={styles.summaryItem}>
-              <Ionicons name="calendar" size={20} color="#10B981" />
+              <Ionicons name="calendar" size={20} color={colors.green} />
               <Text style={styles.summaryValue}>
                 {typeof leaderboard.summary.averageAttendanceRate === "number"
                   ? `${leaderboard.summary.averageAttendanceRate.toFixed(0)}%`
@@ -357,7 +357,7 @@ export default function LeaderboardScreen() {
 
         {error && (
           <View style={styles.errorBanner}>
-            <Ionicons name="alert-circle-outline" size={18} color="#B91C1C" />
+            <Ionicons name="alert-circle-outline" size={18} color={colors.red} />
             <Text style={styles.errorText}>{error}</Text>
             <TouchableOpacity
               onPress={onRefresh}
@@ -371,7 +371,7 @@ export default function LeaderboardScreen() {
 
         {noBranch && !error ? (
           <View style={styles.emptyContainer}>
-            <Ionicons name="business-outline" size={64} color="#D1D5DB" />
+            <Ionicons name="business-outline" size={64} color={colors.line} />
             <Text style={styles.emptyText}>Chưa có bảng xếp hạng</Text>
             <Text style={styles.emptyHint}>
               Tài khoản chưa được gắn với cơ sở nào. Vui lòng liên hệ trung tâm.
@@ -391,7 +391,7 @@ export default function LeaderboardScreen() {
               </View>
             ) : currentScoreData.length === 0 && !error ? (
               <View style={styles.emptyContainer}>
-                <Ionicons name="trophy-outline" size={64} color="#D1D5DB" />
+                <Ionicons name="trophy-outline" size={64} color={colors.line} />
                 <Text style={styles.emptyText}>Chưa có dữ liệu xếp hạng</Text>
               </View>
             ) : null}
@@ -448,7 +448,7 @@ export default function LeaderboardScreen() {
               </View>
             ) : currentAttendanceData.length === 0 && !error ? (
               <View style={styles.emptyContainer}>
-                <Ionicons name="calendar-outline" size={64} color="#D1D5DB" />
+                <Ionicons name="calendar-outline" size={64} color={colors.line} />
                 <Text style={styles.emptyText}>Chưa có dữ liệu chuyên cần</Text>
               </View>
             ) : null}
@@ -467,9 +467,9 @@ export default function LeaderboardScreen() {
                 >
                   <Text style={styles.listRank}>{item.rank}</Text>
                   <View
-                    style={[styles.listAvatar, { backgroundColor: "#D1FAE5" }]}
+                    style={[styles.listAvatar, { backgroundColor: colors.greenSoft }]}
                   >
-                    <Text style={[styles.listAvatarText, { color: "#10B981" }]}>
+                    <Text style={[styles.listAvatarText, { color: colors.green }]}>
                       {item.studentName?.charAt(0) || "?"}
                     </Text>
                   </View>
@@ -485,7 +485,7 @@ export default function LeaderboardScreen() {
                     ) : null}
                   </View>
                   <View style={styles.listScoreContainer}>
-                    <Text style={[styles.listScore, { color: "#10B981" }]}>
+                    <Text style={[styles.listScore, { color: colors.green }]}>
                       {fixedOrDash(item.attendanceRate, 1)}%
                     </Text>
                   </View>
@@ -514,7 +514,7 @@ export default function LeaderboardScreen() {
               <View
                 style={[
                   styles.myRankBadge,
-                  activeTab === "attendance" && { backgroundColor: "#10B981" },
+                  activeTab === "attendance" && { backgroundColor: colors.brand },
                 ]}
               >
                 <Text style={styles.myRankText}>#{myCurrentRank}</Text>
@@ -533,7 +533,7 @@ export default function LeaderboardScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   header: {
     flexDirection: "row",
@@ -541,17 +541,17 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   backButton: {
     padding: 8,
     borderRadius: 8,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: "bold",
-    color: "#1F2937",
+    color: colors.ink,
   },
   loadingContainer: {
     flex: 1,
@@ -561,32 +561,33 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: "#6B7280",
+    color: colors.muted,
   },
   tabContainer: {
     flexDirection: "row",
     padding: 4,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     marginHorizontal: 16,
     marginVertical: 8,
     borderRadius: 12,
   },
   tabButton: {
     flex: 1,
-    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: "center",
     alignItems: "center",
     borderRadius: 10,
   },
   tabButtonActive: {
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
   },
   tabText: {
     fontSize: 14,
     fontWeight: "500",
-    color: "#6B7280",
+    color: colors.muted,
   },
   tabTextActive: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontWeight: "600",
   },
   content: {
@@ -594,7 +595,7 @@ const styles = StyleSheet.create({
   },
   summaryBanner: {
     flexDirection: "row",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     marginHorizontal: 16,
     marginBottom: 8,
     borderRadius: 14,
@@ -613,31 +614,31 @@ const styles = StyleSheet.create({
   summaryValue: {
     fontSize: 18,
     fontWeight: "bold",
-    color: "#1F2937",
+    color: colors.ink,
     marginTop: 4,
   },
   summaryLabel: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   summaryDivider: {
     width: 1,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.graySoft,
     marginVertical: 4,
   },
   emptyContainer: {
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 60,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
   },
   emptyText: {
     marginTop: 16,
     fontSize: 16,
-    color: "#9CA3AF",
+    color: colors.muted,
   },
   podiumContainer: {
     flexDirection: "row",
@@ -645,7 +646,7 @@ const styles = StyleSheet.create({
     paddingTop: 24,
     paddingBottom: 40,
     paddingHorizontal: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
     shadowColor: "#000",
@@ -667,7 +668,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 999,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 3,
@@ -675,7 +676,7 @@ const styles = StyleSheet.create({
   avatarText: {
     fontSize: 18,
     fontWeight: "bold",
-    color: "#4B5563",
+    color: colors.muted,
   },
   rankBadge: {
     position: "absolute",
@@ -686,17 +687,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.white,
   },
   rankText: {
     fontSize: 12,
     fontWeight: "bold",
-    color: "#374151",
+    color: colors.ink,
   },
   podiumName: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 4,
     textAlign: "center",
     width: "100%",
@@ -704,11 +705,11 @@ const styles = StyleSheet.create({
   podiumScore: {
     fontSize: 14,
     fontWeight: "bold",
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   podiumDetail: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 2,
   },
   ownTag: {
@@ -716,8 +717,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 999,
-    backgroundColor: "#DBEAFE",
-    color: "#1D4ED8",
+    backgroundColor: colors.brandSoft,
+    color: colors.brandDark,
     fontSize: 11,
     fontWeight: "600",
     overflow: "hidden",
@@ -726,7 +727,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingHorizontal: 32,
     fontSize: 13,
-    color: "#9CA3AF",
+    color: colors.muted,
     textAlign: "center",
   },
   errorBanner: {
@@ -737,17 +738,17 @@ const styles = StyleSheet.create({
     marginTop: 12,
     padding: 12,
     borderRadius: 12,
-    backgroundColor: "#FEF2F2",
+    backgroundColor: colors.redSoft,
   },
   errorText: {
     flex: 1,
     fontSize: 13,
-    color: "#B91C1C",
+    color: colors.red,
   },
   errorRetry: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#1D4ED8",
+    color: colors.brandDark,
   },
   listContainer: {
     padding: 16,
@@ -755,7 +756,7 @@ const styles = StyleSheet.create({
   listItem: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
@@ -766,14 +767,14 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   listItemHighlight: {
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     borderWidth: 2,
-    borderColor: "#3B82F6",
+    borderColor: colors.brand,
   },
   listRank: {
     fontSize: 16,
     fontWeight: "bold",
-    color: "#6B7280",
+    color: colors.muted,
     width: 30,
     textAlign: "center",
     marginRight: 12,
@@ -782,7 +783,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 12,
@@ -790,7 +791,7 @@ const styles = StyleSheet.create({
   listAvatarText: {
     fontSize: 16,
     fontWeight: "bold",
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   listInfo: {
     flex: 1,
@@ -798,11 +799,11 @@ const styles = StyleSheet.create({
   listName: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   listSubtext: {
     fontSize: 13,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 2,
   },
   listScoreContainer: {
@@ -811,22 +812,22 @@ const styles = StyleSheet.create({
   listScore: {
     fontSize: 18,
     fontWeight: "bold",
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   listScoreLabel: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
   },
   myRankFooter: {
     position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     padding: 16,
     paddingBottom: 28,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: colors.line,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.05,
@@ -841,26 +842,26 @@ const styles = StyleSheet.create({
   myRankLabel: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#4B5563",
+    color: colors.muted,
   },
   myRankInfo: {
     flexDirection: "row",
     alignItems: "center",
   },
   myRankBadge: {
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 12,
     marginRight: 8,
   },
   myRankText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontWeight: "bold",
     fontSize: 16,
   },
   myRankTotal: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
   },
 });

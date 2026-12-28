@@ -53,6 +53,7 @@ import {
   validateDraft,
 } from "@/lib/makeup/requests";
 import { COLORS, LoadingState, MessageState, ScreenHeader, styles as ui } from "@/components/assignments/ui";
+import { colors } from "@/lib/theme/colors";
 
 type LoadState = "loading" | "ready" | "error";
 type ConflictState = "idle" | "checking" | "ok" | "conflict" | "failed";
@@ -439,13 +440,13 @@ export default function MakeupFormScreen() {
             {conflictState === "checking" && <Text style={local.hint}>Đang kiểm tra lịch…</Text>}
             {conflictState === "conflict" && (
               <View style={local.conflict}>
-                <Ionicons name="warning" size={18} color="#B91C1C" />
+                <Ionicons name="warning" size={18} color={colors.red} />
                 <Text style={local.conflictText}>{conflictText(conflicts)}. Hãy chọn giờ khác.</Text>
               </View>
             )}
             {(conflictState === "ok" || conflictState === "conflict") && studentWarning && (
               <View style={local.studentWarn} accessibilityLiveRegion="polite">
-                <Ionicons name="warning" size={18} color="#B45309" />
+                <Ionicons name="warning" size={18} color={colors.amber} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={local.studentWarnText}>{studentWarning}</Text>
                   <Text style={local.studentWarnNote}>{STUDENT_CONFLICT_NOTE}</Text>
@@ -480,7 +481,7 @@ export default function MakeupFormScreen() {
               value={draft.room}
               onChangeText={(t) => update({ room: t })}
               placeholder="VD: P.201"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
               maxLength={50}
               style={local.input}
               accessibilityLabel="Phòng"
@@ -492,7 +493,7 @@ export default function MakeupFormScreen() {
               value={draft.reason}
               onChangeText={(t) => update({ reason: t })}
               placeholder="VD: GV nghỉ ốm buổi 18/12, xin bù vào thứ Bảy"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
               maxLength={REASON_MAX}
               multiline
               textAlignVertical="top"
@@ -502,7 +503,7 @@ export default function MakeupFormScreen() {
           </Field>
 
           <View style={local.info}>
-            <Ionicons name="information-circle-outline" size={18} color="#1D4ED8" />
+            <Ionicons name="information-circle-outline" size={18} color={colors.brandDark} />
             <Text style={local.infoText}>
               {editing
                 ? "Yêu cầu vẫn chờ trung tâm duyệt sau khi đổi giờ."
@@ -523,7 +524,7 @@ export default function MakeupFormScreen() {
             accessibilityRole="button"
             accessibilityState={{ disabled: !canSave, busy: submitting }}
           >
-            {submitting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={local.submitText}>{saveLabel}</Text>}
+            {submitting ? <ActivityIndicator color={colors.white} /> : <Text style={local.submitText}>{saveLabel}</Text>}
           </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -565,7 +566,7 @@ function Field({ label, required, error, children }: { label: string; required?:
     <View style={local.field}>
       <Text style={local.label}>
         {label}
-        {required ? <Text style={{ color: "#DC2626" }}> *</Text> : null}
+        {required ? <Text style={{ color: colors.red }}> *</Text> : null}
       </Text>
       {children}
       {error ? <Text style={local.error}>{error}</Text> : null}
@@ -599,13 +600,13 @@ const local = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   body: { padding: 16, gap: 16, paddingBottom: 40 },
   field: { gap: 6 },
-  label: { fontSize: 14, fontWeight: "600", color: "#374151" },
+  label: { fontSize: 14, fontWeight: "600", color: colors.ink },
   input: {
     minHeight: 48,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.line,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
@@ -613,28 +614,28 @@ const local = StyleSheet.create({
   },
   inputRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   inputText: { flex: 1, fontSize: 15, color: COLORS.text },
-  inputLocked: { backgroundColor: "#F3F4F6" },
-  inputError: { borderColor: "#DC2626" },
-  placeholder: { color: "#9CA3AF" },
+  inputLocked: { backgroundColor: colors.page },
+  inputError: { borderColor: colors.red },
+  placeholder: { color: colors.muted },
   textarea: { minHeight: 100 },
   row: { flexDirection: "row", gap: 8 },
   hint: { fontSize: 12, color: COLORS.muted },
-  error: { fontSize: 13, color: "#DC2626" },
-  conflict: { flexDirection: "row", gap: 8, backgroundColor: "#FEE2E2", borderRadius: 12, padding: 10, alignItems: "flex-start" },
-  conflictText: { flex: 1, fontSize: 13, color: "#991B1B", lineHeight: 18 },
-  studentWarn: { flexDirection: "row", gap: 8, backgroundColor: "#FEF3C7", borderRadius: 12, padding: 10, alignItems: "flex-start" },
-  studentWarnText: { fontSize: 13, color: "#92400E", lineHeight: 18, fontWeight: "600" },
-  studentWarnNote: { fontSize: 12, color: "#92400E", lineHeight: 17 },
-  info: { flexDirection: "row", gap: 8, backgroundColor: "#DBEAFE", borderRadius: 12, padding: 12, alignItems: "flex-start" },
-  infoText: { flex: 1, fontSize: 13, color: "#1E3A8A", lineHeight: 18 },
-  banner: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#FEE2E2", borderRadius: 12, padding: 12 },
-  bannerText: { flex: 1, fontSize: 13, color: "#991B1B" },
+  error: { fontSize: 13, color: colors.red },
+  conflict: { flexDirection: "row", gap: 8, backgroundColor: colors.redSoft, borderRadius: 12, padding: 10, alignItems: "flex-start" },
+  conflictText: { flex: 1, fontSize: 13, color: colors.red, lineHeight: 18 },
+  studentWarn: { flexDirection: "row", gap: 8, backgroundColor: colors.amberSoft, borderRadius: 12, padding: 10, alignItems: "flex-start" },
+  studentWarnText: { fontSize: 13, color: colors.amber, lineHeight: 18, fontWeight: "600" },
+  studentWarnNote: { fontSize: 12, color: colors.amber, lineHeight: 17 },
+  info: { flexDirection: "row", gap: 8, backgroundColor: colors.brandSoft, borderRadius: 12, padding: 12, alignItems: "flex-start" },
+  infoText: { flex: 1, fontSize: 13, color: colors.brandDark, lineHeight: 18 },
+  banner: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.redSoft, borderRadius: 12, padding: 12 },
+  bannerText: { flex: 1, fontSize: 13, color: colors.red },
   submit: { minHeight: 52, borderRadius: 12, backgroundColor: COLORS.primary, alignItems: "center", justifyContent: "center" },
-  submitText: { color: "#FFFFFF", fontSize: 16, fontWeight: "700" },
+  submitText: { color: colors.white, fontSize: 16, fontWeight: "700" },
   pickerDone: { alignSelf: "flex-end", padding: 10 },
   pickerDoneText: { color: COLORS.primary, fontWeight: "700", fontSize: 15 },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "flex-end" },
-  sheet: { backgroundColor: "#FFFFFF", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, paddingBottom: 32, gap: 8 },
+  sheet: { backgroundColor: colors.white, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 16, paddingBottom: 32, gap: 8 },
   sheetTitle: { fontSize: 16, fontWeight: "700", color: COLORS.text, marginBottom: 4 },
   sheetRow: {
     minHeight: 48,

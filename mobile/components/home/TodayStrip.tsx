@@ -10,7 +10,7 @@ import Animated, {
 import { Ionicons } from "@expo/vector-icons";
 import { PressScale } from "@/components/ui/PressScale";
 import { getSubjectStyle } from "@/lib/constants/subjects";
-import { frameOf, hhmm, phaseOf, placeIn, stripRows, sunIn, type StripGroup, type StripItem } from "@/lib/home/today";
+import { blockName, frameOf, hhmm, phaseOf, placeIn, stripRows, sunIn, type StripGroup, type StripItem } from "@/lib/home/today";
 import { colors } from "@/lib/theme/colors";
 import { OPENING } from "@/lib/theme/motion";
 import { Failed } from "./HomeCard";
@@ -204,6 +204,7 @@ interface LessonProps {
 }
 
 function Lesson({ item, now, left, right, turn, opened, onPress }: LessonProps) {
+  const { fontScale } = useWindowDimensions();
   const phase = phaseOf(item, now);
   const { color, soft } = item.subject ? getSubjectStyle(item.subject) : { color: colors.brandDark, soft: colors.brandSoft };
   const quiet = phase === "past" || phase === "off";
@@ -233,7 +234,7 @@ function Lesson({ item, now, left, right, turn, opened, onPress }: LessonProps) 
           />
         )}
         <Text style={[styles.lessonName, { color: ink }]} numberOfLines={1}>
-          {item.name}
+          {blockName(item, (right - left - BLOCK_EDGES) / Math.max(1, fontScale))}
         </Text>
         <Text style={[styles.lessonTime, { color: ink }]} numberOfLines={1}>
           {hhmm(item.from)}
@@ -250,6 +251,8 @@ function Lesson({ item, now, left, right, turn, opened, onPress }: LessonProps) 
 }
 
 const SUN = 18;
+/** Borders, padding and the gap to the next block. */
+const BLOCK_EDGES = 17;
 
 const styles = StyleSheet.create({
   card: {

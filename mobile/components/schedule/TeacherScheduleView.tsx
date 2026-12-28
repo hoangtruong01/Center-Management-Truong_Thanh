@@ -378,9 +378,9 @@ const substituteText = { color: colors.amber, fontWeight: "700" } as const;
 
 const makeupButton = StyleSheet.create({
   button: {
-    minHeight: 36,
-    paddingHorizontal: 12,
-    borderRadius: 18,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 22,
     backgroundColor: colors.brand,
     flexDirection: "row",
     alignItems: "center",

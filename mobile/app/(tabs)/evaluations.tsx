@@ -13,7 +13,6 @@ import {
   Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useUiStore } from "@/lib/stores/ui-store";
 import { formatDateVN } from "@/lib/format/date";
 import { decimalText } from "@/lib/format/numbers";
@@ -32,7 +31,7 @@ import {
   highestCriteria,
   ratingText,
 } from "@/lib/feedback/ratings";
-import { colors } from "@/lib/theme/colors";
+import { colors, dark } from "@/lib/theme/colors";
 
 export default function EvaluationsScreen() {
   const { theme } = useUiStore();
@@ -162,7 +161,7 @@ export default function EvaluationsScreen() {
           <Ionicons
             name={star <= value ? "star" : "star-outline"}
             size={size}
-            color={star <= value ? "#FBBF24" : "#D1D5DB"}
+            color={star <= value ? colors.sun : colors.line}
           />
         </TouchableOpacity>
       ))}
@@ -176,31 +175,31 @@ export default function EvaluationsScreen() {
     if (rating >= 4.5)
       return {
         label: "Xuất sắc",
-        bgColor: "#D1FAE5",
-        textColor: "#065F46",
+        bgColor: colors.greenSoft,
+        textColor: colors.green,
       };
     if (rating >= 4)
-      return { label: "Tốt", bgColor: "#DBEAFE", textColor: "#1E40AF" };
+      return { label: "Tốt", bgColor: colors.brandSoft, textColor: colors.brandDark };
     if (rating >= 3)
-      return { label: "Khá", bgColor: "#FEF3C7", textColor: "#92400E" };
+      return { label: "Khá", bgColor: colors.amberSoft, textColor: colors.amber };
     if (rating >= 2)
       return {
         label: "Trung bình",
-        bgColor: "#FFEDD5",
-        textColor: "#9A3412",
+        bgColor: colors.amberSoft,
+        textColor: colors.amber,
       };
     return {
       label: "Cần cải thiện",
-      bgColor: "#FEE2E2",
-      textColor: "#991B1B",
+      bgColor: colors.redSoft,
+      textColor: colors.red,
     };
   };
 
   const getRatingColor = (rating: number): string => {
-    if (rating >= 4.5) return "#059669";
-    if (rating >= 4) return "#2563EB";
-    if (rating >= 3) return "#D97706";
-    return "#DC2626";
+    if (rating >= 4.5) return colors.green;
+    if (rating >= 4) return colors.brandDark;
+    if (rating >= 3) return colors.amber;
+    return colors.red;
   };
 
   // Render for Teacher - show their ratings (like web)
@@ -219,21 +218,21 @@ export default function EvaluationsScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
-        <LinearGradient colors={[colors.brand, colors.brand]} style={styles.header}>
-          <Ionicons name="star" size={32} color="#fff" />
+        <View style={[styles.header, { backgroundColor: colors.brand }]}>
+          <Ionicons name="star" size={32} color={colors.white} />
           <Text style={styles.headerTitle}>Đánh giá của tôi</Text>
           <Text style={styles.headerSubtitle}>Xem đánh giá từ học sinh</Text>
-        </LinearGradient>
+        </View>
 
         {loading ? (
           <ActivityIndicator
             size="large"
-            color="#8B5CF6"
+            color={colors.violet}
             style={styles.loader}
           />
         ) : myRatings?.totalFeedbacks === 0 ? (
           <View style={styles.emptyState}>
-            <Ionicons name="document-text-outline" size={64} color="#9CA3AF" />
+            <Ionicons name="document-text-outline" size={64} color={colors.muted} />
             <Text style={[styles.emptyText, isDark && styles.textDark]}>
               Chưa có đánh giá
             </Text>
@@ -250,7 +249,7 @@ export default function EvaluationsScreen() {
                 <Text
                   style={[
                     styles.bigRating,
-                    { color: avgRating !== null ? getRatingColor(avgRating) : "#9CA3AF" },
+                    { color: avgRating !== null ? getRatingColor(avgRating) : colors.muted },
                   ]}
                 >
                   {ratingText(avgRating)}
@@ -289,7 +288,7 @@ export default function EvaluationsScreen() {
                     <Ionicons
                       name="trending-up"
                       size={16}
-                      color="#6B7280"
+                      color={colors.muted}
                     />
                     <Text
                       style={[
@@ -336,10 +335,10 @@ export default function EvaluationsScreen() {
                                 width: `${percentage}%`,
                                 backgroundColor:
                                   value >= 4
-                                    ? "#10B981"
+                                    ? colors.green
                                     : value >= 3
-                                      ? "#F59E0B"
-                                      : "#EF4444",
+                                      ? colors.amber
+                                      : colors.red,
                               },
                             ]}
                           />
@@ -354,7 +353,7 @@ export default function EvaluationsScreen() {
             {/* Quick Stats Grid - like web */}
             <View style={styles.quickStatsGrid}>
               <View style={[styles.quickStatCard, isDark && styles.cardDark]}>
-                <Ionicons name="ribbon" size={28} color="#F59E0B" />
+                <Ionicons name="ribbon" size={28} color={colors.amber} />
                 <Text style={[styles.quickStatValue, isDark && styles.textDark]}>
                   {myRatings?.totalFeedbacks || 0}
                 </Text>
@@ -363,7 +362,7 @@ export default function EvaluationsScreen() {
                 </Text>
               </View>
               <View style={[styles.quickStatCard, isDark && styles.cardDark]}>
-                <Ionicons name="star" size={28} color="#F59E0B" />
+                <Ionicons name="star" size={28} color={colors.amber} />
                 <Text style={[styles.quickStatValue, isDark && styles.textDark]}>
                   {countText(myRatings?.goodRatings)}
                 </Text>
@@ -372,7 +371,7 @@ export default function EvaluationsScreen() {
                 </Text>
               </View>
               <View style={[styles.quickStatCard, isDark && styles.cardDark]}>
-                <Ionicons name="chatbubble" size={28} color="#3B82F6" />
+                <Ionicons name="chatbubble" size={28} color={colors.brandDark} />
                 <Text style={[styles.quickStatValue, isDark && styles.textDark]}>
                   {myRatings?.commentCount ?? 0}
                 </Text>
@@ -381,7 +380,7 @@ export default function EvaluationsScreen() {
                 </Text>
               </View>
               <View style={[styles.quickStatCard, isDark && styles.cardDark]}>
-                <Ionicons name="trending-up" size={28} color="#10B981" />
+                <Ionicons name="trending-up" size={28} color={colors.green} />
                 <Text style={[styles.quickStatValue, isDark && styles.textDark]}>
                   {ratingText(best)}
                 </Text>
@@ -394,14 +393,14 @@ export default function EvaluationsScreen() {
             {/* Feedback Comments - like web */}
             <View style={[styles.feedbacksSection, isDark && styles.cardDark]}>
               <View style={styles.feedbacksSectionHeader}>
-                <Ionicons name="chatbubbles" size={20} color="#3B82F6" />
+                <Ionicons name="chatbubbles" size={20} color={colors.brandDark} />
                 <Text style={[styles.sectionTitle, isDark && styles.textDark]}>
                   Theo lớp và đợt đánh giá
                 </Text>
               </View>
               {(myRatings?.groups.length ?? 0) === 0 ? (
                 <View style={styles.noCommentsState}>
-                  <Ionicons name="happy-outline" size={40} color="#D1D5DB" />
+                  <Ionicons name="happy-outline" size={40} color={colors.line} />
                   <Text style={styles.noCommentsText}>
                     Chưa có nhận xét nào
                   </Text>
@@ -466,8 +465,8 @@ export default function EvaluationsScreen() {
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
       }
     >
-      <LinearGradient colors={[colors.brand, colors.brand]} style={styles.header}>
-        <Ionicons name="star" size={32} color="#fff" />
+      <View style={[styles.header, { backgroundColor: colors.brand }]}>
+        <Ionicons name="star" size={32} color={colors.white} />
         <Text style={styles.headerTitle}>Đánh giá giáo viên</Text>
         {activePeriods.length > 0 && (
           <Text style={styles.headerSubtitle}>
@@ -475,13 +474,13 @@ export default function EvaluationsScreen() {
             {formatDateVN(activePeriods[0].endDate)}
           </Text>
         )}
-      </LinearGradient>
+      </View>
 
       {loading ? (
-        <ActivityIndicator size="large" color="#3B82F6" style={styles.loader} />
+        <ActivityIndicator size="large" color={colors.brandDark} style={styles.loader} />
       ) : pendingEvaluations.length === 0 ? (
         <View style={styles.emptyState}>
-          <Ionicons name="checkmark-circle" size={64} color="#10B981" />
+          <Ionicons name="checkmark-circle" size={64} color={colors.green} />
           <Text style={[styles.emptyText, isDark && styles.textDark]}>
             Hoàn thành!
           </Text>
@@ -502,7 +501,7 @@ export default function EvaluationsScreen() {
             >
               <View style={styles.teacherInfo}>
                 <View style={styles.avatar}>
-                  <Ionicons name="person" size={24} color="#3B82F6" />
+                  <Ionicons name="person" size={24} color={colors.brandDark} />
                 </View>
                 <View style={styles.teacherDetails}>
                   <Text style={[styles.teacherName, isDark && styles.textDark]}>
@@ -513,7 +512,7 @@ export default function EvaluationsScreen() {
                   </Text>
                 </View>
               </View>
-              <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+              <Ionicons name="chevron-forward" size={20} color={colors.muted} />
             </TouchableOpacity>
           ))}
         </View>
@@ -538,7 +537,7 @@ export default function EvaluationsScreen() {
                 <Ionicons
                   name="close"
                   size={24}
-                  color={isDark ? "#fff" : "#374151"}
+                  color={isDark ? dark.text : colors.ink}
                 />
               </TouchableOpacity>
             </View>
@@ -557,7 +556,7 @@ export default function EvaluationsScreen() {
 
                 {/* Privacy Notice */}
                 <View style={styles.privacyNotice}>
-                  <Ionicons name="shield-checkmark" size={20} color="#3B82F6" />
+                  <Ionicons name="shield-checkmark" size={20} color={colors.brandDark} />
                   <Text style={styles.privacyText}>
                     Đánh giá của bạn hoàn toàn ẩn danh
                   </Text>
@@ -604,7 +603,7 @@ export default function EvaluationsScreen() {
                 <TextInput
                   style={[styles.commentInput, isDark && styles.inputDark]}
                   placeholder="Chia sẻ cảm nhận của bạn..."
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.muted}
                   multiline
                   numberOfLines={4}
                   maxLength={500}
@@ -624,7 +623,7 @@ export default function EvaluationsScreen() {
                   onPress={handleSubmit}
                 >
                   {submitting ? (
-                    <ActivityIndicator color="#fff" />
+                    <ActivityIndicator color={colors.white} />
                   ) : (
                     <Text style={styles.submitButtonText}>Gửi đánh giá</Text>
                   )}
@@ -641,10 +640,10 @@ export default function EvaluationsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   containerDark: {
-    backgroundColor: "#0B1220",
+    backgroundColor: dark.page,
   },
   header: {
     padding: 24,
@@ -654,7 +653,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 24,
     fontWeight: "bold",
-    color: "#fff",
+    color: colors.white,
     marginTop: 12,
   },
   headerSubtitle: {
@@ -672,12 +671,12 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
     marginTop: 16,
   },
   emptySubtext: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     textAlign: "center",
     marginTop: 8,
   },
@@ -686,14 +685,14 @@ const styles = StyleSheet.create({
   },
   pendingCount: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 16,
   },
   teacherCard: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#fff",
+    backgroundColor: colors.white,
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,
@@ -704,7 +703,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   cardDark: {
-    backgroundColor: "#1F2937",
+    backgroundColor: dark.card,
   },
   teacherInfo: {
     flexDirection: "row",
@@ -714,7 +713,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#EBF5FF",
+    backgroundColor: colors.brandSoft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -724,25 +723,25 @@ const styles = StyleSheet.create({
   teacherName: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   className: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 2,
   },
   textDark: {
-    color: "#F9FAFB",
+    color: dark.text,
   },
   textMuted: {
-    color: "#9CA3AF",
+    color: colors.muted,
   },
   starContainer: {
     flexDirection: "row",
     gap: 4,
   },
   statsCard: {
-    backgroundColor: "#fff",
+    backgroundColor: colors.white,
     margin: 16,
     padding: 20,
     borderRadius: 16,
@@ -760,20 +759,20 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 32,
     fontWeight: "bold",
-    color: "#10B981",
+    color: colors.green,
   },
   statLabel: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 4,
   },
   statDivider: {
     width: 1,
     height: 48,
-    backgroundColor: "#E5E7EB",
+    backgroundColor: colors.graySoft,
   },
   criteriaCard: {
-    backgroundColor: "#fff",
+    backgroundColor: colors.white,
     margin: 16,
     marginTop: 0,
     padding: 16,
@@ -782,7 +781,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
     marginBottom: 12,
   },
   criteriaRow: {
@@ -791,11 +790,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   criteriaLabel: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     flex: 1,
   },
   criteriaValue: {
@@ -806,12 +805,12 @@ const styles = StyleSheet.create({
   criteriaScore: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
     width: 32,
     textAlign: "right",
   },
   feedbacksSection: {
-    backgroundColor: "#fff",
+    backgroundColor: colors.white,
     margin: 16,
     marginTop: 0,
     padding: 16,
@@ -819,12 +818,12 @@ const styles = StyleSheet.create({
   },
   feedbackCard: {
     padding: 12,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 8,
     marginBottom: 8,
   },
   feedbackCardDark: {
-    backgroundColor: "#374151",
+    backgroundColor: dark.card,
   },
   feedbackHeader: {
     flexDirection: "row",
@@ -834,16 +833,16 @@ const styles = StyleSheet.create({
   },
   feedbackDate: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
   },
   feedbackClass: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 4,
   },
   feedbackComment: {
     fontSize: 14,
-    color: "#4B5563",
+    color: colors.muted,
     fontStyle: "italic",
   },
   modalOverlay: {
@@ -852,13 +851,13 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   modalContent: {
-    backgroundColor: "#fff",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: "90%",
   },
   modalContentDark: {
-    backgroundColor: "#1F2937",
+    backgroundColor: dark.card,
   },
   modalHeader: {
     flexDirection: "row",
@@ -866,29 +865,29 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   modalBody: {
     padding: 16,
   },
   evaluatingTeacher: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 16,
   },
   bold: {
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   privacyNotice: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#EBF5FF",
+    backgroundColor: colors.brandSoft,
     padding: 12,
     borderRadius: 8,
     marginBottom: 20,
@@ -896,7 +895,7 @@ const styles = StyleSheet.create({
   },
   privacyText: {
     fontSize: 14,
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   criteriaInput: {
     marginBottom: 16,
@@ -904,14 +903,14 @@ const styles = StyleSheet.create({
   criteriaInputLabel: {
     fontSize: 14,
     fontWeight: "500",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 8,
   },
   averageContainer: {
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.amberSoft,
     padding: 12,
     borderRadius: 8,
     marginBottom: 16,
@@ -919,60 +918,60 @@ const styles = StyleSheet.create({
   },
   averageLabel: {
     fontSize: 14,
-    color: "#92400E",
+    color: colors.amber,
   },
   averageValue: {
     fontSize: 18,
     fontWeight: "bold",
-    color: "#F59E0B",
+    color: colors.amber,
   },
   commentLabel: {
     fontSize: 14,
     fontWeight: "500",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 8,
   },
   commentInput: {
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.line,
     borderRadius: 8,
     padding: 12,
     fontSize: 14,
     minHeight: 100,
     textAlignVertical: "top",
-    color: "#111827",
+    color: colors.ink,
   },
   inputDark: {
-    borderColor: "#4B5563",
-    backgroundColor: "#374151",
-    color: "#F9FAFB",
+    borderColor: colors.gray,
+    backgroundColor: dark.card,
+    color: dark.text,
   },
   charCount: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
     textAlign: "right",
     marginTop: 4,
     marginBottom: 16,
   },
   submitButton: {
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     padding: 16,
     borderRadius: 12,
     alignItems: "center",
     marginBottom: 32,
   },
   submitButtonDisabled: {
-    backgroundColor: "#9CA3AF",
+    backgroundColor: colors.muted,
   },
   submitButtonText: {
-    color: "#fff",
+    color: colors.white,
     fontSize: 16,
     fontWeight: "600",
   },
 
   // ===== New teacher evaluation styles (like web) =====
   overviewCard: {
-    backgroundColor: "#fff",
+    backgroundColor: colors.white,
     margin: 16,
     borderRadius: 16,
     padding: 20,
@@ -1002,12 +1001,12 @@ const styles = StyleSheet.create({
   },
   totalFeedbackText: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 8,
   },
   criteriaProgressSection: {
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: colors.line,
     paddingTop: 16,
   },
   criteriaProgressHeader: {
@@ -1019,7 +1018,7 @@ const styles = StyleSheet.create({
   criteriaProgressTitle: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#374151",
+    color: colors.ink,
   },
   criteriaProgressRow: {
     marginBottom: 14,
@@ -1032,16 +1031,16 @@ const styles = StyleSheet.create({
   },
   criteriaProgressLabel: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   criteriaProgressValue: {
     fontSize: 13,
     fontWeight: "600",
-    color: "#111827",
+    color: colors.ink,
   },
   progressBarBg: {
     height: 8,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     borderRadius: 4,
     overflow: "hidden",
   },
@@ -1057,7 +1056,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   quickStatCard: {
-    backgroundColor: "#fff",
+    backgroundColor: colors.white,
     borderRadius: 14,
     padding: 16,
     alignItems: "center",
@@ -1072,12 +1071,12 @@ const styles = StyleSheet.create({
   quickStatValue: {
     fontSize: 24,
     fontWeight: "bold",
-    color: "#111827",
+    color: colors.ink,
     marginTop: 8,
   },
   quickStatLabel: {
     fontSize: 12,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 4,
     textAlign: "center",
   },
@@ -1093,20 +1092,20 @@ const styles = StyleSheet.create({
   },
   noCommentsText: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 8,
   },
   classNameBadge: {
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
   classNameBadgeText: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.muted,
   },
   feedbackHeaderLeft: {
     flexDirection: "row",

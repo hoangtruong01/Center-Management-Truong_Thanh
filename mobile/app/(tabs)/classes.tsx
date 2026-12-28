@@ -26,7 +26,6 @@ import {
 } from "@/lib/classes/edit";
 import { ClassFilter, classSize, useAdminClassList } from "@/lib/classes/admin-class-list";
 import { countText } from "@/lib/admin/overview";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import {
   useClassesStore,
@@ -1390,13 +1389,10 @@ export default function ClassesScreen() {
                     style={styles.saveButton}
                     onPress={handleSaveEdit}
                   >
-                    <LinearGradient
-                      colors={[colors.brand, colors.brandDark]}
-                      style={styles.saveButtonGradient}
-                    >
+                    <View style={[styles.saveButtonGradient, { backgroundColor: colors.brand }]}>
                       <Ionicons name="checkmark" size={20} color={colors.white} />
                       <Text style={styles.saveButtonText}>Lưu thay đổi</Text>
-                    </LinearGradient>
+                    </View>
                   </TouchableOpacity>
                 </View>
               )}
@@ -1412,12 +1408,9 @@ export default function ClassesScreen() {
           onPress={openCreateModal}
           activeOpacity={0.8}
         >
-          <LinearGradient
-            colors={[colors.brand, colors.brandDark]}
-            style={styles.fabGradient}
-          >
+          <View style={[styles.fabGradient, { backgroundColor: colors.brand }]}>
             <Ionicons name="add" size={28} color={colors.white} />
-          </LinearGradient>
+          </View>
         </TouchableOpacity>
       )}
 
@@ -2007,10 +2000,7 @@ export default function ClassesScreen() {
                 onPress={handleCreateClass}
                 disabled={isCreating}
               >
-                <LinearGradient
-                  colors={[colors.brand, colors.brandDark]}
-                  style={styles.saveButtonGradient}
-                >
+                <View style={[styles.saveButtonGradient, { backgroundColor: colors.brand }]}>
                   {isCreating ? (
                     <ActivityIndicator size="small" color={colors.white} />
                   ) : (
@@ -2019,7 +2009,7 @@ export default function ClassesScreen() {
                       <Text style={styles.saveButtonText}>Tạo lớp học</Text>
                     </>
                   )}
-                </LinearGradient>
+                </View>
               </TouchableOpacity>
 
               <View style={{ height: 40 }} />
@@ -2206,7 +2196,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 8,
+    minHeight: 44,
     gap: 8,
   },
   actionDivider: {
