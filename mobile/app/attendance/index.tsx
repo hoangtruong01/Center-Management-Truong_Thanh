@@ -37,12 +37,13 @@ import {
   type SummaryData,
 } from "@/lib/attendance/history";
 import { streakLine } from "@/lib/attendance/streak";
+import { colors, tones, type Tone } from "@/lib/theme/colors";
 
-const STATUS_UI: Record<AttendanceStatus, { label: string; color: string; bg: string }> = {
-  present: { label: "Có mặt", color: "#10B981", bg: "#D1FAE5" },
-  late: { label: "Đi muộn", color: "#D97706", bg: "#FEF3C7" },
-  absent: { label: "Vắng", color: "#EF4444", bg: "#FEE2E2" },
-  excused: { label: "Có phép", color: "#3B82F6", bg: "#DBEAFE" },
+const STATUS_UI: Record<AttendanceStatus, { label: string; tone: Tone }> = {
+  present: { label: "Có mặt", tone: "green" },
+  late: { label: "Đi muộn", tone: "amber" },
+  absent: { label: "Vắng", tone: "red" },
+  excused: { label: "Có phép", tone: "violet" },
 };
 
 export default function AttendanceScreen() {
@@ -141,7 +142,7 @@ export default function AttendanceScreen() {
         accessibilityRole="button"
         accessibilityLabel="Quay lại"
       >
-        <Ionicons name="arrow-back" size={24} color="#1F2937" />
+        <Ionicons name="arrow-back" size={24} color={colors.ink} />
       </TouchableOpacity>
       <Text style={styles.headerTitle}>Chuyên cần</Text>
       <View style={{ width: 40 }} />
@@ -190,11 +191,11 @@ export default function AttendanceScreen() {
       {isParent && <ChildSelector />}
       <ScrollView
         contentContainerStyle={{ paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#3B82F6"]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.brand]} />}
       >
         {failedText && (
           <View style={styles.errorBanner}>
-            <Ionicons name="alert-circle-outline" size={18} color="#B91C1C" />
+            <Ionicons name="alert-circle-outline" size={18} color={colors.red} />
             <Text style={styles.errorText}>{failedText}</Text>
             <TouchableOpacity onPress={onRefresh} accessibilityRole="button" accessibilityLabel="Thử lại">
               <Text style={styles.errorRetry}>Thử lại</Text>
@@ -237,7 +238,7 @@ export default function AttendanceScreen() {
             </View>
 
             {streakText && (
-              <IconText icon="flame" size={18} color="#C2410C" style={styles.streak}>
+              <IconText icon="flame" size={18} color={colors.sun} style={styles.streak}>
                 {streakText}
               </IconText>
             )}
@@ -273,7 +274,7 @@ export default function AttendanceScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Tháng trước"
                   >
-                    <Ionicons name="chevron-back" size={20} color="#374151" />
+                    <Ionicons name="chevron-back" size={20} color={colors.ink} />
                   </TouchableOpacity>
                   <Text style={styles.monthText}>{monthLabel(month)}</Text>
                   <TouchableOpacity
@@ -282,7 +283,7 @@ export default function AttendanceScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Tháng sau"
                   >
-                    <Ionicons name="chevron-forward" size={20} color="#374151" />
+                    <Ionicons name="chevron-forward" size={20} color={colors.ink} />
                   </TouchableOpacity>
                 </View>
 
@@ -316,9 +317,9 @@ export default function AttendanceScreen() {
 function CountBox({ status, value }: { status: AttendanceStatus; value: number }) {
   const ui = STATUS_UI[status];
   return (
-    <View style={[styles.countBox, { backgroundColor: ui.bg }]}>
+    <View style={[styles.countBox, { backgroundColor: tones[ui.tone].soft }]}>
       <Text style={styles.countLabel}>{ui.label}</Text>
-      <Text style={[styles.countValue, { color: ui.color }]}>{value}</Text>
+      <Text style={[styles.countValue, { color: tones[ui.tone].color }]}>{value}</Text>
     </View>
   );
 }
@@ -340,9 +341,9 @@ function Row({ row, open, onPress }: { row: AttendanceRow; open: boolean; onPres
           {row.className}
         </Text>
         <Text style={styles.rowTime}>{timeLabel(row.date)}</Text>
-        <View style={[styles.badge, { backgroundColor: ui.bg }]}>
-          <View style={[styles.dot, { backgroundColor: ui.color }]} />
-          <Text style={[styles.badgeText, { color: ui.color }]}>{ui.label}</Text>
+        <View style={[styles.badge, { backgroundColor: tones[ui.tone].soft }]}>
+          <View style={[styles.dot, { backgroundColor: tones[ui.tone].color }]} />
+          <Text style={[styles.badgeText, { color: tones[ui.tone].color }]}>{ui.label}</Text>
         </View>
       </View>
       {row.autoAbsent ? (
@@ -372,7 +373,7 @@ function CenterMessage({
 }) {
   return (
     <View style={styles.center}>
-      <Ionicons name={icon} size={56} color="#D1D5DB" />
+      <Ionicons name={icon} size={56} color={colors.muted} />
       <Text style={styles.centerTitle}>{title}</Text>
       {hint && <Text style={styles.centerHint}>{hint}</Text>}
       {action && (
@@ -396,19 +397,19 @@ function Skeleton() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F9FAFB" },
+  container: { flex: 1, backgroundColor: colors.page },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   backButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  headerTitle: { fontSize: 18, fontWeight: "700", color: "#1F2937" },
+  headerTitle: { fontSize: 18, fontWeight: "700", color: colors.ink },
   errorBanner: {
     flexDirection: "row",
     alignItems: "center",
@@ -417,41 +418,41 @@ const styles = StyleSheet.create({
     marginTop: 12,
     padding: 12,
     borderRadius: 12,
-    backgroundColor: "#FEF2F2",
+    backgroundColor: colors.redSoft,
   },
-  errorText: { flex: 1, fontSize: 13, color: "#B91C1C" },
-  errorRetry: { fontSize: 13, fontWeight: "600", color: "#1D4ED8" },
+  errorText: { flex: 1, fontSize: 13, color: colors.red },
+  errorRetry: { fontSize: 13, fontWeight: "600", color: colors.brandDark },
   summaryCard: {
     margin: 16,
     marginBottom: 8,
     padding: 16,
     borderRadius: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "#F3F4F6",
+    borderColor: colors.line,
   },
-  summaryLabel: { fontSize: 13, color: "#6B7280" },
-  rateValue: { fontSize: 32, fontWeight: "800", color: "#111827", marginTop: 4 },
-  rateTrack: { height: 8, borderRadius: 4, backgroundColor: "#E5E7EB", marginTop: 8, overflow: "hidden" },
-  rateFill: { height: 8, borderRadius: 4, backgroundColor: "#10B981" },
-  rateHint: { fontSize: 13, color: "#6B7280", marginTop: 6 },
+  summaryLabel: { fontSize: 13, color: colors.muted },
+  rateValue: { fontSize: 32, fontWeight: "800", color: colors.ink, marginTop: 4 },
+  rateTrack: { height: 8, borderRadius: 4, backgroundColor: colors.line, marginTop: 8, overflow: "hidden" },
+  rateFill: { height: 8, borderRadius: 4, backgroundColor: colors.green },
+  rateHint: { fontSize: 13, color: colors.muted, marginTop: 6 },
   countRow: { flexDirection: "row", gap: 8, marginTop: 14 },
   countBox: { flex: 1, borderRadius: 10, paddingVertical: 8, alignItems: "center" },
-  countLabel: { fontSize: 11, color: "#4B5563" },
+  countLabel: { fontSize: 11, color: colors.muted },
   countValue: { fontSize: 18, fontWeight: "700", marginTop: 2 },
-  streak: { marginHorizontal: 16, marginBottom: 4, fontSize: 14, color: "#92400E" },
+  streak: { marginHorizontal: 16, marginBottom: 4, fontSize: 14, color: colors.amber },
   chips: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
   },
-  chipActive: { backgroundColor: "#3B82F6", borderColor: "#3B82F6" },
-  chipText: { fontSize: 13, color: "#374151" },
-  chipTextActive: { color: "#FFFFFF", fontWeight: "600" },
+  chipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  chipText: { fontSize: 13, color: colors.ink },
+  chipTextActive: { color: colors.white, fontWeight: "600" },
   monthNav: {
     flexDirection: "row",
     alignItems: "center",
@@ -460,15 +461,15 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   monthButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  monthText: { fontSize: 15, fontWeight: "600", color: "#111827", minWidth: 120, textAlign: "center" },
-  monthSummary: { marginHorizontal: 16, marginTop: 4, fontSize: 13, color: "#6B7280" },
-  monthEmpty: { marginHorizontal: 32, marginTop: 24, fontSize: 14, color: "#9CA3AF", textAlign: "center" },
-  list: { marginHorizontal: 16, marginTop: 8, borderRadius: 12, backgroundColor: "#FFFFFF", overflow: "hidden" },
-  row: { paddingHorizontal: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F3F4F6" },
+  monthText: { fontSize: 15, fontWeight: "600", color: colors.ink, minWidth: 120, textAlign: "center" },
+  monthSummary: { marginHorizontal: 16, marginTop: 4, fontSize: 13, color: colors.muted },
+  monthEmpty: { marginHorizontal: 32, marginTop: 24, fontSize: 14, color: colors.muted, textAlign: "center" },
+  list: { marginHorizontal: 16, marginTop: 8, borderRadius: 12, backgroundColor: colors.white, overflow: "hidden" },
+  row: { paddingHorizontal: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
   rowMain: { flexDirection: "row", alignItems: "center", gap: 8 },
-  rowDay: { width: 64, fontSize: 13, fontWeight: "600", color: "#111827" },
-  rowClass: { flex: 1, fontSize: 13, color: "#374151" },
-  rowTime: { fontSize: 12, color: "#6B7280" },
+  rowDay: { width: 64, fontSize: 13, fontWeight: "600", color: colors.ink },
+  rowClass: { flex: 1, fontSize: 13, color: colors.ink },
+  rowTime: { fontSize: 12, color: colors.muted },
   badge: {
     flexDirection: "row",
     alignItems: "center",
@@ -479,18 +480,18 @@ const styles = StyleSheet.create({
   },
   dot: { width: 6, height: 6, borderRadius: 3 },
   badgeText: { fontSize: 12, fontWeight: "600" },
-  rowNote: { marginTop: 4, marginLeft: 72, fontSize: 12, color: "#6B7280" },
+  rowNote: { marginTop: 4, marginLeft: 72, fontSize: 12, color: colors.muted },
   center: { alignItems: "center", paddingHorizontal: 32, paddingTop: 80 },
-  centerTitle: { marginTop: 12, fontSize: 16, fontWeight: "600", color: "#374151", textAlign: "center" },
-  centerHint: { marginTop: 6, fontSize: 13, color: "#6B7280", textAlign: "center" },
+  centerTitle: { marginTop: 12, fontSize: 16, fontWeight: "600", color: colors.ink, textAlign: "center" },
+  centerHint: { marginTop: 6, fontSize: 13, color: colors.muted, textAlign: "center" },
   centerButton: {
     marginTop: 16,
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
   },
-  centerButtonText: { color: "#FFFFFF", fontWeight: "600" },
-  skeletonCard: { height: 170, backgroundColor: "#F3F4F6", borderColor: "#F3F4F6" },
-  skeletonRow: { height: 44, marginHorizontal: 16, marginTop: 8, borderRadius: 10, backgroundColor: "#F3F4F6" },
+  centerButtonText: { color: colors.white, fontWeight: "600" },
+  skeletonCard: { height: 170, backgroundColor: colors.line, borderColor: colors.line },
+  skeletonRow: { height: 44, marginHorizontal: 16, marginTop: 8, borderRadius: 10, backgroundColor: colors.line },
 });

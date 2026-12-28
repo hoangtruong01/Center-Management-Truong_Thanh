@@ -42,6 +42,7 @@ import {
   ScreenHeader,
   styles as ui,
 } from "@/components/assignments/ui";
+import { colors } from "@/lib/theme/colors";
 
 const LOAD_FAILED = "Chưa tải được danh sách cảnh báo.";
 
@@ -233,7 +234,7 @@ export default function AttendanceAlertsScreen() {
   const staleStrip =
     failure && failure.kind === "error" && loadedAt ? (
       <View style={local.stale} accessibilityLiveRegion="polite">
-        <Ionicons name={failure.offline ? "cloud-offline-outline" : "alert-circle-outline"} size={16} color="#92400E" />
+        <Ionicons name={failure.offline ? "cloud-offline-outline" : "alert-circle-outline"} size={16} color={colors.amber} />
         <Text style={local.staleText}>
           {failure.offline ? "Không có kết nối mạng. " : "Chưa tải lại được. "}
           Đang hiện dữ liệu lúc {formatTimeVN(loadedAt)}
@@ -384,7 +385,7 @@ function AlertRow({ item, role, showClass }: { item: AlertItem; role?: string; s
             accessibilityRole="button"
             accessibilityLabel={`Gọi phụ huynh của ${name}`}
           >
-            <Ionicons name="call" size={16} color="#FFFFFF" />
+            <Ionicons name="call" size={16} color={colors.white} />
             <Text style={local.callText}>Gọi PH</Text>
           </TouchableOpacity>
         ) : (
@@ -397,7 +398,7 @@ function AlertRow({ item, role, showClass }: { item: AlertItem; role?: string; s
 
 const local = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-  caseNote: { fontSize: 12, color: "rgba(255,255,255,0.85)", marginTop: 4, marginLeft: 52 },
+  caseNote: { fontSize: 12, color: colors.white, marginTop: 4, marginLeft: 52 },
   list: { padding: 16, gap: 10, flexGrow: 1 },
   chipScroll: { flexGrow: 0 },
   chips: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
@@ -405,38 +406,38 @@ const local = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: COLORS.border,
     maxWidth: 220,
   },
   chipActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  chipText: { fontSize: 13, fontWeight: "600", color: "#4B5563" },
-  chipTextActive: { color: "#FFFFFF" },
+  chipText: { fontSize: 13, fontWeight: "600", color: colors.muted },
+  chipTextActive: { color: colors.white },
   name: { fontSize: 15, fontWeight: "700", color: COLORS.text },
   code: { fontSize: 13, fontWeight: "500", color: COLORS.muted },
   cls: { fontSize: 13, color: COLORS.muted },
   reasons: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   reason: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  reasonRed: { backgroundColor: "#FEE2E2" },
-  reasonOrange: { backgroundColor: "#FFEDD5" },
+  reasonRed: { backgroundColor: colors.redSoft },
+  reasonOrange: { backgroundColor: colors.amberSoft },
   reasonText: { fontSize: 12, fontWeight: "600" },
-  reasonRedText: { color: "#B91C1C" },
-  reasonOrangeText: { color: "#C2410C" },
+  reasonRedText: { color: colors.red },
+  reasonOrangeText: { color: colors.amber },
   detail: { fontSize: 13, color: COLORS.muted },
   actionRow: { flexDirection: "row", justifyContent: "flex-end" },
   callButton: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#10B981",
+    backgroundColor: COLORS.primary,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
     minHeight: 40,
   },
-  callText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700" },
-  noPhone: { fontSize: 12, color: "#9CA3AF", paddingVertical: 8 },
+  callText: { color: colors.white, fontSize: 14, fontWeight: "700" },
+  noPhone: { fontSize: 12, color: colors.muted, paddingVertical: 8 },
   note: { fontSize: 13, color: COLORS.muted, textAlign: "center", paddingVertical: 8 },
   stale: {
     flexDirection: "row",
@@ -446,10 +447,10 @@ const local = StyleSheet.create({
     marginTop: 12,
     padding: 10,
     borderRadius: 10,
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.amberSoft,
   },
-  staleText: { flex: 1, fontSize: 13, color: "#92400E" },
-  staleAction: { fontSize: 13, fontWeight: "700", color: "#92400E" },
+  staleText: { flex: 1, fontSize: 13, color: colors.amber },
+  staleAction: { fontSize: 13, fontWeight: "700", color: colors.amber },
   skeletonCard: { gap: 10 },
-  skeleton: { height: 12, borderRadius: 6, backgroundColor: "#E5E7EB" },
+  skeleton: { height: 12, borderRadius: 6, backgroundColor: colors.line },
 });

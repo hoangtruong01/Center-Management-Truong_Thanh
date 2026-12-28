@@ -19,6 +19,7 @@ import type { StudentGradeRecord } from "@/lib/services/grading.service";
 import ChildSelector from "@/components/ChildSelector";
 import SavedCopyNote from "@/components/SavedCopyNote";
 import { useEnsureChildren } from "@/lib/children/use-ensure-children";
+import { colors } from "@/lib/theme/colors";
 
 const EMPTY: StudentGrades = { grades: [], summary: null };
 
@@ -115,7 +116,7 @@ export default function GradesListScreen() {
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
         >
-          <Ionicons name="arrow-back" size={24} color="#1F2937" />
+          <Ionicons name="arrow-back" size={24} color={colors.ink} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Kết quả học tập</Text>
         <View style={{ width: 40 }} />
@@ -140,7 +141,7 @@ export default function GradesListScreen() {
         {(loading || waitingForChild) && !refreshing ? (
           <ActivityIndicator
             size="large"
-            color="#3B82F6"
+            color={colors.brand}
             style={{ marginTop: 20 }}
           />
         ) : processedSubjects.length > 0 ? (
@@ -169,27 +170,27 @@ export default function GradesListScreen() {
                     typeof sub.average !== "number"
                       ? styles.noScore
                       : sub.average >= 8
-                        ? { color: "#10B981" }
+                        ? { color: colors.green }
                         : sub.average >= 6.5
-                          ? { color: "#3B82F6" }
-                          : { color: "#F59E0B" },
+                          ? { color: colors.brandDark }
+                          : { color: colors.amber },
                   ]}
                 >
                   {averageText(sub.average)}
                 </Text>
                 {sub.trend === "up" && (
-                  <Ionicons name="trending-up" size={16} color="#10B981" />
+                  <Ionicons name="trending-up" size={16} color={colors.green} />
                 )}
                 {sub.trend === "down" && (
-                  <Ionicons name="trending-down" size={16} color="#EF4444" />
+                  <Ionicons name="trending-down" size={16} color={colors.red} />
                 )}
               </View>
-              <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+              <Ionicons name="chevron-forward" size={20} color={colors.muted} />
             </TouchableOpacity>
           ))
         ) : (
           <Text
-            style={{ textAlign: "center", color: "#6B7280", marginTop: 20 }}
+            style={{ textAlign: "center", color: colors.muted, marginTop: 20 }}
           >
             Không có dữ liệu điểm số nào.
           </Text>
@@ -202,7 +203,7 @@ export default function GradesListScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   header: {
     flexDirection: "row",
@@ -210,19 +211,19 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   backButton: {
     padding: 8,
     borderRadius: 8,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: "bold",
-    color: "#1F2937",
+    color: colors.ink,
   },
   content: {
     padding: 16,
@@ -230,18 +231,18 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 20,
     fontWeight: "bold",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 4,
   },
   sectionSubtitle: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 20,
   },
   subjectCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     padding: 16,
     borderRadius: 16,
     marginBottom: 12,
@@ -255,7 +256,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 16,
@@ -263,7 +264,7 @@ const styles = StyleSheet.create({
   subjectIconText: {
     fontSize: 20,
     fontWeight: "bold",
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   subjectInfo: {
     flex: 1,
@@ -271,12 +272,12 @@ const styles = StyleSheet.create({
   subjectName: {
     fontSize: 16,
     fontWeight: "bold",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 2,
   },
   teacherName: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   scoreContainer: {
     alignItems: "flex-end",
@@ -289,6 +290,6 @@ const styles = StyleSheet.create({
   },
   noScore: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
 });

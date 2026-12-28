@@ -19,9 +19,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
 import { formatDateVN } from "@/lib/format/date";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore, useClassesStore, Class } from "@/lib/stores";
+import { colors, tones, type Tone } from "@/lib/theme/colors";
 
 import {
   gradingService,
@@ -33,22 +33,13 @@ import {
   CreateGradingSheetDto,
 } from "@/lib/services/grading.service";
 
-// Get category color
-const getCategoryColor = (category: GradeCategory): [string, string] => {
-  switch (category) {
-    case "test_15p":
-      return ["#10B981", "#059669"];
-    case "test_30p":
-      return ["#3B82F6", "#2563EB"];
-    case "giua_ky":
-      return ["#8B5CF6", "#7C3AED"];
-    case "cuoi_ky":
-      return ["#EF4444", "#DC2626"];
-    case "khac":
-    default:
-      return ["#6B7280", "#4B5563"];
-  }
+const CATEGORY_TONE: Partial<Record<GradeCategory, Tone>> = {
+  test_15p: "green",
+  test_30p: "brand",
+  giua_ky: "violet",
+  cuoi_ky: "amber",
 };
+const categoryTone = (category: GradeCategory) => tones[CATEGORY_TONE[category] ?? "gray"];
 
 // Format date
 const formatDate = formatDateVN;
@@ -121,7 +112,7 @@ function CreateSheetModal({
           <View style={styles.createModalHeader}>
             <Text style={styles.createModalTitle}>Tạo bảng điểm mới</Text>
             <TouchableOpacity onPress={handleClose} accessibilityRole="button" accessibilityLabel="Đóng">
-              <Ionicons name="close" size={24} color="#6B7280" />
+              <Ionicons name="close" size={24} color={colors.muted} />
             </TouchableOpacity>
           </View>
 
@@ -133,7 +124,7 @@ function CreateSheetModal({
               placeholder="VD: Kiểm tra 15p - Chương 1"
               value={title}
               onChangeText={setTitle}
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
             />
 
             {/* Description */}
@@ -145,7 +136,7 @@ function CreateSheetModal({
               onChangeText={setDescription}
               multiline
               numberOfLines={3}
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
             />
 
             {/* Class Picker */}
@@ -157,12 +148,12 @@ function CreateSheetModal({
               <Text
                 style={[
                   styles.pickerButtonText,
-                  !selectedClass && { color: "#9CA3AF" },
+                  !selectedClass && { color: colors.muted },
                 ]}
               >
                 {selectedClassName}
               </Text>
-              <Ionicons name="chevron-down" size={20} color="#6B7280" />
+              <Ionicons name="chevron-down" size={20} color={colors.muted} />
             </TouchableOpacity>
 
             {/* Category Picker */}
@@ -174,7 +165,7 @@ function CreateSheetModal({
               <Text style={styles.pickerButtonText}>
                 {GRADE_CATEGORY_LABELS[category]}
               </Text>
-              <Ionicons name="chevron-down" size={20} color="#6B7280" />
+              <Ionicons name="chevron-down" size={20} color={colors.muted} />
             </TouchableOpacity>
 
             {/* Max Score */}
@@ -185,7 +176,7 @@ function CreateSheetModal({
               value={maxScore}
               onChangeText={setMaxScore}
               keyboardType="decimal-pad"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
             />
           </ScrollView>
 
@@ -195,7 +186,7 @@ function CreateSheetModal({
             disabled={isLoading}
           >
             {isLoading ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.white} />
             ) : (
               <Text style={styles.submitButtonText}>Tạo bảng điểm</Text>
             )}
@@ -222,7 +213,7 @@ function CreateSheetModal({
                     >
                       <Text style={styles.pickerItemText}>{item.name}</Text>
                       {selectedClass === item._id && (
-                        <Ionicons name="checkmark" size={20} color="#3B82F6" />
+                        <Ionicons name="checkmark" size={20} color={colors.brand} />
                       )}
                     </TouchableOpacity>
                   )}
@@ -253,7 +244,7 @@ function CreateSheetModal({
                         {GRADE_CATEGORY_LABELS[key]}
                       </Text>
                       {category === key && (
-                        <Ionicons name="checkmark" size={20} color="#3B82F6" />
+                        <Ionicons name="checkmark" size={20} color={colors.brand} />
                       )}
                     </TouchableOpacity>
                   ),
@@ -354,7 +345,7 @@ function GradeStudentsModal({
       <SafeAreaView style={styles.gradeModalContainer} edges={["top"]}>
         <View style={styles.gradeModalHeader}>
           <TouchableOpacity onPress={onClose} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Quay lại">
-            <Ionicons name="arrow-back" size={24} color="#1F2937" />
+            <Ionicons name="arrow-back" size={24} color={colors.ink} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={styles.gradeModalTitle} numberOfLines={1}>
@@ -374,18 +365,11 @@ function GradeStudentsModal({
           renderItem={({ item }) => (
             <View style={styles.studentGradeCard}>
               <View style={styles.studentInfo}>
-                <LinearGradient
-                  colors={
-                    item.graded
-                      ? ["#10B981", "#059669"]
-                      : ["#9CA3AF", "#6B7280"]
-                  }
-                  style={styles.studentAvatar}
-                >
-                  <Text style={styles.studentAvatarText}>
+                <View style={[styles.studentAvatar, { backgroundColor: tones[item.graded ? "green" : "gray"].soft }]}>
+                  <Text style={[styles.studentAvatarText, { color: tones[item.graded ? "green" : "gray"].color }]}>
                     {item.name.charAt(0).toUpperCase()}
                   </Text>
-                </LinearGradient>
+                </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.studentName}>{item.name}</Text>
                   <Text style={styles.studentEmail}>{item.email}</Text>
@@ -411,7 +395,7 @@ function GradeStudentsModal({
                       }))
                     }
                     keyboardType="decimal-pad"
-                    placeholderTextColor="#9CA3AF"
+                    placeholderTextColor={colors.muted}
                     accessibilityLabel={`Điểm của ${item.name}`}
                   />
                   <Text style={styles.maxScoreText}>
@@ -429,7 +413,7 @@ function GradeStudentsModal({
                       [item._id]: { ...prev[item._id], feedback: v },
                     }))
                   }
-                  placeholderTextColor="#9CA3AF"
+                  placeholderTextColor={colors.muted}
                 />
               </View>
               {scoreErrors[item._id] && (
@@ -448,10 +432,10 @@ function GradeStudentsModal({
             disabled={isLoading}
           >
             {isLoading ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.white} />
             ) : (
               <>
-                <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
+                <Ionicons name="checkmark-circle" size={20} color={colors.white} />
                 <Text style={styles.saveButtonText}>Lưu điểm</Text>
               </>
             )}
@@ -500,7 +484,7 @@ export default function TeacherGradingScreen() {
     return (
       <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
         <View style={styles.notTeacher}>
-          <Ionicons name="close-circle" size={64} color="#EF4444" />
+          <Ionicons name="close-circle" size={64} color={colors.red} />
           <Text style={styles.notTeacherText}>
             Chức năng này chỉ dành cho giáo viên
           </Text>
@@ -587,7 +571,7 @@ export default function TeacherGradingScreen() {
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
         >
-          <Ionicons name="arrow-back" size={24} color="#1F2937" />
+          <Ionicons name="arrow-back" size={24} color={colors.ink} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Chấm điểm</Text>
         <TouchableOpacity
@@ -596,7 +580,7 @@ export default function TeacherGradingScreen() {
           accessibilityRole="button"
           accessibilityLabel="Thêm mới"
         >
-          <Ionicons name="add" size={24} color="#FFFFFF" />
+          <Ionicons name="add" size={24} color={colors.white} />
         </TouchableOpacity>
       </View>
 
@@ -615,11 +599,11 @@ export default function TeacherGradingScreen() {
       {/* Sheets List */}
       {loading && !refreshing ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#3B82F6" />
+          <ActivityIndicator size="large" color={colors.brand} />
         </View>
       ) : sheets.length === 0 ? (
         <View style={styles.emptyContainer}>
-          <Ionicons name="document-text-outline" size={64} color="#D1D5DB" />
+          <Ionicons name="document-text-outline" size={64} color={colors.muted} />
           <Text style={styles.emptyTitle}>Chưa có bảng điểm</Text>
           <Text style={styles.emptySubtitle}>Nhấn + để tạo bảng điểm mới</Text>
         </View>
@@ -639,12 +623,9 @@ export default function TeacherGradingScreen() {
                 onPress={() => handleOpenSheet(sheet)}
                 activeOpacity={0.7}
               >
-                <LinearGradient
-                  colors={getCategoryColor(sheet.category)}
-                  style={styles.sheetIcon}
-                >
-                  <Ionicons name="document-text" size={24} color="#FFFFFF" />
-                </LinearGradient>
+                <View style={[styles.sheetIcon, { backgroundColor: categoryTone(sheet.category).soft }]}>
+                  <Ionicons name="document-text" size={24} color={categoryTone(sheet.category).color} />
+                </View>
 
                 <View style={styles.sheetInfo}>
                   <Text style={styles.sheetTitle} numberOfLines={1}>
@@ -663,7 +644,7 @@ export default function TeacherGradingScreen() {
                   </View>
                 </View>
 
-                <Ionicons name="chevron-forward" size={20} color="#9CA3AF" />
+                <Ionicons name="chevron-forward" size={20} color={colors.muted} />
               </TouchableOpacity>
             ))}
           </View>
@@ -697,7 +678,7 @@ export default function TeacherGradingScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   header: {
     flexDirection: "row",
@@ -705,25 +686,25 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   backButton: {
     padding: 8,
     borderRadius: 8,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
   },
   headerTitle: {
     fontSize: 18,
     fontWeight: "bold",
-    color: "#1F2937",
+    color: colors.ink,
   },
   addButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -734,7 +715,7 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     padding: 16,
     borderRadius: 12,
     alignItems: "center",
@@ -742,11 +723,11 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 24,
     fontWeight: "bold",
-    color: "#3B82F6",
+    color: colors.brandDark,
   },
   statLabel: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 4,
   },
   loadingContainer: {
@@ -763,12 +744,12 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 16,
   },
   emptySubtitle: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
     marginTop: 8,
     textAlign: "center",
   },
@@ -782,7 +763,7 @@ const styles = StyleSheet.create({
   sheetCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,
@@ -806,12 +787,12 @@ const styles = StyleSheet.create({
   sheetTitle: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     marginBottom: 2,
   },
   sheetClass: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginBottom: 6,
   },
   sheetMeta: {
@@ -820,19 +801,19 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   categoryBadge: {
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 4,
   },
   categoryBadgeText: {
     fontSize: 11,
-    color: "#3B82F6",
+    color: colors.brandDark,
     fontWeight: "500",
   },
   sheetDate: {
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
   },
   notTeacher: {
     flex: 1,
@@ -842,19 +823,19 @@ const styles = StyleSheet.create({
   },
   notTeacherText: {
     fontSize: 16,
-    color: "#6B7280",
+    color: colors.muted,
     marginTop: 16,
     textAlign: "center",
   },
   goBackButton: {
     marginTop: 20,
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 8,
   },
   goBackButtonText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontWeight: "600",
   },
 
@@ -865,7 +846,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   createModalContainer: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     maxHeight: "90%",
@@ -877,12 +858,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   createModalTitle: {
     fontSize: 18,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   createModalForm: {
     padding: 16,
@@ -891,18 +872,18 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 14,
     fontWeight: "500",
-    color: "#374151",
+    color: colors.ink,
     marginBottom: 6,
     marginTop: 12,
   },
   input: {
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 8,
     padding: 12,
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
   textArea: {
     height: 80,
@@ -912,25 +893,25 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderWidth: 1,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     borderRadius: 8,
     padding: 12,
   },
   pickerButtonText: {
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
   submitButton: {
-    backgroundColor: "#3B82F6",
+    backgroundColor: colors.brand,
     margin: 16,
     padding: 16,
     borderRadius: 12,
     alignItems: "center",
   },
   submitButtonText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 16,
     fontWeight: "600",
   },
@@ -941,7 +922,7 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   pickerList: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 12,
     maxHeight: 300,
     padding: 8,
@@ -952,40 +933,40 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.line,
   },
   pickerItemText: {
     fontSize: 15,
-    color: "#1F2937",
+    color: colors.ink,
   },
 
   // Grade Modal styles
   gradeModalContainer: {
     flex: 1,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.page,
   },
   gradeModalHeader: {
     flexDirection: "row",
     alignItems: "center",
     padding: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: colors.line,
   },
   gradeModalTitle: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   gradeModalSubtitle: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   studentsList: {
     padding: 16,
   },
   studentGradeCard: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,
@@ -1004,18 +985,17 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   studentAvatarText: {
-    color: "#FFFFFF",
     fontSize: 16,
     fontWeight: "bold",
   },
   studentName: {
     fontSize: 15,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
   },
   studentEmail: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
   },
   gradeInputRow: {
     flexDirection: "row",
@@ -1025,62 +1005,62 @@ const styles = StyleSheet.create({
   scoreInputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   scoreInputContainerError: {
     borderWidth: 1,
-    borderColor: "#EF4444",
-    backgroundColor: "#FEF2F2",
+    borderColor: colors.red,
+    backgroundColor: colors.redSoft,
   },
   scoreErrorText: {
     marginTop: 6,
     fontSize: 12,
-    color: "#DC2626",
+    color: colors.red,
   },
   scoreLabel: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.muted,
     marginRight: 8,
   },
   scoreInput: {
     width: 50,
     fontSize: 18,
     fontWeight: "600",
-    color: "#1F2937",
+    color: colors.ink,
     textAlign: "center",
   },
   maxScoreText: {
     fontSize: 14,
-    color: "#9CA3AF",
+    color: colors.muted,
   },
   feedbackInput: {
     flex: 1,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 8,
     padding: 10,
     fontSize: 14,
-    color: "#1F2937",
+    color: colors.ink,
   },
   gradeModalFooter: {
     padding: 16,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: colors.line,
   },
   saveButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#10B981",
+    backgroundColor: colors.brand,
     padding: 16,
     borderRadius: 12,
     gap: 8,
   },
   saveButtonText: {
-    color: "#FFFFFF",
+    color: colors.white,
     fontSize: 16,
     fontWeight: "600",
   },
