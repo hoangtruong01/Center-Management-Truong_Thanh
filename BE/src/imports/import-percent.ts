@@ -1,24 +1,3 @@
-import type { Cell } from 'exceljs';
-
-/**
- * Ô có định dạng phần trăm (0%, 0.00%): Excel lưu 0,5 và hiện 50%.
- * Bỏ phần chữ trong ngoặc kép vì ở đó % chỉ là chữ: ô lưu 50 và hiện 50%.
- * Kiểu viết 0\% thì ExcelJS bỏ mất dấu \ khi đọc nên không phân biệt được: ô lưu 50 bị báo lỗi dòng.
- */
-const isPercentFormat = (numFmt?: string): boolean =>
-  (numFmt ?? '').replace(/"[^"]*"/g, '').includes('%');
-
-/** Giá trị một ô: số có định dạng % trả đúng như người dùng nhìn thấy ("50%"). */
-export function readImportCell(cell: Cell): unknown {
-  // Ô công thức: lấy kết quả Excel đã tính sẵn trong file.
-  const raw: unknown = cell.result ?? cell.value;
-  if (typeof raw !== 'number') return cell.value ?? '';
-  // toPrecision: 0,55 x 100 ra 55,00000000000001 do cách máy lưu số lẻ.
-  return isPercentFormat(cell.numFmt)
-    ? `${Number((raw * 100).toPrecision(12))}%`
-    : raw;
-}
-
 const HOW_TO = 'Ghi số nguyên từ 1 đến 100 kèm dấu %, ví dụ 50%.';
 
 /**
