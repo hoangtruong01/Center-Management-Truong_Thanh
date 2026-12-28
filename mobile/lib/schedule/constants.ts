@@ -29,6 +29,12 @@ export function getWeekRange(date: Date) {
   return { startDate: monday.toISOString(), endDate: sunday.toISOString() };
 }
 
+/** Weeks from the week of `from` to the week of `to`; 0 when it is the same one. */
+export const weeksApart = (from: Date, to: Date): number => {
+  const monday = (d: Date) => new Date(getWeekRange(d).startDate).getTime();
+  return Math.round((monday(to) - monday(from)) / (7 * 24 * 60 * 60 * 1000));
+};
+
 export interface TimetableItem {
   classId: string;
   className: string;

@@ -13,24 +13,35 @@ const test = (name, fn) => {
   catch (e) { console.log("FAIL", name, "\n   ", e.message); process.exitCode = 1; }
 };
 
-const home = read("app/(tabs)/index.tsx");
-const block = (role, next) => {
-  const qa = home.indexOf("const getQuickActions");
-  assert.ok(qa > -1, "getQuickActions not found");
-  const start = home.indexOf(`    ${role}: [`, qa);
-  const end = home.indexOf(`    ${next}: [`, start);
-  assert.ok(start > -1 && end > start, `quick actions for ${role} not found`);
-  return home.slice(start, end);
+const home = (role) => read(`components/home/${role}Home.tsx`);
+const goes = (role, label, to) => {
+  const at = home(role).split("\n").find((l) => l.includes(`label: "${label}"`));
+  assert.ok(at && at.includes(`router.push("${to}")`), `${role}: ${label}`);
 };
 
-test("parent home: Điểm số → /grades and Xếp hạng → /leaderboard", () => {
-  const p = block("parent", "teacher");
-  assert.match(p, /label: "Điểm số",[\s\S]*?router\.push\("\/grades"\)/);
-  assert.match(p, /label: "Xếp hạng",[\s\S]*?router\.push\("\/leaderboard"\)/);
+test("parent home: Tiến độ → /grades and Xếp hạng → /leaderboard", () => {
+  goes("Parent", "Tiến độ", "/grades");
+  goes("Parent", "Xếp hạng", "/leaderboard");
+});
+
+test("nothing the old home opened is lost", () => {
+  const incidents = ["Sự cố", "/incidents-report"];
+  for (const [label, to] of [["Bài tập", "/assignments"], ["Điểm số", "/grades"], ["Tài liệu", "/(tabs)/materials"], ["Lớp học", "/(tabs)/classes"], ["Thanh toán", "/(tabs)/payments"], ["Xếp hạng", "/leaderboard"], ["Đánh giá GV", "/(tabs)/evaluations"], incidents]) goes("Student", label, to);
+  for (const [label, to] of [["Giáo viên", "/(tabs)/incidents"], ["Lớp học", "/(tabs)/classes"], ["Bài tập của con", "/assignments"], ["Chuyên cần", "/attendance"], incidents]) goes("Parent", label, to);
+  for (const [label, to] of [["Chấm bài", "/assignments"], ["Tài liệu", "/(tabs)/materials"], ["Buổi bù", "/makeup"], ["Lớp học", "/(tabs)/classes"], ["Cảnh báo vắng", "/attendance/alerts"], ["Tiền lương", "/payroll"], incidents]) goes("Teacher", label, to);
+});
+
+test("admin home: every item of the old menu is still there", () => {
+  const src = home("Admin");
+  const items = { "Khóa học": "openClasses", "Yêu cầu": "openRequests", "Tài khoản": "openAccounts", "Lịch dạy học": "() => openSchedule(now)", "Thanh toán": "openPayments", "Sự cố": "openIncidents", "Cơ sở": "openBranches", "Tài chính": "openFinance" };
+  const line = (label) => src.split("\n").find((l) => l.includes(`label: "${label}"`)) ?? "";
+  for (const [label, open] of Object.entries(items)) assert.ok(line(label).includes(`onPress: ${open} }`), label);
+  for (const [label, to] of [["Điểm danh", "attendance"], ["Chuyển lớp", "class-transfer"], ["Bảng xếp hạng", "leaderboard"], ["Đánh giá GV", "evaluations"], ["Tính lương", "payroll"]]) goes("Admin", label, `/(tabs)/admin/${to}`);
+  for (const to of ["accounts", "finance", "requests", "payments", "incidents", "branches"]) assert.ok(src.includes(`router.push("/(tabs)/admin/${to}")`), to);
 });
 
 test("Xếp hạng does not promise a per-child rank (needs LRN-02.BE)", () => {
-  assert.ok(!block("parent", "teacher").includes("Thứ hạng của con"));
+  assert.ok(!home("Parent").includes("Thứ hạng của con"));
 });
 
 test("grades screen follows the parent's selected child", () => {
@@ -40,8 +51,7 @@ test("grades screen follows the parent's selected child", () => {
 });
 
 test("teacher home: Đánh giá của tôi → /(tabs)/evaluations", () => {
-  const t = block("teacher", "admin");
-  assert.match(t, /label: "Đánh giá của tôi",[\s\S]*?router\.push\("\/\(tabs\)\/evaluations"\)/);
+  goes("Teacher", "Đánh giá của tôi", "/(tabs)/evaluations");
 });
 
 test("Chat tab visible for parent", () => {

@@ -3,6 +3,7 @@ import { TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuthStore } from "@/lib/stores";
 import { goBack } from "@/lib/navigation/go-back";
+import { colors } from "@/lib/theme/colors";
 
 export default function AdminLayout() {
   const role = useAuthStore((s) => s.user?.role);
@@ -29,7 +30,7 @@ export default function AdminLayout() {
       screenOptions={{
         headerShown: true,
         headerStyle: {
-          backgroundColor: "#8B5CF6",
+          backgroundColor: colors.brand,
         },
         headerTintColor: "#FFFFFF",
         headerTitleStyle: {

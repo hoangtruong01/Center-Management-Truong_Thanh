@@ -57,7 +57,7 @@ test("picker helpers round-trip", () => {
 });
 
 test("screens: no free-text date field left; store builds the body", () => {
-  for (const rel of ["app/(tabs)/admin/finance.tsx", "app/(tabs)/admin/index.tsx"]) {
+  for (const rel of ["app/(tabs)/admin/finance.tsx", "components/home/AdminMoney.tsx"]) {
     const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
     assert.ok(!src.includes('placeholder="YYYY-MM-DD"'), `${rel} still has a typed date`);
     assert.ok(src.includes("<ExpenseDateField"), rel);

@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
-import { api } from "@/lib/api";
 import { useNetworkStatus } from "@/lib/network-status";
-import { getWeekRange } from "@/lib/schedule/constants";
+import { addDays, vnClock, vnWeekRange } from "@/lib/home/vn-clock";
+import { loadStudentWeek } from "@/lib/schedule/student-weeks";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useChildrenStore } from "@/lib/stores/children-store";
 
@@ -17,14 +17,7 @@ async function prefetch(studentId: string) {
   lastRun.set(studentId, Date.now());
   try {
     for (let i = 0; i < WEEKS; i++) {
-      const day = new Date();
-      day.setDate(day.getDate() + i * 7);
-      const { startDate, endDate } = getWeekRange(day);
-      await api.get(`/sessions/student/${studentId}`, { params: { startDate, endDate } });
-      // Same request as the schedule screen (cancelled lessons)
-      await api.get("/sessions/schedule", {
-        params: { startDate, endDate, status: "cancelled" },
-      });
+      await loadStudentWeek(studentId, vnWeekRange(addDays(vnClock(new Date()), i * 7)));
     }
   } catch {
     lastRun.delete(studentId); // try again next time

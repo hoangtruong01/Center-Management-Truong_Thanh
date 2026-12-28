@@ -206,7 +206,7 @@ export default function LeaderboardScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <LinearGradient colors={["#F59E0B", "#D97706"]} style={styles.header}>
+        <LinearGradient colors={[colors.brand, colors.brand]} style={styles.header}>
           <View style={styles.headerContent}>
             <Ionicons name="trophy" size={28} color="#FFFFFF" />
             <View style={styles.headerInfo}>

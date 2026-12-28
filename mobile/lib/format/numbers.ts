@@ -28,14 +28,14 @@ export function moneyText(amount: unknown): string {
   return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(amount);
 }
 
-/** Short amount for a tile: "13,5 Tr", "15 Tr", "1,2 Tỷ", "500K"; the same on every screen. */
+/** Short amount for a tile: "13,5 tr", "15 tr", "1,2 tỷ", "500K"; the same on every screen. */
 export function compactMoney(amount: unknown): string {
   if (!isNum(amount)) return DASH;
   const n = Math.abs(amount);
   const sign = amount < 0 ? "-" : "";
   const short = (unit: number) => decimalText(Math.round((n / unit) * 10) / 10);
-  if (n >= 999_950_000) return `${sign}${short(1e9)} Tỷ`;
-  if (n >= 999_500) return `${sign}${short(1e6)} Tr`;
+  if (n >= 999_950_000) return `${sign}${short(1e9)} tỷ`;
+  if (n >= 999_500) return `${sign}${short(1e6)} tr`;
   if (n >= 1000) return `${sign}${Math.round(n / 1000)}K`;
   return `${sign}${n}`;
 }

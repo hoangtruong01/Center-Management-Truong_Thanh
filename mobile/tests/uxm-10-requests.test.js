@@ -196,7 +196,8 @@ test("empty list: nothing waiting", async () => {
   for (const text of ["Đã xử lý hết yêu cầu", "Yêu cầu mới sẽ hiện ở đây.", "Không có yêu cầu phù hợp", "Thử đổi bộ lọc hoặc từ khoá."]) {
     assert.ok(screen.includes(text), text);
   }
-  assert.match(read("components/approvals/HomeEntry.tsx"), /if \(!counts\?\.total\) return null;/);
+  // The admin home leaves out what is at zero
+  assert.match(read("components/home/AdminTodos.tsx"), /lines\.filter\(\(\{ todo \}\) => todo\.data\?\.count\)/);
 });
 
 // ---------- Approve, refuse, close ----------

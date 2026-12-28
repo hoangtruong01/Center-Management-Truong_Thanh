@@ -14,7 +14,7 @@ import {
   Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { errorCode, friendlyError } from "@/lib/errors";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -65,6 +65,7 @@ import {
   daysOfWeek,
   fullDaysOfWeek,
   getWeekRange,
+  weeksApart,
   TIME_SLOTS,
   type TimetableItem,
 } from "@/lib/schedule/constants";
@@ -104,6 +105,15 @@ export default function ScheduleScreen() {
   const { user } = useAuthStore();
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [weekOffset, setWeekOffset] = useState(0);
+
+  // Opened from the home screen on a given day
+  const { date: askedDay, at: askedAt } = useLocalSearchParams<{ date?: string; at?: string }>();
+  useEffect(() => {
+    const day = new Date(`${askedDay}T12:00:00`);
+    if (!askedDay || Number.isNaN(day.getTime())) return;
+    setSelectedDate(day);
+    setWeekOffset(weeksApart(new Date(), day));
+  }, [askedDay, askedAt]);
 
   // Admin filters
   const [selectedBranch, setSelectedBranch] = useState("");

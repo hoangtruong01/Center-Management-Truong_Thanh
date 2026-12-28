@@ -1,5 +1,6 @@
 "use client";
 import { Card } from "@/components/ui/card";
+import { formatAttendanceRate } from "@/lib/attendance-rate";
 import { decimal } from "@/lib/decimal";
 
 interface LeaderboardTabProps {
@@ -128,7 +129,7 @@ export default function LeaderboardTab({
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-lg font-bold text-emerald-600">{row.attendanceRate}%</p>
+                    <p className="text-lg font-bold text-emerald-600">{formatAttendanceRate(row.attendanceRate)}</p>
                     <p className="text-[10px] text-gray-500">{row.presentCount}/{row.totalSessions} buổi</p>
                   </div>
                 </div>
@@ -157,7 +158,7 @@ export default function LeaderboardTab({
             <p className="text-[10px] text-gray-500">Điểm TB</p>
           </div>
           <div className="text-center p-3 rounded-xl bg-linear-to-br from-amber-50 to-orange-50">
-            <p className="text-lg font-bold text-amber-600">{leaderboard?.summary?.averageAttendanceRate || 0}%</p>
+            <p className="text-lg font-bold text-amber-600">{formatAttendanceRate(leaderboard?.summary?.averageAttendanceRate || null)}</p>
             <p className="text-[10px] text-gray-500">Tỷ lệ chuyên cần</p>
           </div>
         </div>

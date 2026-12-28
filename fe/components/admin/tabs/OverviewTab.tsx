@@ -15,6 +15,7 @@ import {
   Pie,
   Cell,
 } from "recharts";
+import { formatAttendanceRate } from "@/lib/attendance-rate";
 import { decimal } from "@/lib/decimal";
 
 interface OverviewTabProps {
@@ -147,7 +148,8 @@ function OverviewCharts({
             <div>
               <p className="text-sm text-gray-600">Tỷ lệ đi học</p>
               <p className="text-2xl font-bold text-emerald-700">
-                {dashboardData?.attendanceRate || 0}%
+                {/* API trả 0 cả khi chưa có buổi nào được điểm danh */}
+                {formatAttendanceRate(dashboardData?.attendanceRate || null)}
               </p>
             </div>
           </div>

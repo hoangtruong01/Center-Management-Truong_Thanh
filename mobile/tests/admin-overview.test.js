@@ -23,11 +23,12 @@ const test = async (name, fn) => {
   await test("one call to /admin/stats/overview, fields mapped", async () => {
     const o = await O.fetchAdminOverview();
     assert.deepEqual(gets, [["/admin/stats/overview", { params: undefined }]]);
-    assert.deepEqual(o, { studentsTotal: 248, studentsTrend: "+12% so với tháng trước", teachersTotal: 18, teachersActive: 15, classesTotal: 20, classesActive: 12 });
+    assert.deepEqual(o, { studentsTotal: 248, studentsTrend: "+12% so với tháng trước", teachersTotal: 18, teachersActive: 15, classesTotal: 20, classesActive: 12, revenueThisMonth: undefined });
+    assert.equal(O.parseAdminOverview({ overview: { revenue: { thisMonth: 13500000 } } }).revenueThisMonth, 13500000);
   });
   await test("missing or bad fields stay undefined → —", () => {
     const o = O.parseAdminOverview({ overview: { students: { total: "248", trend: "" }, teachers: { total: -1 } } });
-    assert.deepEqual(o, { studentsTotal: undefined, studentsTrend: undefined, teachersTotal: undefined, teachersActive: undefined, classesTotal: undefined, classesActive: undefined });
+    assert.deepEqual(o, { studentsTotal: undefined, studentsTrend: undefined, teachersTotal: undefined, teachersActive: undefined, classesTotal: undefined, classesActive: undefined, revenueThisMonth: undefined });
     assert.equal(O.countText(undefined), "—");
     assert.equal(O.countText(0), "0");
     assert.deepEqual(O.parseAdminOverview(null).studentsTotal, undefined);

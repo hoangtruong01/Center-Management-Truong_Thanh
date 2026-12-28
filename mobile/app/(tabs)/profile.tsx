@@ -47,7 +47,7 @@ import {
   logoutAllDevices,
   reRegisterPushAfterPasswordChange,
 } from "@/lib/auth/logout-all";
-import { colors, dark, roleColors, tones } from "@/lib/theme/colors";
+import { colors, dark, tones } from "@/lib/theme/colors";
 
 const CLOUDINARY_CLOUD_NAME = "dtwbakrv7";
 const CLOUDINARY_UPLOAD_PRESET = "sdn_upload";
@@ -73,29 +73,25 @@ const getRoleConfig = (role: string) => {
     case "student":
       return {
         label: "Học sinh",
-        color: roleColors.student,
         icon: "school",
       };
     case "teacher":
       return {
         label: "Giáo viên",
-        color: roleColors.teacher,
         icon: "person",
       };
     case "parent":
       return {
         label: "Phụ huynh",
-        color: roleColors.parent,
         icon: "people",
       };
     case "admin":
       return {
         label: "Quản trị viên",
-        color: roleColors.admin,
         icon: "settings",
       };
     default:
-      return { label: role, color: colors.gray, icon: "person" };
+      return { label: role, icon: "person" };
   }
 };
 
@@ -385,12 +381,12 @@ export default function ProfileScreen() {
             left: 0,
             right: 0,
             height: 1000,
-            backgroundColor: roleConfig.color,
+            backgroundColor: colors.brand,
           }}
         />
 
         <LinearGradient
-          colors={[roleConfig.color, roleConfig.color]}
+          colors={[colors.brand, colors.brand]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.profileGradient}
@@ -406,7 +402,7 @@ export default function ProfileScreen() {
                 <Ionicons
                   name="person"
                   size={48}
-                  color={roleConfig.color}
+                  color={colors.brand}
                 />
               )}
               {isUploadingAvatar && (

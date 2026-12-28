@@ -39,14 +39,6 @@ export const dark = {
   muted: "#9CA3AF",
 } as const;
 
-/** Top of the screen, by who is signed in. */
-export const roleColors: Record<string, string> = {
-  student: "#3B82F6",
-  teacher: "#10B981",
-  parent: "#F59E0B",
-  admin: "#8B5CF6",
-};
-
 /** Colour of an icon and of the tile behind it. */
 export const tones = {
   brand: { color: colors.brandDark, soft: colors.brandSoft },

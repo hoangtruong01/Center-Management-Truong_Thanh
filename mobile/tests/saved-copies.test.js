@@ -51,7 +51,7 @@ const fees = { method: "get", url: "/payment-requests/my-children" };
     assert.notEqual(a.path, S.copyRoute({ url: "/sessions/student/a?startDate=9&endDate=2" }).path);
   });
   await test("the screen and the prefetch ask for the cancelled lessons the same way", () => {
-    for (const f of ["app/(tabs)/schedule.tsx", "lib/offline/use-prefetch-schedule.ts"])
+    for (const f of ["app/(tabs)/schedule.tsx", "lib/schedule/student-weeks.ts"])
       assert.ok(read(f).includes('params: { startDate, endDate, status: "cancelled" }'), f);
   });
   await test("another account never reads the copy", async () => {

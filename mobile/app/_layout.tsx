@@ -7,6 +7,7 @@ import { useAuthStore } from "@/lib/stores";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { OfflineLayout } from "@/components/OfflineBanner";
 import { AppConfigGate } from "@/components/app-config/AppConfigGate";
+import { colors } from "@/lib/theme/colors";
 
 // Friendly screen with "Thử lại" when any route crashes while rendering.
 export { AppErrorBoundary as ErrorBoundary } from "@/components/AppErrorBoundary";
@@ -56,7 +57,7 @@ export default function RootLayout() {
             options={{
               headerShown: true,
               title: "Chi tiết yêu cầu",
-              headerStyle: { backgroundColor: "#8B5CF6" },
+              headerStyle: { backgroundColor: colors.brand },
               headerTintColor: "#FFFFFF",
               headerBackTitle: "Quay lại",
             }}

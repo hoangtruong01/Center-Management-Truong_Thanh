@@ -72,7 +72,7 @@ test("month range covers the first and the last day", () => {
   assert.ok(new Date(r.endDate) > D(31, 23, 59) && new Date(r.endDate) < new Date(2027, 0, 1));
 });
 test("teacher home counts the whole month, not /sessions/my-sessions", () => {
-  assert.ok(!/fetchMySessions/.test(read("app/(tabs)/index.tsx")));
+  assert.ok(!/fetchMySessions|my-sessions/.test(read("components/home/TeacherHome.tsx")));
 });
 test("students without tests leave the score board; attendance is untouched", () => {
   const full = L.withoutUnscored({

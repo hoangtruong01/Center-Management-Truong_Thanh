@@ -153,7 +153,7 @@ test("the bar stays above the phone's own buttons", () => {
 });
 
 test("moving parts ask the phone whether less motion is wanted", () => {
-  for (const f of ["components/navigation/TabPill.tsx", "components/ui/PressScale.tsx"]) assert.match(read(f), /useReducedMotion\(\)/, f);
+  for (const f of ["components/navigation/TabPill.tsx", "components/ui/PressScale.tsx", "components/home/TodayStrip.tsx"]) assert.match(read(f), /useReducedMotion\(\)/, f);
 });
 
 test("no emoji left in the app: every icon is drawn", () => {
@@ -178,7 +178,8 @@ const MOVED = [
   "lib/makeup/requests.ts", "components/approvals/TypePill.tsx",
   "app/attendance/index.tsx", "app/attendance/alerts.tsx",
   "app/grades/index.tsx", "app/grades/[id].tsx", "app/grades/teacher-grading.tsx",
-  "app/(tabs)/materials.tsx",
+  "app/(tabs)/materials.tsx", "app/(tabs)/index.tsx",
+  ...fs.readdirSync(path.join(ROOT, "components/home")).map((f) => `components/home/${f}`),
   "app/(tabs)/schedule.tsx", "components/ChildSelector.tsx", "components/PendingAttendanceBanner.tsx",
   "app/(tabs)/profile.tsx", "components/push/PushSettingsRow.tsx", "components/push/PushPromptCard.tsx",
   "app/(tabs)/notifications.tsx", "components/LoadMoreFooter.tsx", "lib/notifications/type-config.ts",
