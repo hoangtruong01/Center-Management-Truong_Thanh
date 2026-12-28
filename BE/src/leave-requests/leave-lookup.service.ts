@@ -110,10 +110,15 @@ export class LeaveLookupService {
   }
 
   /** Các bản ghi buổi (còn học) mà đơn này áp dụng. */
-  async sessionsOf(
-    leave: LeaveRow,
-  ): Promise<
-    Array<{ _id: Types.ObjectId; classId: Types.ObjectId; startTime: Date }>
+  async sessionsOf(leave: LeaveRow): Promise<
+    Array<{
+      _id: Types.ObjectId;
+      classId: Types.ObjectId;
+      startTime: Date;
+      endTime: Date;
+      /** Giáo viên tạo buổi, admin chưa duyệt: hệ thống không tự ghi vắng. */
+      unapproved: boolean;
+    }>
   > {
     return (await this.matches({ _id: leave._id })).flatMap(({ lesson }) =>
       lesson.session
@@ -122,6 +127,8 @@ export class LeaveLookupService {
               _id: lesson.session._id,
               classId: leave.classId,
               startTime: lesson.startTime,
+              endTime: lesson.endTime,
+              unapproved: lesson.unapproved,
             },
           ]
         : [],

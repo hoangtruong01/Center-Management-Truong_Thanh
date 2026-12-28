@@ -52,6 +52,7 @@ import {
   lessonsOf,
   loadLessonSessions,
 } from './leave-lessons';
+import { LeaveNotificationsService } from './leave-notifications.service';
 import type { LeaveRow } from './leave-lookup.service';
 import { LeaveImage, LeaveImageDocument } from './schemas/leave-image.schema';
 import {
@@ -82,6 +83,8 @@ type UserRow = { _id: Types.ObjectId; name: string } & Partial<
 >;
 type NamedRow = { _id: Types.ObjectId; name: string };
 type LessonRef = { classId: string; startTime: Date };
+
+export type QueueRef = { _id: Types.ObjectId; createdAt: Date };
 
 export type LessonState = 'active' | 'cancelled' | 'moved';
 export type BlockedReason =
@@ -188,6 +191,7 @@ export class LeaveRequestsService implements OnApplicationBootstrap {
     private readonly branchModel: Model<BranchDocument>,
     private readonly images: LeaveImagesService,
     private readonly attendance: AttendanceService,
+    private readonly notices: LeaveNotificationsService,
     private readonly authz: AccessPolicyService,
   ) {}
 
@@ -399,7 +403,9 @@ export class LeaveRequestsService implements OnApplicationBootstrap {
       .find({ _id: { $in: docs.map((d) => d._id) } })
       .lean<LeaveRow[]>()
       .exec();
-    return { requests: await this.toViews(actor, rows) };
+    const requests = await this.toViews(actor, rows);
+    await this.notices.created(requests);
+    return { requests };
   }
 
   /** Đối chiếu các buổi client gửi với lịch hiện tại, chia theo lớp. */
@@ -507,11 +513,7 @@ export class LeaveRequestsService implements OnApplicationBootstrap {
         query.branchId && this.authz.isAdmin(actor)
           ? { classId: { $in: await this.classIdsOfBranch(query.branchId) } }
           : {},
-        status === 'all'
-          ? {}
-          : status === 'closed'
-            ? { status: { $ne: LeaveStatus.Pending } }
-            : { status },
+        this.byStatus(status),
       ],
     };
     const [rows, total] = await Promise.all([
@@ -534,6 +536,81 @@ export class LeaveRequestsService implements OnApplicationBootstrap {
       })
       .exec();
     return { count };
+  }
+
+  // ==================== HÀNG DUYỆT CỦA ADMIN ====================
+
+  /** Đơn khớp bộ lọc của hàng duyệt: `take` đơn mới nhất (chỉ id, ngày tạo) và tổng số. */
+  async queueRefs(
+    query: Pick<ListLeaveRequestsDto, 'branchId' | 'classId'> & {
+      status: string;
+    },
+    search: RegExp | null,
+    take: number,
+  ): Promise<{ refs: QueueRef[]; total: number }> {
+    const filter: FilterQuery<LeaveRequestDocument> = {
+      $and: [
+        this.byStatus(query.status),
+        query.classId ? { classId: new Types.ObjectId(query.classId) } : {},
+        query.branchId
+          ? { classId: { $in: await this.classIdsOfBranch(query.branchId) } }
+          : {},
+        search ? await this.matching(search) : {},
+      ],
+    };
+    const [refs, total] = await Promise.all([
+      this.model
+        .find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(take)
+        .select('createdAt')
+        .lean<QueueRef[]>()
+        .exec(),
+      this.model.countDocuments(filter).exec(),
+    ]);
+    return { refs, total };
+  }
+
+  async viewsByIds(
+    actor: Actor,
+    ids: Types.ObjectId[],
+  ): Promise<LeaveRequestView[]> {
+    if (ids.length === 0) return [];
+    return this.toViews(
+      actor,
+      await this.model
+        .find({ _id: { $in: ids } })
+        .lean<LeaveRow[]>()
+        .exec(),
+    );
+  }
+
+  private byStatus(status: string): FilterQuery<LeaveRequestDocument> {
+    if (status === 'all') return {};
+    return {
+      status: status === 'closed' ? { $ne: LeaveStatus.Pending } : status,
+    };
+  }
+
+  /** Tìm theo tên học sinh, tên và số điện thoại phụ huynh, tên lớp, ghi chú. */
+  private async matching(
+    rx: RegExp,
+  ): Promise<FilterQuery<LeaveRequestDocument>> {
+    const [users, classes] = await Promise.all([
+      this.userModel
+        .find({ $or: [{ name: rx }, { email: rx }, { phone: rx }] })
+        .distinct('_id')
+        .exec(),
+      this.classModel.find({ name: rx }).distinct('_id').exec(),
+    ]);
+    return {
+      $or: [
+        { studentId: { $in: users } },
+        { senderId: { $in: users } },
+        { classId: { $in: classes } },
+        { note: rx },
+      ],
+    };
   }
 
   async findOne(actor: Actor, id: string): Promise<LeaveRequestView> {
@@ -593,18 +670,16 @@ export class LeaveRequestsService implements OnApplicationBootstrap {
     const view = await this.close(actor, row, {
       $set: { status: LeaveStatus.Approved, ...review },
     });
+    const approved = { ...row, ...review, status: LeaveStatus.Approved };
     try {
-      await this.attendance.applyApprovedLeave({
-        ...row,
-        ...review,
-        status: LeaveStatus.Approved,
-      });
+      await this.attendance.applyApprovedLeave(approved);
     } catch (error) {
       // Đơn đã duyệt; việc quét điểm danh 15 phút một lần sẽ áp lại.
       this.logger.error(
         `Chưa ghi có phép cho đơn ${id}: ${(error as Error).message}`,
       );
     }
+    await this.notices.reviewed(approved, view);
     return view;
   }
 
@@ -621,14 +696,17 @@ export class LeaveRequestsService implements OnApplicationBootstrap {
         'Hãy ghi lý do từ chối để phụ huynh biết',
       );
     }
-    return this.close(actor, row, {
-      $set: {
-        status: LeaveStatus.Rejected,
-        rejectReason,
-        ...this.reviewer(actor),
-      },
+    const rejected = {
+      status: LeaveStatus.Rejected,
+      rejectReason,
+      ...this.reviewer(actor),
+    };
+    const view = await this.close(actor, row, {
+      $set: rejected,
       $unset: { active: 1 },
     });
+    await this.notices.reviewed({ ...row, ...rejected }, view);
+    return view;
   }
 
   private reviewer(actor: Actor) {

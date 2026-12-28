@@ -970,6 +970,35 @@ export class AttendanceService {
   }
 
   /**
+   * Giờ bắt đầu các buổi trong đơn đang tính là vắng: đã ghi vắng, hoặc đã xong mà chưa điểm danh.
+   */
+  async absencesIn(leave: LeaveRow, now: Date = new Date()): Promise<Date[]> {
+    const sessions = await this.leaves.sessionsOf(leave);
+    const records = await this.model
+      .find({
+        sessionId: { $in: sessions.map((s) => s._id) },
+        studentId: leave.studentId,
+      })
+      .select('sessionId status')
+      .lean()
+      .exec();
+    const statusOf = new Map(
+      records.map((r) => [
+        r.sessionId.toString(),
+        r.status as AttendanceStatus,
+      ]),
+    );
+    return sessions
+      .filter((s) => {
+        const status = statusOf.get(s._id.toString());
+        return status
+          ? status === AttendanceStatus.Absent
+          : !s.unapproved && s.endTime <= now;
+      })
+      .map((s) => s.startTime);
+  }
+
+  /**
    * Các lượt vắng không báo: đơn còn chờ, đơn vừa được duyệt (sắp thành có phép), hoặc đơn bị từ
    * chối sau khi buổi đã xong (kết quả đơn đã nói buổi đó tính vắng). Khoá là leaveKey.
    */

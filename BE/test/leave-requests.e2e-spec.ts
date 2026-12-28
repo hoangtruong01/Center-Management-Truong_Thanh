@@ -16,6 +16,7 @@ import { AppValidationPipe } from '../src/common/validation';
 import { LeaveImagesService } from '../src/leave-requests/leave-images.service';
 import { LeaveRequestsService } from '../src/leave-requests/leave-requests.service';
 import { LEAVE_LESSON_INDEX_NAME } from '../src/leave-requests/schemas/leave-request.schema';
+import { pushTextFor } from '../src/push/push.service';
 import {
   addDaysToDateKey,
   vnDateKey,
@@ -168,6 +169,7 @@ describe('Đơn xin nghỉ học (e2e)', () => {
       'LeaveImage',
       'Attendance',
       'Notification',
+      'ApprovalRequest',
     ]) {
       await m(name).deleteMany({});
     }
@@ -1263,6 +1265,259 @@ describe('Đơn xin nghỉ học (e2e)', () => {
       spy.mockRestore();
       expect((await record(sid)).leaveReason).toBe('sick');
       expect(await noticesTo('ph')).not.toContain(VANG);
+    });
+  });
+
+  describe('thông báo', () => {
+    const MIN = 60_000;
+    const notices = (who: string) =>
+      m('Notification').find({ userId: id[who] }).lean<any[]>();
+    const clear = () => m('Notification').deleteMany({});
+    /** Buổi Toán hôm nay, bắt đầu và kết thúc cách đây chừng này phút. */
+    const todayLeave = async (startAgo: number, endAgo: number) => {
+      const start = new Date(Date.now() - startAgo * MIN);
+      const sid = await session(start.toISOString(), {
+        type: 'makeup',
+        endTime: new Date(Date.now() - endAgo * MIN),
+      });
+      const res = await create([lesson(start.toISOString(), 'toan', sid)]);
+      expect(res.status).toBe(201);
+      await clear();
+      return { sid, requestId: res.body.requests[0]._id as string };
+    };
+    const reject = async (requestId: string) => {
+      const res = await send('gv', 'post', `/${requestId}/reject`, {
+        reason: 'Thiếu giấy khám',
+      });
+      expect(res.status).toBe(200);
+      const [notice] = await notices('ph');
+      return notice.body as string;
+    };
+
+    it('đơn mới: báo GV của lớp và admin, không báo người khác', async () => {
+      const res = await create([
+        lesson(at(1, '18:00')),
+        lesson(at(4, '18:00')),
+        lesson(at(2, '08:00'), 'anh'),
+      ]);
+      expect(res.status).toBe(201);
+      const toan = res.body.requests.find((r: any) => r.class._id === id.toan);
+      const gv = await notices('gv');
+      expect(gv).toHaveLength(1);
+      expect(gv[0]).toMatchObject({
+        title: 'Đơn xin nghỉ mới',
+        link: `/(tabs)/schedule?leaveRequestId=${toan._id}`,
+      });
+      expect(gv[0].body).toMatch(
+        /^Phụ huynh ph xin cho hs \(lớp toan\) nghỉ buổi 18:00 ngày .+ và 1 buổi khác\.$/,
+      );
+      expect(await notices('gvkhac')).toHaveLength(1);
+      const admin = await notices('admin');
+      expect(admin.map((n) => n.link).sort()).toEqual(
+        res.body.requests
+          .map((r: any) => `/(tabs)/admin/requests?leaveRequestId=${r._id}`)
+          .sort(),
+      );
+      for (const who of ['ph', 'me', 'hs', 'thay']) {
+        expect(await notices(who)).toEqual([]);
+      }
+    });
+
+    it('duyệt: báo mọi phụ huynh của em, mở đúng đơn', async () => {
+      const requestId = await pending();
+      await clear();
+      await send('admin', 'post', `/${requestId}/approve`);
+      for (const who of ['ph', 'me']) {
+        const list = await notices(who);
+        expect(list).toHaveLength(1);
+        expect(list[0]).toMatchObject({
+          title: 'Đơn xin nghỉ đã được duyệt',
+          link: `/(tabs)/schedule?leaveRequestId=${requestId}`,
+        });
+        expect(String(list[0].studentId)).toBe(id.hs);
+      }
+      expect(await notices('phkhac')).toEqual([]);
+      expect(await notices('hs')).toEqual([]);
+    });
+
+    it('từ chối khi buổi chưa học: có lý do, không nói vắng', async () => {
+      const requestId = await pending();
+      await clear();
+      const body = await reject(requestId);
+      expect(body).toContain('Lý do: Thiếu giấy khám');
+      expect(body).not.toContain('tính là vắng');
+    });
+
+    it.each([
+      ['buổi đã xong, chưa điểm danh', 100, 10, null, true],
+      ['buổi đã xong, đã ghi vắng', 100, 10, 'absent', true],
+      ['buổi đã xong nhưng em có mặt', 100, 10, 'present', false],
+      ['đang học, GV đã ghi vắng', 30, -60, 'absent', true],
+      ['đang học, chưa điểm danh', 30, -60, null, false],
+    ] as Array<[string, number, number, string | null, boolean]>)(
+      'từ chối khi %s: câu "tính là vắng" đúng thực tế',
+      async (_, startAgo, endAgo, status, absent) => {
+        const { sid, requestId } = await todayLeave(startAgo, endAgo);
+        if (status) {
+          await m('Attendance').create({
+            sessionId: sid,
+            studentId: id.hs,
+            status,
+            source: 'manual',
+          });
+        }
+        const body = await reject(requestId);
+        expect(/Buổi .+ được tính là vắng\./.test(body)).toBe(absent);
+      },
+    );
+
+    it('màn hình khoá không hiện tên học sinh, lý do', async () => {
+      const requestId = await pending();
+      await reject(requestId);
+      const notice = (await notices('ph'))[0];
+      expect(notice.body).toContain('hs');
+      expect(pushTextFor(notice)).toEqual({
+        title: 'Đơn xin nghỉ không được duyệt',
+        body: 'Có cập nhật về đơn xin nghỉ. Mở ứng dụng để xem chi tiết.',
+      });
+    });
+
+    it('gửi thông báo lỗi: đơn vẫn được tạo và xử lý', async () => {
+      const spy = jest
+        .spyOn(m('Notification'), 'bulkWrite')
+        .mockRejectedValue(new Error('mất kết nối'));
+      const requestId = await pending();
+      const res = await send('gv', 'post', `/${requestId}/approve`);
+      spy.mockRestore();
+      expect([res.status, res.body.status]).toEqual([200, 'approved']);
+    });
+  });
+
+  describe('hàng "Yêu cầu cần xử lý" của admin', () => {
+    const queue = async (query: string) => {
+      const res = await request(app.getHttpServer())
+        .get(`/admin/approvals${query}`)
+        .set('Authorization', `Bearer ${token.admin}`);
+      expect(res.status).toBe(200);
+      return res.body;
+    };
+    const ALL = 'contact,password_reset,register,leave_request';
+    /** Liên hệ, đơn Toán, liên hệ, đơn Anh: cũ đến mới. */
+    const seed = async () => {
+      const contact = async (name: string, minute: number) =>
+        String(
+          (
+            await m('ApprovalRequest').create({
+              type: 'contact',
+              status: 'pending',
+              metadata: { name },
+              createdAt: new Date(2026, 0, 1, 8, minute),
+            })
+          )._id,
+        );
+      const requests = (
+        await create([lesson(at(1, '18:00')), lesson(at(2, '08:00'), 'anh')], {
+          note: 'Khám răng',
+        })
+      ).body.requests;
+      const leaveOf = async (cls: string, minute: number) => {
+        const found = requests.find((r: any) => r.class._id === id[cls])._id;
+        await m('LeaveRequest').collection.updateOne(
+          { _id: (await m('LeaveRequest').findById(found))._id },
+          { $set: { createdAt: new Date(2026, 0, 1, 8, minute) } },
+        );
+        return found as string;
+      };
+      return [
+        await contact('Lan', 1),
+        await leaveOf('toan', 2),
+        await contact('Hoa', 3),
+        await leaveOf('anh', 4),
+      ];
+    };
+    const idsOf = (body: any) => body.items.map((i: any) => i._id);
+
+    it('client cũ không thấy gì khác, chỉ thêm số đơn chờ', async () => {
+      const [lan, , hoa] = await seed();
+      for (const query of ['', '?type=contact,password_reset,register']) {
+        const body = await queue(query);
+        expect(idsOf(body)).toEqual([hoa, lan]);
+        expect(body.total).toBe(2);
+        expect(body.items[0]).not.toHaveProperty('leave');
+        expect(body.pendingCounts).toEqual({
+          contact: 2,
+          password_reset: 0,
+          register: 0,
+          total: 2,
+          leave_request: 2,
+        });
+      }
+    });
+
+    it('trộn đúng thứ tự, chia trang không lặp, không sót', async () => {
+      const [lan, toan, hoa, anh] = await seed();
+      const all = await queue(`?type=${ALL}`);
+      expect(idsOf(all)).toEqual([anh, hoa, toan, lan]);
+      expect(all.total).toBe(4);
+      const pages = await Promise.all(
+        [1, 2, 3].map((p) => queue(`?type=${ALL}&limit=2&page=${p}`)),
+      );
+      expect(pages.map(idsOf)).toEqual([[anh, hoa], [toan, lan], []]);
+      expect(idsOf(await queue('?type=leave_request&limit=1&page=2'))).toEqual([
+        toan,
+      ]);
+    });
+
+    it('một dòng đơn xin nghỉ: đủ trường, duyệt được', async () => {
+      const [, toan] = await seed();
+      const body = await queue(`?type=leave_request&classId=${id.toan}`);
+      expect(body.items).toEqual([
+        expect.objectContaining({
+          _id: toan,
+          type: 'leave_request',
+          status: 'pending',
+          userId: id.hs,
+          name: 'hs',
+          phone: '0900000001',
+          branchId: id.cs1,
+          branchName: 'cs1',
+          message: 'Khám răng',
+          resolvedAt: null,
+        }),
+      ]);
+      expect(body.items[0].leave).toMatchObject({
+        _id: toan,
+        canReview: true,
+        class: { name: 'toan' },
+      });
+    });
+
+    it('lọc cơ sở, lớp, tìm kiếm, trạng thái', async () => {
+      const [, toan, hoa, anh] = await seed();
+      const ids = async (query: string) =>
+        idsOf(await queue(`?type=${ALL}&${query}`));
+      expect(await ids(`branchId=${id.cs1}`)).toEqual([toan]);
+      expect(await ids(`branchId=${id.cs2}`)).toEqual([anh]);
+      expect(await ids(`classId=${id.anh}`)).toEqual([anh]);
+      expect(await ids('q=hoa')).toEqual([hoa]);
+      expect(await ids('q=0900000001')).toEqual([anh, toan]);
+      expect(await ids('q=toan')).toEqual([toan]);
+      await send('admin', 'post', `/${toan}/reject`, { reason: 'Trùng' });
+      expect(await ids('q=hs')).toEqual([anh]);
+      const [closed] = (await queue(`?type=${ALL}&status=closed`)).items;
+      expect(closed).toMatchObject({
+        _id: toan,
+        status: 'rejected',
+        note: 'Trùng',
+        resolvedByName: 'admin',
+      });
+      expect(await ids('status=resolved')).toEqual([]);
+      expect(await ids('status=all')).toHaveLength(4);
+      expect((await queue('')).pendingCounts.leave_request).toBe(1);
+      const bad = await request(app.getHttpServer())
+        .get('/admin/approvals?branchId=x')
+        .set('Authorization', `Bearer ${token.admin}`);
+      expect(bad.status).toBe(400);
     });
   });
 });
