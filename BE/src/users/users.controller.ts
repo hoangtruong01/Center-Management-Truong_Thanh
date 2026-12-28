@@ -25,9 +25,10 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { UserRole } from '../common/enums/role.enum';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import type { UserDocument } from './schemas/user.schema';
+import type { User, UserDocument } from './schemas/user.schema';
 import { generateTempPassword } from '../common/security/temp-password';
 import { NOT_FOUND_MESSAGE, isObjectIdString, sameId } from '../common/authz';
+import { AccountScholarshipService } from '../scholarships/account-scholarship.service';
 import { toTeacherUserView } from './teacher-user-view';
 import { toParentChildView } from './parent-child-view';
 
@@ -38,7 +39,10 @@ import { toParentChildView } from './parent-child-view';
 export class UsersController {
   private readonly logger = new Logger(UsersController.name);
 
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly accountScholarships: AccountScholarshipService,
+  ) {}
 
   @Post()
   @Roles(UserRole.Admin)
@@ -87,7 +91,9 @@ export class UsersController {
     await this.usersService
       .resolvePasswordResetRequests(id, String(admin._id))
       .catch((err: unknown) =>
-        this.logger.error(`Không đóng được yêu cầu quên mật khẩu: ${String(err)}`),
+        this.logger.error(
+          `Không đóng được yêu cầu quên mật khẩu: ${String(err)}`,
+        ),
       );
     return { userId: id, tempPassword, mustChangePassword: true };
   }
@@ -96,7 +102,7 @@ export class UsersController {
   // (thông báo điểm danh cho PH đã chuyển sang BE). GV xem 1 người qua GET /users/:id.
   @Get()
   @Roles(UserRole.Admin)
-  findAll(
+  async findAll(
     @PagedQuery(ListUsersDto) paged: ListUsersDto | undefined,
     @Query('role') role?: UserRole,
     @Query('status') status?: string,
@@ -105,8 +111,14 @@ export class UsersController {
     @Query('includeArchived') includeArchived?: string,
     @Query('archivedOnly') archivedOnly?: string,
   ) {
-    if (paged) return this.usersService.findPage(paged);
-    return this.usersService.findAll({
+    if (paged) {
+      const page = await this.usersService.findPage(paged);
+      return {
+        ...page,
+        items: await this.accountScholarships.forAdmin(page.items),
+      };
+    }
+    const users = await this.usersService.findAll({
       role,
       status,
       branchId,
@@ -114,6 +126,7 @@ export class UsersController {
       includeArchived,
       archivedOnly,
     });
+    return this.accountScholarships.forAdmin(users);
   }
 
   // Lấy danh sách môn học có sẵn
@@ -152,17 +165,21 @@ export class UsersController {
       const children = await this.usersService.getParentChildren(parentId);
       return children.map(toParentChildView);
     }
-    return this.usersService.getParentChildren(parentId);
+    return this.accountScholarships.forAdmin(
+      await this.usersService.getParentChildren(parentId),
+    );
   }
 
   // Cập nhật profile cá nhân (tất cả role đều được phép)
   @Patch('me/profile')
   @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Student, UserRole.Parent)
-  updateMyProfile(
+  async updateMyProfile(
     @CurrentUser() currentUser: UserDocument,
     @Body() dto: UpdateMyProfileDto,
   ) {
-    return this.usersService.updateMyProfile(currentUser._id.toString(), dto);
+    return this.accountScholarships.forSelf(
+      await this.usersService.updateMyProfile(currentUser._id.toString(), dto),
+    );
   }
 
   // Cho phép parent tìm child bằng email
@@ -176,7 +193,7 @@ export class UsersController {
     if (child && currentUser.role === UserRole.Parent) {
       return toParentChildView(child);
     }
-    return child;
+    return child && (await this.accountScholarships.forAdmin([child]))[0];
   }
 
   @Get(':id')
@@ -186,12 +203,14 @@ export class UsersController {
     @CurrentUser() currentUser: UserDocument,
   ) {
     if (currentUser.role === UserRole.Admin) {
-      return this.usersService.findById(id);
+      return this.forAdmin(await this.usersService.findById(id));
     }
 
-    // Ai cũng xem được đầy đủ hồ sơ của chính mình.
+    // Ai cũng xem được hồ sơ của chính mình, trừ loại học bổng.
     if (currentUser._id.toString() === id) {
-      return this.usersService.findById(id);
+      return this.accountScholarships.forSelf(
+        await this.usersService.findById(id),
+      );
     }
 
     // SEC-04 (d): giáo viên xem người khác cùng chi nhánh, chỉ trường tối thiểu.
@@ -215,7 +234,7 @@ export class UsersController {
 
   @Patch(':id')
   @Roles(UserRole.Admin)
-  update(
+  async update(
     @Param('id') id: string,
     @Body() dto: UpdateUserDto,
     @CurrentUser() currentUser: UserDocument,
@@ -223,9 +242,24 @@ export class UsersController {
     // SEC-07b: admin đặt mật khẩu mới cho người khác thì người đó phải đổi lại
     // ở lần đăng nhập kế tiếp (admin biết mật khẩu này). Ghi đè giá trị client gửi.
     // Admin sửa chính mình thì giữ nguyên như cũ.
-    if (dto.password && currentUser._id.toString() !== id) {
-      return this.usersService.update(id, { ...dto, mustChangePassword: true });
-    }
-    return this.usersService.update(id, dto);
+    const adminId = currentUser._id.toString();
+    // Form tài khoản luôn gửi kèm học bổng: gửi lại y nguyên thì không được đổi gì.
+    const { changes, apply } = await this.accountScholarships.splitUpdate(
+      await this.usersService.findById(id),
+      dto,
+      adminId,
+    );
+    const updated = await this.usersService.update(
+      id,
+      dto.password && adminId !== id
+        ? { ...changes, mustChangePassword: true }
+        : changes,
+    );
+    await apply();
+    return this.forAdmin(updated);
+  }
+
+  private async forAdmin(user: User) {
+    return (await this.accountScholarships.forAdmin([user]))[0];
   }
 }

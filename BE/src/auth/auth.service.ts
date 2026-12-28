@@ -11,6 +11,7 @@ import type { JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomUUID } from 'crypto';
 import { UsersService } from '../users/users.service';
+import { AccountScholarshipService } from '../scholarships/account-scholarship.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
 import { RefreshDto } from './dto/refresh.dto';
@@ -114,6 +115,7 @@ export class AuthService {
     private readonly loginAttempts: LoginAttemptsService,
     private readonly refreshSessions: RefreshSessionsService,
     private readonly push: PushService,
+    private readonly accountScholarships: AccountScholarshipService,
   ) {}
 
   private extractUserId(user: UserIdentity): string {
@@ -191,9 +193,9 @@ export class AuthService {
     return { accessToken, refreshToken: refresh.token };
   }
 
-  private sanitize(user: UserIdentity) {
-    const raw = typeof user.toObject === 'function' ? user.toObject() : user;
-    const rest = { ...raw } as Record<string, unknown>;
+  private async sanitize(user: UserIdentity) {
+    const rest: Record<string, unknown> =
+      await this.accountScholarships.forSelf(user);
     delete rest.passwordHash;
     return rest;
   }
@@ -284,7 +286,7 @@ export class AuthService {
     // Đăng nhập thành công: xoá bộ đếm. Sai vai trò/cơ sở ở trên không đếm, không xoá.
     await this.loginAttempts.clear(dto.email);
     const tokens = await this.startSession(user);
-    const sanitizedUser = this.sanitize(user);
+    const sanitizedUser = await this.sanitize(user);
     return {
       user: sanitizedUser,
       ...tokens,
@@ -422,7 +424,7 @@ export class AuthService {
       payload,
       dto.refreshToken,
     );
-    return { user: this.sanitize(user), ...tokens };
+    return { user: await this.sanitize(user), ...tokens };
   }
 
   /** DAT-08: đổi refresh token; phiên đã thu hồi hoặc token cũ bị dùng lại thì 401. */
