@@ -40,6 +40,8 @@ export interface LeaveRequest {
   student: Named | null;
   class: Named | null;
   teacher: Named | null;
+  /** `phone`: only given to teachers and admins. */
+  sender?: (Named & { phone: string | null }) | null;
   lessons: { startTime: string; endTime: string; state: "active" | "cancelled" | "moved" }[];
   reason: LeaveReason;
   note: string | null;
@@ -49,6 +51,7 @@ export interface LeaveRequest {
   reviewedAt: string | null;
   rejectReason: string | null;
   canCancel: boolean;
+  canReview: boolean;
 }
 
 export const LEAVE_IMAGES_MAX = 3;
@@ -57,6 +60,8 @@ export const LEAVE_NOTE_MAX = 500;
 export const LEAVE_DAYS_MAX = 14;
 
 export const MSG_NOT_OPEN = "Trung tâm chưa mở xin nghỉ trên ứng dụng. Hãy liên hệ trung tâm để báo nghỉ.";
+
+export const MSG_NOT_OPEN_STAFF = "Máy chủ chưa có phần xin nghỉ. Khi mở, đơn của phụ huynh sẽ hiện ở đây.";
 
 /** The server does not have leave requests yet. */
 export const isNotOpen = (error: any): boolean =>
@@ -75,11 +80,11 @@ export async function fetchLeaveLessons(studentId: string, from: string, to: str
   return Array.isArray(data) ? data : [];
 }
 
-export async function getLeavePage(params: Record<string, string | number>) {
+export async function getLeavePage(params: Record<string, string | number>, notOpen = MSG_NOT_OPEN) {
   try {
     return (await api.get("/leave-requests", { params })).data;
   } catch (error) {
-    throw isNotOpen(error) ? new Error(MSG_NOT_OPEN) : error;
+    throw isNotOpen(error) ? new Error(notOpen) : error;
   }
 }
 
@@ -87,6 +92,26 @@ export const fetchLeave = async (id: string): Promise<LeaveRequest> => (await ap
 
 export const cancelLeave = async (id: string): Promise<LeaveRequest> =>
   (await api.post(`/leave-requests/${id}/cancel`)).data;
+
+/** Requests the teacher (own classes) or an admin has to answer. */
+export const fetchPendingLeaves = async (): Promise<number> =>
+  Number((await api.get("/leave-requests/pending-count")).data?.count) || 0;
+
+export const approveLeave = async (id: string): Promise<LeaveRequest> =>
+  (await api.post(`/leave-requests/${id}/approve`)).data;
+
+export const rejectLeave = async (id: string, reason: string): Promise<LeaveRequest> =>
+  (await api.post(`/leave-requests/${id}/reject`, { reason })).data;
+
+/** Someone answered it first, or the parent cancelled it. */
+export const isTakenLeave = (error: unknown): boolean => errorCode(error) === "LEAVE_ALREADY_PROCESSED";
+
+export function takenText(error: any): string {
+  const { status, reviewedByName } = error?.response?.data ?? {};
+  if (status === "cancelled") return "Phụ huynh đã huỷ đơn này.";
+  const did = status === "approved" ? "duyệt" : status === "rejected" ? "từ chối" : "xử lý";
+  return `${reviewedByName || "Người khác"} đã ${did} đơn này.`;
+}
 
 export async function sendLeave(body: {
   studentId: string;

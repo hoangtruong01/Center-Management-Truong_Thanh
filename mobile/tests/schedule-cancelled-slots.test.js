@@ -111,7 +111,8 @@ const atest = async (name, fn) => {
       const env = {
         attendanceClassId: "c1", selectedScheduleItem: { className: "Toán 9A", startTime: "18:00" },
         attendanceDate: new Date(), attendanceNote: "", toLocalNoonISO: String, skippedMessage: String, showDone: (text) => log.push(text),
-        submitOfflineAttendance: async () => { if (status) throw error; return { result: "sent", skippedStudentIds: [] }; },
+        submitOfflineAttendance: async () => { if (status) throw error; return { result: "sent", skippedStudentIds: [], excusedIds: [] }; },
+        excusedText: () => "",
         setIsSavingAttendance: (v) => log.push(`saving ${v}`),
         setShowAttendanceModal: (v) => log.push(`sheet ${v}`),
         loadSchedule: async (force) => log.push(`reload ${force}`),

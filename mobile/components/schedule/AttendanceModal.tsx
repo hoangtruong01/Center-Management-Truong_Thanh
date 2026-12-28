@@ -13,6 +13,7 @@ import { fullDaysOfWeek } from "@/lib/schedule/constants";
 import { ATTENDANCE_NOTE_MAX } from "@/lib/offline/attendance-queue";
 import { autoAbsentLabel } from "@/lib/attendance/auto";
 import { markedKinds, markedText } from "@/lib/done-text";
+import { canFill, leaveLabel, type RowLeave } from "@/lib/leave/attendance";
 import { colors } from "@/lib/theme/colors";
 
 /**
@@ -41,6 +42,8 @@ export interface AttendanceRecordRow {
   status: AttendanceStatus | null;
   /** The server's automatic absence (not marked by a teacher yet). */
   auto?: boolean;
+  /** Leave request for this lesson, waiting or approved. */
+  leave?: RowLeave;
 }
 
 interface Props {
@@ -56,6 +59,10 @@ interface Props {
   onMarkRemainingPresent: () => void;
   onSave: () => void;
   saving: boolean;
+  /** The leave requests of the lesson could not be loaded. */
+  leavesFailed?: boolean;
+  /** Opens a waiting request to answer it. */
+  onOpenLeave?: (requestId: string) => void;
 }
 
 export default function AttendanceModal({
@@ -70,9 +77,14 @@ export default function AttendanceModal({
   onMarkRemainingPresent,
   onSave,
   saving,
+  leavesFailed,
+  onOpenLeave,
 }: Props) {
   const renderRow = ({ item: record }: { item: AttendanceRecordRow }) => {
     const autoLabel = autoAbsentLabel(record);
+    const { leave } = record;
+    const waiting = leave?.status === "pending";
+    const excused = record.status === "excused";
     return (
     <View style={styles.attendanceRow}>
       <View style={styles.attendanceStudentInfo}>
@@ -87,12 +99,24 @@ export default function AttendanceModal({
             <View style={styles.autoAbsentPill} accessibilityLabel={`${record.name}: ${autoLabel}, chưa được giáo viên điểm danh`}>
               <Text style={styles.autoAbsentText}>{autoLabel}</Text>
             </View>
-          ) : record.status === "excused" ? (
-            <View style={[styles.autoAbsentPill, styles.excusedPill]}>
-              <Text style={[styles.autoAbsentText, styles.excusedText]}>Có phép</Text>
+          ) : null}
+          {waiting || excused ? (
+            <View style={[styles.autoAbsentPill, !waiting && styles.excusedPill]}>
+              <Text style={[styles.autoAbsentText, !waiting && styles.excusedText]}>{leave ? leaveLabel(leave) : "Có phép"}</Text>
             </View>
-          ) : (
+          ) : autoLabel ? null : (
             <Text style={styles.attendanceStudentEmail}>{record.code || record.email}</Text>
+          )}
+          {waiting && leave?.requestId && onOpenLeave && (
+            <TouchableOpacity
+              style={styles.leaveLink}
+              onPress={() => onOpenLeave(leave.requestId as string)}
+              disabled={saving}
+              accessibilityRole="button"
+              accessibilityLabel={`Xem đơn xin nghỉ của ${record.name}`}
+            >
+              <Text style={styles.leaveLinkText}>Xem đơn</Text>
+            </TouchableOpacity>
           )}
         </View>
       </View>
@@ -121,7 +145,7 @@ export default function AttendanceModal({
     );
   };
 
-  const unmarkedCount = records.filter((r) => !r.status).length;
+  const unmarkedCount = records.filter(canFill).length;
   const kinds = markedKinds(records);
 
   return (
@@ -173,12 +197,18 @@ export default function AttendanceModal({
               disabled={saving || unmarkedCount === 0}
               accessibilityRole="button"
               accessibilityLabel="Tất cả có mặt"
-              accessibilityHint="Đánh dấu có mặt cho các học sinh chưa được đánh dấu. Không đổi các em đã chọn vắng hoặc đi muộn."
+              accessibilityHint="Đánh dấu có mặt cho các học sinh chưa được đánh dấu. Không đổi các em đã chọn vắng hoặc đi muộn, và bỏ qua em có đơn chưa duyệt."
             >
               <Ionicons name="checkmark-done" size={16} color={colors.green} />
               <Text style={styles.attendanceBulkBtnText}>Tất cả có mặt</Text>
             </TouchableOpacity>
           </View>
+        )}
+
+        {leavesFailed && (
+          <Text style={styles.leavesFailed} accessibilityRole="alert">
+            Chưa tải được đơn xin nghỉ. Em có đơn có thể chưa hiện ở đây.
+          </Text>
         )}
 
         <FlatList
@@ -402,6 +432,25 @@ const styles = StyleSheet.create({
   },
   excusedText: {
     color: colors.violet,
+  },
+  leaveLink: {
+    alignSelf: "flex-start",
+    minHeight: 44,
+    justifyContent: "center",
+    paddingRight: 12,
+  },
+  leaveLinkText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: colors.brandDark,
+  },
+  leavesFailed: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.amber,
+    backgroundColor: colors.amberSoft,
   },
   attendanceButtons: {
     flexDirection: "row",

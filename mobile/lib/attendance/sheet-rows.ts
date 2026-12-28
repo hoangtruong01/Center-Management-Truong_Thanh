@@ -8,6 +8,7 @@ import api, { isNetworkError } from "@/lib/api";
 import { isAutoRecord } from "@/lib/attendance/auto";
 import { toLocalNoonISO } from "@/lib/date";
 import { friendlyError } from "@/lib/errors";
+import { withLeave, type RowLeave } from "@/lib/leave/attendance";
 import { recordsOfRow } from "@/lib/schedule/match-slots";
 
 export interface SheetRow {
@@ -19,6 +20,8 @@ export interface SheetRow {
   status: "present" | "absent" | "late" | "excused" | null;
   /** The server's automatic absence (display only, never sent). */
   auto?: boolean;
+  /** Leave request for this lesson, waiting or approved. */
+  leave?: RowLeave;
 }
 
 interface Row {
@@ -64,14 +67,19 @@ export const clearKeptSheets = () => kept.clear();
 export async function sessionSheetRows(sessionId: string): Promise<SheetRow[]> {
   try {
     const { data } = await api.get(`/attendance/session/${sessionId}/students`);
-    const rows: SheetRow[] = (data?.students ?? []).map((s: any) => ({
-      studentId: String(s._id),
-      name: s.name || "Học sinh",
-      email: "",
-      code: s.studentCode || undefined,
-      status: s.status ?? null,
-      auto: isAutoRecord(s),
-    }));
+    const rows: SheetRow[] = (data?.students ?? []).map((s: any) =>
+      withLeave<SheetRow>(
+        {
+          studentId: String(s._id),
+          name: s.name || "Học sinh",
+          email: "",
+          code: s.studentCode || undefined,
+          status: s.status ?? null,
+          auto: isAutoRecord(s),
+        },
+        s.leave,
+      ),
+    );
     kept.set(sessionId, rows);
     return rows;
   } catch (error) {

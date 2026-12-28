@@ -87,7 +87,7 @@ export const useRequestsStore = create<RequestsState>((set, get) => ({
       ...(change ? { items: [], hasMore: false } : {}),
     });
     try {
-      const b = await fetchBatch(filter);
+      const b = await fetchBatch(filter, 0, [], get().counts?.leave_request !== undefined);
       if (req === latest) set({ ...b, isLoading: false });
     } catch (error) {
       if (req === latest) set({ isLoading: false, error: friendlyError(error, MSG_LOAD) });
@@ -100,7 +100,7 @@ export const useRequestsStore = create<RequestsState>((set, get) => ({
     const req = ++latest;
     set({ isLoadingMore: true, error: null });
     try {
-      const b = await fetchBatch(filter, page, items);
+      const b = await fetchBatch(filter, page, items, get().counts?.leave_request !== undefined);
       if (req !== latest) return;
       set((s) => ({ ...b, items: [...s.items, ...b.items], isLoadingMore: false }));
     } catch (error) {

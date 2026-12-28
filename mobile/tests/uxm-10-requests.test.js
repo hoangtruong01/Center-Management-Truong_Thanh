@@ -21,6 +21,7 @@ let db = [];
 let calls = [];
 let offline = false;
 let justReset = false;
+let hasLeaves = false; // server with leave requests (ATT-01)
 const JUST_RESET = "Admin Lan vừa cấp mật khẩu tạm cho tài khoản này lúc 10:05. Nếu cấp lại, mật khẩu đó sẽ hết dùng được.";
 let failOnce = null; // (method, url) => error | null
 const http = (status, data = {}) =>
@@ -30,7 +31,9 @@ const TAKEN = () =>
   http(409, { code: "REQUEST_ALREADY_PROCESSED", message: "Yêu cầu này đã được xử lý hoặc đang được admin khác xử lý" });
 const pendingCounts = () => {
   const c = { contact: 0, password_reset: 0, register: 0, total: 0 };
-  for (const r of db) if (r.status === "pending") { c[r.type]++; c.total++; }
+  if (hasLeaves) c.leave_request = 0;
+  // Its total leaves the leave requests out
+  for (const r of db) if (r.status === "pending") { c[r.type]++; if (r.type !== "leave_request") c.total++; }
   return c;
 };
 const hit = async (method, url, body, params) => {
@@ -46,7 +49,7 @@ const api = {
     const all = db.filter(
       (r) =>
         (params.status === "closed" ? r.status !== "pending" : r.status === params.status) &&
-        (!params.type || r.type === params.type) &&
+        (params.type ? params.type.split(",").includes(r.type) : r.type !== "leave_request") &&
         (!params.q || [r.name, r.email, r.phone].join(" ").toLowerCase().includes(params.q.toLowerCase())),
     );
     const from = (params.page ?? 1) * params.limit - params.limit;
@@ -78,8 +81,10 @@ const api = {
 const E = load("lib/errors.ts");
 const F = load("lib/format/date.ts");
 const apiStub = { "@/lib/api": { __esModule: true, default: api }, "@/lib/errors": E, "@/lib/format/date": F };
+const V = load("lib/home/vn-clock.ts", { "@/lib/schedule/constants": {} });
+const LT = load("lib/leave/text.ts", { "@/lib/format/date": F, "@/lib/home/vn-clock": V, "@/lib/schedule/cancelled-slots": load("lib/schedule/cancelled-slots.ts") });
 const T = load("lib/accounts/temp-password.ts", { ...apiStub, "./status": {} });
-const R = load("lib/approvals/requests.ts", { ...apiStub, "@/lib/accounts/temp-password": T });
+const R = load("lib/approvals/requests.ts", { ...apiStub, "@/lib/leave/text": LT, "@/lib/accounts/temp-password": T });
 const { useRequestsStore, NO_FILTER } = load("lib/stores/requests-store.ts", { "@/lib/errors": E, "@/lib/approvals/requests": R });
 const S = () => useRequestsStore.getState();
 
@@ -95,7 +100,7 @@ let passed = 0;
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const start = async (rows, filter = NO_FILTER) => {
-  db = rows; calls = []; offline = false; failOnce = null; justReset = false;
+  db = rows; calls = []; offline = false; failOnce = null; justReset = false; hasLeaves = false;
   useRequestsStore.setState(useRequestsStore.getInitialState(), true);
   await S().load(filter);
 };
@@ -139,10 +144,10 @@ test("texts of a card: type, topic, summary, how it was closed", () => {
 
 test("time in Vietnam time: today, yesterday, older", () => {
   const now = new Date("2026-12-26T17:30:00Z"); // 00:30 on 27/12 in Vietnam
-  assert.equal(R.timeText("2026-12-26T17:05:00Z", now), "00:05 hôm nay");
-  assert.equal(R.timeText("2026-12-26T09:25:00Z", now), "16:25 hôm qua");
-  assert.equal(R.timeText("2026-12-25T10:00:00Z", now), "25/12/2026");
-  assert.equal(R.timeText("", now), "—");
+  assert.equal(F.dayText("2026-12-26T17:05:00Z", now), "00:05 hôm nay");
+  assert.equal(F.dayText("2026-12-26T09:25:00Z", now), "16:25 hôm qua");
+  assert.equal(F.dayText("2026-12-25T10:00:00Z", now), "25/12/2026");
+  assert.equal(F.dayText("", now), "—");
 });
 
 // ---------- Pages ----------
@@ -308,6 +313,48 @@ test("password refused by the server (archived account): its sentence, then it c
   assert.equal(R.actionError(error, "reset"), "Tài khoản đã lưu trữ");
   assert.equal(R.actionError(http(404), "reset"), "Tài khoản không còn tồn tại.");
   assert.equal(R.isRefused(http(500)), false);
+});
+
+// ---------- Leave requests (ATT-01) ----------
+const lv = (n, over) => row(n, {
+  type: "leave_request", message: null,
+  leave: { class: { name: "Toán 9A" }, reason: "sick", lessons: [{ startTime: "2026-12-28T11:00:00Z" }] }, ...over,
+});
+
+test("leave requests: asked for by name, counted in the total, own filter and words", async () => {
+  await start([]);
+  hasLeaves = true;
+  db = [row(1), lv(2), lv(3, { leave: { ...lv(3).leave, reason: "family", lessons: [{ startTime: "2026-12-28T11:00:00Z" }, { startTime: "2026-12-31T11:00:00Z" }] } })];
+  useRequestsStore.setState({ counts: null });
+  calls = [];
+  await S().load();
+  // Not known yet: the first answer tells, then the list is asked again with them
+  assert.deepEqual(calls.map((c) => c.params.type), [undefined, "contact,password_reset,register,leave_request"]);
+  assert.deepEqual(S().items.map((r) => r._id), ["r1", "r2", "r3"]);
+  assert.deepEqual([S().counts.total, S().counts.leave_request], [3, 2]);
+  assert.equal(R.countsText(S().counts), "1 liên hệ, 2 đơn xin nghỉ");
+  assert.deepEqual(S().items.slice(1).map(R.summaryOf), ["Toán 9A, thứ hai 28/12. Ốm", "Toán 9A, 2 buổi từ 28/12. Việc gia đình"]);
+  calls = [];
+  await S().load();
+  assert.equal(calls.length, 1, "known from the last numbers");
+  await S().load({ type: "leave_request" });
+  assert.deepEqual(S().items.map((r) => r._id), ["r2", "r3"]);
+  assert.equal(R.closedText(lv(1, { status: "cancelled" })), "Đã huỷ");
+  assert.deepEqual(R.actionsOf(lv(1)), [], "answered on their own screen");
+});
+
+test("a server without leave requests: no filter for them, one question as before", async () => {
+  await start([row(1)]);
+  assert.deepEqual(calls.map((c) => "type" in c.params), [false]);
+  assert.deepEqual(R.typesOf(S().counts), ["contact", "password_reset", "register"]);
+  assert.equal(R.typesOf({ ...S().counts, leave_request: 0 }).length, 4);
+});
+
+test("leave request someone else answered: the list is loaded again and says so", async () => {
+  await start([row(1)]);
+  assert.equal(S().handleTaken(http(409, { code: "LEAVE_ALREADY_PROCESSED" })), true);
+  await tick(); await tick();
+  assert.equal(S().notice, `${R.MSG_TAKEN} ${R.MSG_RELOADED}`);
 });
 
 // ---------- Offline ----------

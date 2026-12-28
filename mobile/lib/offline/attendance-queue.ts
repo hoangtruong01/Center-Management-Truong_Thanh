@@ -57,7 +57,12 @@ export type SubmitAttendancePayload = Omit<
 >;
 
 export type SubmitAttendanceResult =
-  | { result: "sent"; skippedStudentIds: string[] }
+  | {
+      result: "sent";
+      skippedStudentIds: string[];
+      /** Sent as something else, recorded as excused: their leave request is approved. */
+      excusedIds: string[];
+    }
   | { result: "queued" };
 
 /** Backend limits of POST /attendance/timetable. */
@@ -94,8 +99,8 @@ export const NOTIFY_PARAMS = { notify: "1" } as const;
 // startTime (BE-08a) lets the server pick the right session when a class has
 // several on the same day.
 // TODO(remove after BE-08a is on production): use api.post directly.
-/** Sends one save; returns the students the server skipped (not in the class). */
-const postAttendance = async (item: SubmitAttendancePayload): Promise<string[]> => {
+/** Sends one save; returns the students the server skipped (not in the class) and those it recorded as excused. */
+const postAttendance = async (item: SubmitAttendancePayload) => {
   const res: any = await postWithCompat(
     "/attendance/timetable",
     {
@@ -108,7 +113,15 @@ const postAttendance = async (item: SubmitAttendancePayload): Promise<string[]> 
     (url, body) => api.post(url, body, { params: NOTIFY_PARAMS }),
   );
   const skipped = res?.data?.skippedStudentIds;
-  return Array.isArray(skipped) ? skipped.map(String) : [];
+  const sent = new Map(item.records.map((r) => [r.studentId, r.status]));
+  const saved: any[] = Array.isArray(res?.data?.attendanceRecords) ? res.data.attendanceRecords : [];
+  return {
+    skippedStudentIds: Array.isArray(skipped) ? skipped.map(String) : ([] as string[]),
+    excusedIds: saved
+      .filter((r) => r?.status === "excused")
+      .map((r) => String(r.studentId?._id ?? r.studentId))
+      .filter((id) => sent.has(id) && sent.get(id) !== "excused"),
+  };
 };
 
 export const SESSION_GONE_MESSAGE =
@@ -260,12 +273,12 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
           payload.startTime,
         );
         try {
-          const skippedStudentIds = await postAttendance(payload);
+          const saved = await postAttendance(payload);
           // A fresh successful save supersedes anything still queued for that day.
           if (get().items.some((i) => i.key === key)) {
             await persist(get().items.filter((i) => i.key !== key));
           }
-          return { result: "sent", skippedStudentIds };
+          return { result: "sent", ...saved };
         } catch (error) {
           if (!isRetryable(error)) throw error;
           if (!get().userId) throw error; // no owner to store it under
@@ -306,7 +319,7 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
                 );
                 continue;
               }
-              const skipped = await postAttendance(current);
+              const { skippedStudentIds: skipped } = await postAttendance(current);
               sent++;
               // Skipped students are not resent: the item stays only to show
               // the warning until the teacher dismisses it.

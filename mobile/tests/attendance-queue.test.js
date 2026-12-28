@@ -75,7 +75,7 @@ const test = async (name, fn) => {
     nextResponse = () => ({ data: { skippedStudentIds: ["s2"] } });
     posts.length = 0;
     const r = await store.getState().submit(payload("c1"));
-    assert.deepEqual(r, { result: "sent", skippedStudentIds: ["s2"] });
+    assert.deepEqual(r, { result: "sent", skippedStudentIds: ["s2"], excusedIds: [] });
     await new Promise((r) => setTimeout(r, 0));
     assert.equal(posts.length, 1, "no extra POST (e.g. /notifications) after the save");
     assert.equal(posts[0].url, "/attendance/timetable");
@@ -101,7 +101,15 @@ const test = async (name, fn) => {
   await test("old server without skippedStudentIds", async () => {
     nextResponse = () => ({ data: { ok: true } });
     const r = await store.getState().submit(payload("c1"));
-    assert.deepEqual(r, { result: "sent", skippedStudentIds: [] });
+    assert.deepEqual(r, { result: "sent", skippedStudentIds: [], excusedIds: [] });
+  });
+
+  await test("sent as absent, recorded as excused (approved leave request): said back; excused as sent is not", async () => {
+    const [first] = payload("c1").records;
+    nextResponse = () => ({ data: { skippedStudentIds: [], attendanceRecords: [{ studentId: first.studentId, status: "excused" }, { studentId: "zz", status: "excused" }] } });
+    const send = (status) => store.getState().submit({ ...payload("c1"), records: [{ ...first, status }] });
+    assert.deepEqual((await send("absent")).excusedIds, [first.studentId]);
+    assert.deepEqual((await send("excused")).excusedIds, []);
   });
 
   await test("offline -> queued; flush with skipped keeps a notice, not resent", async () => {
