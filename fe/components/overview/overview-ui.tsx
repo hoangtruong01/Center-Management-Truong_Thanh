@@ -58,27 +58,54 @@ export function OverviewCard({
 
 export function OverviewRow({
   time,
+  lead,
   title,
   detail,
+  href,
   children,
 }: {
   time?: string;
+  /** Icon hoặc ô màu môn học ở đầu dòng. */
+  lead?: ReactNode;
   title: string;
   detail?: ReactNode;
+  /** Có thì cả dòng là liên kết. */
+  href?: string;
   /** Nhãn hoặc nút ở cuối dòng. */
   children?: ReactNode;
 }) {
-  return (
-    <li className="flex items-center gap-3 border-t border-gray-200 px-4 py-2.5">
+  const content = (
+    <>
+      {lead}
       {time && <span className="w-13 shrink-0 font-bold tabular-nums text-gray-900">{time}</span>}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-32">
         <p className="wrap-break-word font-bold text-gray-900">{title}</p>
         {detail && <p className="wrap-break-word text-[13px] text-gray-600">{detail}</p>}
       </div>
       {children}
+    </>
+  );
+  return (
+    <li className="border-t border-gray-200">
+      {href ? (
+        <Link
+          href={href}
+          className={cn(
+            ROW,
+            "transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500",
+          )}
+        >
+          {content}
+        </Link>
+      ) : (
+        <div className={ROW}>{content}</div>
+      )}
     </li>
   );
 }
+
+/** Phóng to chữ thì nhãn hoặc nút xuống dòng, không ép tên thành cột một chữ. */
+const ROW = "flex flex-wrap items-center gap-3 px-4 py-2.5";
 
 const TONE: Record<TagTone, string> = {
   red: "bg-red-100 text-red-600",

@@ -10,6 +10,7 @@ import {
   ApprovalRequestSchema,
 } from '../approvals/schemas/approval-request.schema';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { LeaveLookupModule } from '../leave-requests/leave-lookup.service';
 import { UsersModule } from '../users/users.module';
 
 @Module({
@@ -23,6 +24,7 @@ import { UsersModule } from '../users/users.module';
     ]),
     NotificationsModule,
     UsersModule,
+    LeaveLookupModule,
   ],
   controllers: [AttendanceController],
   providers: [AttendanceService],

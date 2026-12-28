@@ -14,6 +14,7 @@ import { ApprovalsService } from './approvals.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
+import { CurrentActor, type Actor } from '../common/authz';
 import { UserRole } from '../common/enums/role.enum';
 import { ApproveUserDto } from './dto/approve-user.dto';
 import { ListClassTransferRequestsDto } from './dto/list-class-transfer-requests.dto';
@@ -35,9 +36,9 @@ export class ApprovalsController {
 
   @Get('approvals')
   @Roles(UserRole.Admin)
-  @ApiOperation({ summary: 'Hàng duyệt: liên hệ, quên mật khẩu, đăng ký' })
-  list(@Query() query: ListApprovalsDto) {
-    return this.approvalsService.listQueue(query);
+  @ApiOperation({ summary: 'Hàng duyệt: liên hệ, quên mật khẩu, đăng ký, đơn xin nghỉ' })
+  list(@CurrentActor() actor: Actor, @Query() query: ListApprovalsDto) {
+    return this.approvalsService.listQueue(actor, query);
   }
 
   @Get('approvals/pending-count')

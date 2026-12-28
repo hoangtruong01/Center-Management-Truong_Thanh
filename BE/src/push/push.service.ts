@@ -90,6 +90,13 @@ export function pushTextFor(n: PushableNotification): { title: string; body: str
       body: 'Có cập nhật điểm danh. Mở ứng dụng để xem chi tiết.',
     };
   }
+  // Đơn xin nghỉ: nội dung có tên học sinh, lý do từ chối. Tiêu đề là câu cố định.
+  if (key.startsWith('leave:')) {
+    return {
+      title: n.title,
+      body: 'Có cập nhật về đơn xin nghỉ. Mở ứng dụng để xem chi tiết.',
+    };
+  }
   // Bài mới, đổi hạn, đã chấm: nội dung có tên bài. Tiêu đề là câu cố định nên giữ để biết loại nào.
   if (key.startsWith('assignment:') || key.startsWith('grade:')) {
     return {

@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { AttendanceStatus } from '../dto/create-attendance.dto';
+import { LeaveReason } from '../../leave-requests/schemas/leave-request.schema';
 
 export type AttendanceDocument = HydratedDocument<Attendance>;
 
@@ -37,6 +38,20 @@ export class Attendance {
 
   @Prop({ type: String, enum: AttendanceSource })
   source?: AttendanceSource;
+
+  /**
+   * Đơn xin nghỉ đã duyệt làm buổi này thành có phép, và lý do trong đơn (ATT-01). Không trả ra
+   * mặc định: GV dạy thay chỉ được biết em có phép.
+   */
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: 'LeaveRequest',
+    select: false,
+  })
+  leaveRequestId?: Types.ObjectId;
+
+  @Prop({ type: String, enum: LeaveReason, select: false })
+  leaveReason?: LeaveReason;
 }
 
 export const AttendanceSchema = SchemaFactory.createForClass(Attendance);

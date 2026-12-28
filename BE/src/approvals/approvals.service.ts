@@ -23,12 +23,19 @@ import { conflictList } from '../classes/schedule-conflicts';
 import { ClassEntity } from '../classes/schemas/class.schema';
 import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  LeaveRequestView,
+  LeaveRequestsService,
+  QueueRef,
+} from '../leave-requests/leave-requests.service';
+import { LeaveStatus } from '../leave-requests/schemas/leave-request.schema';
 import { CreateClassTransferRequestDto } from './dto/create-class-transfer-request.dto';
-import { isObjectIdString, toIdString } from '../common/authz';
+import { Actor, isObjectIdString, toIdString } from '../common/authz';
 import { isDuplicateKeyError } from '../common/mongo/duplicate-key';
 import { escapeRegex } from '../common/email-match';
 import {
   CLOSED_STATUSES,
+  LEAVE_QUEUE_TYPE,
   ListApprovalsDto,
   QUEUE_TYPES,
   QueueType,
@@ -104,8 +111,8 @@ type QueueRow = ApprovalRequest & {
 /** Một dòng trong hàng duyệt. Không có dữ liệu thì null (vd. tài khoản đã bị xoá). */
 export interface ApprovalQueueItem {
   _id: string;
-  type: ApprovalType;
-  status: ApprovalStatus;
+  type: ApprovalType | typeof LEAVE_QUEUE_TYPE;
+  status: ApprovalStatus | LeaveStatus;
   createdAt: Date;
   userId: string | null;
   name: string | null;
@@ -120,6 +127,8 @@ export interface ApprovalQueueItem {
   resolvedAt: Date | null;
   resolvedByName: string | null;
   note: string | null;
+  /** Chỉ có ở đơn xin nghỉ. */
+  leave?: LeaveRequestView;
 }
 
 export interface ApprovalQueuePage {
@@ -127,8 +136,35 @@ export interface ApprovalQueuePage {
   total: number;
   page: number;
   limit: number;
-  pendingCounts: Record<QueueType | 'total', number>;
+  pendingCounts: QueueCounts;
 }
+
+/** `total` chỉ gồm ba loại cũ: client cũ dùng số này cho huy hiệu mà không hiện được đơn xin nghỉ. */
+export type QueueCounts = Record<
+  QueueType | typeof LEAVE_QUEUE_TYPE | 'total',
+  number
+>;
+
+/** Đơn xin nghỉ hiện như một dòng của hàng duyệt: tên học sinh, số điện thoại phụ huynh. */
+const leaveItem = (leave: LeaveRequestView): ApprovalQueueItem => ({
+  _id: leave._id,
+  type: LEAVE_QUEUE_TYPE,
+  status: leave.status,
+  createdAt: leave.createdAt!,
+  userId: leave.student?._id ?? null,
+  name: leave.student?.name ?? null,
+  email: null,
+  phone: leave.sender?.phone ?? null,
+  role: null,
+  branchId: leave.branch?._id ?? null,
+  branchName: leave.branch?.name ?? null,
+  contactType: null,
+  message: leave.note,
+  resolvedAt: leave.reviewedAt,
+  resolvedByName: leave.reviewedBy?.name ?? null,
+  note: leave.rejectReason,
+  leave,
+});
 
 type TransferAuditLog = {
   action: 'requested' | 'approved' | 'rejected' | 'executed';
@@ -149,6 +185,7 @@ export class ApprovalsService {
     private readonly usersService: UsersService,
     private readonly classesService: ClassesService,
     private readonly notificationsService: NotificationsService,
+    private readonly leaveRequests: LeaveRequestsService,
   ) {}
 
   async createRegisterRequest(userId: string) {
@@ -196,20 +233,33 @@ export class ApprovalsService {
     });
   }
 
-  /** Hàng duyệt chung: liên hệ, quên mật khẩu, đăng ký (mới nhất trước). */
-  async listQueue(query: ListApprovalsDto): Promise<ApprovalQueuePage> {
+  /** Hàng duyệt chung: liên hệ, quên mật khẩu, đăng ký, đơn xin nghỉ (mới nhất trước). */
+  async listQueue(
+    actor: Actor,
+    query: ListApprovalsDto,
+  ): Promise<ApprovalQueuePage> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const status = query.status ?? ApprovalStatus.Pending;
+    const types = query.type ?? QUEUE_TYPES;
     const filter: FilterQuery<ApprovalRequestDocument> = {
-      type: { $in: query.type ?? QUEUE_TYPES },
+      type: {
+        $in: query.classId ? [] : types.filter((t) => t !== LEAVE_QUEUE_TYPE),
+      },
+      ...(query.branchId
+        ? {
+            userId: {
+              $in: await this.usersService.findIdsByBranch(query.branchId),
+            },
+          }
+        : {}),
       ...(status === 'all'
         ? {}
         : { status: status === 'closed' ? { $in: CLOSED_STATUSES } : status }),
     };
     const q = query.q?.trim();
-    if (q) {
-      const rx = new RegExp(escapeRegex(q), 'i');
+    const rx = q ? new RegExp(escapeRegex(q), 'i') : null;
+    if (rx) {
       filter.$or = [
         { userId: { $in: await this.usersService.findIdsByContact(rx) } },
         ...['name', 'email', 'phone', 'message'].map((f) => ({
@@ -217,20 +267,46 @@ export class ApprovalsService {
         })),
       ];
     }
-    const [rows, total, pendingCounts] = await Promise.all([
+    // Hai bộ dữ liệu: lấy đủ tới trang này ở mỗi bên rồi trộn theo ngày tạo.
+    const take = page * limit;
+    const [refs, total, leaves, pendingCounts] = await Promise.all([
       this.approvalModel
         .find(filter)
         .sort({ createdAt: -1, _id: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .lean<QueueRow[]>()
+        .limit(take)
+        .select('createdAt')
+        .lean<QueueRef[]>()
         .exec(),
       this.approvalModel.countDocuments(filter).exec(),
+      (types as readonly string[]).includes(LEAVE_QUEUE_TYPE)
+        ? this.leaveRequests.queueRefs({ ...query, status }, rx, take)
+        : { refs: [], total: 0 },
       this.pendingCounts(),
     ]);
+    const ids = [...refs, ...leaves.refs]
+      .sort(
+        (a, b) =>
+          +(b.createdAt ?? 0) - +(a.createdAt ?? 0) ||
+          (String(a._id) < String(b._id) ? 1 : -1),
+      )
+      .slice(take - limit, take)
+      .map((r) => r._id);
+    const [rows, views] = await Promise.all([
+      this.approvalModel
+        .find({ _id: { $in: ids } })
+        .lean<QueueRow[]>()
+        .exec(),
+      leaves.total ? this.leaveRequests.viewsByIds(actor, ids) : [],
+    ]);
+    const items = new Map(
+      [...(await this.toQueueItems(rows)), ...views.map(leaveItem)].map((i) => [
+        i._id,
+        i,
+      ]),
+    );
     return {
-      items: await this.toQueueItems(rows),
-      total,
+      items: ids.flatMap((id) => items.get(String(id)) ?? []),
+      total: total + leaves.total,
       page,
       limit,
       pendingCounts,
@@ -238,7 +314,12 @@ export class ApprovalsService {
   }
 
   /** Số yêu cầu đang chờ theo loại, dùng cho huy hiệu ở menu. */
-  async pendingCounts(): Promise<Record<QueueType | 'total', number>> {
+  async pendingCounts(): Promise<QueueCounts> {
+    const { total: leaveRequests } = await this.leaveRequests.queueRefs(
+      { status: LeaveStatus.Pending },
+      null,
+      1,
+    );
     const rows = await this.approvalModel
       .aggregate<{ _id: QueueType; count: number }>([
         {
@@ -250,7 +331,13 @@ export class ApprovalsService {
         { $group: { _id: '$type', count: { $sum: 1 } } },
       ])
       .exec();
-    const counts = { contact: 0, password_reset: 0, register: 0, total: 0 };
+    const counts: QueueCounts = {
+      contact: 0,
+      password_reset: 0,
+      register: 0,
+      total: 0,
+      leave_request: leaveRequests,
+    };
     for (const { _id, count } of rows) {
       counts[_id] = count;
       counts.total += count;

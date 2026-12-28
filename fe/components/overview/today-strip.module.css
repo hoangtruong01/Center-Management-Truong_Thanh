@@ -1,0 +1,78 @@
+/* Đường đi của mặt trời và lúc các buổi học hiện ra. Giảm chuyển động: xem globals.css. */
+@property --sun-at {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.arc {
+  position: relative;
+  height: 40px;
+  --sun-at: var(--at);
+  --sun-top: calc(32px - 112px * var(--sun-at) * (1 - var(--sun-at)));
+}
+
+.arc svg {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 36px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--color-amber-200);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.arc svg + svg {
+  stroke: var(--color-amber-500);
+  clip-path: inset(-8px calc(100% - var(--sun-at) * 100%) -8px -8px);
+}
+
+.sun {
+  position: absolute;
+  left: calc(var(--sun-at) * 100%);
+  top: var(--sun-top);
+  width: 24px;
+  height: 24px;
+  margin: -12px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: var(--color-amber-500);
+  box-shadow: 0 0 0 2px var(--color-amber-500);
+}
+
+.hour {
+  position: absolute;
+  left: calc(var(--sun-at) * 100% + 20px);
+  top: calc(var(--sun-top) - 4px);
+}
+
+/* Gần cuối cung thì giờ đứng bên trái mặt trời để không tràn khung */
+.hourLeft {
+  left: auto;
+  right: calc((1 - var(--sun-at)) * 100% + 20px);
+}
+
+.opening .arc {
+  animation: sun 1.3s var(--ease-soft) both;
+}
+
+.opening .lesson {
+  transform-origin: 0 100%;
+  animation: appear 0.5s var(--ease-soft) both;
+  animation-delay: calc(var(--i) * 90ms + 150ms);
+}
+
+@keyframes sun {
+  from {
+    --sun-at: 0;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: scaleX(0.2);
+  }
+}

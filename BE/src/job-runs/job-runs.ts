@@ -14,6 +14,10 @@ export const JOBS = {
     name: 'Đóng lớp đã quá ngày kết thúc',
     lateAfterMinutes: 26 * 60, // mỗi ngày một lần
   },
+  'leave-image-cleanup': {
+    name: 'Dọn ảnh đơn xin nghỉ chưa gửi',
+    lateAfterMinutes: 3 * 60, // mỗi giờ một lần
+  },
 } as const;
 
 export type JobId = keyof typeof JOBS;

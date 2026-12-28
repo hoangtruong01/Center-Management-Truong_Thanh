@@ -202,6 +202,7 @@ export function ParentHome() {
       <HomeCard title="Mục khác">
         <Shortcuts
           items={[
+            { icon: "document-text", tone: "violet", label: "Xin nghỉ", onPress: () => router.push("/leave") },
             { icon: "school", tone: "brand", label: "Lớp học", onPress: () => router.push("/(tabs)/classes") },
             { icon: "create", tone: "amber", label: "Bài tập của con", onPress: () => router.push("/assignments") },
             { icon: "checkmark-circle", tone: "green", label: "Chuyên cần", onPress: () => router.push("/attendance") },

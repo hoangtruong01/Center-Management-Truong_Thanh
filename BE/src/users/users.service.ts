@@ -412,6 +412,15 @@ export class UsersService {
     return rows.map((u) => String(u._id));
   }
 
+  async findIdsByBranch(branchId: string): Promise<string[]> {
+    const rows = await this.userModel
+      .find({ branchId })
+      .select('_id')
+      .lean()
+      .exec();
+    return rows.map((u) => String(u._id));
+  }
+
   /** Thông tin tối thiểu theo id; id trống, sai dạng hoặc không còn thì không có trong Map. */
   async findBriefByIds(
     ids: Array<string | undefined>,

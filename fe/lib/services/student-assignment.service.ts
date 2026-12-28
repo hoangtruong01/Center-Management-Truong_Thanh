@@ -99,6 +99,21 @@ export function sortForGroup(
   return copy.sort((a, b) => time(b.submission?.submittedAt) - time(a.submission?.submittedAt));
 }
 
+/** Bài chưa nộp: quá hạn lên đầu, trong mỗi nhóm thì hạn gần hiện tại nhất trước. */
+export function nearestDueFirst(
+  items: readonly StudentAssignmentItem[],
+  now: Date,
+): StudentAssignmentItem[] {
+  const left = (item: StudentAssignmentItem) =>
+    new Date(item.assignment.dueDate).getTime() - now.getTime();
+  return items
+    .filter((item) => groupOf(item) === "todo")
+    .sort(
+      (a, b) =>
+        Number(left(a) >= 0) - Number(left(b) >= 0) || Math.abs(left(a)) - Math.abs(left(b)),
+    );
+}
+
 /** Câu tiếng Việt cho lỗi nộp bài. Ưu tiên câu của BE (đã là tiếng Việt). */
 const SUBMISSION_ERROR_TEXT: Record<string, string> = {
   ALREADY_SUBMITTED: "Em đã nộp bài này rồi.",

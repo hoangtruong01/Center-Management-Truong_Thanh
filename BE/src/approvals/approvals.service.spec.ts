@@ -15,6 +15,7 @@ describe('ApprovalsService bulk moderation', () => {
     usersService,
     classesService,
     notificationsService,
+    {} as any,
   );
 
   beforeEach(() => {

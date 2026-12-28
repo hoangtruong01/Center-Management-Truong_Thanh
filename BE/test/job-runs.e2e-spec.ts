@@ -113,6 +113,12 @@ describe('GET /admin/job-runs (e2e)', () => {
           lateAfterMinutes: 1560,
           ...never,
         },
+        {
+          job: 'leave-image-cleanup',
+          name: 'Dọn ảnh đơn xin nghỉ chưa gửi',
+          lateAfterMinutes: 180,
+          ...never,
+        },
       ],
     });
   });

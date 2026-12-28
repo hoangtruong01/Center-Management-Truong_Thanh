@@ -80,7 +80,8 @@ describe('GV dạy thay (e2e)', () => {
     ) => ({
       name,
       email: `${name}@sub-test.com`,
-      phone: '0900000001',
+      // Mỗi người một số: users.phone có unique index.
+      phone: `0900-${name}`,
       passwordHash,
       role,
       status: UserStatus.Active,
@@ -193,6 +194,7 @@ describe('GV dạy thay (e2e)', () => {
               studentCode: 'HS0001',
               status: null,
               source: null,
+              leave: null,
             },
             {
               _id: ids.binh,
@@ -200,6 +202,7 @@ describe('GV dạy thay (e2e)', () => {
               studentCode: 'HS0002',
               status: null,
               source: null,
+              leave: null,
             },
           ],
         });

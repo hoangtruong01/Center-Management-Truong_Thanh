@@ -1,106 +1,187 @@
 "use client";
 
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { CalendarDays, CircleCheck, NotebookPen, Star } from "lucide-react";
 import {
-  ActionLink,
   FooterLink,
   LoadFailed,
   OverviewCard,
   OverviewColumns,
   OverviewLoading,
-  OverviewNote,
-  OverviewRow,
-  StatStrip,
 } from "@/components/overview/overview-ui";
-import UpcomingLessons from "@/components/overview/upcoming-lessons";
+import StatGrid from "@/components/overview/stat-grid";
+import BadgesCard from "@/components/overview/student/badges-card";
+import StudentFeesCard from "@/components/overview/student/fees-card";
+import HomeworkCard from "@/components/overview/student/homework-card";
+import StreakCard from "@/components/overview/student/streak-card";
+import TodayStrip from "@/components/overview/today-strip";
+import WeekAttendance from "@/components/overview/week-attendance";
+import PageHeading from "@/components/shell/page-heading";
+import api from "@/lib/api";
 import { formatAttendanceRate } from "@/lib/attendance-rate";
+import { decimal } from "@/lib/decimal";
+import type { GradeSummary } from "@/lib/grades/grade-summary";
 import { pathOf } from "@/lib/navigation";
-import { remainingThisWeek, upcomingLessons, type LessonSource } from "@/lib/overview/lessons";
-import { joinText } from "@/lib/overview/text";
-import { useLoad } from "@/lib/overview/use-load";
-import { formatDayMonth } from "@/lib/schedule/week";
+import type { AttendanceStreak } from "@/lib/overview/badges";
+import { remainingThisWeek, todayLessons, upcomingLessons } from "@/lib/overview/lessons";
 import {
-  groupOf,
-  sortForGroup,
-  studentAssignmentService,
-} from "@/lib/services/student-assignment.service";
+  lessonGreeting,
+  minutesOf,
+  nearestLesson,
+  nextLine,
+  remaining,
+  toDayLessons,
+} from "@/lib/overview/today";
+import { useLoad } from "@/lib/overview/use-load";
+import { useNow } from "@/lib/overview/use-now";
+import { onVnClock } from "@/lib/overview/vn-clock";
+import { weekMarks } from "@/lib/overview/week-marks";
+import { localDateKey } from "@/lib/schedule/cancelled-slots";
+import { scheduleDayHref } from "@/lib/schedule/day-link";
+import { nearestDueFirst, studentAssignmentService } from "@/lib/services/student-assignment.service";
+import { useAttendanceStore } from "@/lib/stores/attendance-store";
+import { useStudentDashboardStore } from "@/lib/stores/student-dashboard-store";
 
-const MAX_ASSIGNMENTS = 4;
 const loadAssignments = () => studentAssignmentService.getMine();
+const SCHEDULE = pathOf("student", "schedule");
 
-/** Phần đầu Tổng quan của học sinh: số liệu, buổi học sắp tới, bài cần nộp (UXW-08). */
+/** Tổng quan của học sinh (UXW-10). */
 export default function StudentOverview({
-  source,
-  averageScore,
-  attendanceRate,
+  studentId,
+  name,
+  grades,
 }: {
-  source: LessonSource;
-  /** Chữ để hiện: "8,3", "Chưa có điểm" hoặc "—". */
-  averageScore: string;
-  attendanceRate: number | null | undefined;
+  studentId: string;
+  name: string;
+  grades: GradeSummary | null;
 }) {
+  const now = useNow();
+  const minute = minutesOf(now);
+  const { data, isLoading, error, fetchDashboardData } = useStudentDashboardStore();
+  const attendance = useAttendanceStore();
   const assignments = useLoad(loadAssignments);
-  const todo = sortForGroup(
-    (assignments.data?.items ?? []).filter((item) => groupOf(item) === "todo"),
-    "todo",
+  const streak = useLoad(
+    useCallback(
+      () =>
+        api
+          .get<AttendanceStreak>("/attendance/streak", { params: { studentId } })
+          .then((response) => response.data),
+      [studentId],
+    ),
   );
-  const all = pathOf("student", "assignments");
+
+  // fetchDashboardData đã ghi lỗi vào store, thẻ đọc từ đó
+  const reload = useCallback(
+    () => void fetchDashboardData(studentId).catch(() => {}),
+    [fetchDashboardData, studentId],
+  );
+  useOnNewDay(now, reload);
+
+  const failed = !isLoading && (!!error || !!data?.scheduleFailed);
+  const isReady = !!data && !isLoading && !failed;
+  const source = useMemo(
+    () =>
+      onVnClock({
+        classes: data?.classes,
+        sessions: data?.scheduleSessions,
+        records: attendance.records,
+      }),
+    [data, attendance.records],
+  );
+
+  const subjectOf = (classId: string) => data?.classes.find((c) => c._id === classId)?.subject;
+  const today = isReady
+    ? toDayLessons(todayLessons(source, now).map(({ lesson }) => lesson), subjectOf)
+    : null;
+  const nearest = nearestLesson(isReady ? upcomingLessons(source, now) : [], now);
+  const todo = assignments.data && nearestDueFirst(assignments.data.items, new Date());
+  const average = grades?.average10 ?? null;
 
   return (
     <div className="space-y-4">
-      <StatStrip
-        stats={[
-          { label: "Buổi còn lại tuần này", value: remainingThisWeek(source) },
-          { label: "Bài chưa nộp", value: assignments.data ? todo.length : "—" },
-          { label: "Điểm trung bình", value: averageScore },
-          { label: "Chuyên cần", value: formatAttendanceRate(attendanceRate) },
+      <PageHeading text={lessonGreeting("học", name, today, minute)} />
+      <TodayStrip
+        title="Hôm nay"
+        groups={today && [{ lessons: today }]}
+        failed={failed}
+        onRetry={reload}
+        line={nextLine(today ?? [], minute)}
+        empty={{ text: nearest.text, href: scheduleDayHref(SCHEDULE, nearest.day) }}
+        href={scheduleDayHref(SCHEDULE, now)}
+        now={minute}
+      />
+      <StatGrid
+        items={[
+          {
+            icon: CalendarDays,
+            tone: "blue",
+            value: isReady ? remainingThisWeek(source, now) : "—",
+            label: "Buổi còn lại tuần này",
+            href: SCHEDULE,
+          },
+          {
+            icon: NotebookPen,
+            tone: "amber",
+            value: todo ? todo.length : "—",
+            label: "Bài chưa nộp",
+            href: pathOf("student", "assignments"),
+          },
+          {
+            icon: Star,
+            tone: "violet",
+            value: average === null ? "—" : decimal(average),
+            label: "Điểm trung bình",
+            href: pathOf("student", "grades"),
+          },
+          {
+            icon: CircleCheck,
+            tone: "green",
+            value: formatAttendanceRate(data?.attendanceStats.rate),
+            label: "Chuyên cần",
+            href: SCHEDULE,
+          },
         ]}
       />
       <OverviewColumns>
-        <UpcomingLessons
-          title="Buổi học sắp tới"
-          lessons={upcomingLessons(source)}
-          scheduleHref={pathOf("student", "schedule")}
+        <HomeworkCard
+          items={todo}
+          failed={assignments.failed}
+          onRetry={assignments.retry}
+          now={now}
         />
         <OverviewCard
-          title="Bài cần nộp"
-          footer={
-            <FooterLink href={all}>
-              {todo.length > MAX_ASSIGNMENTS ? `Xem cả ${todo.length} bài cần nộp` : "Xem mọi bài tập"}
-            </FooterLink>
-          }
+          title="Chuyên cần tuần này"
+          footer={<FooterLink href={SCHEDULE}>Xem điểm danh ở Lịch học</FooterLink>}
         >
-          {assignments.failed ? (
-            <LoadFailed onRetry={assignments.retry}>Chưa tải được bài tập.</LoadFailed>
-          ) : !assignments.data ? (
-            <OverviewLoading>Đang tải bài tập...</OverviewLoading>
-          ) : todo.length === 0 ? (
-            <OverviewNote>Không còn bài nào cần nộp.</OverviewNote>
+          {attendance.error ? (
+            <LoadFailed onRetry={() => void attendance.fetchAttendance({ studentId }).catch(() => {})}>
+              Chưa tải được điểm danh.
+            </LoadFailed>
+          ) : attendance.isLoading || !data ? (
+            <OverviewLoading>Đang tải điểm danh...</OverviewLoading>
           ) : (
-            <ul>
-              {todo.slice(0, MAX_ASSIGNMENTS).map(({ assignment, state }) => (
-                <OverviewRow
-                  key={assignment._id}
-                  title={assignment.title}
-                  detail={
-                    <>
-                      {joinText(assignment.className, `hạn ${formatDayMonth(new Date(assignment.dueDate))}`)}
-                      {state === "overdue" && (
-                        <span className="whitespace-nowrap font-bold text-red-700"> · Quá hạn</span>
-                      )}
-                    </>
-                  }
-                >
-                  <ActionLink
-                    label="Làm bài"
-                    target={assignment.title}
-                    href={`${all}?bai=${assignment._id}`}
-                  />
-                </OverviewRow>
-              ))}
-            </ul>
+            <WeekAttendance
+              {...weekMarks(source.records ?? [], now, remaining(today ?? [], minute).length)}
+            />
           )}
         </OverviewCard>
       </OverviewColumns>
+      <OverviewColumns>
+        <StudentFeesCard />
+        <StreakCard streak={streak} />
+      </OverviewColumns>
+      <BadgesCard streak={streak} grades={grades} />
     </div>
   );
+}
+
+/** Để trang mở qua nửa đêm thì gọi `run` để tải lại lịch của ngày mới. */
+function useOnNewDay(now: Date, run: () => void) {
+  const today = localDateKey(now);
+  const loaded = useRef(today);
+  useEffect(() => {
+    if (loaded.current === today) return;
+    loaded.current = today;
+    run();
+  }, [today, run]);
 }

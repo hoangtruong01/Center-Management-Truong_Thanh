@@ -32,6 +32,7 @@ Cần đổi khoá thì đổi **trước** khi deploy. Đổi khoá sẽ đăng
 |---|---|---|
 | `DOCUMENT_FILES_DIR` | bỏ trống, hoặc đường dẫn ổ đĩa gắn thêm (ví dụ `/var/data/documents`) | Nơi lưu file tài liệu. Mặc định là `uploads/documents` trong thư mục backend. |
 | `SUBMISSION_FILES_DIR` | bỏ trống, hoặc ví dụ `/var/data/submissions` | Nơi lưu file bài nộp (đã có ở Đợt 1). |
+| `LEAVE_FILES_DIR` | bỏ trống, hoặc ví dụ `/var/data/leave` | Nơi lưu ảnh kèm đơn xin nghỉ (thêm sau Đợt 7). Mặc định là `storage/leave` |
 | `EXPO_ACCESS_TOKEN` | bỏ trống, hoặc token dự án Expo | Chỉ cần khi bật "Enhanced Security for Push Notifications". |
 | `CLOUDINARY_CLOUD_NAME` | `dtwbakrv7` | Ảnh đại diện chỉ được nhận khi nằm trên tài khoản Cloudinary này. Không phải bí mật. Bỏ trống thì nhận mọi ảnh trên `res.cloudinary.com` và log cảnh báo lúc khởi động. |
 
@@ -40,7 +41,7 @@ Cần đổi khoá thì đổi **trước** khi deploy. Đổi khoá sẽ đăng
 - Thêm incoming transformation, ví dụ giới hạn 512×512. Cách này đồng thời xoá dữ liệu vị trí (EXIF/GPS) trong ảnh chụp từ điện thoại.
 - Lưu vào thư mục `avatars/`, tắt ghi đè, bật tên file ngẫu nhiên.
 
-> Render **xoá ổ đĩa sau mỗi lần deploy**. Nếu không gắn Persistent Disk và trỏ 2 biến trên vào đó, file tài liệu và file bài nộp sẽ mất khi deploy lại. Muốn giữ file lâu dài thì cần chọn dịch vụ lưu trữ đám mây (backlog STORAGE-01).
+> Render **xoá ổ đĩa sau mỗi lần deploy**. Nếu không gắn Persistent Disk và trỏ các biến trên vào đó, file tài liệu và file bài nộp sẽ mất khi deploy lại. Muốn giữ file lâu dài thì cần chọn dịch vụ lưu trữ đám mây (backlog STORAGE-01).
 
 ### 1.2 Proxy / nginx (nếu có)
 

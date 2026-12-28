@@ -43,6 +43,7 @@ import { showDone } from "@/lib/stores/done-store";
 import AttendanceModal from "@/components/schedule/AttendanceModal";
 import { styles } from "@/components/schedule/styles";
 import StudentScheduleView from "@/components/schedule/StudentScheduleView";
+import { useOpenLeave } from "@/lib/leave/use-open-leave";
 import TeacherScheduleView from "@/components/schedule/TeacherScheduleView";
 import BranchPickerModal from "@/components/schedule/BranchPickerModal";
 import ClassDetailModal from "@/components/schedule/ClassDetailModal";
@@ -106,6 +107,8 @@ export default function ScheduleScreen() {
   const { user } = useAuthStore();
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [weekOffset, setWeekOffset] = useState(0);
+
+  useOpenLeave();
 
   // Opened from the home screen on a given day
   const { date: askedDay, at: askedAt } = useLocalSearchParams<{ date?: string; at?: string }>();
@@ -1814,6 +1817,7 @@ export default function ScheduleScreen() {
   return (
     <StudentScheduleView
       isParent={user?.role === "parent"}
+      studentId={user?.role === "parent" ? selectedChild?._id : user?._id}
       weekStart={currentWeekStart}
       weekDates={weekDates}
       selectedDate={selectedDate}

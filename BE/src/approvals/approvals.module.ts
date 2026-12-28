@@ -8,6 +8,7 @@ import {
 } from './schemas/approval-request.schema';
 import { UsersModule } from '../users/users.module';
 import { ClassesModule } from '../classes/classes.module';
+import { LeaveRequestsModule } from '../leave-requests/leave-requests.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
 
@@ -16,6 +17,7 @@ import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
     UsersModule,
     ClassesModule,
     NotificationsModule,
+    LeaveRequestsModule,
     MongooseModule.forFeature([
       { name: ApprovalRequest.name, schema: ApprovalRequestSchema },
       { name: Branch.name, schema: BranchSchema },
