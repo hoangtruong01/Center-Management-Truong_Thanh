@@ -1,6 +1,8 @@
 # Triển khai Đợt 7
 
-> Trạng thái: **chưa deploy**.
+> Mọi bước trên database, đúng thứ tự và cách khôi phục: xem [Các bước trên database](cac-buoc-database.md).
+
+> Trạng thái: **đã deploy** (`661beed`).
 >
 > Task trong đợt (BE): DAT-08 (xoay vòng refresh token, đăng xuất máy này). Làm sau khi xong [Đợt 6](deploy-dot-6.md).
 

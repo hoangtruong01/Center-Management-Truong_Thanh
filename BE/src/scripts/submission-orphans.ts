@@ -31,6 +31,7 @@ import {
 } from '../submissions/schemas/submission-file.schema';
 import { SubmissionSchema } from '../submissions/schemas/submission.schema';
 import { submissionFilesDir } from '../submissions/submission-files.service';
+import { describeScriptError } from './script-guards';
 
 export const DEFAULT_OLDER_THAN_DAYS = 30;
 const DAY_MS = 24 * 3600 * 1000;
@@ -307,7 +308,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch((error) => {
-    console.error(error instanceof Error ? error.message : 'Lỗi không xác định');
+    console.error(describeScriptError(error, process.env.MONGODB_URI));
     process.exit(1);
   });
 }

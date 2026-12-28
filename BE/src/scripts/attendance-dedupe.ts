@@ -34,6 +34,7 @@ import * as path from 'path';
 import mongoose from 'mongoose';
 import { Db, ObjectId, AnyBulkWriteOperation, Document } from 'mongodb';
 import { vnDateKey, vnTimeKey } from '../utils/vn-time';
+import { describeScriptError } from './script-guards';
 
 const AUTO_ABSENT_NOTES = new Set([
   'Tu dong danh vang do giao vien chua diem danh truoc khi ket thuc buoi hoc',
@@ -709,7 +710,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch((error) => {
-    console.error(error);
+    console.error(describeScriptError(error, process.env.MONGODB_URI));
     process.exit(1);
   });
 }

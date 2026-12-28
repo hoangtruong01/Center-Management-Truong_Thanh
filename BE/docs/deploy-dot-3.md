@@ -1,5 +1,7 @@
 # Triển khai Đợt 3 (Sprint 1 · Phase 1)
 
+> Mọi bước trên database, đúng thứ tự và cách khôi phục: xem [Các bước trên database](cac-buoc-database.md).
+
 > Trạng thái: **đã deploy 27/12/2026** (`f418ac3`).
 >
 > **Bắt buộc làm đủ các bước trên database ở mục 1 trước khi nhập dữ liệu thật.**

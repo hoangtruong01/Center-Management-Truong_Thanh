@@ -24,6 +24,7 @@ import {
   describeSeedPassword,
   resolveSeedPassword,
 } from './seed-safety';
+import { describeScriptError } from './script-guards';
 
 export type SeedAdminResult =
   | { status: 'created'; email: string; seedPassword: SeedPassword }
@@ -120,7 +121,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch((error) => {
-    console.error(error instanceof Error ? error.message : error);
+    console.error(describeScriptError(error, process.env.MONGODB_URI));
     process.exit(1);
   });
 }

@@ -4,7 +4,8 @@
  *   npm run db:indexes                     # model đổi index ở Đợt 1 (Session, Attendance, Notification, Payment)
  *                                          # Đợt 3 (ClassPaymentRequest, InviteToken), Đợt 4 (ApprovalRequest, User, ClassEntity, Grade, Submission),
  *                                          # Đợt 5 (Notification: danh sách theo con trỏ),
- *                                          # Đợt 6 (User, ClassEntity, Session: danh sách theo trang)
+ *                                          # Đợt 6 (User, ClassEntity, Session: danh sách theo trang),
+ *                                          # Đợt 7 (RefreshSession: xoá phiên hết hạn)
  *   npm run db:indexes -- --all            # MỌI model (dùng cho database mới, còn trống)
  *   npm run db:indexes -- --check [--all]  # chỉ liệt kê index còn thiếu, không tạo
  *
@@ -24,6 +25,7 @@ import {
   AttendanceSchema,
   ATTENDANCE_UNIQUE_INDEX_NAME,
 } from '../attendance/schemas/attendance.schema';
+import { RefreshSessionSchema } from '../auth/refresh-sessions/refresh-session.schema';
 import {
   NotificationSchema,
   NOTIFICATION_DEDUPE_INDEX_NAME,
@@ -49,6 +51,7 @@ import {
   SubmissionSchema,
   SUBMISSION_UNIQUE_INDEX_NAME,
 } from '../submissions/schemas/submission.schema';
+import { describeScriptError } from './script-guards';
 
 type Target = {
   modelName: string;
@@ -155,6 +158,12 @@ export const INDEX_TARGETS: Target[] = [
   // Đợt 4 (DAT-03): index danh sách đã lưu trữ. Đợt 6 (CLS-08): index danh sách theo trang.
   { modelName: 'User', schema: UserSchema, uniqueChecks: [] },
   { modelName: 'ClassEntity', schema: ClassSchema, uniqueChecks: [] },
+  // Đợt 7 (DAT-08): TTL xoá phiên đăng nhập đã hết hạn.
+  {
+    modelName: 'RefreshSession',
+    schema: RefreshSessionSchema,
+    uniqueChecks: [],
+  },
   // Đợt 4 (DAT-05): chạy grades:dedupe và submissions:dedupe trước.
   {
     modelName: 'Grade',
@@ -323,7 +332,7 @@ async function main() {
   const connection = await openIndexConnection(uri);
   try {
     console.log(
-      `Database: ${connection.db?.databaseName} | ${checkOnly ? 'CHỈ KIỂM TRA' : 'TẠO INDEX'} | ${all ? 'mọi model' : 'model Đợt 1 + 3 + 4'}`,
+      `Database: ${connection.db?.databaseName} | ${checkOnly ? 'CHỈ KIỂM TRA' : 'TẠO INDEX'} | ${all ? 'mọi model' : 'các model chính (thêm --all để làm mọi model)'}`,
     );
     const results = await syncIndexes(connection, { checkOnly, all });
     let failed = false;
@@ -361,7 +370,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch((error) => {
-    console.error(error);
+    console.error(describeScriptError(error, process.env.MONGODB_URI));
     process.exit(1);
   });
 }

@@ -25,7 +25,12 @@ import * as path from 'path';
 import mongoose from 'mongoose';
 import { Db, Document, ObjectId } from 'mongodb';
 import { vnMonthKey } from '../utils/vn-time';
-import { flagValue, parseWriteFlags, resolveWriteMode } from './script-guards';
+import {
+  describeScriptError,
+  flagValue,
+  parseWriteFlags,
+  resolveWriteMode,
+} from './script-guards';
 
 const COMMAND = 'npm run payment-requests:backfill-period --';
 const COLLECTION = 'classpaymentrequests';
@@ -208,7 +213,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch((error) => {
-    console.error(error instanceof Error ? error.message : error);
+    console.error(describeScriptError(error, process.env.MONGODB_URI));
     process.exit(1);
   });
 }

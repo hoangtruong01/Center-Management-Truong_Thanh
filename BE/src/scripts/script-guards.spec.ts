@@ -1,3 +1,5 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   appDataCollections,
   assertLocalMongoHost,
@@ -413,5 +415,22 @@ describe('script-guards', () => {
         'x is undefined',
       );
     });
+  });
+
+  it('mọi script báo lỗi qua describeScriptError, không in thẳng lỗi kết nối', () => {
+    const files = fs
+      .readdirSync(__dirname)
+      .filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'))
+      .map((f) => ({
+        name: f,
+        text: fs.readFileSync(path.join(__dirname, f), 'utf8'),
+      }))
+      .filter((f) => f.text.includes('main().catch('));
+    expect(files.length).toBeGreaterThan(10);
+    // Lỗi của driver chứa địa chỉ máy chủ database, có khi cả chuỗi kết nối.
+    const unsafe = files.filter(
+      (f) => !f.text.split('main().catch(')[1].includes('describeScriptError('),
+    );
+    expect(unsafe.map((f) => f.name)).toEqual([]);
   });
 });
