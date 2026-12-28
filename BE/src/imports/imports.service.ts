@@ -13,6 +13,7 @@ import {
   ImportResult,
   ImportResponse,
 } from './dto/import-users.dto';
+import { readImportCell, readScholarshipPercent } from './import-percent';
 
 // Mật khẩu mặc định cho tài khoản mới
 
@@ -31,7 +32,7 @@ export class ImportsService {
     return generateTempPassword();
   }
 
-  // Đọc file Excel/CSV và trả về array of objects
+  // Đọc file Excel .xlsx và trả về array of objects
   async parseFile(
     buffer: Buffer,
     mimetype: string,
@@ -59,7 +60,7 @@ export class ImportsService {
         row.eachCell((cell, colNumber) => {
           const header = headers[colNumber - 1];
           if (header) {
-            rowData[header] = cell.value ?? '';
+            rowData[header] = readImportCell(cell);
           }
         });
 
@@ -274,13 +275,14 @@ export class ImportsService {
             }
           }
 
-          if (createData.hasScholarship && row.scholarshipPercent) {
-            const percent = parseInt(
-              String(row.scholarshipPercent).replace('%', ''),
-            );
-            if (!isNaN(percent) && percent >= 0 && percent <= 100) {
-              createData.scholarshipPercent = percent;
+          if (createData.hasScholarship) {
+            const percent = readScholarshipPercent(row.scholarshipPercent);
+            if (percent.error) {
+              throw new BadRequestException(
+                `Dòng ${rowIndex}: ${percent.error}`,
+              );
             }
+            createData.scholarshipPercent = percent.value;
           }
         }
 
