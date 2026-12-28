@@ -4,6 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { friendlyError } from "@/lib/errors";
+import { pickLibraryPhotos, takeCameraPhoto } from "@/lib/photos";
 import { SUBMISSION_MAX_FILES } from "./api";
 import {
   deleteSubmissionFile,
@@ -175,38 +176,15 @@ export function useSubmissionAttachments(
       );
       return;
     }
-    const result = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.7 });
-    if (result.canceled) return;
-    addPicked(
-      result.assets.map((a) => ({
-        uri: a.uri,
-        name: a.fileName,
-        mimeType: a.mimeType,
-        size: a.fileSize,
-      })),
-      "anh-bai-lam",
-    );
+    const photos = await takeCameraPhoto();
+    if (photos) addPicked(photos, "anh-bai-lam");
   }, [addPicked]);
 
   const pickPhotos = useCallback(async () => {
     const room = SUBMISSION_MAX_FILES - itemsRef.current.length;
     if (room <= 0) return addPicked([], "anh-bai-lam");
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
-      allowsMultipleSelection: true,
-      selectionLimit: room,
-      quality: 0.7,
-    });
-    if (result.canceled) return;
-    addPicked(
-      result.assets.map((a) => ({
-        uri: a.uri,
-        name: a.fileName,
-        mimeType: a.mimeType,
-        size: a.fileSize,
-      })),
-      "anh-bai-lam",
-    );
+    const photos = await pickLibraryPhotos(room);
+    if (photos) addPicked(photos, "anh-bai-lam");
   }, [addPicked]);
 
   const pickFiles = useCallback(async () => {
