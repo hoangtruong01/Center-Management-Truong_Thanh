@@ -117,16 +117,16 @@ const styles = StyleSheet.create({
   inputContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
     borderRadius: 14,
     borderWidth: 2,
-    borderColor: "#E5E7EB",
+    borderColor: colors.line,
     height: 54,
     paddingHorizontal: 16,
   },
   inputFocused: {
     borderColor: colors.brand,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   inputError: {
     borderColor: colors.red,

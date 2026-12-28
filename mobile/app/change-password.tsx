@@ -19,6 +19,7 @@ import api, { isNetworkError } from "@/lib/api";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { serverMessage } from "@/lib/offline/attendance-queue";
 import { saveTokensFromResponse } from "@/lib/auth/session-tokens";
+import { colors } from "@/lib/theme/colors";
 
 const MIN_LENGTH = 8; // same rule as the server (ChangePasswordDto, SEC-03 3.5)
 const MAX_LENGTH = 128;
@@ -47,7 +48,7 @@ export default function ChangePasswordScreen() {
   if (isLoading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#2563EB" />
+        <ActivityIndicator size="large" color={colors.brandDark} />
       </View>
     );
   }
@@ -128,7 +129,7 @@ export default function ChangePasswordScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.iconWrap}>
-            <Ionicons name="lock-closed" size={36} color="#2563EB" />
+            <Ionicons name="lock-closed" size={36} color={colors.brandDark} />
           </View>
           <Text style={styles.title}>Đặt mật khẩu mới</Text>
           <Text style={styles.subtitle}>
@@ -153,7 +154,7 @@ export default function ChangePasswordScreen() {
               maxLength={MAX_LENGTH}
               editable={!submitting}
               placeholder="Nhập mật khẩu mới"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
               returnKeyType="next"
             />
             <TouchableOpacity
@@ -165,7 +166,7 @@ export default function ChangePasswordScreen() {
               <Ionicons
                 name={showPassword ? "eye-off-outline" : "eye-outline"}
                 size={22}
-                color="#6B7280"
+                color={colors.muted}
               />
             </TouchableOpacity>
           </View>
@@ -190,7 +191,7 @@ export default function ChangePasswordScreen() {
               maxLength={MAX_LENGTH}
               editable={!submitting}
               placeholder="Nhập lại mật khẩu mới"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.muted}
               returnKeyType="done"
               onSubmitEditing={handleSubmit}
             />
@@ -198,7 +199,7 @@ export default function ChangePasswordScreen() {
 
           {error && (
             <View style={styles.errorBox} accessibilityLiveRegion="polite">
-              <Ionicons name="alert-circle" size={18} color="#DC2626" />
+              <Ionicons name="alert-circle" size={18} color={colors.red} />
               <Text style={styles.errorText}>{error}</Text>
             </View>
           )}
@@ -210,7 +211,7 @@ export default function ChangePasswordScreen() {
             accessibilityRole="button"
           >
             {submitting ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={colors.white} />
             ) : (
               <Text style={styles.primaryText}>Lưu và tiếp tục</Text>
             )}
@@ -231,7 +232,7 @@ export default function ChangePasswordScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#FFFFFF" },
+  safe: { flex: 1, backgroundColor: colors.white },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   content: { flexGrow: 1, justifyContent: "center", padding: 24 },
   iconWrap: {
@@ -239,7 +240,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: "#EFF6FF",
+    backgroundColor: colors.brandSoft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -247,7 +248,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     fontSize: 22,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.ink,
     textAlign: "center",
   },
   subtitle: {
@@ -255,27 +256,27 @@ const styles = StyleSheet.create({
     marginBottom: 28,
     fontSize: 15,
     lineHeight: 22,
-    color: "#4B5563",
+    color: colors.muted,
     textAlign: "center",
   },
-  label: { fontSize: 14, fontWeight: "600", color: "#374151", marginBottom: 6 },
+  label: { fontSize: 14, fontWeight: "600", color: colors.ink, marginBottom: 6 },
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#D1D5DB",
+    borderColor: colors.line,
     borderRadius: 12,
-    backgroundColor: "#F9FAFB",
+    backgroundColor: colors.page,
   },
   input: {
     flex: 1,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
-    color: "#111827",
+    color: colors.ink,
   },
   eye: { paddingHorizontal: 12, paddingVertical: 10 },
-  hint: { marginTop: 6, fontSize: 13, color: "#6B7280" },
+  hint: { marginTop: 6, fontSize: 13, color: colors.muted },
   errorBox: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -283,17 +284,17 @@ const styles = StyleSheet.create({
     marginTop: 16,
     padding: 12,
     borderRadius: 10,
-    backgroundColor: "#FEF2F2",
+    backgroundColor: colors.redSoft,
   },
-  errorText: { flex: 1, fontSize: 14, lineHeight: 20, color: "#B91C1C" },
+  errorText: { flex: 1, fontSize: 14, lineHeight: 20, color: colors.red },
   primaryBtn: {
     marginTop: 24,
-    backgroundColor: "#2563EB",
+    backgroundColor: colors.brand,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: "center",
   },
-  primaryText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
+  primaryText: { color: colors.white, fontSize: 16, fontWeight: "600" },
   secondaryBtn: { marginTop: 12, paddingVertical: 12, alignItems: "center" },
-  secondaryText: { color: "#2563EB", fontSize: 15, fontWeight: "600" },
+  secondaryText: { color: colors.brandDark, fontSize: 15, fontWeight: "600" },
 });

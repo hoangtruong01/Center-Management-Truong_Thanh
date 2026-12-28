@@ -27,6 +27,7 @@ import {
   type ContactType,
   type Hotline,
 } from "@/lib/auth/forgot-password";
+import { colors } from "@/lib/theme/colors";
 
 const HOTLINES = hotlines(process.env.EXPO_PUBLIC_CENTER_HOTLINE);
 const FALLBACK = "Chưa gửi được yêu cầu. Vui lòng thử lại.";
@@ -95,7 +96,7 @@ export default function ForgotPasswordScreen() {
           accessibilityRole="button"
           accessibilityLabel="Quay lại"
         >
-          <Ionicons name="arrow-back" size={24} color="#1F2937" />
+          <Ionicons name="arrow-back" size={24} color={colors.ink} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>
           {mode === "forgot" ? "Quên mật khẩu" : "Liên hệ trung tâm"}
@@ -110,7 +111,7 @@ export default function ForgotPasswordScreen() {
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {done ? (
             <Card style={styles.doneCard}>
-              <Ionicons name="checkmark-circle" size={56} color="#10B981" />
+              <Ionicons name="checkmark-circle" size={56} color={colors.green} />
               <Text style={styles.doneText} accessibilityLiveRegion="polite">
                 {done}
               </Text>
@@ -229,7 +230,7 @@ export default function ForgotPasswordScreen() {
                   title={`Gọi hotline ${line.label}`}
                   variant="outline"
                   onPress={() => callHotline(line)}
-                  icon={<Ionicons name="call" size={18} color="#3B82F6" />}
+                  icon={<Ionicons name="call" size={18} color={colors.brandDark} />}
                   fullWidth
                 />
               ))}
@@ -242,33 +243,33 @@ export default function ForgotPasswordScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F3F4F6" },
+  container: { flex: 1, backgroundColor: colors.page },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 8,
     paddingVertical: 8,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
   back: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  headerTitle: { fontSize: 18, fontWeight: "700", color: "#1F2937" },
+  headerTitle: { fontSize: 18, fontWeight: "700", color: colors.ink },
   content: { padding: 16, gap: 16 },
-  intro: { fontSize: 14, color: "#4B5563", lineHeight: 20, marginBottom: 12 },
+  intro: { fontSize: 14, color: colors.muted, lineHeight: 20, marginBottom: 12 },
   types: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#D1D5DB",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.line,
+    backgroundColor: colors.white,
   },
-  chipActive: { borderColor: "#3B82F6", backgroundColor: "#EFF6FF" },
-  chipText: { fontSize: 13, color: "#374151" },
-  chipTextActive: { color: "#1D4ED8", fontWeight: "600" },
-  error: { color: "#DC2626", fontSize: 14, marginBottom: 12 },
+  chipActive: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
+  chipText: { fontSize: 13, color: colors.ink },
+  chipTextActive: { color: colors.brandDark, fontWeight: "600" },
+  error: { color: colors.red, fontSize: 14, marginBottom: 12 },
   doneCard: { alignItems: "center", gap: 16 },
-  doneText: { fontSize: 15, color: "#1F2937", textAlign: "center", lineHeight: 22 },
+  doneText: { fontSize: 15, color: colors.ink, textAlign: "center", lineHeight: 22 },
   more: { gap: 12 },
 });

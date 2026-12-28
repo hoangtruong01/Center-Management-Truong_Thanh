@@ -13,6 +13,7 @@ import {
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { probeServer, useNetworkStatus } from "@/lib/network-status";
+import { colors } from "@/lib/theme/colors";
 
 const RECHECK_MS = 15_000;
 
@@ -66,7 +67,7 @@ export function OfflineBanner() {
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
     >
-      <Ionicons name="cloud-offline-outline" size={18} color="#FFFFFF" />
+      <Ionicons name="cloud-offline-outline" size={18} color={colors.white} />
       <Text style={styles.text} numberOfLines={2}>
         Không kết nối được máy chủ. Dữ liệu có thể chưa cập nhật.
       </Text>
@@ -79,7 +80,7 @@ export function OfflineBanner() {
         hitSlop={8}
       >
         {checking ? (
-          <ActivityIndicator size="small" color="#FFFFFF" />
+          <ActivityIndicator size="small" color={colors.white} />
         ) : (
           <Text style={styles.btnText}>Thử lại</Text>
         )}
@@ -95,9 +96,9 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 12,
     paddingBottom: 8,
-    backgroundColor: "#B45309",
+    backgroundColor: colors.amber,
   },
-  text: { flex: 1, color: "#FFFFFF", fontSize: 13, lineHeight: 18 },
+  text: { flex: 1, color: colors.white, fontSize: 13, lineHeight: 18 },
   btn: {
     minWidth: 64,
     minHeight: 32,
@@ -108,5 +109,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  btnText: { color: "#FFFFFF", fontSize: 13, fontWeight: "600" },
+  btnText: { color: colors.white, fontSize: 13, fontWeight: "600" },
 });

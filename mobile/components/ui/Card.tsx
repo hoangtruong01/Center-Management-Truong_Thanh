@@ -89,7 +89,7 @@ export function Card({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
     borderRadius: 20,
     padding: 18,
     shadowColor: "#000",
@@ -130,7 +130,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   gradientTitle: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   gradientSubtitle: {
     color: "rgba(255, 255, 255, 0.8)",

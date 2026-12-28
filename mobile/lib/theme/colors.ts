@@ -37,6 +37,9 @@ export const dark = {
   card: "#111827",
   text: "#E5E7EB",
   muted: "#9CA3AF",
+  /** Chosen item of the bottom bar: its words, and what lies behind it. */
+  brand: "#A9CBFF",
+  brandSoft: "#1B3A6B",
 } as const;
 
 /** Colour of an icon and of the tile behind it. */

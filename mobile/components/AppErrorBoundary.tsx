@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, type ErrorBoundaryProps } from "expo-router";
+import { colors } from "@/lib/theme/colors";
 
 /**
  * Shown instead of a white screen / red box when a screen crashes while
@@ -49,7 +50,7 @@ export function AppErrorBoundary({ error, retry }: ErrorBoundaryProps) {
         accessibilityLiveRegion="polite"
       >
         <View style={styles.iconWrap}>
-          <Ionicons name="alert-circle" size={44} color="#D97706" />
+          <Ionicons name="alert-circle" size={44} color={colors.amber} />
         </View>
         <Text style={styles.title} accessibilityRole="header">
           Màn hình gặp sự cố
@@ -66,7 +67,7 @@ export function AppErrorBoundary({ error, retry }: ErrorBoundaryProps) {
           accessibilityRole="button"
         >
           {busy ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={colors.white} />
           ) : (
             <Text style={styles.primaryText}>Thử lại</Text>
           )}
@@ -91,7 +92,7 @@ export function AppErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FFFFFF" },
+  container: { flex: 1, backgroundColor: colors.white },
   content: {
     flexGrow: 1,
     justifyContent: "center",
@@ -103,7 +104,7 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: "#FFFBEB",
+    backgroundColor: colors.amberSoft,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -111,30 +112,30 @@ const styles = StyleSheet.create({
     marginTop: 16,
     fontSize: 20,
     fontWeight: "700",
-    color: "#111827",
+    color: colors.ink,
     textAlign: "center",
   },
   body: {
     marginTop: 8,
     fontSize: 15,
     lineHeight: 22,
-    color: "#4B5563",
+    color: colors.muted,
     textAlign: "center",
   },
   primaryBtn: {
     marginTop: 28,
-    backgroundColor: "#2563EB",
+    backgroundColor: colors.brand,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: "center",
   },
-  primaryText: { color: "#FFFFFF", fontSize: 16, fontWeight: "600" },
+  primaryText: { color: colors.white, fontSize: 16, fontWeight: "600" },
   secondaryBtn: { marginTop: 12, paddingVertical: 12, alignItems: "center" },
-  secondaryText: { color: "#2563EB", fontSize: 15, fontWeight: "600" },
+  secondaryText: { color: colors.brandDark, fontSize: 15, fontWeight: "600" },
   devText: {
     marginTop: 24,
     fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.muted,
     fontFamily: "monospace",
   },
 });

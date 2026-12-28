@@ -1,6 +1,7 @@
 import { Redirect } from "expo-router";
 import { useAuthStore } from "@/lib/stores";
 import { ActivityIndicator, View } from "react-native";
+import { colors } from "@/lib/theme/colors";
 
 export default function Index() {
   const { isAuthenticated, isLoading, user, mustChangePassword } =
@@ -9,7 +10,7 @@ export default function Index() {
   if (isLoading) {
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator size="large" color="#3B82F6" />
+        <ActivityIndicator size="large" color={colors.brandDark} />
       </View>
     );
   }

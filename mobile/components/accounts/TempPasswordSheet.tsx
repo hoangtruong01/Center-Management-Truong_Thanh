@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { MSG_CLOSE_CONFIRM, MSG_NO_TEMP, MSG_ONCE } from "@/lib/accounts/temp-password";
+import { colors } from "@/lib/theme/colors";
 
 export interface TempPasswordInfo {
   title: string;
@@ -63,7 +64,7 @@ export default function TempPasswordSheet({
         {info && (
           <ScrollView contentContainerStyle={styles.content}>
             <View style={styles.iconWrap}>
-              <Ionicons name="checkmark-circle" size={56} color="#10B981" />
+              <Ionicons name="checkmark-circle" size={56} color={colors.green} />
             </View>
             <Text style={styles.title} accessibilityRole="header">
               {info.title}
@@ -84,7 +85,7 @@ export default function TempPasswordSheet({
                   </Text>
                 </View>
                 <View style={styles.warning}>
-                  <Ionicons name="warning" size={18} color="#B45309" />
+                  <Ionicons name="warning" size={18} color={colors.amber} />
                   <Text style={styles.warningText}>{MSG_ONCE}</Text>
                 </View>
                 <TouchableOpacity
@@ -92,7 +93,7 @@ export default function TempPasswordSheet({
                   onPress={share}
                   accessibilityRole="button"
                 >
-                  <Ionicons name="share-outline" size={20} color="#4F46E5" />
+                  <Ionicons name="share-outline" size={20} color={colors.brandDark} />
                   <Text style={styles.secondaryText}>Chia sẻ / sao chép</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -106,7 +107,7 @@ export default function TempPasswordSheet({
             ) : (
               <>
                 <View style={styles.warning}>
-                  <Ionicons name="information-circle" size={18} color="#B45309" />
+                  <Ionicons name="information-circle" size={18} color={colors.amber} />
                   <Text style={styles.warningText}>{MSG_NO_TEMP}</Text>
                 </View>
                 <TouchableOpacity
@@ -126,15 +127,15 @@ export default function TempPasswordSheet({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#FFFFFF" },
+  container: { flex: 1, backgroundColor: colors.white },
   content: { padding: 24, paddingTop: 48, gap: 16 },
   iconWrap: { alignItems: "center" },
-  title: { fontSize: 22, fontWeight: "700", color: "#111827", textAlign: "center" },
-  who: { fontSize: 14, color: "#6B7280", textAlign: "center" },
+  title: { fontSize: 22, fontWeight: "700", color: colors.ink, textAlign: "center" },
+  who: { fontSize: 14, color: colors.muted, textAlign: "center" },
   passwordBox: {
     borderWidth: 1,
-    borderColor: "#C7D2FE",
-    backgroundColor: "#EEF2FF",
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSoft,
     borderRadius: 14,
     paddingVertical: 20,
     paddingHorizontal: 12,
@@ -143,7 +144,7 @@ const styles = StyleSheet.create({
   password: {
     fontSize: 26,
     fontWeight: "700",
-    color: "#1E1B4B",
+    color: colors.ink,
     letterSpacing: 3,
     fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" }),
     textAlign: "center",
@@ -151,28 +152,28 @@ const styles = StyleSheet.create({
   warning: {
     flexDirection: "row",
     gap: 8,
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.amberSoft,
     borderRadius: 12,
     padding: 12,
   },
-  warningText: { flex: 1, fontSize: 14, color: "#92400E", lineHeight: 20 },
+  warningText: { flex: 1, fontSize: 14, color: colors.amber, lineHeight: 20 },
   secondaryButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
     borderWidth: 1,
-    borderColor: "#C7D2FE",
+    borderColor: colors.brand,
     borderRadius: 12,
     paddingVertical: 14,
   },
-  secondaryText: { fontSize: 15, fontWeight: "600", color: "#4F46E5" },
+  secondaryText: { fontSize: 15, fontWeight: "600", color: colors.brandDark },
   primaryButton: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#6366F1",
+    backgroundColor: colors.brand,
     borderRadius: 12,
     paddingVertical: 14,
   },
-  primaryText: { fontSize: 15, fontWeight: "700", color: "#FFFFFF" },
+  primaryText: { fontSize: 15, fontWeight: "700", color: colors.white },
 });

@@ -92,7 +92,7 @@ export function Button({
         ]}
       >
         {loading ? (
-          <ActivityIndicator color="#FFFFFF" size="small" />
+          <ActivityIndicator color={colors.white} size="small" />
         ) : (
           <View style={styles.contentContainer}>
             {icon}
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   text_filled: {
-    color: "#FFFFFF",
+    color: colors.white,
   },
   text_outline: {
     color: colors.brand,
