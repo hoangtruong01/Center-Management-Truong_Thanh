@@ -13,8 +13,11 @@ import {
   ImportResult,
   ImportResponse,
 } from './dto/import-users.dto';
+import { UNREADABLE, readImportCell } from './import-cell';
+import { readScholarshipPercent } from './import-percent';
 
-// Mật khẩu mặc định cho tài khoản mới
+const FIX_CELL =
+  'Ô đang báo lỗi hoặc công thức chưa có kết quả, vui lòng nhập thẳng giá trị vào ô.';
 
 @Injectable()
 export class ImportsService {
@@ -31,11 +34,11 @@ export class ImportsService {
     return generateTempPassword();
   }
 
-  // Đọc file Excel/CSV và trả về array of objects
+  // Đọc file Excel .xlsx: mỗi dòng có dữ liệu kèm số dòng thật trong file (dòng trống bị bỏ qua)
   async parseFile(
     buffer: Buffer,
     mimetype: string,
-  ): Promise<Record<string, any>[]> {
+  ): Promise<{ rowNumber: number; data: Record<string, any> }[]> {
     try {
       const workbook = new ExcelJS.Workbook();
       await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
@@ -48,10 +51,16 @@ export class ImportsService {
       const headers: string[] = [];
       const headerRow = worksheet.getRow(1);
       headerRow.eachCell((cell, colNumber) => {
-        headers[colNumber - 1] = String(cell.value || '');
+        const header = readImportCell(cell);
+        if (header === UNREADABLE) {
+          throw new BadRequestException(
+            `Dòng 1: tiêu đề ở ô ${cell.address} không đọc được. ${FIX_CELL}`,
+          );
+        }
+        headers[colNumber - 1] = String(header || '');
       });
 
-      const data: Record<string, any>[] = [];
+      const data: { rowNumber: number; data: Record<string, any> }[] = [];
       worksheet.eachRow((row, rowNumber) => {
         if (rowNumber === 1) return; // Skip header row
 
@@ -59,7 +68,7 @@ export class ImportsService {
         row.eachCell((cell, colNumber) => {
           const header = headers[colNumber - 1];
           if (header) {
-            rowData[header] = cell.value ?? '';
+            rowData[header] = readImportCell(cell);
           }
         });
 
@@ -70,11 +79,12 @@ export class ImportsService {
           }
         });
 
-        data.push(rowData);
+        data.push({ rowNumber, data: rowData });
       });
 
       return data;
     } catch (error) {
+      if (error instanceof BadRequestException) throw error;
       throw new BadRequestException(
         'Không thể đọc file. Vui lòng kiểm tra định dạng file.',
       );
@@ -174,10 +184,26 @@ export class ImportsService {
     let failed = 0;
     const createdUserIds: string[] = []; // Lưu ID các user được tạo thành công
 
-    for (let i = 0; i < rawData.length; i++) {
-      const rowIndex = i + 2; // +2 vì row 1 là header, index bắt đầu từ 0
-      const rawRow = rawData[i];
+    for (const { rowNumber: rowIndex, data: rawRow } of rawData) {
+      const unreadable = Object.keys(rawRow).filter(
+        (header) => rawRow[header] === UNREADABLE,
+      );
+      for (const header of unreadable) rawRow[header] = undefined;
       const row = this.mapColumns(rawRow);
+
+      if (unreadable.length > 0) {
+        results.push({
+          success: false,
+          row: rowIndex,
+          email: row.email,
+          name: row.name,
+          error: `Dòng ${rowIndex}: Không đọc được cột ${unreadable
+            .map((header) => `"${header}"`)
+            .join(', ')}. ${FIX_CELL}`,
+        });
+        failed++;
+        continue;
+      }
 
       // Validate
       const validation = this.validateRow(row, rowIndex);
@@ -274,13 +300,14 @@ export class ImportsService {
             }
           }
 
-          if (createData.hasScholarship && row.scholarshipPercent) {
-            const percent = parseInt(
-              String(row.scholarshipPercent).replace('%', ''),
-            );
-            if (!isNaN(percent) && percent >= 0 && percent <= 100) {
-              createData.scholarshipPercent = percent;
+          if (createData.hasScholarship) {
+            const percent = readScholarshipPercent(row.scholarshipPercent);
+            if (percent.error) {
+              throw new BadRequestException(
+                `Dòng ${rowIndex}: ${percent.error}`,
+              );
             }
+            createData.scholarshipPercent = percent.value;
           }
         }
 

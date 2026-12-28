@@ -37,20 +37,21 @@ const XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const XLS_MIME = 'application/vnd.ms-excel';
 const CSV_MIMES = ['text/csv', 'application/csv'];
-const ALLOWED_MIMES = [XLSX_MIME, XLS_MIME, ...CSV_MIMES];
+/** Loại file được nhận. XLS_MIME vì một số máy gửi MIME này cho file .xlsx. */
+const ALLOWED_MIMES = [XLSX_MIME, XLS_MIME];
 
 /** Mã lỗi cố định để app không dựa vào câu chữ. Đều là 400. */
 export const IMPORT_ERROR = {
   /** Không gửi file. */
   FILE_REQUIRED: 'IMPORT_FILE_REQUIRED',
-  /** MIME ngoài danh sách (xlsx, xls, csv). */
+  /** Không phải file Excel (CSV có mã riêng bên dưới). */
   FILE_TYPE_UNSUPPORTED: 'IMPORT_FILE_TYPE_UNSUPPORTED',
   /**
    * Nội dung không khớp loại khai báo: Excel không phải khung ZIP của .xlsx
    * (gồm cả .xls đời cũ, trình đọc không hiểu), CSV không phải văn bản UTF-8.
    */
   FILE_CONTENT_MISMATCH: 'IMPORT_FILE_CONTENT_MISMATCH',
-  /** CSV hợp lệ nhưng trình đọc hiện chỉ hiểu .xlsx. */
+  /** CSV không được nhận: dấu ngăn cách và bảng mã mỗi máy một kiểu, dễ đọc sai. */
   FILE_CSV_UNSUPPORTED: 'IMPORT_FILE_CSV_UNSUPPORTED',
 } as const;
 
@@ -72,14 +73,15 @@ export class ImportsController {
     FileInterceptor('file', {
       limits: { fileSize: 5 * 1024 * 1024 }, // 5MB max
       fileFilter: (req, file, cb) => {
-        if (ALLOWED_MIMES.includes(file.mimetype)) {
+        // CSV đi tiếp để assertFileContent từ chối bằng câu hướng dẫn riêng.
+        if ([...ALLOWED_MIMES, ...CSV_MIMES].includes(file.mimetype)) {
           cb(null, true);
         } else {
           cb(
             new BadRequestException({
               statusCode: 400,
               code: IMPORT_ERROR.FILE_TYPE_UNSUPPORTED,
-              message: 'Chỉ chấp nhận file Excel (.xlsx, .xls) hoặc CSV',
+              message: `Chỉ nhận file Excel .xlsx. ${SAVE_AS_XLSX}`,
             }),
             false,
           );
@@ -89,7 +91,9 @@ export class ImportsController {
     // Hiện dùng bộ nhớ (không ghi đĩa); nếu đổi sang diskStorage thì file vẫn được dọn khi lỗi.
     UploadedFileCleanupInterceptor,
   )
-  @ApiOperation({ summary: 'Import users từ file Excel/CSV' })
+  @ApiOperation({
+    summary: 'Import users từ file Excel .xlsx (không nhận .xls, .csv)',
+  })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     schema: {
@@ -127,7 +131,7 @@ export class ImportsController {
   /**
    * SEC-05: kiểm nội dung trước khi giải nén/đọc, bất kể MIME client khai báo.
    * - Excel (xlsx, và xls vì một số máy gửi MIME này cho file .xlsx): phải là khung ZIP.
-   * - CSV: văn bản UTF-8 (có/không BOM), không có byte 0. Trình đọc hiện chỉ hiểu .xlsx
+   * - CSV: văn bản UTF-8 (có/không BOM), không có byte 0. Hệ thống không nhận CSV,
    *   nên CSV hợp lệ trả mã riêng để app hướng dẫn lưu lại dạng .xlsx.
    */
   private assertFileContent(file: Express.Multer.File): void {
@@ -149,7 +153,7 @@ export class ImportsController {
       throw new BadRequestException({
         statusCode: 400,
         code: IMPORT_ERROR.FILE_CSV_UNSUPPORTED,
-        message: `Hiện chưa đọc được file CSV. ${SAVE_AS_XLSX}`,
+        message: `Không nhận file CSV. ${SAVE_AS_XLSX}`,
       });
     }
   }
