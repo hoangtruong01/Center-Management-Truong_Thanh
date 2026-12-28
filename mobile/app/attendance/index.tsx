@@ -443,6 +443,8 @@ const styles = StyleSheet.create({
   streak: { marginHorizontal: 16, marginBottom: 4, fontSize: 14, color: colors.amber },
   chips: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
   chip: {
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 999,
@@ -460,7 +462,7 @@ const styles = StyleSheet.create({
     gap: 12,
     marginTop: 4,
   },
-  monthButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  monthButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   monthText: { fontSize: 15, fontWeight: "600", color: colors.ink, minWidth: 120, textAlign: "center" },
   monthSummary: { marginHorizontal: 16, marginTop: 4, fontSize: 13, color: colors.muted },
   monthEmpty: { marginHorizontal: 32, marginTop: 24, fontSize: 14, color: colors.muted, textAlign: "center" },

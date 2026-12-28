@@ -44,6 +44,12 @@ const list = [
 ];
 const ids = (xs) => xs.map((x) => x._id).join(",");
 
+test("payment method: a name, not the server's code", () => {
+  assert.equal(P.methodLabel("CASH"), "Tiền mặt");
+  assert.equal(P.methodLabel("PAYOS"), "PayOS");
+  assert.equal(P.methodLabel(undefined), null);
+});
+
 test("each tab shows only its statuses", () => {
   assert.equal(ids(P.filterPaymentsByTab(list, "all")), "1,2,3,4,5,6,7");
   assert.equal(ids(P.filterPaymentsByTab(list, "pending_cash")), "2");

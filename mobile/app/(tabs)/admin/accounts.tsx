@@ -1003,6 +1003,7 @@ const styles = StyleSheet.create({
     paddingRight: 24,
   },
   roleTab: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
@@ -1215,8 +1216,11 @@ const styles = StyleSheet.create({
   statusFilterScroll: {
     flexGrow: 0,
     marginTop: 8,
+    marginBottom: 8,
   },
   statusChip: {
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
@@ -1300,6 +1304,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   branchChip: {
+    minHeight: 44,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 20,

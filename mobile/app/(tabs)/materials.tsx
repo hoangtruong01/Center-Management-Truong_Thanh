@@ -842,7 +842,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.brandSoft,
   },
   filterContainer: {
-    maxHeight: 50,
+    maxHeight: 54,
     marginBottom: 12,
   },
   filterContent: {
@@ -850,6 +850,8 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   filterTab: {
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 16,
     paddingVertical: 8,
     backgroundColor: colors.page,

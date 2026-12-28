@@ -32,7 +32,8 @@ import { ADMIN_PAYROLL_ENABLED } from "@/lib/finance/flags";
 import { checkExpenseDate } from "@/lib/finance/expense";
 import ExpenseDateField from "@/components/finance/ExpenseDateField";
 import { RequestsBadge, RequestsHomeCard } from "@/components/approvals/HomeEntry";
-import { getSubjectStyle } from "@/lib/constants/subjects";
+import { getSubjectStyle, studentsBySubject } from "@/lib/constants/subjects";
+import { compactMoney } from "@/lib/format/numbers";
 import { IconTile, SubjectTile } from "@/components/ui/icons";
 import { IconText } from "@/components/ui/IconText";
 import {
@@ -162,16 +163,6 @@ const adminMenuItems = [
       ]
     : []),
 ];
-
-// Format currency helper
-const formatFinanceCurrency = (amount: number): string => {
-  if (amount >= 1000000) {
-    return `${(amount / 1000000).toFixed(1)} Tr`;
-  } else if (amount >= 1000) {
-    return `${(amount / 1000).toFixed(0)}K`;
-  }
-  return amount.toLocaleString("vi-VN");
-};
 
 export default function AdminDashboardScreen() {
   const insets = useSafeAreaInsets();
@@ -343,27 +334,8 @@ export default function AdminDashboardScreen() {
   ];
 
   // Calculate student distribution by subject
-  const studentsBySubject = useMemo(() => {
-    const subjectMap: Record<string, number> = {};
-    classes.forEach((cls) => {
-      const subject = cls.subject || "Khác";
-      const studentCount = cls.studentIds?.length || 0;
-      subjectMap[subject] = (subjectMap[subject] || 0) + studentCount;
-    });
-
-    const data = Object.entries(subjectMap).map(([subject, count]) => ({
-      subject,
-      count,
-      color: getSubjectStyle(subject).color,
-    }));
-
-    // Sort by count descending
-    return data.sort((a, b) => b.count - a.count);
-  }, [classes]);
-
-  const totalStudentsInClasses = useMemo(() => {
-    return studentsBySubject.reduce((sum, item) => sum + item.count, 0);
-  }, [studentsBySubject]);
+  const subjectRows = useMemo(() => studentsBySubject(classes), [classes]);
+  const enrolments = subjectRows.reduce((sum, item) => sum + item.count, 0);
 
   // Finance chart data from store
   const financeRevenueByMonth = financeDashboard?.chart?.revenueByMonth || [];
@@ -527,7 +499,7 @@ export default function AdminDashboardScreen() {
         <View style={styles.section}>
           <IconText icon="school" tone="violet" style={styles.sectionTitle}>Phân bổ học sinh theo môn</IconText>
           <View style={styles.chartCard}>
-            {studentsBySubject.length === 0 ? (
+            {subjectRows.length === 0 ? (
               <View style={styles.emptyChartContainer}>
                 <Ionicons name="pie-chart-outline" size={40} color="#9CA3AF" />
                 <Text style={styles.emptyChartText}>Chưa có dữ liệu</Text>
@@ -536,13 +508,13 @@ export default function AdminDashboardScreen() {
               <>
                 {/* Simple horizontal bar chart as alternative to pie */}
                 <View style={styles.horizontalBarChart}>
-                  {studentsBySubject.slice(0, 5).map((item, index) => (
-                    <View key={index} style={styles.horizontalBarRow}>
+                  {subjectRows.map((item) => (
+                    <View key={item.subject} style={styles.horizontalBarRow}>
                       <View style={styles.horizontalBarLabelContainer}>
                         <View
                           style={[
                             styles.subjectDot,
-                            { backgroundColor: item.color },
+                            { backgroundColor: getSubjectStyle(item.subject).color },
                           ]}
                         />
                         <Text style={styles.horizontalBarLabel}>
@@ -555,10 +527,10 @@ export default function AdminDashboardScreen() {
                             styles.horizontalBarFill,
                             {
                               width:
-                                totalStudentsInClasses > 0
-                                  ? `${(item.count / totalStudentsInClasses) * 100}%`
+                                enrolments > 0
+                                  ? `${(item.count / enrolments) * 100}%`
                                   : "0%",
-                              backgroundColor: item.color,
+                              backgroundColor: getSubjectStyle(item.subject).color,
                             },
                           ]}
                         />
@@ -571,8 +543,7 @@ export default function AdminDashboardScreen() {
                 </View>
                 <View style={styles.chartSummary}>
                   <Text style={styles.chartSummaryText}>
-                    Tổng: {totalStudentsInClasses} học sinh trong{" "}
-                    {classes.length} lớp
+                    {enrolments} lượt học trong {classes.length} lớp
                   </Text>
                 </View>
               </>
@@ -735,7 +706,7 @@ export default function AdminDashboardScreen() {
                   <View style={styles.financeInfo}>
                     <Text style={styles.financeLabel}>Tổng doanh thu</Text>
                     <Text style={[styles.financeValue, { color: "#10B981" }]}>
-                      {formatFinanceCurrency(
+                      {compactMoney(
                         financeDashboard.summary.totalRevenue,
                       )}
                     </Text>
@@ -755,7 +726,7 @@ export default function AdminDashboardScreen() {
                   <View style={styles.financeInfo}>
                     <Text style={styles.financeLabel}>Chi phí</Text>
                     <Text style={[styles.financeValue, { color: "#EF4444" }]}>
-                      {formatFinanceCurrency(
+                      {compactMoney(
                         financeDashboard.summary.totalExpense,
                       )}
                     </Text>
@@ -807,7 +778,7 @@ export default function AdminDashboardScreen() {
                         },
                       ]}
                     >
-                      {formatFinanceCurrency(financeDashboard.summary.profit)}
+                      {compactMoney(financeDashboard.summary.profit)}
                     </Text>
                   </View>
                 </View>
@@ -1117,6 +1088,8 @@ const styles = StyleSheet.create({
   seeAllButton: {
     flexDirection: "row",
     alignItems: "center",
+    minHeight: 44,
+    marginVertical: -13,
   },
   seeAllText: {
     fontSize: 14,

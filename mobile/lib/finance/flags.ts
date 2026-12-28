@@ -5,3 +5,6 @@
  * own payslips (/payroll, my-payouts) are not affected.
  */
 export const ADMIN_PAYROLL_ENABLED = false;
+
+/** Teacher's "Tiền lương" tile: opens an empty screen until the server has pay data (FIN-10). */
+export const TEACHER_PAYROLL_ENABLED: boolean = false;

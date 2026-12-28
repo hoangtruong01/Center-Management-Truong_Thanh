@@ -1965,6 +1965,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   filterTab: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 8,

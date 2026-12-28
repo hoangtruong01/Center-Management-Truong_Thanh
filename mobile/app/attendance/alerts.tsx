@@ -403,9 +403,11 @@ const local = StyleSheet.create({
   chipScroll: { flexGrow: 0 },
   chips: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
   chip: {
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: 22,
     backgroundColor: colors.white,
     borderWidth: 1,
     borderColor: COLORS.border,

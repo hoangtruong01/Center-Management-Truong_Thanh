@@ -141,7 +141,9 @@ function PaymentRequestCard({
 
       <View style={styles.cardBody}>
         <View style={styles.amountSection}>
-          <Text style={styles.amountLabel}>Số tiền cần thanh toán</Text>
+          <Text style={styles.amountLabel}>
+            {isPending ? "Số tiền cần thanh toán" : request.status === "paid" ? "Đã thanh toán" : "Số tiền"}
+          </Text>
           <Text style={styles.amountValue}>
             {formatCurrency(request.finalAmount)}
           </Text>
@@ -170,7 +172,7 @@ function PaymentRequestCard({
                 size={14}
                 color={colors.green}
               />
-              <Text style={styles.detailLabel}>Đã thanh toán:</Text>
+              <Text style={styles.detailLabel}>Ngày đóng:</Text>
               <Text style={[styles.detailValue, { color: colors.green }]}>
                 {formatDate(request.paidAt)}
               </Text>

@@ -281,6 +281,7 @@ const styles = StyleSheet.create({
   },
   scoreContainer: {
     alignItems: "flex-end",
+    marginLeft: 12,
     marginRight: 12,
   },
   scoreValue: {

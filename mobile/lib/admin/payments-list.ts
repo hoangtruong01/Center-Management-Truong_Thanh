@@ -59,3 +59,14 @@ export function summarizePayments(list: { status?: string; amount?: number }[]):
   }
   return { totalRevenue, totalPending, totalCompleted, totalCount: list.length };
 }
+
+const METHODS: Record<string, string> = {
+  CASH: "Tiền mặt",
+  PAYOS: "PayOS",
+  SCHOLARSHIP: "Học bổng",
+  FAKE: "Thử nghiệm",
+};
+
+/** Name of a payment method (server codes); null when there is none. */
+export const methodLabel = (method: string | undefined): string | null =>
+  method ? (METHODS[method] ?? method) : null;

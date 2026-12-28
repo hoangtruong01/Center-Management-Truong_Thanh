@@ -2046,6 +2046,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   filterTab: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,

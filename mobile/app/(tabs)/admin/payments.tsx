@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { friendlyError } from "@/lib/errors";
-import { moneyText } from "@/lib/format/numbers";
+import { compactMoney, moneyText } from "@/lib/format/numbers";
 import { getSubjectLabel } from "@/lib/constants/subjects";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -22,6 +22,7 @@ import api from "@/lib/api";
 import {
   PAYMENT_TABS,
   filterPaymentsByTab,
+  methodLabel,
   summarizePayments,
 } from "@/lib/admin/payments-list";
 
@@ -133,19 +134,6 @@ export default function AdminPaymentsScreen() {
     }
   };
 
-  const formatCompactCurrency = (amount: number) => {
-    if (amount >= 1000000000) {
-      return `${(amount / 1000000000).toFixed(1)} Tỷ`;
-    }
-    if (amount >= 1000000) {
-      return `${(amount / 1000000).toFixed(0)} Tr`;
-    }
-    if (amount >= 1000) {
-      return `${(amount / 1000).toFixed(0)}K`;
-    }
-    return amount.toString();
-  };
-
   const openDetail = (payment: Payment) => {
     setSelectedPayment(payment);
     setIsDetailVisible(true);
@@ -175,7 +163,7 @@ export default function AdminPaymentsScreen() {
               {moneyText(payment.amount)}
             </Text>
             <Text style={styles.paymentType}>
-              {payment.method || "Thanh toán học phí"}
+              {methodLabel(payment.method) ?? "Thanh toán học phí"}
               {payment.subjectName ? ` - ${getSubjectLabel(payment.subjectName)}` : ""}
             </Text>
           </View>
@@ -224,7 +212,7 @@ export default function AdminPaymentsScreen() {
           <Ionicons name="wallet" size={28} color="rgba(255,255,255,0.9)" />
           <View style={styles.headerInfo}>
             <Text style={styles.headerValue}>
-              {formatCompactCurrency(summary.totalRevenue)}
+              {compactMoney(summary.totalRevenue)}
             </Text>
             <Text style={styles.headerSubtitle}>Tổng doanh thu</Text>
           </View>
@@ -367,7 +355,7 @@ export default function AdminPaymentsScreen() {
                   <View style={styles.infoContent}>
                     <Text style={styles.infoLabel}>Phương thức</Text>
                     <Text style={styles.infoValue}>
-                      {selectedPayment.method || "Không xác định"}
+                      {methodLabel(selectedPayment.method) ?? "Không xác định"}
                     </Text>
                   </View>
                 </View>
@@ -563,6 +551,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   statusTab: {
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,

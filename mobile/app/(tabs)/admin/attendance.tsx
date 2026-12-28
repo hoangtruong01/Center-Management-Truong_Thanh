@@ -764,7 +764,7 @@ export default function AdminAttendanceScreen() {
           <Text style={[styles.statValue, { color: "#6366F1" }]}>
             {stats.totalClasses}
           </Text>
-          <Text style={styles.statLabel}>Lớp học</Text>
+          <Text style={styles.statLabel}>Lớp đã điểm danh</Text>
         </View>
         <View style={styles.statCard}>
           <LinearGradient
@@ -788,7 +788,7 @@ export default function AdminAttendanceScreen() {
           <Text style={[styles.statValue, { color: "#F59E0B" }]}>
             {stats.totalStudents}
           </Text>
-          <Text style={styles.statLabel}>Học sinh</Text>
+          <Text style={styles.statLabel}>Học sinh đã điểm danh</Text>
         </View>
       </View>
 
@@ -1635,6 +1635,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   filterChip: {
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,

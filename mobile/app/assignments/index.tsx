@@ -463,7 +463,7 @@ const local = StyleSheet.create({
   chipsScroll: { flexGrow: 0 },
   chips: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
   chip: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: 18,
     borderWidth: 1,

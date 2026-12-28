@@ -422,7 +422,9 @@ export default function ProfileScreen() {
               accessibilityRole="button"
               accessibilityLabel="Đổi ảnh đại diện"
             >
-              <Ionicons name="camera" size={14} color={colors.white} />
+              <View style={styles.editAvatarIcon}>
+                <Ionicons name="camera" size={14} color={colors.white} />
+              </View>
             </TouchableOpacity>
           </View>
           <Text style={styles.userName}>{getUserDisplayName(user)}</Text>
@@ -843,8 +845,14 @@ const styles = StyleSheet.create({
   },
   editAvatarButton: {
     position: "absolute",
-    bottom: 0,
-    right: 0,
+    bottom: -6,
+    right: -6,
+    width: 44,
+    height: 44,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  editAvatarIcon: {
     width: 32,
     height: 32,
     borderRadius: 16,

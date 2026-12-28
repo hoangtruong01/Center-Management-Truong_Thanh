@@ -585,7 +585,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   childChip: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: 18,
     borderWidth: 1,
