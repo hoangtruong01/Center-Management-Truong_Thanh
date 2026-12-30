@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Check } from "lucide-react";
-import { LoadFailed, OverviewCard, OverviewLoading } from "@/components/overview/overview-ui";
-import { ProgressBar } from "@/components/overview/student/streak-card";
+import { LoadFailed, OverviewCard, OverviewLoading, ProgressBar } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { IconTile } from "@/components/ui/icon";

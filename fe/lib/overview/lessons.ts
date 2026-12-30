@@ -39,11 +39,6 @@ export const fetchTodaySessions = () => {
   return fetchSessions(today, addDays(today, 1));
 };
 
-export const fetchThisWeekSessions = () => {
-  const monday = getStartOfWeek(new Date());
-  return fetchSessions(monday, addDays(monday, 7));
-};
-
 /** Tuần này và tuần sau: đủ cho hôm nay và buổi gần nhất trong 7 ngày. */
 export const fetchTwoWeekSessions = () => {
   const monday = getStartOfWeek(new Date());

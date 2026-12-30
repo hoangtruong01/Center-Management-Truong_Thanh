@@ -42,7 +42,10 @@ import { TeacherLeaveDetail, TeacherLeavesButton } from "@/components/leave/teac
 import LessonAttendanceDialog from "@/components/teacher/attendance/lesson-attendance-dialog";
 import UploadDocumentDialog from "@/components/teacher/documents/upload-document-dialog";
 import TeacherOverview from "@/components/overview/teacher-overview";
-import { OverviewPageLoading } from "@/components/overview/overview-ui";
+import { OverviewCard, OverviewPageLoading } from "@/components/overview/overview-ui";
+import PageHeading from "@/components/shell/page-heading";
+import { lessonGreeting } from "@/lib/overview/today";
+import { ScheduleDayLink } from "@/lib/schedule/day-link";
 import TeacherGradingTab from "@/components/teacher-grading-tab";
 import TeacherAssignments from "@/components/teacher/assignments/teacher-assignments";
 import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
@@ -856,9 +859,10 @@ export default function TeacherDashboard({
     classes,
     fetchClasses,
     isLoading: classesLoading,
+    isLoaded: classesLoaded,
+    error: classesError,
   } = useClassesStore();
-  const { fetchTeacherSchedule, isLoading: scheduleLoading } =
-    useScheduleStore();
+  const { fetchTeacherSchedule } = useScheduleStore();
   const {
     documents: teachingDocuments,
     fetchMyDocuments,
@@ -1079,22 +1083,23 @@ export default function TeacherDashboard({
     >
 
       <Section name="overview" className="space-y-4">
-        {classesLoading || scheduleLoading ? (
-          <OverviewPageLoading />
+        {!classesLoaded && !classesError ? (
+          <>
+            <PageHeading text={lessonGreeting("dạy", user.name, null, 0)} />
+            <OverviewPageLoading />
+          </>
         ) : (
           <>
             <TeacherOverview
-              key={scheduleVersion}
+              version={scheduleVersion}
+              name={user.name}
               classes={classes}
               teacherId={user.id}
               onAttend={setTimetableAttendance}
             />
 
-            <Card className="p-4">
-              <p className="font-semibold text-gray-900 mb-3">
-                Thống kê số học sinh theo ngày
-              </p>
-              <div className="h-72">
+            <OverviewCard title="Thống kê số học sinh theo ngày">
+              <div className="h-72 px-2 pb-4">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={barData}
@@ -1120,7 +1125,7 @@ export default function TeacherDashboard({
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </Card>
+            </OverviewCard>
           </>
         )}
       </Section>
@@ -1313,14 +1318,22 @@ export default function TeacherDashboard({
               Đang tải lịch dạy...
             </div>
           ) : (
-            <TeacherWeekGrid
-              days={weekDays}
-              classes={classes}
-              teacherId={user.id}
-              failed={weekFailed}
-              onRetry={reloadWeek}
-              onOpen={setTimetableAttendance}
-            />
+            <>
+              <ScheduleDayLink
+                onShow={(day) => {
+                  setSelectedYear(day.getFullYear());
+                  setSelectedWeekStart(getStartOfWeek(day));
+                }}
+              />
+              <TeacherWeekGrid
+                days={weekDays}
+                classes={classes}
+                teacherId={user.id}
+                failed={weekFailed}
+                onRetry={reloadWeek}
+                onOpen={setTimetableAttendance}
+              />
+            </>
           )}
         </Card>
       </Section>
@@ -1897,6 +1910,7 @@ export default function TeacherDashboard({
           onSaved={() => {
             setTimetableAttendance(null);
             reloadWeek();
+            setScheduleVersion((n) => n + 1);
           }}
           onOutdated={() => {
             reloadWeek();
