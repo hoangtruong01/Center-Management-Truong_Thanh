@@ -66,11 +66,13 @@ test("OTA: runtimeVersion, channels, url from the EAS project (off without one)"
   const eas = JSON.parse(read("eas.json")).build;
   assert.equal(eas.preview.channel, "preview");
   assert.equal(eas.production.channel, "production");
-  assert.equal(evalConfig({ EXPO_PUBLIC_EAS_PROJECT_ID: "p1" }).updates.url, "https://u.expo.dev/p1");
+  const noProject = { ...appJson, extra: undefined };
+  assert.equal(evalConfig({ EXPO_PUBLIC_EAS_PROJECT_ID: "p1" }, noProject).updates.url, "https://u.expo.dev/p1");
   const inJson = evalConfig({}, { ...appJson, extra: { eas: { projectId: "p2" } } });
   assert.equal(inJson.updates.url, "https://u.expo.dev/p2");
   assert.equal(inJson.extra.eas.projectId, "p2");
-  assert.equal(evalConfig({}).updates.enabled, false);
+  assert.equal(evalConfig({}, noProject).updates.enabled, false);
+  assert.equal(evalConfig({}).updates.url, `https://u.expo.dev/${appJson.extra.eas.projectId}`);
 });
 
 test("push: Android icon is 96x96 with transparency, has a color; Firebase file from env", () => {
