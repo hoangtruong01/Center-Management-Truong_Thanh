@@ -81,7 +81,11 @@ export async function openSubmissionFile(url: string, baseName = "bai-nop"): Pro
     window.open(url, "_blank", "noopener,noreferrer");
     return;
   }
+  await openPrivateFile(url, baseName);
+}
 
+/** File riêng tư bất kỳ của server, cùng cách mở như file bài nộp. */
+export async function openPrivateFile(url: string, baseName: string): Promise<void> {
   const tab = window.open("", "_blank");
   if (tab) tab.document.title = "Đang tải file...";
   try {

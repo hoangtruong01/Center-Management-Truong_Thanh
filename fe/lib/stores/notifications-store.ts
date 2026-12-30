@@ -18,6 +18,8 @@ export interface Notification {
   title: string;
   message: string;
   type: NotificationType;
+  /** Màn của app để mở khi bấm. */
+  link?: string;
   isRead: boolean;
   createdAt: string;
 }
@@ -58,6 +60,7 @@ const toNotification = (n: NotificationRealtimePayload): Notification => ({
   title: n.title,
   message: n.body,
   type: toType(n.type),
+  link: n.link,
   isRead: n.read,
   createdAt: n.createdAt,
 });

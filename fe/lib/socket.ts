@@ -18,6 +18,8 @@ export interface NotificationRealtimePayload {
   type?: string;
   userId: string | null;
   studentId?: string;
+  /** Màn của app để mở khi bấm, vd. "/(tabs)/schedule?leaveRequestId=<id>". */
+  link?: string;
   read: boolean;
   createdAt: string;
 }

@@ -62,6 +62,11 @@ import {
 } from "@/lib/schedule/week";
 import { dayAnchor, useScheduleDayLink } from "@/lib/schedule/day-link";
 import {
+  LessonLeaveBadge,
+  LessonLeaveButtons,
+  ScheduleLeave,
+} from "@/components/leave/schedule-leave";
+import {
   buildWeekSchedule,
   lastScheduleDate,
   LESSON_PHASE_LABEL,
@@ -979,6 +984,7 @@ export default function StudentDashboard({
       </Section>
 
       <Section name="schedule">
+        <ScheduleLeave studentId={authUser?._id || user.id} weekStart={selectedWeekStart}>
         <Card className="p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <p className="text-sm text-gray-600">
@@ -1126,15 +1132,18 @@ export default function StudentDashboard({
                                 {lesson.attendance === "late" &&
                                   "✅ Có mặt (muộn)"}
                                 {lesson.attendance === "excused" &&
-                                  "📝 Nghỉ phép"}
+                                  "📝 Có phép"}
                                 {lesson.attendance === "cancelled" &&
                                   `🚫 ${cancelledSlotLabel(lesson.cancelReason)}`}
                               </div>
                             ) : (
-                              <div className="w-full text-xs rounded-xl py-2 px-3 font-medium bg-gray-100 text-gray-700 border border-gray-200">
-                                {LESSON_PHASE_LABEL[lesson.phase]}
-                              </div>
+                              <LessonLeaveBadge lesson={lesson} date={day.date}>
+                                <div className="w-full text-xs rounded-xl py-2 px-3 font-medium bg-gray-100 text-gray-700 border border-gray-200">
+                                  {LESSON_PHASE_LABEL[lesson.phase]}
+                                </div>
+                              </LessonLeaveBadge>
                             )}
+                            <LessonLeaveButtons lesson={lesson} date={day.date} />
                           </div>
                         ))}
                       </div>
@@ -1155,6 +1164,7 @@ export default function StudentDashboard({
             })}
           </div>
         </Card>
+        </ScheduleLeave>
       </Section>
 
       {/* LRN-01: xem và nộp bài tập */}

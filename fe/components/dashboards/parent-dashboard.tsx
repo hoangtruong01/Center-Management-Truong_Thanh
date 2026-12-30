@@ -70,6 +70,12 @@ import { logError } from "@/lib/log";
 import { ALL_ITEMS } from "@/lib/navigation";
 import { useReducedMotion } from "@/lib/motion";
 import { dayAnchor, ScheduleDayLink } from "@/lib/schedule/day-link";
+import {
+  LeaveActions,
+  LessonLeaveBadge,
+  LessonLeaveButtons,
+  ScheduleLeave,
+} from "@/components/leave/schedule-leave";
 
 interface ParentDashboardProps {
   user: {
@@ -920,6 +926,11 @@ export default function ParentDashboard({
       </Section>
 
       <Section name="schedule">
+        <ScheduleLeave
+          studentId={childData?._id}
+          weekStart={selectedWeekStart}
+          family={dashboardData?.children ?? []}
+        >
         <ChildPanel>
           <ScheduleDayLink
             onShow={(day) => {
@@ -976,6 +987,7 @@ export default function ParentDashboard({
                 >
                   Tuần hiện tại
                 </Button>
+                <LeaveActions />
               </div>
             </div>
 
@@ -1051,9 +1063,11 @@ export default function ParentDashboard({
                                   🚫 {cancelledSlotLabel(lesson.cancelReason)}
                                 </div>
                               ) : lesson.phase === "in-progress" ? (
-                                <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-green-100 text-green-800 border border-green-200">
-                                  🟢 Đang học
-                                </div>
+                                <LessonLeaveBadge lesson={lesson} date={day.date}>
+                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-green-100 text-green-800 border border-green-200">
+                                    🟢 Đang học
+                                  </div>
+                                </LessonLeaveBadge>
                               ) : lesson.attendance ? (
                                 <div
                                   className={`w-full text-[10px] rounded-md py-1 px-1 font-medium text-center ${lesson.attendance === "present"
@@ -1071,13 +1085,16 @@ export default function ParentDashboard({
                                   {lesson.attendance === "late" &&
                                     "⏰ Đi muộn"}
                                   {lesson.attendance === "excused" &&
-                                    "📝 Nghỉ phép"}
+                                    "📝 Có phép"}
                                 </div>
                               ) : (
-                                <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-gray-100 text-gray-700 border border-gray-200">
-                                  {LESSON_PHASE_LABEL[lesson.phase]}
-                                </div>
+                                <LessonLeaveBadge lesson={lesson} date={day.date}>
+                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-gray-100 text-gray-700 border border-gray-200">
+                                    {LESSON_PHASE_LABEL[lesson.phase]}
+                                  </div>
+                                </LessonLeaveBadge>
                               )}
+                              <LessonLeaveButtons lesson={lesson} date={day.date} />
                             </div>
                           ))}
                         </div>
@@ -1097,6 +1114,7 @@ export default function ParentDashboard({
             )}
           </Card>
         </ChildPanel>
+        </ScheduleLeave>
       </Section>
 
       <Section name="progress">
