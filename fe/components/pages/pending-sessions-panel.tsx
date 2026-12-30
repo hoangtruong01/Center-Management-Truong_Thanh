@@ -7,12 +7,13 @@
  * từ chối yêu cầu dời giờ thì kết quả đọc từ status API trả về (xem reviewNotice).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useModalFocus } from "@/components/ui/use-modal-focus";
 import api from "@/lib/api";
 import { notify } from "@/lib/notify";
+import { focusOn, removeRow } from "@/lib/remove-row";
 import {
   Session,
   SessionStatus,
@@ -107,6 +108,11 @@ export default function PendingSessionsPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  /** Cơ sở vừa xử lý xong buổi cuối cùng. */
+  const [clearedBranch, setClearedBranch] = useState<string | null>(null);
+  const branchKey = branchId ?? "";
+  const clearedRef = useRef<HTMLDivElement>(null);
   // Lấy từ danh sách để hộp từ chối theo dữ liệu mới, và tự đóng khi buổi đã được người khác xử lý.
   const rejecting = items.find((s) => s._id === rejectingId);
 
@@ -139,7 +145,7 @@ export default function PendingSessionsPanel({
     load();
   }, [load]);
 
-  /** Dòng đang đứng sắp biến mất: đưa bàn phím về đầu bảng, không để rơi ra đầu trang. */
+  /** Người khác đã xử lý: dòng đang đứng sắp biến mất: đưa bàn phím về đầu bảng, không để rơi ra đầu trang. */
   const focusPanel = () => toggleRef.current?.focus({ preventScroll: true });
 
   const decide = async (
@@ -155,9 +161,15 @@ export default function PendingSessionsPanel({
       const { data } = await api.patch<Session>(`/sessions/${s._id}`, body);
       const notice = reviewNotice(status, s, data);
       notify[notice.kind](notice.message, NOTICE_MS);
-      focusPanel();
-      setItems((prev) => prev.filter((x) => x._id !== s._id));
       setRejectingId(null);
+      await removeRow(
+        listRef.current?.querySelector<HTMLElement>(`[data-session="${s._id}"]`),
+        () => {
+          setItems((prev) => prev.filter((x) => x._id !== s._id));
+          if (items.length === 1) setClearedBranch(branchKey);
+        },
+        { rest: () => clearedRef.current },
+      );
       onChanged();
     } catch (err) {
       notify.error(
@@ -171,14 +183,28 @@ export default function PendingSessionsPanel({
       if (code === 404 || code === 409) {
         onChanged();
         const list = await load(true);
-        if (list && !list.some((x) => x._id === s._id)) focusPanel();
+        if (list?.length === 0) {
+          setClearedBranch(branchKey);
+          requestAnimationFrame(() => focusOn(clearedRef.current));
+        } else if (list && !list.some((x) => x._id === s._id)) focusPanel();
       }
     } finally {
       setBusyId(null);
     }
   };
 
-  if (items.length === 0) return null;
+  if (items.length === 0) {
+    return (
+      clearedBranch === branchKey && (
+        <Card className="bg-white px-4 py-3">
+          <div ref={clearedRef} role="status" className="flex items-center gap-2 text-sm outline-none">
+            <CheckCircle className="h-5 w-5 shrink-0 text-green-700" aria-hidden />
+            <p className="font-semibold text-gray-900">Đã xử lý hết buổi chờ duyệt</p>
+          </div>
+        </Card>
+      )
+    );
+  }
 
   return (
     <Card className="border border-amber-200 bg-amber-50 p-0">
@@ -199,7 +225,7 @@ export default function PendingSessionsPanel({
       </button>
 
       {!collapsed && (
-        <ul className="divide-y divide-amber-100 border-t border-amber-100">
+        <ul ref={listRef} className="divide-y divide-amber-100 overflow-x-clip border-t border-amber-100">
           {items.map((s) => {
             const started = hasStarted(s);
             const move = s.moveRequest;
@@ -210,7 +236,11 @@ export default function PendingSessionsPanel({
               : s.createdBy?.name && `Tạo bởi ${s.createdBy.name}`;
             const busy = busyId === s._id;
             return (
-              <li key={s._id} className="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-center md:justify-between">
+              <li
+                key={s._id}
+                data-session={s._id}
+                className="flex flex-col gap-2 px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 md:flex-row md:items-center md:justify-between"
+              >
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                     <span className="font-medium text-gray-900">

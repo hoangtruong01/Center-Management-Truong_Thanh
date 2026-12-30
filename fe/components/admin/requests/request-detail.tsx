@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Phone } from "lucide-react";
 import RequestPill from "@/components/admin/requests/request-pill";
 import { TempPasswordField } from "@/components/pages/temp-password-notice";
@@ -27,6 +27,8 @@ import {
   timeText,
   type RequestItem,
 } from "@/lib/approvals/requests";
+import { closeRequest } from "@/lib/approvals/close-request";
+import { notify } from "@/lib/notify";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useRequestsStore } from "@/lib/stores/requests-store";
 
@@ -46,12 +48,14 @@ const showOnMount = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nea
 
 export default function RequestDetail({ item, password, onPassword }: RequestDetailProps) {
   const adminName = useAuthStore((s) => s.user?.name ?? null);
-  const { done, handleTaken } = useRequestsStore.getState();
+  const { handleTaken } = useRequestsStore.getState();
   /** Bước hỏi thêm: xác nhận cấp mật khẩu, hoặc nhập lý do từ chối. */
   const [step, setStep] = useState<"password" | "reject" | null>(null);
   const [text, setText] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** Bấm đúp: lần hai tới trước khi nút kịp khoá. */
+  const isSending = useRef(false);
   const [error, setError] = useState<string | null>(null);
   /** Quản trị viên khác vừa cấp mật khẩu: câu báo, bấm lần nữa thì vẫn cấp. */
   const [justReset, setJustReset] = useState<string | null>(null);
@@ -72,27 +76,32 @@ export default function RequestDetail({ item, password, onPassword }: RequestDet
     setJustReset(null);
   };
 
-  const run = async (action: () => Promise<RequestItem>) => {
-    if (busy) return;
+  const run = async (action: () => Promise<RequestItem>, success: string) => {
+    if (isSending.current) return;
+    isSending.current = true;
     setBusy(true);
     setError(null);
     try {
-      done({ ...(await action()), resolvedByName: adminName });
+      const closedItem = { ...(await action()), resolvedByName: adminName };
+      notify.success(success);
+      await closeRequest(closedItem);
     } catch (e) {
       if (!(await handleTaken(e, item))) setError(errorText(e));
     } finally {
+      isSending.current = false;
       setBusy(false);
     }
   };
 
   const givePassword = async () => {
-    if (busy) return;
+    if (isSending.current) return;
+    isSending.current = true;
     setBusy(true);
     setError(null);
     try {
       const result = await issuePassword(item, !!justReset);
       onPassword(item._id, result.password);
-      done({ ...result.request, resolvedByName: adminName }, true);
+      await closeRequest({ ...result.request, resolvedByName: adminName }, true);
     } catch (e) {
       if (isJustReset(e)) {
         setJustReset(errorText(e));
@@ -104,6 +113,7 @@ export default function RequestDetail({ item, password, onPassword }: RequestDet
         }
       }
     } finally {
+      isSending.current = false;
       setBusy(false);
     }
   };
@@ -111,7 +121,7 @@ export default function RequestDetail({ item, password, onPassword }: RequestDet
   const reject = () => {
     const wrong = !isReasonValid(text);
     setInvalid(wrong);
-    if (!wrong) void run(() => rejectRegister(item, text));
+    if (!wrong) void run(() => rejectRegister(item, text), `Đã từ chối đăng ký của ${name}`);
   };
 
   const call = item.phone && (
@@ -169,7 +179,11 @@ export default function RequestDetail({ item, password, onPassword }: RequestDet
 
       {closed ? (
         <>
-          <div role="status" className="mt-3 rounded-xl bg-green-50 px-3.5 py-2.5 text-sm text-green-800">
+          <div
+            role="status"
+            data-request-result
+            className="mt-3 rounded-xl bg-green-50 outline-none px-3.5 py-2.5 text-sm text-green-800"
+          >
             <strong>{closedText(item)}</strong>
             {item.resolvedByName && ` bởi ${item.resolvedByName}`}
             {noteOf(item) && <p className="whitespace-pre-line break-words">{noteOf(item)}</p>}
@@ -205,7 +219,7 @@ export default function RequestDetail({ item, password, onPassword }: RequestDet
               type="button"
               className={ACTION}
               disabled={busy}
-              onClick={() => run(() => resolveRequest(item, text))}
+              onClick={() => run(() => resolveRequest(item, text), "Đã đánh dấu đã xử lý")}
             >
               Đánh dấu đã xử lý
             </Button>
@@ -280,7 +294,7 @@ export default function RequestDetail({ item, password, onPassword }: RequestDet
                 <Button
                   type="button"
                   className={ACTION}
-                  onClick={() => run(() => approveRegister(item))}
+                  onClick={() => run(() => approveRegister(item), `Đã duyệt đăng ký của ${name}`)}
                   disabled={busy}
                 >
                   Duyệt đăng ký

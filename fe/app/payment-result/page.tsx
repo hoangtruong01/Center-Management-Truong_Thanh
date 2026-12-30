@@ -6,6 +6,8 @@ import Link from "next/link";
 import { CheckCircle, Clock, Loader2, RefreshCw, XCircle } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import DoneScreen from "@/components/ui/done-screen";
+import { feeReceivedText } from "@/lib/done-text";
 import api from "@/lib/api";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
@@ -29,6 +31,7 @@ interface PaymentView {
   method?: string;
   failReason?: string;
   needsReconciliation?: boolean;
+  requestIds?: string[];
 }
 
 type ViewState =
@@ -48,6 +51,62 @@ const formatMoney = (n: number) =>
 
 function isProcessing(status: PaymentStatus) {
   return status === "init" || status === "pending";
+}
+
+const seenKey = (id: string) => `payment-done:${id}`;
+
+/** Đã xem màn hoàn thành của giao dịch này: tải lại trang thì không vẽ lại. */
+function wasSeen(id: string): boolean {
+  try {
+    return localStorage.getItem(seenKey(id)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function markSeen(id: string) {
+  try {
+    localStorage.setItem(seenKey(id), "1");
+  } catch {
+    /* trình duyệt chặn lưu trữ: chỉ là vẽ lại lần nữa */
+  }
+}
+
+const BIG_BUTTON =
+  "inline-flex min-h-11 w-full items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition";
+
+/** Đã nhận học phí. Tên khoản và lớp hiện khi danh sách khoản thu tải xong. */
+function FeeReceived({ payment }: { payment: PaymentView }) {
+  const role = useAuthStore((s) => s.user?.role);
+  const { myRequests, childrenRequests } = usePaymentRequestsStore();
+  const [still] = useState(() => wasSeen(payment._id));
+  useEffect(() => markSeen(payment._id), [payment._id]);
+
+  const requests = [...myRequests, ...childrenRequests.flatMap((child) => child.requests)];
+  const fees = requests.filter((r) => payment.requestIds?.includes(r._id));
+  return (
+    <DoneScreen
+      as="h1"
+      title="Đã nhận học phí"
+      text={feeReceivedText(payment.amount, fees)}
+      still={still}
+    >
+      {(role === "student" || role === "parent") && (
+        <Link
+          href={`/${role}/payments`}
+          className={`${BIG_BUTTON} bg-blue-600 text-white hover:bg-blue-700`}
+        >
+          Xem khoản thu
+        </Link>
+      )}
+      <Link
+        href="/"
+        className={`${BIG_BUTTON} border border-gray-300 text-gray-900 hover:bg-gray-50`}
+      >
+        Về trang chủ
+      </Link>
+    </DoneScreen>
+  );
 }
 
 function PaymentResultContent() {
@@ -115,6 +174,17 @@ function PaymentResultContent() {
   }, [state, check]);
 
   if (state.kind === "loading") return <PaymentResultFallback />;
+
+  // Chỉ khi server báo success và không còn vướng đối soát.
+  if (state.kind === "payment" && state.payment.status === "success" && !state.payment.needsReconciliation) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gray-50 p-4">
+        <Card className="w-full max-w-md p-4">
+          <FeeReceived payment={state.payment} />
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
@@ -227,9 +297,7 @@ function ResultBody({
               Thanh toán thành công
             </h1>
             <p className="text-gray-600">
-              {payment.needsReconciliation
-                ? "Trung tâm đã nhận tiền và đang đối soát giao dịch này. Bạn không cần thanh toán lại."
-                : "Khoản phí đã được ghi nhận."}
+              Trung tâm đã nhận tiền và đang đối soát giao dịch này. Bạn không cần thanh toán lại.
             </p>
             {amount}
           </>

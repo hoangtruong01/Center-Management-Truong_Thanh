@@ -5,7 +5,8 @@ import { leaveChanged } from "@/lib/leave/updates";
 import { notify } from "@/lib/notify";
 
 interface ReviewOptions {
-  onAnswered?: (leave: LeaveRequest) => void;
+  /** Chờ xong (vd. dòng trượt ra) rồi các danh sách mới tải lại. */
+  onAnswered?: (leave: LeaveRequest) => void | Promise<void>;
   /** Người khác xử lý trước. Không truyền thì báo bằng thông báo nổi. */
   onTaken?: (error: unknown, leave: LeaveRequest) => void;
 }
@@ -26,7 +27,7 @@ export function useReviewLeave({ onAnswered, onTaken }: ReviewOptions = {}) {
       const updated = await (refuse ? rejectLeave(leave._id, reason) : approveLeave(leave._id));
       setRejecting(null);
       notify.success(`${refuse ? "Đã từ chối" : "Đã duyệt"} đơn xin nghỉ của ${leave.student?.name ?? "học sinh"}`);
-      onAnswered?.(updated);
+      await onAnswered?.(updated);
       leaveChanged();
     } catch (e) {
       if (isTakenLeave(e)) {

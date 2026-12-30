@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import RejectDialog from "@/components/ui/reject-dialog";
+import { notify } from "@/lib/notify";
+import { focusOn, removeRows } from "@/lib/remove-row";
 import {
   useClassesStore,
   type ClassTransferRequest,
@@ -40,6 +43,7 @@ export default function ClassTransferRequestsPanel({
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBulkRejecting, setIsBulkRejecting] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
   const confirm = useConfirm();
 
   const filteredRequests = useMemo(() => {
@@ -115,8 +119,9 @@ export default function ClassTransferRequestsPanel({
     };
   }, [prioritizedRequests, currentPage, pageSize]);
 
-  const reload = async () => {
-    setLoading(true);
+  /** `quiet`: vừa xử lý xong, giữ danh sách trên màn trong lúc tải lại. */
+  const reload = async (quiet = false) => {
+    if (!quiet) setLoading(true);
     setError(null);
     try {
       const data = await fetchClassTransferRequests();
@@ -149,6 +154,26 @@ export default function ClassTransferRequestsPanel({
     }
   }, [currentPage, paginated.totalPages]);
 
+  /** Các yêu cầu đã có kết quả trượt khỏi hàng chờ, rồi đọc lại danh sách. */
+  const closeRequests = async (ids: string[]) => {
+    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-transfer]") ?? [])];
+    const closing = rows.filter((row) => ids.includes(row.dataset.transfer ?? ""));
+    if (statusFilter === "pending") {
+      await removeRows(
+        closing,
+        () => {
+          setRequests((list) => list.filter((r) => !ids.includes(r._id)));
+          setSelectedIds((list) => list.filter((id) => !ids.includes(id)));
+        },
+        { rest: () => listRef.current },
+      );
+      return reload(true);
+    }
+    const latest = await reload(true);
+    if (document.activeElement === document.body) focusOn(closing[0]);
+    return latest;
+  };
+
   const handleApprove = async ({ _id, metadata }: ClassTransferRequest) => {
     const confirmed = await confirm({
       title: `Chuyển lớp cho ${metadata?.studentName || "học sinh này"}?`,
@@ -159,19 +184,24 @@ export default function ClassTransferRequestsPanel({
 
     try {
       await approveClassTransferRequest(_id);
-      await reload();
+      notify.success(`Đã duyệt chuyển lớp cho ${metadata?.studentName || "học sinh"}`);
+      await closeRequests([_id]);
       await onAfterDecision?.();
     } catch (err: unknown) {
       setError((err as Error).message || "Có lỗi khi duyệt yêu cầu");
     }
   };
 
-  const handleReject = async (requestId: string) => {
+  const handleReject = async ({ _id, metadata }: ClassTransferRequest) => {
     try {
-      await rejectClassTransferRequest(requestId, rejectReason || undefined);
-      setRejectingId(null);
-      setRejectReason("");
-      await reload();
+      await rejectClassTransferRequest(_id, rejectReason || undefined);
+      notify.success(`Đã từ chối chuyển lớp của ${metadata?.studentName || "học sinh"}`);
+      // Thu ô lý do trước, để đo đúng chiều cao dòng sắp trượt ra.
+      flushSync(() => {
+        setRejectingId(null);
+        setRejectReason("");
+      });
+      await closeRequests([_id]);
       await onAfterDecision?.();
     } catch (err: unknown) {
       setError((err as Error).message || "Có lỗi khi từ chối yêu cầu");
@@ -205,6 +235,17 @@ export default function ClassTransferRequestsPanel({
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
+  };
+
+  /** Sau khi xử lý hàng loạt: báo số đã xong, các dòng đó trượt ra, dòng lỗi ở lại. */
+  const closeBulk = async (
+    action: "duyệt" | "từ chối",
+    result: Awaited<ReturnType<typeof bulkApproveClassTransferRequests>>,
+  ) => {
+    const failedIds = result.failures.map((item) => item.requestId);
+    const closed = selectedIds.filter((id) => !failedIds.includes(id));
+    if (closed.length > 0) notify.success(`Đã ${action} ${closed.length} yêu cầu chuyển lớp`);
+    showBulkFailures(action, result, await closeRequests(closed));
   };
 
   /** Gọi sau reload(): reload xoá thông báo lỗi đang hiện. Yêu cầu lỗi còn chờ duyệt thì vẫn được chọn. */
@@ -243,8 +284,7 @@ export default function ClassTransferRequestsPanel({
 
     try {
       const result = await bulkApproveClassTransferRequests(selectedIds);
-      const latest = await reload();
-      showBulkFailures("duyệt", result, latest);
+      await closeBulk("duyệt", result);
       await onAfterDecision?.();
     } catch (err: unknown) {
       setError((err as Error).message || "Có lỗi khi duyệt hàng loạt");
@@ -255,8 +295,7 @@ export default function ClassTransferRequestsPanel({
     setIsBulkRejecting(false);
     try {
       const result = await bulkRejectClassTransferRequests(selectedIds, reason);
-      const latest = await reload();
-      showBulkFailures("từ chối", result, latest);
+      await closeBulk("từ chối", result);
       await onAfterDecision?.();
     } catch (err: unknown) {
       setError((err as Error).message || "Có lỗi khi từ chối hàng loạt");
@@ -277,7 +316,7 @@ export default function ClassTransferRequestsPanel({
         <Button
           size="sm"
           variant="outline"
-          onClick={reload}
+          onClick={() => reload()}
           disabled={loading || isLoading}
           className="rounded-lg"
         >
@@ -371,23 +410,27 @@ export default function ClassTransferRequestsPanel({
       )}
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 whitespace-pre-line">
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 whitespace-pre-line">
           {error}
         </div>
       )}
 
+      <div ref={listRef} className="overflow-x-clip outline-none [overflow-clip-margin:4px]">
       {loading ? (
         <div className="text-sm text-gray-600">Đang tải yêu cầu...</div>
       ) : prioritizedRequests.length === 0 ? (
         <div className="text-sm text-gray-600">
-          Không có yêu cầu phù hợp với bộ lọc hiện tại.
+          {statusFilter === "pending" && !searchQuery.trim() && !error
+            ? "Đã xử lý hết yêu cầu chuyển lớp."
+            : "Không có yêu cầu phù hợp với bộ lọc hiện tại."}
         </div>
       ) : (
         <div className="space-y-2">
           {paginated.items.map((request) => (
             <div
               key={request._id}
-              className="rounded-xl border border-indigo-200 bg-white px-3 py-3"
+              data-transfer={request._id}
+              className="rounded-xl border border-indigo-200 bg-white px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                 <div className="text-sm text-gray-800">
@@ -502,7 +545,8 @@ export default function ClassTransferRequestsPanel({
                     </Button>
                     <Button
                       size="sm"
-                      onClick={() => handleReject(request._id)}
+                      disabled={isLoading}
+                      onClick={() => handleReject(request)}
                       className="bg-red-600 hover:bg-red-700"
                     >
                       Xác nhận từ chối
@@ -543,6 +587,7 @@ export default function ClassTransferRequestsPanel({
           )}
         </div>
       )}
+      </div>
 
       {isBulkRejecting && (
         <RejectDialog

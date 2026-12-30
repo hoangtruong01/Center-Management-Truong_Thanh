@@ -5,12 +5,18 @@
  * Desktop: danh sách bên trái, chi tiết bên phải. Khổ hẹp: bấm bài để mở chi tiết,
  * có nút "← Danh sách" để quay lại.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useSearchParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import DoneScreen from "@/components/ui/done-screen";
+import { handedInText } from "@/lib/done-text";
 import { logWarn } from "@/lib/log";
+import { focusOn } from "@/lib/remove-row";
 import {
   type AssignmentGroup,
+  type SentWork,
   type StudentAssignmentItem,
   groupOf,
   sortForGroup,
@@ -36,6 +42,9 @@ export default function StudentAssignmentsTab() {
   const [selectedId, setSelectedId] = useState<string | null>(wantedId);
   // Khổ hẹp: true khi đang xem chi tiết.
   const [showDetail, setShowDetail] = useState(!!wantedId);
+  /** Bài vừa nộp: đang hiện màn hoàn thành. */
+  const [handedIn, setHandedIn] = useState<StudentAssignmentItem | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -79,11 +88,29 @@ export default function StudentAssignmentsTab() {
   const selected =
     (items ?? []).find((i) => i.assignment._id === selectedId) ?? list[0] ?? null;
 
-  // Nộp xong: giữ bài đang xem, chuyển sang nhóm "Đã nộp" để thấy bài vừa nộp.
-  const handleSubmitted = async () => {
-    if (selected) setSelectedId(selected.assignment._id);
+  const handleSubmitted = async (sent?: SentWork) => {
+    if (!selected) return;
+    setSelectedId(selected.assignment._id);
+    if (sent) {
+      // Đánh dấu ngay, không chờ tải lại: tải lại lỗi thì form cũng không hiện ra lần nữa.
+      const done = { ...selected, state: sent.status, submission: sent };
+      setItems((all) => all?.map((i) => (i.assignment._id === done.assignment._id ? done : i)) ?? null);
+      setHandedIn(done);
+    }
     await load();
-    setGroup("submitted");
+    // Giữ bài đang xem, chuyển sang nhóm "Đã nộp" để thấy bài vừa nộp.
+    if (!sent) setGroup("submitted");
+  };
+
+  /** Rời màn hoàn thành để mở một bài. */
+  const openFromDone = (item: StudentAssignmentItem, inGroup: AssignmentGroup) => {
+    flushSync(() => {
+      setHandedIn(null);
+      setGroup(inGroup);
+      setSelectedId(item.assignment._id);
+      setShowDetail(true);
+    });
+    focusOn(detailRef.current);
   };
 
   if (error && !items) {
@@ -106,6 +133,28 @@ export default function StudentAssignmentsTab() {
 
   if (!items) {
     return <Card className="p-8 text-center text-gray-500">Đang tải bài tập…</Card>;
+  }
+
+  if (handedIn?.submission) {
+    const next = grouped.todo[0];
+    return (
+      <Card className="p-0">
+        <DoneScreen {...handedInText(handedIn.assignment, handedIn.submission)}>
+          {next && (
+            <Button className="min-h-11 min-w-[200px]" onClick={() => openFromDone(next, "todo")}>
+              Bài tiếp theo
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            className="min-h-11 min-w-[200px]"
+            onClick={() => openFromDone(handedIn, "submitted")}
+          >
+            Xem lại bài
+          </Button>
+        </DoneScreen>
+      </Card>
+    );
   }
 
   return (
@@ -172,7 +221,7 @@ export default function StudentAssignmentsTab() {
           )}
         </div>
 
-        <div className={`p-4 md:p-6 lg:block ${showDetail ? "block" : "hidden"}`}>
+        <div ref={detailRef} className={`p-4 outline-none md:p-6 lg:block ${showDetail ? "block" : "hidden"}`}>
           {selected ? (
             <AssignmentDetail
               key={selected.assignment._id}

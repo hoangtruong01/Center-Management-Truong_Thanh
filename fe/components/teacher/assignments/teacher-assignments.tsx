@@ -99,7 +99,7 @@ export default function TeacherAssignments() {
 
             setShowGradeModal(false);
             setSelectedSubmission(null);
-            notify.success('Đã lưu điểm');
+            notify.success(`Đã lưu điểm của ${selectedSubmission.studentId?.name ?? 'học sinh'}`);
         } catch (error) {
             logError('Failed to grade submission:', error);
             const message = error instanceof Error ? error.message : '';

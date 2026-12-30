@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
 import { usePaymentsStore, type AdminPayment } from "@/lib/stores/payments-store";
@@ -20,6 +20,7 @@ import {
   FileSpreadsheet,
 } from "lucide-react";
 import { notify } from "@/lib/notify";
+import { removeRow } from "@/lib/remove-row";
 import { toLocalDateString } from "@/lib/date";
 import { plain } from "@/lib/text";
 import { amountError, futureDateError } from "@/lib/validation";
@@ -79,7 +80,7 @@ function matches(
 export default function AdminPaymentRequestsPage() {
   const { user } = useAuthStore();
   const { createClassPaymentRequest } = usePaymentRequestsStore();
-  const { pendingCashPayments, fetchPendingCashPayments, confirmCashPayment, cancelCashPayment } =
+  const { pendingCashPayments, fetchPendingCashPayments, confirmCashPayment, cancelCashPayment, dropPendingCash } =
     usePaymentsStore();
   const confirm = useConfirm();
   const [cancellingCash, setCancellingCash] = useState<AdminPayment | null>(null);
@@ -327,6 +328,16 @@ export default function AdminPaymentRequestsPage() {
     setFormKey(newFormKey());
   };
 
+  /** Khoản tiền mặt đang gửi xác nhận: khoá nút để không gửi hai lần. */
+  const [confirmingCashId, setConfirmingCashId] = useState<string | null>(null);
+  const cashList = useRef<HTMLDivElement>(null);
+  const removeCash = (id: string) =>
+    removeRow(
+      cashList.current?.querySelector<HTMLElement>(`[data-cash="${id}"]`),
+      () => dropPendingCash(id),
+      { rest: () => cashList.current },
+    );
+
   const handleConfirmCash = async (payment: AdminPayment) => {
     const { name, studentCode } = payment.studentId ?? {};
     const confirmed = await confirm({
@@ -336,12 +347,16 @@ export default function AdminPaymentRequestsPage() {
     });
     if (!confirmed) return;
 
+    setConfirmingCashId(payment._id);
     try {
       await confirmCashPayment(payment._id);
-      notify.success("Đã xác nhận thanh toán tiền mặt");
+      notify.success("Đã xác nhận nhận tiền mặt");
+      await removeCash(payment._id);
       fetchPendingCashPayments();
     } catch (err) {
       notify.error(err instanceof Error ? err.message : "Có lỗi xảy ra");
+    } finally {
+      setConfirmingCashId(null);
     }
   };
 
@@ -351,6 +366,7 @@ export default function AdminPaymentRequestsPage() {
       await cancelCashPayment(cancellingCash._id, reason);
       notify.success("Đã huỷ yêu cầu nộp tiền mặt");
       setCancellingCash(null);
+      await removeCash(cancellingCash._id);
     } catch (err) {
       if (err instanceof PaymentApiError && (err.status === 409 || err.status === 404)) {
         // Admin khác đã xác nhận hoặc huỷ trước: làm mới danh sách.
@@ -595,9 +611,13 @@ export default function AdminPaymentRequestsPage() {
               </Button>
             </div>
 
+            <div ref={cashList} className="overflow-x-clip outline-none [overflow-clip-margin:4px]">
             {shownCashPayments.length === 0 ? (
               <div className="text-center py-12 text-gray-500">
-                <CheckCircle className="w-12 h-12 mx-auto mb-3 text-green-500" />
+                <CheckCircle className="w-12 h-12 mx-auto mb-3 text-green-500" aria-hidden />
+                {pendingCashPayments.length === 0 && (
+                  <p className="font-bold text-gray-900">Đã xử lý hết</p>
+                )}
                 <p>Không có thanh toán chờ xác nhận</p>
               </div>
             ) : (
@@ -605,7 +625,8 @@ export default function AdminPaymentRequestsPage() {
                 {shownCashPayments.map((payment) => (
                   <div
                     key={payment._id}
-                    className="flex flex-col gap-3 p-4 border rounded-xl sm:flex-row sm:items-center sm:justify-between"
+                    data-cash={payment._id}
+                    className="flex flex-col gap-3 p-4 border rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div>
                       <p className="font-medium">
@@ -625,12 +646,14 @@ export default function AdminPaymentRequestsPage() {
                       </p>
                       <Button
                         variant="outline"
+                        disabled={confirmingCashId === payment._id}
                         onClick={() => setCancellingCash(payment)}
                         className="flex-1 whitespace-nowrap border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700 sm:mr-4 sm:flex-none"
                       >
                         Huỷ yêu cầu
                       </Button>
                       <Button
+                        disabled={confirmingCashId === payment._id}
                         onClick={() => handleConfirmCash(payment)}
                         className="flex-1 whitespace-nowrap bg-green-700 hover:bg-green-800 sm:flex-none"
                       >
@@ -642,6 +665,7 @@ export default function AdminPaymentRequestsPage() {
                 ))}
               </div>
             )}
+            </div>
 
             {cancellingCash && (
               <CancelCashDialog

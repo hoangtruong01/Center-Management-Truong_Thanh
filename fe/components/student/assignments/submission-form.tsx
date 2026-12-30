@@ -16,6 +16,7 @@ import {
   SUBMISSION_FILE_ACCEPT,
   SUBMISSION_FILE_MAX_MB,
   SUBMISSION_MAX_FILES,
+  type SentWork,
   checkSubmissionFile,
   studentAssignmentService,
   submissionErrorMessage,
@@ -41,7 +42,8 @@ interface Props {
   studentId: string;
   assignmentId: string;
   dueDate: string;
-  onSubmitted: () => void;
+  /** `sent` không có khi bài đã được nộp từ nơi khác. */
+  onSubmitted: (sent?: SentWork) => void;
 }
 
 let seq = 0;
@@ -62,6 +64,8 @@ export default function SubmissionForm({ studentId, assignmentId, dueDate, onSub
   const [content, setContent] = useState(() => readDraft(storageKey).content);
   const [dragging, setDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  /** Bấm đúp: lần hai tới trước khi nút kịp khoá. */
+  const isSending = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const filesRef = useRef(files);
   useEffect(() => {
@@ -138,20 +142,18 @@ export default function SubmissionForm({ studentId, assignmentId, dueDate, onSub
   const canSubmit = !busy && !hasError && !empty && !submitting;
 
   const submit = async () => {
-    if (!canSubmit) return;
+    if (!canSubmit || isSending.current) return;
+    isSending.current = true;
     setSubmitting(true);
     try {
-      const result = await studentAssignmentService.submit({
+      const sent = await studentAssignmentService.submit({
         assignmentId,
         content: content.trim() || undefined,
         fileUrls: uploaded.map((f) => f.info!.fileUrl),
       });
-      notify.success(
-        result.status === "late" ? "Đã nộp bài. Bài được ghi nhận là nộp muộn." : "Đã nộp bài.",
-      );
-      setFiles([]);
-      setContent("");
-      onSubmitted();
+      // Form biến mất ngay sau đây nên xoá nháp tại chỗ.
+      writeDraft(storageKey, { content: "", files: [] });
+      onSubmitted(sent);
     } catch (err) {
       notify.error(submissionErrorMessage(err, "Không nộp được bài, vui lòng thử lại."));
       // Đã nộp từ nơi khác (mobile…): tải lại để hiện bài đã nộp.
@@ -159,6 +161,7 @@ export default function SubmissionForm({ studentId, assignmentId, dueDate, onSub
         onSubmitted();
       }
     } finally {
+      isSending.current = false;
       setSubmitting(false);
     }
   };

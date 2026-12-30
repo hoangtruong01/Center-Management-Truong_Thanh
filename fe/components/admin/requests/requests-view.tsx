@@ -24,7 +24,8 @@ export default function RequestsView() {
   /** Mật khẩu tạm đã cấp, theo yêu cầu. Chỉ ở đây, rời màn là mất. */
   const [passwords, setPasswords] = useState<Record<string, string>>({});
   const rootRef = useRef<HTMLDivElement>(null);
-  const openedId = useRef<string | null>(null);
+  /** Dòng vừa mở trên màn hẹp và thứ tự của nó. */
+  const openedId = useRef<{ id: string; at: number } | null>(null);
 
   useEffect(() => {
     void start();
@@ -41,9 +42,10 @@ export default function RequestsView() {
     if (detailOpen) {
       rootRef.current?.scrollIntoView();
     } else if (openedId.current) {
-      rootRef.current
-        ?.querySelector<HTMLElement>(`[data-request="${openedId.current}"]`)
-        ?.focus();
+      const { id, at } = openedId.current;
+      const rows = [...(rootRef.current?.querySelectorAll<HTMLElement>("[data-request]") ?? [])];
+      // Vừa xử lý xong thì dòng đó đã đi: đứng ở dòng thế chỗ.
+      (rows.find((row) => row.dataset.request === id) ?? rows[Math.min(at, rows.length - 1)])?.focus();
       openedId.current = null;
     }
   }, [detailOpen]);
@@ -56,7 +58,8 @@ export default function RequestsView() {
   const openItem = (item: RequestItem) => {
     open(item);
     if (window.matchMedia("(min-width: 1024px)").matches) return;
-    openedId.current = item._id;
+    const at = useRequestsStore.getState().items.findIndex((r) => r._id === item._id);
+    openedId.current = { id: item._id, at: Math.max(0, at) };
     window.history.pushState(null, "");
     setDetailOpen(true);
   };

@@ -10,6 +10,7 @@ import {
   RejectLeaveDialog,
   ReviewButtons,
 } from "@/components/leave/leave-parts";
+import { closeRequest } from "@/lib/approvals/close-request";
 import { formatPhone, isClosed, requestOfLeave, telUrl, timeText, type RequestItem } from "@/lib/approvals/requests";
 import type { LeaveRequest } from "@/lib/leave/api";
 import { LESSON_NOTE, lessonText, REASON_TEXT, reviewedText } from "@/lib/leave/text";
@@ -20,9 +21,9 @@ const ACTION = "min-h-10 whitespace-nowrap max-lg:flex-1";
 
 /** Chi tiết một đơn xin nghỉ trong "Yêu cầu cần xử lý". */
 export default function LeaveRequestDetail({ item, leave }: { item: RequestItem; leave: LeaveRequest }) {
-  const { done, handleTaken } = useRequestsStore.getState();
+  const { handleTaken } = useRequestsStore.getState();
   const review = useReviewLeave({
-    onAnswered: (updated) => done(requestOfLeave(updated)),
+    onAnswered: (updated) => closeRequest(requestOfLeave(updated)),
     onTaken: (error) => void handleTaken(error, item),
   });
   const { sender, teacher } = leave;
@@ -64,7 +65,7 @@ export default function LeaveRequestDetail({ item, leave }: { item: RequestItem;
         )}
       </dl>
       {isClosed(item) ? (
-        <div role="status" className="mt-3 space-y-1.5 text-sm text-gray-900">
+        <div role="status" data-request-result className="mt-3 space-y-1.5 text-sm text-gray-900 outline-none">
           <LeaveStatusTag leave={leave} />
           {leave.status !== "cancelled" && <p className="text-gray-600">{reviewedText(leave)}</p>}
           <LeaveAnswer leave={leave} />
