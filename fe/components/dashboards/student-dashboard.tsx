@@ -1762,7 +1762,7 @@ export default function StudentDashboard({
             <div className="p-4 bg-linear-to-br from-blue-500 to-indigo-600 rounded-xl text-white">
               <p className="text-sm opacity-90">Học bổng</p>
               <p className="text-2xl font-bold">
-                {(authUser as any)?.scholarshipPercent || 0}%
+                {authUser?.scholarshipPercent ? `${authUser.scholarshipPercent}%` : authUser?.hasScholarship ? "Có" : "Không có"}
               </p>
             </div>
           </div>

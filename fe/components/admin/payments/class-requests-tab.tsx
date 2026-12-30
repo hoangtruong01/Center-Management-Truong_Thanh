@@ -24,6 +24,7 @@ import { notify } from "@/lib/notify";
 import { setUrlFilter, useUrlFilter, useUrlPage } from "@/lib/paging/url-query";
 import { useGet } from "@/lib/paging/use-get";
 import { usePagedList } from "@/lib/paging/use-paged-list";
+import { loadOverCapCount } from "@/lib/scholarships/over-cap";
 import {
   PaymentRequestApiError,
   usePaymentRequestsStore,
@@ -126,6 +127,7 @@ export default function ClassRequestsTab({
     try {
       await approveClassRequestException(_id);
       notify.success("Đã duyệt ngoại lệ thành công");
+      void loadOverCapCount();
       reload();
     } catch (err) {
       notify.error(messageOf(err));
@@ -138,6 +140,7 @@ export default function ClassRequestsTab({
     try {
       await rejectClassRequestException(rejecting._id, reason);
       notify.success("Đã từ chối ngoại lệ và hủy yêu cầu");
+      void loadOverCapCount();
       reload();
     } catch (err) {
       notify.error(messageOf(err));
@@ -198,6 +201,7 @@ export default function ClassRequestsTab({
           title="Từ chối ngoại lệ và hủy khoản thu này?"
           description={`${rejecting.title} · ${rejecting.className}. Các khoản học sinh chưa đóng cũng bị hủy và không khôi phục được.`}
           confirmLabel="Từ chối và hủy khoản thu"
+          requiredText="Hãy ghi lý do từ chối."
           onClose={() => setRejecting(null)}
           onReject={handleReject}
         />

@@ -11,6 +11,7 @@ export interface ClassRequestStudentsData {
     studentCode?: string;
     finalAmount: number;
     scholarshipPercent: number;
+    discountAmount: number;
     status: string;
   }[];
 }
@@ -62,8 +63,11 @@ export default function ClassRequestStudents({
                   </td>
                   <td className="px-4 py-2 text-right">
                     {s.finalAmount.toLocaleString("vi-VN")} đ
-                    {s.scholarshipPercent > 0 && (
-                      <span className="text-xs text-green-600 block">-{s.scholarshipPercent}%</span>
+                    {s.discountAmount > 0 && (
+                      <span className="text-xs text-green-700 block">
+                        Học bổng{s.scholarshipPercent > 0 && ` ${s.scholarshipPercent}%`}: -
+                        {s.discountAmount.toLocaleString("vi-VN")} đ
+                      </span>
                     )}
                   </td>
                   <td className="px-4 py-2 text-center">

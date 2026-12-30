@@ -41,6 +41,8 @@ import { PaymentRequestApiError } from "@/lib/stores/payment-requests-store";
 import ExportTuitionDebtDialog from "@/components/reports/export-tuition-debt-dialog";
 import { PaymentApiError } from "@/lib/payment-config";
 import { logError } from "@/lib/log";
+import { loadOverCapCount } from "@/lib/scholarships/over-cap";
+import OverCapNotice from "@/components/admin/payments/over-cap-notice";
 
 /** Khoá cho Idempotency-Key, mỗi lần mở form một khoá. */
 function newFormKey(): string {
@@ -108,6 +110,8 @@ export default function AdminPaymentRequestsPage() {
   // FIN-03: mỗi lần mở form một khoá, gửi kèm Idempotency-Key để bấm lại không tạo trùng
   const [formKey, setFormKey] = useState(() => newFormKey());
   const [error, setError] = useState<string | null>(null);
+  /** Lớp vừa tạo khoản thu mà vượt trần học bổng, đang chờ duyệt. */
+  const [heldClasses, setHeldClasses] = useState<string[]>([]);
   const [isCreatingMultiple, setIsCreatingMultiple] = useState(false);
 
   const { q, text: searchText, setText: setSearchText } = useUrlSearch();
@@ -253,6 +257,9 @@ export default function AdminPaymentRequestsPage() {
       let totalStudents = 0;
       let successCount = 0;
       const duplicateClasses: string[] = [];
+      const overCapClasses: string[] = [];
+      /** Câu server báo cho các lớp không tạo được, vd. vượt trần học bổng. */
+      const reasons = new Set<string>();
 
       for (const cls of classesToProcess) {
         try {
@@ -269,12 +276,15 @@ export default function AdminPaymentRequestsPage() {
           );
           totalStudents += result.studentCount;
           successCount++;
+          if (result.classRequest.status === "pending_exception") overCapClasses.push(cls.name);
         } catch (err) {
           if (
             err instanceof PaymentRequestApiError &&
             err.code === "PAYMENT_REQUEST_DUPLICATE_PERIOD"
           ) {
             duplicateClasses.push(cls.name);
+          } else if (err instanceof Error) {
+            reasons.add(err.message);
           }
           logError(`Error creating request for class ${cls.name}:`, err);
         }
@@ -288,20 +298,22 @@ export default function AdminPaymentRequestsPage() {
         const msg =
           duplicateMsg && duplicateClasses.length === failedCount
             ? duplicateMsg
-            : `Không tạo được yêu cầu đóng tiền cho lớp nào (${failedCount} lớp lỗi). ${duplicateMsg || "Kiểm tra học phí của lớp hoặc nhập số tiền."}`;
+            : `Không tạo được yêu cầu đóng tiền cho lớp nào (${failedCount} lớp lỗi). ${[duplicateMsg, ...reasons].filter(Boolean).join(" ") || "Kiểm tra học phí của lớp hoặc nhập số tiền."}`;
         setError(msg);
         notify.error(msg);
         return;
       }
       if (failedCount > 0) {
         notify.warning(
-          `Đã tạo ${successCount} yêu cầu cho ${totalStudents} học sinh; ${failedCount} lớp bị lỗi, chưa tạo. ${duplicateMsg}`.trim(),
+          `Đã tạo ${successCount} yêu cầu cho ${totalStudents} học sinh; ${failedCount} lớp bị lỗi, chưa tạo. ${[duplicateMsg, ...reasons].filter(Boolean).join(" ")}`.trim(),
         );
       } else {
         notify.success(
           `Đã tạo ${successCount} yêu cầu đóng tiền cho ${totalStudents} học sinh.`,
         );
       }
+      setHeldClasses(overCapClasses);
+      if (overCapClasses.length > 0) void loadOverCapCount();
       setShowCreateForm(false);
       resetForm();
       reloadRequests();
@@ -451,6 +463,8 @@ export default function AdminPaymentRequestsPage() {
             Tạo yêu cầu mới
           </Button>
         </div>
+
+        <OverCapNotice classNames={heldClasses} />
 
         {/* Tabs */}
         <div className="flex overflow-x-auto border-b">

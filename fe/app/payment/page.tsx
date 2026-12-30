@@ -417,11 +417,11 @@ export default function PaymentPage() {
                                 <span className="text-gray-500">Học phí:</span>
                                 <span>{fmtMoney(req.baseAmount)}</span>
                               </div>
-                              {req.scholarshipPercent > 0 && (
+                              {req.discountAmount > 0 && (
                                 <div className="flex justify-between text-green-600">
                                   <span className="flex items-center gap-1">
                                     <Gift className="w-3 h-3" />
-                                    Học bổng ({req.scholarshipPercent}%):
+                                    Học bổng{req.scholarshipPercent > 0 && ` (${req.scholarshipPercent}%)`}:
                                   </span>
                                   <span>-{fmtMoney(req.discountAmount)}</span>
                                 </div>
