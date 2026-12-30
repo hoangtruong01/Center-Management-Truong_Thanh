@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
+import LeaveFilters from "@/components/admin/requests/leave-filters";
 import RequestPill from "@/components/admin/requests/request-pill";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,6 +35,7 @@ export default function RequestList({ onOpen }: { onOpen: (item: RequestItem) =>
   }, [q, load]);
 
   const allDone = filter.status === "pending" && !filter.q && !filter.type;
+  const leavesOnly = filter.type === "leave_request";
 
   return (
     <>
@@ -45,7 +47,7 @@ export default function RequestList({ onOpen }: { onOpen: (item: RequestItem) =>
               key={type ?? "all"}
               type="button"
               aria-pressed={active}
-              onClick={() => !active && load({ type })}
+              onClick={() => !active && load({ type, branchId: "", classId: "" })}
               className={cn(
                 "min-h-10 shrink-0 rounded-full border px-3 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
                 active
@@ -84,6 +86,8 @@ export default function RequestList({ onOpen }: { onOpen: (item: RequestItem) =>
           ))}
         </select>
       </div>
+
+      {leavesOnly && <LeaveFilters className={cn(FIELD, "min-w-0 flex-1")} />}
 
       <div
         className="min-h-0 flex-1 overflow-y-auto rounded-[20px] bg-white"

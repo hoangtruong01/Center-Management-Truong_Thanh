@@ -1,19 +1,22 @@
 /**
- * "Yêu cầu cần xử lý" (ACC-02, admin): liên hệ, quên mật khẩu, đăng ký chờ duyệt.
+ * "Yêu cầu cần xử lý" (ACC-02, admin): liên hệ, quên mật khẩu, đăng ký chờ duyệt, đơn xin nghỉ.
  * Câu chữ và quy tắc giống mobile/lib/approvals/requests.ts.
  *
- * - GET /admin/approvals?type=&status=&q=&page=&limit= → { items, total, pendingCounts }
+ * - GET /admin/approvals?type=&status=&q=&branchId=&classId=&page=&limit= → { items, total, pendingCounts }
  * - GET /admin/approvals/pending-count
  * - PATCH /admin/approvals/:id/resolve { note? } (liên hệ, quên mật khẩu)
  * - POST /admin/approve-user, POST /admin/reject-user (đăng ký)
  * - POST /users/:id/reset-password { force? }: tự đóng yêu cầu quên mật khẩu của người đó.
- * - Người khác xử lý trước: 409 REQUEST_ALREADY_PROCESSED.
+ * - POST /leave-requests/:id/approve, /reject (đơn xin nghỉ, xem lib/leave)
+ * - Người khác xử lý trước: 409 REQUEST_ALREADY_PROCESSED, đơn xin nghỉ là LEAVE_ALREADY_PROCESSED.
  */
 import api, { apiErrorCode } from "@/lib/api";
+import { isTakenLeave, takenText, type LeaveRequest } from "@/lib/leave/api";
+import { shortText } from "@/lib/leave/text";
 import { translateErrorMessage } from "@/lib/stores/auth-store";
 
-export type RequestType = "contact" | "password_reset" | "register";
-export type RequestStatus = "pending" | "resolved" | "approved" | "rejected";
+export type RequestType = "contact" | "password_reset" | "register" | "leave_request";
+export type RequestStatus = "pending" | "resolved" | "approved" | "rejected" | "cancelled";
 export type StatusFilter = "pending" | "closed" | "all";
 export type RequestCounts = Record<RequestType | "total", number>;
 
@@ -33,12 +36,17 @@ export interface RequestItem {
   message: string | null;
   resolvedByName: string | null;
   note: string | null;
+  /** Chỉ có ở đơn xin nghỉ: `name` là học sinh, `phone` là số phụ huynh đã gửi. */
+  leave?: LeaveRequest;
 }
 
 export interface RequestFilter {
   status: StatusFilter;
   type: RequestType | null;
   q: string;
+  /** Hai bộ lọc của đơn xin nghỉ. Chuỗi rỗng là tất cả. */
+  branchId: string;
+  classId: string;
 }
 
 interface QueuePage {
@@ -47,11 +55,14 @@ interface QueuePage {
   pendingCounts: RequestCounts;
 }
 
-export const REQUEST_TYPES: RequestType[] = ["contact", "password_reset", "register"];
+export const REQUEST_TYPES: RequestType[] = ["contact", "password_reset", "register", "leave_request"];
+/** Không ghi loại thì server bỏ đơn xin nghỉ ra ngoài. */
+export const ALL_TYPES = REQUEST_TYPES.join(",");
 export const TYPE_LABEL: Record<RequestType, string> = {
   contact: "Liên hệ",
   password_reset: "Quên mật khẩu",
   register: "Đăng ký chờ duyệt",
+  leave_request: "Đơn xin nghỉ",
 };
 export const STATUS_LABEL: Record<StatusFilter, string> = {
   pending: "Đang chờ",
@@ -99,6 +110,7 @@ export function typeText(r: RequestItem): string {
 }
 
 export function summaryOf(r: RequestItem): string {
+  if (r.leave) return shortText(r.leave);
   if (r.type === "password_reset") return "Xin cấp lại mật khẩu";
   if (r.type === "register") return `Đăng ký tài khoản ${roleOf(r)?.toLowerCase() ?? ""}`.trim();
   return r.message ?? "";
@@ -107,6 +119,7 @@ export function summaryOf(r: RequestItem): string {
 export function closedText(r: RequestItem): string {
   if (r.status === "approved") return "Đã duyệt";
   if (r.status === "rejected") return "Đã từ chối";
+  if (r.status === "cancelled") return "Đã hủy";
   return r.type === "password_reset" && r.note === RESET_NOTE ? "Đã cấp lại" : "Đã xử lý";
 }
 
@@ -178,24 +191,55 @@ export async function fetchBatch(
         status: filter.status,
         limit: PAGE_SIZE,
         page,
-        type: filter.type ?? undefined,
+        type: filter.type ?? ALL_TYPES,
         q: q || undefined,
+        branchId: filter.branchId || undefined,
+        classId: filter.classId || undefined,
       },
     });
     const items = data.items.filter((r) => !seen.has(r._id));
     const hasMore = data.items.length > 0 && page * PAGE_SIZE < data.total;
     if (items.length > 0 || !hasMore) {
-      return { items, page, hasMore, counts: data.pendingCounts };
+      return { items, page, hasMore, counts: withLeaves(data.pendingCounts) };
     }
   }
 }
 
+/** `total` của server chỉ gồm ba loại cũ. */
+const withLeaves = (counts: RequestCounts): RequestCounts => ({
+  ...counts,
+  total: counts.total + counts.leave_request,
+});
+
 export async function fetchCounts(): Promise<RequestCounts> {
-  return (await api.get<RequestCounts>("/admin/approvals/pending-count")).data;
+  return withLeaves((await api.get<RequestCounts>("/admin/approvals/pending-count")).data);
 }
 
-/** Bản mới nhất của một yêu cầu (API không có đường đọc theo id). */
+/** Đơn xin nghỉ dưới dạng một yêu cầu, như một dòng của GET /admin/approvals. */
+export const requestOfLeave = (leave: LeaveRequest): RequestItem => ({
+  _id: leave._id,
+  type: "leave_request",
+  status: leave.status,
+  createdAt: leave.createdAt,
+  userId: leave.student?._id ?? null,
+  name: leave.student?.name ?? null,
+  email: null,
+  phone: leave.sender?.phone ?? null,
+  role: null,
+  branchName: leave.branch?.name ?? null,
+  contactType: null,
+  message: leave.note,
+  resolvedByName: leave.reviewedBy?.name ?? null,
+  note: leave.rejectReason,
+  leave,
+});
+
+export const fetchLeaveRequest = async (id: string): Promise<RequestItem> =>
+  requestOfLeave((await api.get<LeaveRequest>(`/leave-requests/${id}`)).data);
+
+/** Bản mới nhất của một yêu cầu. Chỉ đơn xin nghỉ có đường đọc theo id. */
 export async function findRequest(r: RequestItem): Promise<RequestItem | null> {
+  if (r.type === "leave_request") return fetchLeaveRequest(r._id);
   const { data } = await api.get<QueuePage>("/admin/approvals", {
     params: {
       type: r.type,
@@ -259,7 +303,10 @@ export async function issuePassword(
 export const isJustReset = (error: unknown) => apiErrorCode(error) === "PASSWORD_JUST_RESET";
 
 export const isTaken = (error: unknown) =>
-  error === TAKEN || apiErrorCode(error) === "REQUEST_ALREADY_PROCESSED";
+  error === TAKEN || apiErrorCode(error) === "REQUEST_ALREADY_PROCESSED" || isTakenLeave(error);
+
+/** Câu báo khi người khác xử lý trước; đơn xin nghỉ thì nói rõ ai đã làm gì. */
+export const takenNotice = (error: unknown) => (isTakenLeave(error) ? takenText(error) : MSG_TAKEN);
 
 /** Máy chủ từ chối hẳn (tài khoản đã xoá, đã lưu trữ...), thử lại cũng không được. */
 export const isRefused = (error: unknown) =>

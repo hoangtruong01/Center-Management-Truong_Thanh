@@ -38,6 +38,7 @@ import {
   type DownloadableDocument,
 } from "@/lib/services/document-files";
 import { uploadToCloudinary } from "@/lib/cloudinary";
+import { TeacherLeaveDetail, TeacherLeavesButton } from "@/components/leave/teacher-leaves";
 import LessonAttendanceDialog from "@/components/teacher/attendance/lesson-attendance-dialog";
 import UploadDocumentDialog from "@/components/teacher/documents/upload-document-dialog";
 import TeacherOverview from "@/components/overview/teacher-overview";
@@ -1261,6 +1262,7 @@ export default function TeacherDashboard({
                 : `Tuần ${formatWeekRange(selectedWeekStart)}`}
             </p>
             <div className="flex flex-wrap items-center gap-2">
+              <TeacherLeavesButton />
               {/* Year Selector */}
               <select
                 aria-label="Chọn năm"
@@ -1902,6 +1904,7 @@ export default function TeacherDashboard({
           }}
         />
       )}
+      <TeacherLeaveDetail />
       {showSettings && (
         <SettingsModal
           user={

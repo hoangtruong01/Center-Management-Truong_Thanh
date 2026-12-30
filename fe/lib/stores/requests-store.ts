@@ -8,7 +8,7 @@ import {
   isTaken,
   MSG_LOAD,
   MSG_RELOADED,
-  MSG_TAKEN,
+  takenNotice,
   type RequestCounts,
   type RequestFilter,
   type RequestItem,
@@ -39,13 +39,15 @@ interface RequestsState {
   load: (change?: Partial<RequestFilter>) => Promise<void>;
   loadMore: () => Promise<void>;
   open: (item: RequestItem) => void;
+  /** Thông báo dẫn tới một yêu cầu không mở được. */
+  tell: (notice: string) => void;
   /** Vừa xử lý xong. `show`: mở lại yêu cầu này dù đang xem cái khác (có mật khẩu tạm). */
   done: (item: RequestItem, show?: boolean) => void;
   /** Người khác xử lý trước: tải lại và báo. Trả false nếu là lỗi khác. */
   handleTaken: (error: unknown, item: RequestItem) => Promise<boolean>;
 }
 
-const NO_FILTER: RequestFilter = { status: "pending", type: null, q: "" };
+const NO_FILTER: RequestFilter = { status: "pending", type: null, q: "", branchId: "", classId: "" };
 /** Chỉ lần tải danh sách mới nhất được đổi danh sách. */
 let latest = 0;
 
@@ -110,6 +112,8 @@ export const useRequestsStore = create<RequestsState>((set, get) => ({
 
   open: (item) => set({ current: item, notice: null }),
 
+  tell: (notice) => set({ notice }),
+
   done: (item, show = false) => {
     markListsStale(); // duyệt đăng ký thì có thêm tài khoản
     set((s) => ({
@@ -132,7 +136,7 @@ export const useRequestsStore = create<RequestsState>((set, get) => ({
     if (!isTaken(error)) return false;
     const [found] = await Promise.all([findRequest(item).catch(() => null), get().load()]);
     set((s) => ({
-      notice: s.error ? MSG_TAKEN : `${MSG_TAKEN} ${MSG_RELOADED}`,
+      notice: s.error ? takenNotice(error) : `${takenNotice(error)} ${MSG_RELOADED}`,
       current:
         s.current?._id !== item._id ? s.current : found && isClosed(found) ? found : null,
     }));

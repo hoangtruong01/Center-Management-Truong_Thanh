@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
+import LeaveRequestDetail from "@/components/admin/requests/leave-request-detail";
 import RequestDetail from "@/components/admin/requests/request-detail";
 import RequestList from "@/components/admin/requests/request-list";
-import type { RequestItem } from "@/lib/approvals/requests";
+import { errorText, fetchLeaveRequest, type RequestItem } from "@/lib/approvals/requests";
+import { closeLeave, useOpenedLeave } from "@/lib/leave/open-leave";
 import { useRequestsStore } from "@/lib/stores/requests-store";
 import { cn } from "@/lib/utils";
 
@@ -16,7 +18,8 @@ const BACK =
  * trước, bấm mới mở chi tiết; nút lùi của trình duyệt đưa về danh sách.
  */
 export default function RequestsView() {
-  const { current, notice, start, open } = useRequestsStore();
+  const { current, notice, start, open, tell } = useRequestsStore();
+  const askedLeave = useOpenedLeave();
   const [detailOpen, setDetailOpen] = useState(false);
   /** Mật khẩu tạm đã cấp, theo yêu cầu. Chỉ ở đây, rời màn là mất. */
   const [passwords, setPasswords] = useState<Record<string, string>>({});
@@ -58,6 +61,32 @@ export default function RequestsView() {
     setDetailOpen(true);
   };
 
+  // Bấm thông báo có đơn mới: mở đúng đơn đó, dù đơn không nằm trong trang đang tải.
+  const openAsked = useEffectEvent((item: RequestItem) => {
+    closeLeave();
+    openItem(item);
+  });
+  const askedMissing = useEffectEvent((error: unknown) => {
+    closeLeave();
+    const status = (error as { response?: { status?: number } }).response?.status;
+    tell(status === 404 ? "Đơn xin nghỉ này không còn." : errorText(error, "Chưa mở được đơn xin nghỉ."));
+  });
+  useEffect(() => {
+    if (!askedLeave) return;
+    let ignore = false;
+    fetchLeaveRequest(askedLeave).then(
+      (item) => {
+        if (!ignore) openAsked(item);
+      },
+      (error: unknown) => {
+        if (!ignore) askedMissing(error);
+      },
+    );
+    return () => {
+      ignore = true;
+    };
+  }, [askedLeave]);
+
   const noticeBox = notice && (
     <p role="status" className="mb-3 rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
       {notice}
@@ -86,7 +115,8 @@ export default function RequestsView() {
           aria-label="Danh sách yêu cầu"
           className={cn("flex min-h-0 min-w-0 flex-col", detailOpen && "max-lg:hidden")}
         >
-          {!current && noticeBox}
+          {/* Màn hẹp: chi tiết đang ẩn thì câu báo ở đây. */}
+          <div className={cn(current && "lg:hidden")}>{noticeBox}</div>
           <RequestList onOpen={openItem} />
         </section>
         <section
@@ -99,12 +129,16 @@ export default function RequestsView() {
           {current ? (
             <>
               {noticeBox}
-              <RequestDetail
-                key={current._id}
-                item={current}
-                password={passwords[current._id]}
-                onPassword={(id, password) => setPasswords((all) => ({ ...all, [id]: password }))}
-              />
+              {current.leave ? (
+                <LeaveRequestDetail key={current._id} item={current} leave={current.leave} />
+              ) : (
+                <RequestDetail
+                  key={current._id}
+                  item={current}
+                  password={passwords[current._id]}
+                  onPassword={(id, password) => setPasswords((all) => ({ ...all, [id]: password }))}
+                />
+              )}
             </>
           ) : (
             <p className="px-5 py-11 text-center text-sm text-gray-600">

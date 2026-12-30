@@ -2,6 +2,7 @@
 
 /** Điểm danh một buổi trong lịch dạy: buổi của lớp mình và buổi dạy thay lớp khác (ATT-05). */
 import { useEffect, useId, useState } from "react";
+import { Tag } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -19,6 +20,9 @@ import {
   type AttendanceMark,
   type RosterStudent,
 } from "@/lib/attendance/lesson-roster";
+import { excusedText, leaveLabel, withLeaves, type AttendanceRow } from "@/lib/leave/attendance";
+import { openLeave } from "@/lib/leave/open-leave";
+import { useSheetLeaves } from "@/lib/leave/use-sheet-leaves";
 import { logError } from "@/lib/log";
 import { notify } from "@/lib/notify";
 import { isWithinClassTime } from "@/lib/schedule/class-time";
@@ -56,10 +60,12 @@ export default function LessonAttendanceDialog({
   onOutdated,
 }: LessonAttendanceDialogProps) {
   const { sessionId } = lesson;
-  // null: đang tải.
-  const [rows, setRows] = useState<RosterStudent[] | null>(() =>
+  // Như giáo viên đã bấm, chưa tính đơn xin nghỉ. null: đang tải.
+  const [marks, setMarks] = useState<RosterStudent[] | null>(() =>
     sessionId ? null : classRoster(classData),
   );
+  const { leaves, failed: leavesFailed } = useSheetLeaves(lesson.classId, date);
+  const rows = marks && leaves && withLeaves(marks, leaves, lesson);
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [note, setNote] = useState("");
@@ -75,7 +81,7 @@ export default function LessonAttendanceDialog({
     let ignore = false;
     fetchSessionRoster(sessionId, classData).then(
       (roster) => {
-        if (!ignore) setRows(roster);
+        if (!ignore) setMarks(roster);
       },
       (error: unknown) => {
         logError("Không tải được danh sách điểm danh:", error);
@@ -102,11 +108,12 @@ export default function LessonAttendanceDialog({
   const students = rows ?? [];
   const attended = students.filter((r) => r.status === "present" || r.status === "late").length;
   const absent = students.filter((r) => r.status === "absent").length;
+  const excused = students.filter((r) => r.status === "excused").length;
 
   const mark = (studentId: string, status: AttendanceMark) => {
     setSaveError("");
     setIsDirty(true);
-    setRows(
+    setMarks(
       (list) =>
         list?.map((r) => (r.studentId === studentId ? { ...r, status, auto: false } : r)) ?? null,
     );
@@ -129,7 +136,7 @@ export default function LessonAttendanceDialog({
     setIsSaving(true);
     try {
       // Thông báo vắng, đi muộn cho học sinh và phụ huynh do BE gửi, mỗi buổi một lần.
-      await markTimetableAttendance({
+      const saved = await markTimetableAttendance({
         classId: lesson.classId,
         date: date.toISOString(),
         // Một ngày có thể có cả buổi thường và buổi bù: gửi giờ để BE ghi đúng buổi.
@@ -137,7 +144,9 @@ export default function LessonAttendanceDialog({
         records,
         note: note || undefined,
       });
-      notify.success("Đã lưu điểm danh.");
+      notify.success(
+        ["Đã lưu điểm danh.", excusedText(students, saved.attendanceRecords ?? [])].join(" ").trim(),
+      );
       onSaved();
     } catch (error: unknown) {
       // Giữ hộp và các ô đã chọn để thử lại.
@@ -200,7 +209,7 @@ export default function LessonAttendanceDialog({
           </div>
         )}
 
-        <div className="grid grid-cols-3 gap-3 mb-4">
+        <div className="grid grid-cols-2 gap-3 mb-4 sm:grid-cols-4">
           <Count label="Tổng học sinh" value={rows?.length} box="bg-blue-50 border-blue-100" />
           <Count
             label="Có mặt"
@@ -214,7 +223,19 @@ export default function LessonAttendanceDialog({
             box="bg-red-50 border-red-100"
             number="text-red-600"
           />
+          <Count
+            label="Có phép"
+            value={rows ? excused : undefined}
+            box="bg-violet-50 border-violet-100"
+            number="text-violet-700"
+          />
         </div>
+
+        {leavesFailed && (
+          <p role="alert" className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            Chưa tải được đơn xin nghỉ. Em có đơn có thể chưa hiện ở đây.
+          </p>
+        )}
 
         {loadError ? (
           <div
@@ -322,17 +343,35 @@ function StudentRow({
   canEdit,
   onMark,
 }: {
-  row: RosterStudent;
+  row: AttendanceRow;
   canEdit: boolean;
   onMark: (status: AttendanceMark) => void;
 }) {
+  const { leave } = row;
+  const waiting = leave?.status === "pending";
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-gray-200 px-4 py-3">
       <div className="min-w-0 space-y-1">
         <p className="font-medium text-gray-900 wrap-break-word">{row.name}</p>
         {row.detail && <p className="text-xs text-gray-600 break-all">{row.detail}</p>}
         {row.auto && <p className="text-xs text-red-700">Hệ thống tự ghi vắng</p>}
-        {row.status === "excused" && <p className="text-xs text-blue-700">Vắng có phép</p>}
+        {(waiting || row.status === "excused") && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Tag tone={waiting ? "amber" : "violet"}>{leave ? leaveLabel(leave) : "Có phép"}</Tag>
+            {waiting && leave.requestId && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-10"
+                aria-label={`Xem đơn xin nghỉ của ${row.name}`}
+                onClick={() => leave.requestId && openLeave(leave.requestId)}
+              >
+                Xem đơn
+              </Button>
+            )}
+          </div>
+        )}
       </div>
       <div role="group" aria-label={`Điểm danh ${row.name}`} className="flex flex-wrap gap-2">
         {CHOICES.map(({ value, label, selected }) => (

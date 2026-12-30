@@ -17,6 +17,8 @@ import { useBranchesStore } from "@/lib/stores/branches-store";
 import api from "@/lib/api";
 import { AlertCircle, Phone, CheckCircle2, XCircle, Clock, UserCheck, CircleDashed, FileSpreadsheet } from "lucide-react";
 import { toLocalDateString } from "@/lib/date";
+import { Tag } from "@/components/overview/overview-ui";
+import { fetchDayLeaves, leaveLabel, type DayLeave } from "@/lib/leave/attendance";
 import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
 import { ATTENDANCE_RATE_HINT, formatAttendanceRate } from "@/lib/attendance-rate";
 import { logError } from "@/lib/log";
@@ -40,6 +42,8 @@ interface StudentAttendance {
   status: AttendanceStatus | null;
   /** Vắng do hệ thống tự ghi khi buổi kết thúc mà chưa điểm danh (source "auto"), không do GV đánh. */
   autoAbsent: boolean;
+  /** Đơn xin nghỉ của em trong ngày này, đang chờ hoặc đã duyệt. */
+  leave?: DayLeave;
   /** Trong lớp này, 30 ngày gần nhất (GET /attendance/class-summary?perStudent=1); null = không tải được. */
   totalAbsences: number | null;
   totalSessions: number | null;
@@ -78,12 +82,17 @@ function AttendanceDetailModal({
     const fetchAttendanceData = async () => {
       try {
         // 2 lệnh gọi cho cả lớp (trước đây mỗi HS 1 lệnh /attendance/statistics, lại tính mọi lớp).
-        const [recordsRes, summaryRes] = await Promise.allSettled([
+        const [recordsRes, summaryRes, leavesRes] = await Promise.allSettled([
           api.get("/attendance/by-class-date", {
             params: { classId: classData._id, date },
           }),
           fetchClassAttendanceSummary({ classId: classData._id, perStudent: true }),
+          fetchDayLeaves(classData._id, date),
         ]);
+        if (leavesRes.status === "rejected") {
+          logError("Error fetching leave requests:", leavesRes.reason);
+        }
+        const leaves = leavesRes.status === "fulfilled" ? leavesRes.value : [];
         if (recordsRes.status === "rejected") throw recordsRes.reason;
         const existingRecords = recordsRes.value.data || [];
         if (summaryRes.status === "rejected") {
@@ -102,12 +111,16 @@ function AttendanceDetailModal({
             (r: any) => (r.studentId?._id || r.studentId) === student._id
           );
 
+          const leave = leaves.find((l) => l.studentId === student._id);
+
           return {
             studentId: student._id,
             studentName: student.name,
             studentCode: (student as any).studentCode || "—",
             parentPhone: (student as any).parentPhone,
-            status: toStatus(record?.status),
+            // Buổi chưa điểm danh mà đơn đã duyệt thì tính là có phép.
+            status: toStatus(record?.status) ?? (leave?.status === "approved" ? "excused" : null),
+            leave,
             autoAbsent: record?.status === "absent" && record?.source === "auto",
             totalAbsences: summaryLoaded ? (stats?.absent ?? 0) : null,
             totalSessions: summaryLoaded ? (stats?.total ?? 0) : null,
@@ -194,7 +207,12 @@ function AttendanceDetailModal({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-3 mt-4 md:mt-0">
+                    <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
+                      {student.leave && (student.leave.status === "pending" || student.status === "excused") && (
+                        <Tag tone={student.leave.status === "pending" ? "amber" : "violet"}>
+                          {leaveLabel(student.leave)}
+                        </Tag>
+                      )}
                       {isHighRisk && (
                         <Button size="sm" variant="destructive" className="rounded-xl flex items-center gap-2 h-9">
                           <Phone size={14} /> Gọi ngay
