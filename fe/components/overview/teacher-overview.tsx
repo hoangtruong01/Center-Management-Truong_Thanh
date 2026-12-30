@@ -97,7 +97,7 @@ export default function TeacherOverview({
     {
       icon: CalendarDays,
       tone: "green",
-      value: schedule.data ? remainingThisWeek(source, now) : "—",
+      value: schedule.data ? remainingThisWeek(source, now, isMine) : "—",
       label: "Buổi còn lại tuần này",
       href: SCHEDULE,
     },

@@ -37,6 +37,7 @@ const TONE = {
   green: "bg-green-100 text-green-600",
   amber: "bg-amber-100 text-amber-700",
   red: "bg-red-100 text-red-600",
+  teal: "bg-[#dbf5f1] text-[#0f766e]",
   violet: "bg-[#f0e9ff] text-[#6d28d9]",
   gray: "bg-gray-100 text-gray-700",
 };

@@ -54,7 +54,7 @@ import {
 } from "@/lib/accounts/taken-contact";
 
 // Tab Components
-import OverviewTab from "@/components/admin/tabs/OverviewTab";
+import AdminOverview from "@/components/overview/admin-overview";
 import UsersTab from "@/components/admin/tabs/UsersTab";
 import ClassesTab from "@/components/admin/tabs/ClassesTab";
 import FinanceTab from "@/components/admin/tabs/FinanceTab";
@@ -2124,11 +2124,7 @@ export default function AdminDashboard({
   } = useLeaderboardStore();
 
   // Admin stats store (for dashboard overview)
-  const {
-    dashboardData,
-    loading: statsLoading,
-    fetchDashboardOverview,
-  } = useAdminStatsStore();
+  const { fetchDashboardOverview } = useAdminStatsStore();
 
   // Finance store (new)
   const {
@@ -2509,11 +2505,7 @@ export default function AdminDashboard({
 
       {/* Tab Tổng quan */}
       <Section name="overview">
-        <OverviewTab
-          statsLoading={statsLoading}
-          dashboardData={dashboardData}
-          classes={classes}
-        />
+        <AdminOverview name={user.name} />
       </Section>
       <Section name="users">
         <ArchiveView kind="users" onRestored={markUsersChanged}>
