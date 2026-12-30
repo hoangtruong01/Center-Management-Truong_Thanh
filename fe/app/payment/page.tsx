@@ -25,6 +25,7 @@ import {
   User,
   Laptop,
 } from "lucide-react";
+import { CASH_NOTED } from "@/lib/done-text";
 import { notify } from "@/lib/notify";
 import {
   ENABLE_FAKE_PAYMENT,
@@ -159,10 +160,7 @@ export default function PaymentPage() {
       } else if (method === "FAKE" && result.checkoutUrl) {
         window.location.href = result.checkoutUrl;
       } else {
-        notify.success(
-          result.message ||
-            "Đã tạo yêu cầu thanh toán. Vui lòng đến quầy thu ngân.",
-        );
+        notify.success(CASH_NOTED);
         // Refresh
         if (user?.role === "student") {
           fetchMyRequests();

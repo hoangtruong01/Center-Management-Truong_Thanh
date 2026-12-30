@@ -90,7 +90,7 @@ export default function RequestList({ onOpen }: { onOpen: (item: RequestItem) =>
       {leavesOnly && <LeaveFilters className={cn(FIELD, "min-w-0 flex-1")} />}
 
       <div
-        className="min-h-0 flex-1 overflow-y-auto rounded-[20px] bg-white"
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden rounded-[20px] bg-white outline-none"
         aria-busy={isLoading}
       >
         {items.map((item) => (

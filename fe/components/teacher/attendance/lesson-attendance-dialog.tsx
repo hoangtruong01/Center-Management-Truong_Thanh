@@ -145,7 +145,12 @@ export default function LessonAttendanceDialog({
         note: note || undefined,
       });
       notify.success(
-        ["Đã lưu điểm danh.", excusedText(students, saved.attendanceRecords ?? [])].join(" ").trim(),
+        [
+          `Đã lưu điểm danh ${classData?.name ?? ""}`.trim() + ".",
+          excusedText(students, saved.attendanceRecords ?? []),
+        ]
+          .join(" ")
+          .trim(),
       );
       onSaved();
     } catch (error: unknown) {

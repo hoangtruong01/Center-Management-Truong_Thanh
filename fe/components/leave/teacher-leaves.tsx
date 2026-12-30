@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import LeaveDetailDialog from "@/components/leave/leave-detail";
 import { LeaveRow } from "@/components/leave/leave-list";
 import LeavePages from "@/components/leave/leave-pages";
@@ -14,6 +14,7 @@ import { lessonsText, REASON_TEXT } from "@/lib/leave/text";
 import { useLeaveNotices, useLeaveVersion } from "@/lib/leave/updates";
 import { useReviewLeave } from "@/lib/leave/use-review-leave";
 import { useGet } from "@/lib/paging/use-get";
+import { removeRow } from "@/lib/remove-row";
 import { cn } from "@/lib/utils";
 
 /** Đơn đang mở của giáo viên, từ thông báo, danh sách hoặc điểm danh. Đặt một lần ở khung của vai trò. */
@@ -45,7 +46,17 @@ const TABS = [
 
 function TeacherLeavesDialog({ count, onClose }: { count: number | undefined; onClose: () => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>(TABS[0]);
-  const review = useReviewLeave();
+  const panel = useRef<HTMLDivElement>(null);
+  /** Đơn vừa trả lời: ẩn ngay, không chờ danh sách tải lại. */
+  const [answered, setAnswered] = useState<string[]>([]);
+  const review = useReviewLeave({
+    onAnswered: ({ _id }) =>
+      removeRow(
+        panel.current?.querySelector<HTMLElement>(`[data-leave="${_id}"]`),
+        () => setAnswered((ids) => [...ids, _id]),
+        { rest: () => panel.current },
+      ),
+  });
   const panelId = useId();
 
   return (
@@ -72,11 +83,11 @@ function TeacherLeavesDialog({ count, onClose }: { count: number | undefined; on
             </button>
           ))}
         </div>
-        <div id={panelId}>
+        <div id={panelId} ref={panel} className="overflow-x-clip outline-none [overflow-clip-margin:4px]">
           <LeavePages key={tab.status} query={{ status: tab.status }} empty={tab.empty}>
             {(leave) =>
               leave.status === "pending" ? (
-                <PendingRow key={leave._id} leave={leave} review={review} />
+                !answered.includes(leave._id) && <PendingRow key={leave._id} leave={leave} review={review} />
               ) : (
                 <LeaveRow key={leave._id} leave={leave} />
               )
@@ -91,7 +102,10 @@ function TeacherLeavesDialog({ count, onClose }: { count: number | undefined; on
 
 function PendingRow({ leave, review }: { leave: LeaveRequest; review: ReturnType<typeof useReviewLeave> }) {
   return (
-    <li className="space-y-1.5 rounded-xl border border-gray-200 p-4 text-sm text-gray-900">
+    <li
+      data-leave={leave._id}
+      className="space-y-1.5 rounded-xl border border-gray-200 p-4 text-sm text-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+    >
       <h3 className="wrap-break-word text-base font-bold">{leave.student?.name ?? "Học sinh"}</h3>
       {leave.class && <p className="wrap-break-word text-gray-600">{leave.class.name}</p>}
       <p>{lessonsText(leave.lessons)}</p>

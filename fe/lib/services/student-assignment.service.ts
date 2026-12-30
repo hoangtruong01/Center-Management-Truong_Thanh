@@ -72,6 +72,9 @@ export interface StudentAssignmentsView {
 }
 
 /** Nhóm hiển thị trên web: Cần làm / Đã nộp / Đã chấm. */
+/** Bài vừa nộp, server trả về cùng dạng với `submission` ở danh sách. */
+export type SentWork = NonNullable<StudentAssignmentItem["submission"]>;
+
 export type AssignmentGroup = "todo" | "submitted" | "graded";
 
 export function groupOf(item: StudentAssignmentItem): AssignmentGroup {
@@ -186,8 +189,8 @@ class StudentAssignmentService {
     assignmentId: string;
     content?: string;
     fileUrls: string[];
-  }): Promise<{ status?: "submitted" | "late" }> {
-    const res = await api.post<{ status?: "submitted" | "late" }>("/submissions", data);
+  }): Promise<SentWork> {
+    const res = await api.post<SentWork>("/submissions", data);
     return res.data;
   }
 }

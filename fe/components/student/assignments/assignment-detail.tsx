@@ -2,7 +2,7 @@
 
 /** Chi tiết một bài tập: đề bài, file đề, hạn nộp; form nộp hoặc bài đã nộp + điểm. */
 import { submissionFileLabel } from "@/lib/services/submission-files";
-import type { StudentAssignmentItem } from "@/lib/services/student-assignment.service";
+import type { SentWork, StudentAssignmentItem } from "@/lib/services/student-assignment.service";
 import FileItem from "./file-item";
 import SubmissionForm from "./submission-form";
 import { StateBadge, formatDateTime } from "./assignment-badges";
@@ -11,7 +11,7 @@ interface Props {
   studentId: string;
   item: StudentAssignmentItem;
   onBack?: () => void;
-  onSubmitted: () => void;
+  onSubmitted: (sent?: SentWork) => void;
 }
 
 export default function AssignmentDetail({ studentId, item, onBack, onSubmitted }: Props) {

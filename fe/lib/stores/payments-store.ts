@@ -107,6 +107,8 @@ interface PaymentsState {
   fetchPendingCashPayments: () => Promise<void>;
   fetchFinanceOverview: (from?: string, to?: string) => Promise<void>;
   confirmCashPayment: (paymentId: string) => Promise<void>;
+  /** Bỏ khỏi danh sách chờ một yêu cầu vừa xác nhận hoặc huỷ. */
+  dropPendingCash: (paymentId: string) => void;
   /** Huỷ yêu cầu tiền mặt đang chờ. Lỗi ném PaymentApiError (409 = đã được xử lý trước đó). */
   cancelCashPayment: (paymentId: string, reason: string) => Promise<void>;
 
@@ -185,14 +187,14 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
     }
   },
 
+  dropPendingCash: (paymentId) =>
+    set((state) => ({
+      pendingCashPayments: state.pendingCashPayments.filter((p) => p._id !== paymentId),
+    })),
+
   cancelCashPayment: async (paymentId: string, reason: string) => {
     try {
       await api.post(`/payments/cash/${paymentId}/cancel`, { reason });
-      set((state) => ({
-        pendingCashPayments: state.pendingCashPayments.filter(
-          (p) => p._id !== paymentId,
-        ),
-      }));
     } catch (error: unknown) {
       const res = (error as ApiErrorShape).response;
       const raw = res?.data?.message as string | string[] | undefined;
