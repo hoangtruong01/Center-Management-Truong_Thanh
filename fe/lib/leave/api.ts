@@ -27,7 +27,10 @@ export interface LeaveRequest {
   status: LeaveStatus;
   student: Named | null;
   class: Named | null;
+  branch: Named | null;
   teacher: Named | null;
+  /** `phone`: chỉ giáo viên và quản trị nhận được. */
+  sender: (Named & { phone: string | null }) | null;
   lessons: { startTime: string; endTime: string; state: "active" | "cancelled" | "moved" }[];
   reason: LeaveReason;
   /** Ghi chú, ảnh và lý do từ chối: học sinh không nhận được. */
@@ -38,6 +41,7 @@ export interface LeaveRequest {
   reviewedAt: string | null;
   rejectReason: string | null;
   canCancel: boolean;
+  canReview: boolean;
 }
 
 export const LEAVE_IMAGES_MAX = 3;
@@ -79,6 +83,23 @@ export async function sendLeave(body: {
 }
 
 export const cancelLeave = (id: string) => api.post(`/leave-requests/${id}/cancel`);
+
+export const approveLeave = async (id: string): Promise<LeaveRequest> =>
+  (await api.post<LeaveRequest>(`/leave-requests/${id}/approve`)).data;
+
+export const rejectLeave = async (id: string, reason: string): Promise<LeaveRequest> =>
+  (await api.post<LeaveRequest>(`/leave-requests/${id}/reject`, { reason })).data;
+
+/** Người khác trả lời trước, hoặc phụ huynh vừa hủy đơn. */
+export const isTakenLeave = (error: unknown) => apiErrorCode(error) === "LEAVE_ALREADY_PROCESSED";
+
+export function takenText(error: unknown): string {
+  const { status, reviewedByName } =
+    (error as { response?: { data?: { status?: LeaveStatus; reviewedByName?: string | null } } }).response?.data ?? {};
+  if (status === "cancelled") return "Phụ huynh đã hủy đơn này.";
+  const did = status === "approved" ? "duyệt" : status === "rejected" ? "từ chối" : "xử lý";
+  return `${reviewedByName || "Người khác"} đã ${did} đơn này.`;
+}
 
 export async function uploadLeaveImage(file: File): Promise<string> {
   const form = new FormData();

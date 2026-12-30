@@ -1,5 +1,5 @@
 import { useSearchParams } from "next/navigation";
-import { pathOf } from "@/lib/navigation";
+import { pathOf, type NavRole } from "@/lib/navigation";
 import { isRecordId, setUrlFilter } from "@/lib/paging/url-query";
 
 /** Đơn đang mở nằm trên đường dẫn, để bấm thông báo là tới đúng đơn. */
@@ -17,8 +17,15 @@ export const closeLeave = () => setUrlFilter({ [PARAM]: "" });
 export const leaveIdIn = (link: string | undefined): string | null =>
   link?.match(/[?&]leaveRequestId=([0-9a-f]{24})(?:&|$)/i)?.[1] ?? null;
 
+const SCREEN: Partial<Record<NavRole, string>> = {
+  parent: "schedule",
+  teacher: "schedule",
+  admin: "requests",
+};
+
 /** Màn trên web để mở đơn mà thông báo nói tới; null khi thông báo không nói về đơn. */
 export function leaveHref(link: string | undefined, role: string): string | null {
   const id = leaveIdIn(link);
-  return id && role === "parent" ? `${pathOf("parent", "schedule")}?${PARAM}=${id}` : null;
+  const section = id && SCREEN[role as NavRole];
+  return section ? `${pathOf(role as NavRole, section)}?${PARAM}=${id}` : null;
 }

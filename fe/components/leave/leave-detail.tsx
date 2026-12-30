@@ -1,30 +1,36 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { CancelLeaveButton, LeaveAnswer, LeaveStatusTag } from "@/components/leave/leave-parts";
+import { Phone } from "lucide-react";
+import {
+  CancelLeaveButton,
+  LeaveAnswer,
+  LeaveImages,
+  LeaveStatusTag,
+  RejectLeaveDialog,
+  ReviewButtons,
+} from "@/components/leave/leave-parts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
+import { formatPhone, telUrl } from "@/lib/approvals/requests";
 import type { LeaveRequest } from "@/lib/leave/api";
-import { historyText, lessonText, REASON_TEXT } from "@/lib/leave/text";
+import { historyText, LESSON_NOTE, lessonText, REASON_TEXT } from "@/lib/leave/text";
+import { useLeaveVersion } from "@/lib/leave/updates";
 import { useCancelLeave } from "@/lib/leave/use-cancel-leave";
-import { notify } from "@/lib/notify";
+import { useReviewLeave } from "@/lib/leave/use-review-leave";
 import { useGet } from "@/lib/paging/use-get";
-import { openPrivateFile } from "@/lib/services/submission-files";
-
-const LESSON_NOTE = { active: "", cancelled: " (lớp nghỉ buổi này)", moved: " (đã dời sang ngày khác)" };
 
 interface LeaveDetailDialogProps {
   id: string;
-  version: number;
-  onChanged: () => void;
   onClose: () => void;
 }
 
-/** Một đơn. Mở từ Lịch học, danh sách đơn hoặc thông báo; server quyết định ai xem được gì. */
-export default function LeaveDetailDialog({ id, version, onChanged, onClose }: LeaveDetailDialogProps) {
-  const { data: leave, error, missing, retry } = useGet<LeaveRequest>(`/leave-requests/${id}`, {}, version);
-  const { busyId, cancel } = useCancelLeave(onChanged);
+/** Một đơn. Mở từ lịch, danh sách đơn, điểm danh hoặc thông báo; server quyết định ai xem và làm được gì. */
+export default function LeaveDetailDialog({ id, onClose }: LeaveDetailDialogProps) {
+  const { data: leave, error, missing, retry } = useGet<LeaveRequest>(`/leave-requests/${id}`, {}, useLeaveVersion());
+  const { busyId, cancel } = useCancelLeave();
+  const review = useReviewLeave();
   const who = [leave?.student?.name, leave?.class?.name].filter(Boolean).join(" · ");
 
   return (
@@ -66,26 +72,27 @@ export default function LeaveDetailDialog({ id, version, onChanged, onClose }: L
             <Part label="Lý do">
               <p>{REASON_TEXT[leave.reason]}</p>
               {leave.note && <p className="wrap-break-word whitespace-pre-line">{leave.note}</p>}
-              {leave.images.length > 0 && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {leave.images.map((image, i) => (
-                    <Button
-                      key={image._id}
-                      type="button"
-                      variant="outline"
-                      className="min-h-10"
-                      onClick={() =>
-                        openPrivateFile(`/leave-requests/images/${image._id}`, "anh-kem").catch(
-                          (err: Error) => notify.error(err.message),
-                        )
-                      }
-                    >
-                      Xem ảnh {i + 1}
-                    </Button>
-                  ))}
-                </div>
-              )}
+              <LeaveImages leave={leave} />
             </Part>
+            {leave.sender?.phone && (
+              <Part label="Người gửi">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="wrap-break-word min-w-0">{leave.sender.name}</p>
+                  <a
+                    href={telUrl(leave.sender.phone)}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-gray-300 px-3 font-semibold hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  >
+                    <Phone className="h-4 w-4" aria-hidden />
+                    Gọi {formatPhone(leave.sender.phone)}
+                  </a>
+                </div>
+              </Part>
+            )}
+            {leave.canReview && (
+              <div className="flex flex-wrap gap-2">
+                <ReviewButtons leave={leave} review={review} className="flex-1" />
+              </div>
+            )}
             {leave.canCancel && (
               <div>
                 <CancelLeaveButton busy={busyId === id} onClick={() => void cancel(id)} />
@@ -94,6 +101,7 @@ export default function LeaveDetailDialog({ id, version, onChanged, onClose }: L
           </div>
         )}
       </DialogContent>
+      <RejectLeaveDialog review={review} />
     </Dialog>
   );
 }

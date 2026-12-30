@@ -51,7 +51,10 @@ interface AttendanceState {
 interface AttendanceActions {
   fetchAttendance: (params?: FetchAttendanceParams) => Promise<void>;
   markAttendance: (data: MarkAttendanceData) => Promise<void>;
-  markTimetableAttendance: (data: MarkTimetableAttendanceData) => Promise<void>;
+  /** Trả về trạng thái server đã ghi: có thể khác trạng thái vừa gửi (em có đơn đã duyệt). */
+  markTimetableAttendance: (
+    data: MarkTimetableAttendanceData,
+  ) => Promise<{ attendanceRecords?: TimetableAttendanceRecord[] }>;
   fetchStatistics: (params: FetchStatisticsParams) => Promise<void>;
   clearError: () => void;
 }

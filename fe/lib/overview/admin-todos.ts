@@ -1,6 +1,6 @@
 /** "Việc cần làm" ở Tổng quan của quản trị: yêu cầu chờ, buổi học chờ duyệt, tiền mặt chờ xác nhận, khoản thu quá hạn. */
 import api from "@/lib/api";
-import { fetchCounts, timeText, type RequestItem } from "@/lib/approvals/requests";
+import { ALL_TYPES, fetchCounts, timeText, type RequestItem } from "@/lib/approvals/requests";
 import type { ScheduleSession } from "@/lib/schedule/week-schedule";
 import { addDays } from "@/lib/schedule/week";
 import { shortMoney } from "@/lib/overview/text";
@@ -20,7 +20,7 @@ export async function loadRequestTodo(): Promise<Todo> {
   if (total === 0) return { count: 0, detail: "" };
   // Danh sách xếp mới nhất trước: trang cuối, mỗi trang một yêu cầu, là yêu cầu cũ nhất.
   const { data } = await api.get<{ items: RequestItem[] }>("/admin/approvals", {
-    params: { status: "pending", limit: 1, page: total },
+    params: { type: ALL_TYPES, status: "pending", limit: 1, page: total },
   });
   const oldest = data.items[0];
   return { count: total, detail: oldest ? `Cũ nhất từ ${timeText(oldest.createdAt)}` : "" };

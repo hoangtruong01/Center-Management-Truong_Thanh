@@ -5,6 +5,7 @@ const TYPE_COLOR = {
   contact: GREY,
   password_reset: "bg-amber-100 text-amber-900",
   register: "bg-green-100 text-green-800",
+  leave_request: "bg-violet-100 text-violet-800",
 };
 
 /** Trong danh sách: loại, hoặc kết quả nếu đã đóng. `full`: loại kèm chủ đề, ở phần chi tiết. */

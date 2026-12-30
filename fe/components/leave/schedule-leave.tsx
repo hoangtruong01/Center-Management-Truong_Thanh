@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { FileText } from "lucide-react";
 import LeaveDetailDialog from "@/components/leave/leave-detail";
 import LeaveFormDialog from "@/components/leave/leave-form";
@@ -8,14 +8,11 @@ import LeaveListDialog from "@/components/leave/leave-list";
 import { Tag } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
 import type { LeaveLesson } from "@/lib/leave/api";
-import { closeLeave, leaveIdIn, openLeave, useOpenedLeave } from "@/lib/leave/open-leave";
+import { closeLeave, openLeave, useOpenedLeave } from "@/lib/leave/open-leave";
 import { lessonBadge, lessonText } from "@/lib/leave/text";
+import { leaveChanged, useLeaveNotices, useLeaveVersion } from "@/lib/leave/updates";
 import { useWeekLeaves } from "@/lib/leave/use-week-leaves";
 import type { Lesson } from "@/lib/schedule/week-schedule";
-import socketService, {
-  NOTIFICATION_NEW_EVENT,
-  type NotificationRealtimePayload,
-} from "@/lib/socket";
 import type { ChildInfo } from "@/lib/stores/parent-dashboard-store";
 
 type View = { kind: "list" } | { kind: "form"; lesson?: LeaveLesson };
@@ -36,30 +33,20 @@ interface ScheduleLeaveProps {
 
 /** Bọc màn Lịch học: gắn đơn xin nghỉ vào từng buổi, mở hộp gửi đơn, danh sách và chi tiết đơn. */
 export function ScheduleLeave({ studentId, weekStart, family, children }: ScheduleLeaveProps) {
-  const [version, setVersion] = useState(0);
+  const version = useLeaveVersion();
   const [view, setView] = useState<View | null>(null);
   const openedId = useOpenedLeave();
-  const changed = useCallback(() => setVersion((n) => n + 1), []);
   const lessonAt = useWeekLeaves(studentId, weekStart, version);
   const learners = family?.filter((child) => !child.archivedAt) ?? [];
 
-  // Đơn vừa được trả lời trong lúc đang xem lịch
-  useEffect(
-    () =>
-      socketService.subscribe(NOTIFICATION_NEW_EVENT, ({ link }: NotificationRealtimePayload) => {
-        if (leaveIdIn(link)) changed();
-      }),
-    [changed],
-  );
+  useLeaveNotices();
 
   return (
     <LeaveContext.Provider value={{ lessonAt, open: setView, canSend: learners.length > 0 }}>
       {children}
       {view?.kind === "list" && (
         <LeaveListDialog
-          version={version}
           onNew={learners.length > 0 ? () => setView({ kind: "form" }) : undefined}
-          onChanged={changed}
           onClose={() => setView(null)}
         />
       )}
@@ -68,23 +55,15 @@ export function ScheduleLeave({ studentId, weekStart, family, children }: Schedu
           family={learners}
           childId={studentId}
           lesson={view.lesson}
-          onStale={changed}
+          onStale={leaveChanged}
           onSent={() => {
-            changed();
+            leaveChanged();
             setView({ kind: "list" });
           }}
           onClose={() => setView(null)}
         />
       )}
-      {openedId && (
-        <LeaveDetailDialog
-          key={openedId}
-          id={openedId}
-          version={version}
-          onChanged={changed}
-          onClose={closeLeave}
-        />
-      )}
+      {openedId && <LeaveDetailDialog key={openedId} id={openedId} onClose={closeLeave} />}
     </LeaveContext.Provider>
   );
 }
