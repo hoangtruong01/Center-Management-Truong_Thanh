@@ -64,6 +64,12 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "a5ac022b-8de3-405b-b388-28604a20c030"
+      }
+    },
+    "owner": "hoang05-12"
   }
 }
