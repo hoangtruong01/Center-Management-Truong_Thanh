@@ -19,6 +19,8 @@ interface ConfirmOptions {
   description?: string;
   /** Đúng tên hành động: "Xóa tài liệu", không phải "OK". */
   confirmLabel: string;
+  /** Mặc định "Hủy"; đổi khi việc đang hỏi cũng là hủy. */
+  cancelLabel?: string;
   /** Xóa, từ chối...: nút màu đỏ. */
   danger?: boolean;
 }
@@ -67,7 +69,7 @@ export function useConfirm() {
 export function ConfirmDialog() {
   const request = useConfirmStore((state) => state.request);
   if (!request) return null;
-  const { title, description, confirmLabel, danger } = request;
+  const { title, description, confirmLabel, cancelLabel = "Hủy", danger } = request;
 
   return (
     <Dialog open onOpenChange={() => answerRequest(request, false)}>
@@ -92,7 +94,7 @@ export function ConfirmDialog() {
             autoFocus
             onClick={() => answerRequest(request, false)}
           >
-            Hủy
+            {cancelLabel}
           </Button>
           <Button
             type="button"

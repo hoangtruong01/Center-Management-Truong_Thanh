@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { Bell, CheckCircle, AlertCircle, Info } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +11,7 @@ import socketService, {
   NOTIFICATION_NEW_EVENT,
   type NotificationRealtimePayload,
 } from "@/lib/socket";
+import { leaveHref } from "@/lib/leave/open-leave";
 import { logError } from "@/lib/log";
 import { notify } from "@/lib/notify";
 
@@ -188,7 +190,9 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                 <p className="text-sm text-gray-500 font-medium">Không có thông báo</p>
               </div>
             ) : (
-              notifications.map((n) => (
+              notifications.map((n) => {
+                const href = leaveHref(n.link, userRole);
+                return (
                 <div
                   key={n._id}
                   className={`p-4 flex gap-3 items-start transition-colors ${!n.isRead ? 'bg-blue-50/50' : 'hover:bg-gray-50'}`}
@@ -206,6 +210,18 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                     <div className="mt-2 flex items-center justify-between text-[11px] text-gray-500">
                       <span>{new Date(n.createdAt).toLocaleDateString("vi-VN", { hour: '2-digit', minute: '2-digit' })}</span>
                       <div className="flex gap-3">
+                        {href && (
+                          <Link
+                            href={href}
+                            onClick={() => {
+                              setIsOpen(false);
+                              if (!n.isRead) void markOne(n._id);
+                            }}
+                            className="font-medium text-blue-600 transition-colors hover:text-blue-800"
+                          >
+                            Xem đơn
+                          </Link>
+                        )}
                         <button
                           onClick={() => !n.isRead && markOne(n._id)}
                           className={`font-medium transition-colors ${n.isRead
@@ -229,7 +245,8 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                     </div>
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
             {hasMore && (
               <LoadMore

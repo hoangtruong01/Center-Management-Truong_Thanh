@@ -116,11 +116,20 @@ const TONE: Record<TagTone, string> = {
   amber: "bg-amber-100 text-amber-700",
   gray: "bg-gray-100 text-gray-700",
   green: "bg-green-100 text-green-600",
+  violet: "bg-[#f0e9ff] text-[#6d28d9]",
 };
 
-export function Tag({ tone, children }: { tone: TagTone; children: ReactNode }) {
+export function Tag({
+  tone,
+  className,
+  children,
+}: {
+  tone: TagTone;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <span className={cn("shrink-0 rounded-md px-2 py-0.5 text-xs font-bold", TONE[tone])}>
+    <span className={cn("shrink-0 rounded-md px-2 py-0.5 text-xs font-bold", TONE[tone], className)}>
       {children}
     </span>
   );

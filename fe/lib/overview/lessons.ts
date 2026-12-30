@@ -82,7 +82,7 @@ export function upcomingLessons(source: LessonSource, now: Date = new Date()): D
 /** "P.305"; phòng đã ghi sẵn chữ ("Phòng họp", "P.305") thì giữ nguyên. */
 export const roomText = (room: string) => (/^\d/.test(room) ? `P.${room}` : room);
 
-export type TagTone = "red" | "amber" | "gray" | "green";
+export type TagTone = "red" | "amber" | "gray" | "green" | "violet";
 
 /** Nhãn của buổi khác thường; null với buổi học bình thường. */
 export function lessonTag(lesson: Lesson): { text: string; tone: TagTone } | null {

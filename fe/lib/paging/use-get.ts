@@ -10,6 +10,8 @@ interface Answer<T> {
   key: string;
   data: T | null;
   error: string | null;
+  /** Server trả 404: thử lại cũng không có. */
+  missing?: boolean;
 }
 
 const MSG_LOAD = "Chưa tải được danh sách. Vui lòng thử lại.";
@@ -34,7 +36,8 @@ export function useGet<T>(path: string, query: Query, version = 0, accept: (data
       (error: unknown) => {
         if (request.signal.aborted) return;
         logWarn(`Không tải được ${path}:`, error);
-        setAnswer((old) => ({ key, data: old.data, error: errorText(error, MSG_LOAD) }));
+        const missing = (error as { response?: { status?: number } }).response?.status === 404;
+        setAnswer((old) => ({ key, data: old.data, error: errorText(error, MSG_LOAD), missing }));
       },
     );
     return () => request.abort();
@@ -46,5 +49,11 @@ export function useGet<T>(path: string, query: Query, version = 0, accept: (data
   }, []);
 
   const loading = answer.key !== key;
-  return { data: answer.data, error: loading ? null : answer.error, loading, retry };
+  return {
+    data: answer.data,
+    error: loading ? null : answer.error,
+    missing: !loading && !!answer.missing,
+    loading,
+    retry,
+  };
 }
