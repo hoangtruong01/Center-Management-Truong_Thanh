@@ -34,11 +34,6 @@ async function fetchSessions(start: Date, end: Date): Promise<ScheduleSession[]>
   return Array.isArray(data) ? data : [];
 }
 
-export const fetchTodaySessions = () => {
-  const today = startOfDay(new Date());
-  return fetchSessions(today, addDays(today, 1));
-};
-
 /** Tuần này và tuần sau: đủ cho hôm nay và buổi gần nhất trong 7 ngày. */
 export const fetchTwoWeekSessions = () => {
   const monday = getStartOfWeek(new Date());
@@ -59,8 +54,15 @@ export function todayLessons(source: LessonSource, now: Date = new Date()): Date
   return (today?.lessons ?? []).map((lesson) => ({ date: today!.date, lesson }));
 }
 
-export const remainingThisWeek = (source: LessonSource, now: Date = new Date()) =>
-  countRemainingLessons(weekOf(source, now, now));
+/** `isCounted`: bỏ buổi không phải của người đang xem, vd. người khác dạy thay. */
+export const remainingThisWeek = (
+  source: LessonSource,
+  now: Date = new Date(),
+  isCounted: (lesson: Lesson) => boolean = () => true,
+) =>
+  countRemainingLessons(
+    weekOf(source, now, now).map((day) => ({ ...day, lessons: day.lessons.filter(isCounted) })),
+  );
 
 /** Các buổi chưa kết thúc trong 7 ngày kể từ hôm nay, gồm cả buổi báo nghỉ. */
 export function upcomingLessons(source: LessonSource, now: Date = new Date()): DatedLesson[] {

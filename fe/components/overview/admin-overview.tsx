@@ -1,177 +1,106 @@
 "use client";
 
 import { useMemo } from "react";
-import {
-  ActionLink,
-  FooterLink,
-  LoadFailed,
-  OverviewCard,
-  OverviewColumns,
-  OverviewLoading,
-  OverviewNote,
-  OverviewRow,
-  StatStrip,
-  Tag,
-} from "@/components/overview/overview-ui";
+import { Banknote, BookOpen, UserRound, UsersRound } from "lucide-react";
+import AdminCharts from "@/components/overview/admin/charts";
+import NearlyFullCard from "@/components/overview/admin/nearly-full";
+import { TodosCard, useAdminTodos } from "@/components/overview/admin/todos";
+import { OverviewColumns } from "@/components/overview/overview-ui";
+import StatGrid from "@/components/overview/stat-grid";
+import TodayStrip from "@/components/overview/today-strip";
+import PageHeading from "@/components/shell/page-heading";
+import { logWarn } from "@/lib/log";
 import { pathOf } from "@/lib/navigation";
-import {
-  loadOverdueTodo,
-  loadPendingCashTodo,
-  loadPendingSessionTodo,
-  loadRequestTodo,
-} from "@/lib/overview/admin-todos";
-import { fetchTodaySessions, lessonTag, roomText, todayLessons } from "@/lib/overview/lessons";
-import { joinText, shortMoney } from "@/lib/overview/text";
+import { adminGreeting, branchShifts, nextShiftLine } from "@/lib/overview/admin-day";
+import { fetchTwoWeekSessions, todayLessons, upcomingLessons } from "@/lib/overview/lessons";
+import { shortMoney } from "@/lib/overview/text";
+import { minutesOf, nearestLesson, toDayLessons } from "@/lib/overview/today";
 import { useLoad } from "@/lib/overview/use-load";
-import type { OverviewStats } from "@/lib/stores/admin-stats-store";
-import type { Class } from "@/lib/stores/classes-store";
+import { useNow, useOnNewDay } from "@/lib/overview/use-now";
+import { onVnClock } from "@/lib/overview/vn-clock";
+import { scheduleDayHref } from "@/lib/schedule/day-link";
+import { useAdminStatsStore } from "@/lib/stores/admin-stats-store";
+import { useBranchesStore } from "@/lib/stores/branches-store";
+import { useClassesStore } from "@/lib/stores/classes-store";
 
-const MAX_LESSONS = 6;
+const SCHEDULE = pathOf("admin", "schedule");
+const USERS = pathOf("admin", "users");
 
-/** Phần đầu Tổng quan của quản trị: số liệu, lịch hôm nay, việc cần làm (UXW-08). */
-export default function AdminOverview({
-  stats,
-  classes,
-}: {
-  /** null khi chưa tải được số liệu. */
-  stats: OverviewStats | null;
-  classes: Class[];
-}) {
+/** Tổng quan của quản trị (UXW-10). */
+export default function AdminOverview({ name }: { name: string }) {
+  const now = useNow();
+  const minute = minutesOf(now);
+  const schedule = useLoad(fetchTwoWeekSessions);
+  useOnNewDay(now, schedule.retry);
+  const todos = useAdminTodos();
+  const { branches } = useBranchesStore();
+  const { classes, isLoaded, error: classesError, fetchClasses } = useClassesStore();
+  const { dashboardData, error: statsError, fetchDashboardOverview } = useAdminStatsStore();
+
+  const source = useMemo(
+    () => onVnClock({ classes, sessions: schedule.data ?? [] }),
+    [classes, schedule.data],
+  );
+  const isReady = isLoaded && !!schedule.data;
+  const lessons = todayLessons(source, now).flatMap(({ lesson }) =>
+    toDayLessons([lesson]).map((l) => ({ ...l, classId: lesson.classId })),
+  );
+  const nearest = nearestLesson(isReady ? upcomingLessons(source, now) : [], now);
+
+  const classesFailed = !isLoaded && !!classesError;
+  const retryClasses = () => {
+    fetchClasses().catch((err: unknown) => logWarn("Không tải được danh sách lớp:", err));
+  };
+  const retryStats = () => {
+    fetchDashboardOverview().catch((err: unknown) => logWarn("Không tải được số liệu:", err));
+  };
+  const stats = dashboardData?.overview;
+
   return (
     <div className="space-y-4">
-      <StatStrip
-        stats={[
-          { label: "Học sinh", value: stats?.students.total ?? "—" },
-          { label: "Giáo viên", value: stats?.teachers.total ?? "—" },
-          { label: "Lớp đang mở", value: stats?.classes.active ?? "—" },
-          { label: "Đã thu tháng này", value: stats ? shortMoney(stats.revenue.thisMonth) : "—" },
+      <PageHeading text={adminGreeting(name, todos.waiting)} />
+      <TodayStrip
+        title="Số lớp học theo ca"
+        groups={isReady ? branchShifts(lessons, classes, branches) : null}
+        failed={classesFailed || schedule.failed}
+        onRetry={() => {
+          if (classesFailed) retryClasses();
+          if (schedule.failed) schedule.retry();
+        }}
+        line={nextShiftLine(lessons, minute)}
+        empty={{ text: nearest.text, href: scheduleDayHref(SCHEDULE, nearest.day) }}
+        href={scheduleDayHref(SCHEDULE, now)}
+        now={minute}
+      />
+      <StatGrid
+        items={[
+          { icon: UsersRound, tone: "blue", value: stats?.students.total ?? "—", label: "Học sinh", href: USERS },
+          { icon: UserRound, tone: "teal", value: stats?.teachers.total ?? "—", label: "Giáo viên", href: `${USERS}?role=teacher` },
+          {
+            icon: BookOpen,
+            tone: "violet",
+            value: stats?.classes.active ?? "—",
+            label: "Lớp đang mở",
+            href: pathOf("admin", "classes"),
+          },
+          {
+            icon: Banknote,
+            tone: "green",
+            value: stats ? shortMoney(stats.revenue.thisMonth) : "—",
+            label: "Đã thu tháng này",
+            href: pathOf("admin", "finance"),
+          },
         ]}
       />
       <OverviewColumns>
-        <TodaySchedule classes={classes} />
-        <Todos />
+        <TodosCard items={todos.items} />
+        <NearlyFullCard
+          classes={isLoaded ? classes : null}
+          failed={classesFailed}
+          onRetry={retryClasses}
+        />
       </OverviewColumns>
+      <AdminCharts data={dashboardData} failed={!!statsError} onRetry={retryStats} />
     </div>
-  );
-}
-
-function TodaySchedule({ classes }: { classes: Class[] }) {
-  const { data: sessions, failed, retry } = useLoad(fetchTodaySessions);
-  const lessons = useMemo(
-    () =>
-      todayLessons({
-        classes: classes.map((c) => ({ ...c, teacherName: c.teacher?.name })),
-        sessions: sessions ?? [],
-      }).map(({ lesson }) => lesson),
-    [classes, sessions],
-  );
-  // Trung tâm nhiều lớp: bắt đầu từ buổi chưa kết thúc, vẫn hiện đủ số dòng.
-  const next = lessons.findIndex((l) => l.phase !== "past");
-  const from = Math.min(next < 0 ? lessons.length : next, Math.max(0, lessons.length - MAX_LESSONS));
-  const shown = lessons.slice(from, from + MAX_LESSONS);
-  const students = (classId: string) =>
-    classes.find((c) => c._id === classId)?.studentIds?.length;
-
-  return (
-    <OverviewCard
-      title="Lịch hôm nay"
-      footer={
-        <FooterLink href={pathOf("admin", "schedule")}>
-          {lessons.length > shown.length ? `Xem cả ${lessons.length} buổi hôm nay` : "Xem lịch cả tuần"}
-        </FooterLink>
-      }
-    >
-      {failed && (
-        <LoadFailed onRetry={retry}>
-          Chưa tải được buổi học bù, kiểm tra và buổi nghỉ của hôm nay.
-        </LoadFailed>
-      )}
-      {!sessions && !failed ? (
-        <OverviewLoading>Đang tải lịch...</OverviewLoading>
-      ) : shown.length === 0 ? (
-        <OverviewNote>Hôm nay không có buổi học nào.</OverviewNote>
-      ) : (
-        <ul>
-          {shown.map((lesson) => {
-            const tag = lessonTag(lesson);
-            const count = students(lesson.classId);
-            return (
-              <OverviewRow
-                key={lesson.key}
-                time={lesson.startTime}
-                title={lesson.className}
-                detail={joinText(lesson.teacherName, lesson.room && roomText(lesson.room))}
-              >
-                {tag ? (
-                  <Tag tone={tag.tone}>{tag.text}</Tag>
-                ) : (
-                  count !== undefined && <Tag tone="gray">{count} học sinh</Tag>
-                )}
-              </OverviewRow>
-            );
-          })}
-        </ul>
-      )}
-    </OverviewCard>
-  );
-}
-
-function Todos() {
-  const items = [
-    {
-      what: "yêu cầu chờ xử lý",
-      button: "Mở",
-      href: pathOf("admin", "requests"),
-      todo: useLoad(loadRequestTodo),
-    },
-    {
-      what: "buổi học chờ duyệt",
-      button: "Duyệt",
-      href: pathOf("admin", "schedule"),
-      todo: useLoad(loadPendingSessionTodo),
-    },
-    {
-      what: "giao dịch tiền mặt chờ xác nhận",
-      button: "Xác nhận",
-      href: `${pathOf("admin", "payments")}?tab=cash`,
-      todo: useLoad(loadPendingCashTodo),
-    },
-    {
-      what: "khoản thu quá hạn",
-      button: "Xem",
-      href: pathOf("admin", "payments"),
-      todo: useLoad(loadOverdueTodo),
-    },
-  ];
-  const failed = items.filter(({ todo }) => todo.failed);
-  const loading = items.some(({ todo }) => !todo.data && !todo.failed);
-  const waiting = items.filter(({ todo }) => (todo.data?.count ?? 0) > 0);
-
-  return (
-    <OverviewCard title="Việc cần làm">
-      {failed.length > 0 && (
-        <LoadFailed onRetry={() => failed.forEach(({ todo }) => todo.retry())}>
-          Chưa tải được số {failed.map(({ what }) => what).join(", ")}.
-        </LoadFailed>
-      )}
-      {waiting.length > 0 && (
-        <ul>
-          {waiting.map(({ what, button, href, todo }) => {
-            const title = `${todo.data!.count} ${what}`;
-            return (
-              <OverviewRow key={what} title={title} detail={todo.data!.detail}>
-                <ActionLink label={button} target={title} href={href} />
-              </OverviewRow>
-            );
-          })}
-        </ul>
-      )}
-      {loading ? (
-        <OverviewLoading>Đang tải...</OverviewLoading>
-      ) : (
-        waiting.length === 0 &&
-        failed.length === 0 && <OverviewNote>Không có việc nào đang chờ.</OverviewNote>
-      )}
-    </OverviewCard>
   );
 }

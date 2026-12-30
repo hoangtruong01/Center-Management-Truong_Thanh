@@ -140,14 +140,22 @@ export function Tag({
 }
 
 const ACTION =
-  "inline-flex min-h-10 shrink-0 items-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-900 transition hover:bg-gray-50 active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 lg:min-h-9";
+  "inline-flex min-h-10 shrink-0 items-center rounded-lg border px-3 text-sm font-semibold transition active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 lg:min-h-9";
+const ACTION_SOFT = "border-gray-300 bg-white text-gray-900 hover:bg-gray-50";
+const ACTION_MAIN =
+  "border-blue-600 bg-blue-600 text-white hover:bg-blue-700 focus-visible:ring-offset-2";
 
 /** `target` nói rõ nút này cho dòng nào, để người dùng trình đọc màn hình phân biệt. */
 type ActionProps = { label: string; target: string };
 
-export function ActionLink({ label, target, href }: ActionProps & { href: string }) {
+/** `main`: nút chính của thẻ. */
+export function ActionLink({ label, target, href, main }: ActionProps & { href: string; main?: boolean }) {
   return (
-    <Link href={href} aria-label={`${label}: ${target}`} className={ACTION}>
+    <Link
+      href={href}
+      aria-label={`${label}: ${target}`}
+      className={cn(ACTION, main ? ACTION_MAIN : ACTION_SOFT)}
+    >
       {label}
     </Link>
   );
@@ -155,7 +163,7 @@ export function ActionLink({ label, target, href }: ActionProps & { href: string
 
 export function ActionButton({ label, target, onClick }: ActionProps & { onClick: () => void }) {
   return (
-    <button type="button" aria-label={`${label}: ${target}`} onClick={onClick} className={ACTION}>
+    <button type="button" aria-label={`${label}: ${target}`} onClick={onClick} className={cn(ACTION, ACTION_SOFT)}>
       {label}
     </button>
   );
@@ -231,10 +239,10 @@ export function LoadFailed({ children, onRetry }: { children: ReactNode; onRetry
 }
 
 /** Chỉ để nhìn: con số đã ghi bằng chữ ở bên cạnh. */
-export function ProgressBar({ percent }: { percent: number }) {
+export function ProgressBar({ percent, color }: { percent: number; color?: string }) {
   return (
     <div aria-hidden className="mt-3 h-2 overflow-hidden rounded-full bg-gray-200">
-      <div className="h-full rounded-full bg-green-600" style={{ width: `${percent}%` }} />
+      <div className="h-full rounded-full bg-green-600" style={{ width: `${percent}%`, backgroundColor: color }} />
     </div>
   );
 }

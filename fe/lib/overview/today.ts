@@ -3,6 +3,7 @@
  * Hàm thuần: giờ hiện tại đưa từ ngoài vào, tính bằng số phút từ 0 giờ theo giờ Việt Nam.
  * Cùng quy tắc và câu chữ với mobile/lib/home/today.ts.
  */
+import type { SubjectLook } from "@/lib/constants/subjects";
 import { lessonTag, type DatedLesson } from "@/lib/overview/lessons";
 import { localDateKey } from "@/lib/schedule/cancelled-slots";
 import { addDays, formatDayMonth } from "@/lib/schedule/week";
@@ -28,6 +29,8 @@ export interface DayLesson {
   name: string;
   /** Để chọn màu và icon. */
   subject: string;
+  /** Có khi khối không phải một môn, vd. một ca của cơ sở. */
+  look?: Pick<SubjectLook, "icon" | "flat" | "color">;
   from: number;
   to: number;
   room: string;
@@ -193,7 +196,7 @@ export function stripRows(groups: readonly StripGroup[], max = MAX_ROWS): { rows
 
 type Verb = "học" | "dạy";
 
-const startText = (from: number, now: number) =>
+export const startText = (from: number, now: number) =>
   from - now < 60 ? `bắt đầu sau ${from - now} phút` : `lúc ${hhmm(from)}`;
 
 /** Dòng dưới tiêu đề dải: buổi kế tiếp. */

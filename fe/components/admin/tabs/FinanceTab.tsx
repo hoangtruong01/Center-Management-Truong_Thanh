@@ -9,14 +9,11 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
 } from "recharts";
 import ExpenseModal from "@/components/modals/expense-modal";
 import RevenueByMethod, { vnYearRange } from "@/components/admin/finance/revenue-by-method";
 import { decimal } from "@/lib/decimal";
-import { subjectChartColor } from "@/lib/constants/subjects";
+import SubjectDonut from "@/components/ui/subject-donut";
 import { useReducedMotion } from "@/lib/motion";
 
 interface FinanceTabProps {
@@ -375,45 +372,13 @@ export default function FinanceTab({
                   <p className="font-bold text-gray-900">Thu theo môn học</p>
                 </div>
               </div>
-              <div className="h-72">
-                {financeDashboard.revenueBySubject.length > 0 ? (
-                  <div
-                    className="h-full"
-                    role="img"
-                    aria-label={financeDashboard.revenueBySubject
-                      .map((item: any) => `${item.subject}: ${formatCurrency(item.amount)}`)
-                      .join(", ")}
-                  >
-                    <div className="h-full" aria-hidden="true">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart accessibilityLayer={false}>
-                          <Pie
-                            isAnimationActive={animated}
-                            rootTabIndex={-1}
-                            data={financeDashboard.revenueBySubject.map((item: any) => ({
-                              name: item.subject,
-                              value: item.amount,
-                            }))}
-                            dataKey="value"
-                            nameKey="name"
-                            cx="50%"
-                            cy="50%"
-                            outerRadius={80}
-                            label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                          >
-                            {financeDashboard.revenueBySubject.map((item: { subject: string }, index: number) => (
-                              <Cell key={`cell-${index}`} fill={subjectChartColor(item.subject, index)} />
-                            ))}
-                          </Pie>
-                          <Tooltip formatter={(value: number) => `${formatCurrency(value)}`} />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="h-full flex items-center justify-center text-gray-500">🎯 Chưa có dữ liệu</div>
-                )}
-              </div>
+              <SubjectDonut
+                items={financeDashboard.revenueBySubject.map((item: { subject: string; amount: number }) => ({
+                  name: item.subject,
+                  value: item.amount,
+                }))}
+                format={formatCurrency}
+              />
             </Card>
           </div>
 

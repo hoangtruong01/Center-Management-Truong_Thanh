@@ -25,6 +25,7 @@ import { useClassesStore, Class } from "@/lib/stores/classes-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { useUsersStore } from "@/lib/stores/users-store";
 import { notify } from "@/lib/notify";
+import { useScheduleDayLink } from "@/lib/schedule/day-link";
 import api from "@/lib/api";
 import ArchiveDialog from "@/components/admin/archive-dialog";
 import SessionFormModal from "./session-form-modal";
@@ -144,6 +145,10 @@ export default function ScheduleManager({
 }: ScheduleManagerProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<"week" | "month" | "list">("week");
+  useScheduleDayLink((day) => {
+    setViewMode("week");
+    setCurrentDate(day);
+  });
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingSession, setEditingSession] = useState<Session | null>(null);
   const [removingSession, setRemovingSession] = useState<Session | null>(null);

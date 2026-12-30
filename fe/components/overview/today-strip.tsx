@@ -242,7 +242,7 @@ function LessonBlock({
   onOpen?: () => void;
 }) {
   const phase = phaseOf(lesson, now);
-  const { icon, flat, color } = subjectLook(lesson.subject);
+  const { icon, flat, color } = lesson.look ?? subjectLook(lesson.subject);
   const isPast = phase === "past";
 
   return (

@@ -65,7 +65,7 @@ export const SUBJECT_GROUPS = {
   Khác: [SUBJECTS.Science, SUBJECTS.SocialScience, SUBJECTS.Other],
 };
 
-interface SubjectLook {
+export interface SubjectLook {
   icon: LucideIcon;
   /** Icon chỉ có nét thì không tô mảng nhạt. */
   flat?: boolean;
@@ -99,8 +99,35 @@ export const findSubjectLook = (name: string): SubjectLook | undefined => {
 
 export const subjectLook = (name: string): SubjectLook => findSubjectLook(name) ?? OTHER_SUBJECT;
 
-const CHART_COLORS = ["#ff9000", "#0090e4", "#64748b", "#a16207", "#9d174d", "#4d7c0f"];
+/**
+ * Màu trong biểu đồ, tách riêng với màu icon ở trên vì ở đó Toán, Ngữ văn và Vật lý quá gần nhau.
+ * Đã đo từng cặp: vẫn phân biệt được khi đứng cạnh nhau, kể cả với người mù màu đỏ, lục.
+ */
+const CHART_COLORS: Record<string, string> = {
+  "Toán": "#1444b0",
+  "Tiếng Anh": "#43b821",
+  "Địa lý": "#0a8f80",
+  "Vật lý": "#b745fc",
+  "Hóa học": "#7d4600",
+  "Sinh học": "#930b75",
+  "Ngữ văn": "#22a3e8",
+  "Lịch sử": "#d64545",
+};
+/** Môn ngoài tám môn trên. */
+const OTHER_CHART_COLORS = ["#475569", "#94a3b8", "#cbd5e1"];
 
-/** Màu phần của môn trong biểu đồ; môn không có màu riêng thì lấy lần lượt theo thứ tự. */
-export const subjectChartColor = (name: string, index: number): string =>
-  findSubjectLook(name)?.color ?? CHART_COLORS[index % CHART_COLORS.length];
+/** Màu của từng phần trong biểu đồ chia theo môn; môn luôn giữ màu của mình dù thứ tự đổi. */
+export function subjectChartColors(names: readonly string[]): string[] {
+  const used = new Set<string>();
+  let others = 0;
+  return names.map((name) => {
+    const look = findSubjectLook(name);
+    const own = Object.entries(CHART_COLORS).find(([subject]) => look && findSubjectLook(subject) === look)?.[1];
+    // Hai tên cùng một môn ("Toán", "Toán nâng cao"): phần sau không dùng lại màu
+    if (own && !used.has(own)) {
+      used.add(own);
+      return own;
+    }
+    return OTHER_CHART_COLORS[others++ % OTHER_CHART_COLORS.length];
+  });
+}
