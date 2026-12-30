@@ -1,5 +1,5 @@
 import { Flame } from "lucide-react";
-import { LoadFailed, OverviewCard, OverviewLoading } from "@/components/overview/overview-ui";
+import { LoadFailed, OverviewCard, OverviewLoading, ProgressBar } from "@/components/overview/overview-ui";
 import { IconTile } from "@/components/ui/icon";
 import { streakAdvice, type AttendanceStreak } from "@/lib/overview/badges";
 import type { Loaded } from "@/lib/overview/use-load";
@@ -35,15 +35,6 @@ function Streak({ streak }: { streak: AttendanceStreak }) {
       </div>
       <ProgressBar percent={bestStreak > 0 ? Math.min((currentStreak / bestStreak) * 100, 100) : 0} />
       <p className="mt-2.5 text-[13px] text-gray-700">{streakAdvice(streak)}</p>
-    </div>
-  );
-}
-
-/** Chỉ để nhìn: con số đã ghi bằng chữ ở bên cạnh. */
-export function ProgressBar({ percent }: { percent: number }) {
-  return (
-    <div aria-hidden className="mt-3 h-2 overflow-hidden rounded-full bg-gray-200">
-      <div className="h-full rounded-full bg-green-600" style={{ width: `${percent}%` }} />
     </div>
   );
 }

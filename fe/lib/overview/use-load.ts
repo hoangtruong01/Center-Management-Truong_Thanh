@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { logWarn } from "@/lib/log";
 
 export interface Loaded<T> {
@@ -40,4 +40,14 @@ export function useLoad<T>(load: (() => Promise<T>) | null): Loaded<T> {
   }, []);
 
   return { data, failed, retry };
+}
+
+/** Gọi `run` khi `value` đổi, không gọi lúc mới mở. */
+export function useOnChange(value: string | number, run: () => void) {
+  const known = useRef(value);
+  useEffect(() => {
+    if (known.current === value) return;
+    known.current = value;
+    run();
+  }, [value, run]);
 }

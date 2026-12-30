@@ -33,11 +33,15 @@ export interface DayLesson {
   room: string;
   /** "Nghỉ", "Học bù", "Kiểm tra"; không có với buổi bình thường. */
   tag?: string;
+  /** Người khác dạy thay: hiện trên dải nhưng không phải buổi của người đang xem. */
+  isOthers?: boolean;
   /** Buổi nghỉ: hiện trên dải nhưng không tính vào số buổi. */
   off: boolean;
 }
 
 export type Phase = "off" | "past" | "now" | "next";
+
+const SUBSTITUTE_TAG = { me: "Dạy thay", other: "Người khác dạy" };
 
 const parseHHMM = (text: string) => {
   const [hour, minute] = text.split(":").map(Number);
@@ -47,11 +51,16 @@ const parseHHMM = (text: string) => {
 export function toDayLessons(
   lessons: readonly Lesson[],
   subjectOf: (classId: string) => string | undefined = () => undefined,
+  /** Chỉ giáo viên cần: ai dạy thay buổi này. */
+  substituteOf: (lesson: Lesson) => "me" | "other" | null = () => null,
 ): DayLesson[] {
   return lessons.flatMap((lesson) => {
     const from = parseHHMM(lesson.startTime);
     const to = parseHHMM(lesson.endTime);
     if (!Number.isFinite(from) || !Number.isFinite(to)) return [];
+    const substitute = substituteOf(lesson);
+    const off = lesson.attendance === "cancelled";
+    const own = lessonTag(lesson)?.text;
     return {
       key: lesson.key,
       name: lesson.className,
@@ -60,8 +69,10 @@ export function toDayLessons(
       // Kết thúc sau nửa đêm
       to: to > from ? to : 24 * 60,
       room: lesson.room,
-      tag: lessonTag(lesson)?.text,
-      off: lesson.attendance === "cancelled",
+      // Người khác dạy thì nói trước, dù là buổi bù hay kiểm tra
+      tag: substitute && !off && (substitute === "other" || !own) ? SUBSTITUTE_TAG[substitute] : own,
+      isOthers: substitute === "other",
+      off,
     };
   });
 }
@@ -72,7 +83,7 @@ export function phaseOf({ from, to, off }: Pick<DayLesson, "from" | "to" | "off"
   return now >= from ? "now" : "next";
 }
 
-const takesPlace = (lesson: DayLesson) => !lesson.off;
+const takesPlace = (lesson: DayLesson) => !lesson.off && !lesson.isOthers;
 
 /** Các buổi chưa kết thúc, không tính buổi nghỉ. */
 export const remaining = <L extends DayLesson>(lessons: readonly L[], now: number): L[] =>
@@ -193,7 +204,10 @@ export function nextLine(lessons: readonly DayLesson[], now: number, verb: Verb 
     return [`${next.name} ${startText(next.from, now)}`, roomName(next.room)].filter(Boolean).join(", ");
   }
   if (left.length) return `${left[0].name} ${verb} đến ${hhmm(left[0].to)}`;
-  return lessons.some(takesPlace) ? "Đã hết buổi hôm nay" : "Các buổi hôm nay đều nghỉ";
+  if (lessons.some(takesPlace)) return "Đã hết buổi hôm nay";
+  return lessons.some((lesson) => lesson.isOthers)
+    ? "Bạn không dạy buổi nào hôm nay"
+    : "Các buổi hôm nay đều nghỉ";
 }
 
 /** "Nguyễn Gia Bảo" → "Bảo" */
@@ -259,13 +273,18 @@ export function dayName(day: Date, now: Date): string {
   return `${WEEKDAYS[day.getDay()]} ${formatDayMonth(day)}`;
 }
 
-/** Hôm nay không có buổi: câu về buổi gần nhất trong 7 ngày và ngày để mở lịch. */
-export function nearestLesson(upcoming: readonly DatedLesson[], now: Date): { day: Date; text: string } {
+/** Hôm nay không có buổi: câu báo kèm buổi gần nhất trong 7 ngày, và ngày để mở lịch. */
+export function nearestLesson(
+  upcoming: readonly DatedLesson[],
+  now: Date,
+  verb: Verb = "học",
+): { day: Date; text: string } {
+  const none = `Hôm nay không có buổi ${verb}.`;
   const first = upcoming.find(({ lesson }) => lesson.attendance !== "cancelled");
-  if (!first) return { day: now, text: "7 ngày tới chưa có buổi học." };
+  if (!first) return { day: now, text: `${none} 7 ngày tới chưa có buổi ${verb}.` };
   const { date, lesson } = first;
   return {
     day: date,
-    text: `Buổi gần nhất: ${lesson.className}, ${dayName(date, now)} lúc ${hhmm(parseHHMM(lesson.startTime))}.`,
+    text: `${none} Buổi gần nhất: ${lesson.className}, ${dayName(date, now)} lúc ${hhmm(parseHHMM(lesson.startTime))}.`,
   };
 }

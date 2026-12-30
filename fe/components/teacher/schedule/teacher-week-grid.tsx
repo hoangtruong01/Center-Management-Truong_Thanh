@@ -4,6 +4,7 @@
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { cancelledSlotLabel, localDateKey } from "@/lib/schedule/cancelled-slots";
+import { dayAnchor } from "@/lib/schedule/day-link";
 import { isWithinClassTime } from "@/lib/schedule/class-time";
 import { formatDayMonth } from "@/lib/schedule/week";
 import { canOpenAttendance, substituteOf } from "@/lib/schedule/substitute";
@@ -52,7 +53,8 @@ export default function TeacherWeekGrid({
         {days.map((day) => (
           <div
             key={localDateKey(day.date)}
-            className="rounded-[20px] bg-white overflow-hidden flex flex-col"
+            {...dayAnchor(day.date)}
+            className="outline-none focus:ring-2 focus:ring-blue-500 rounded-[20px] bg-white overflow-hidden flex flex-col"
           >
             <div className="bg-blue-600 text-white px-3 py-2 text-center">
               <p className="text-xs font-semibold leading-tight uppercase">

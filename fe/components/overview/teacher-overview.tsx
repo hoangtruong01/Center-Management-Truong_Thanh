@@ -1,187 +1,155 @@
 "use client";
 
 import { useMemo } from "react";
-import {
-  ActionButton,
-  ActionLink,
-  FooterLink,
-  LoadFailed,
-  OverviewCard,
-  OverviewColumns,
-  OverviewLoading,
-  OverviewNote,
-  OverviewRow,
-  StatStrip,
-  Tag,
-} from "@/components/overview/overview-ui";
+import { BookOpen, CalendarDays, NotebookPen, Star } from "lucide-react";
+import { OverviewColumns } from "@/components/overview/overview-ui";
+import StatGrid, { type StatItem } from "@/components/overview/stat-grid";
+import TeacherLessonsCard from "@/components/overview/teacher/today-lessons";
+import WaitingPapersCard, { waitingOf } from "@/components/overview/teacher/waiting-papers";
+import TodayStrip from "@/components/overview/today-strip";
+import PageHeading from "@/components/shell/page-heading";
 import type { OpenLesson } from "@/components/teacher/schedule/teacher-week-grid";
+import { decimalFixed } from "@/lib/decimal";
 import { pathOf } from "@/lib/navigation";
 import {
-  fetchThisWeekSessions,
-  lessonTag,
+  fetchTwoWeekSessions,
   remainingThisWeek,
-  roomText,
   todayLessons,
-  type DatedLesson,
+  upcomingLessons,
 } from "@/lib/overview/lessons";
-import { joinText } from "@/lib/overview/text";
-import { useLoad, type Loaded } from "@/lib/overview/use-load";
-import { canOpenAttendance, substituteOf } from "@/lib/schedule/substitute";
-import {
-  teacherAssignmentService,
-  type Assignment,
-} from "@/lib/services/teacher-assignment.service";
+import { lessonGreeting, minutesOf, nearestLesson, nextLine, toDayLessons } from "@/lib/overview/today";
+import { useLoad, useOnChange } from "@/lib/overview/use-load";
+import { useNow, useOnNewDay } from "@/lib/overview/use-now";
+import { onVnClock } from "@/lib/overview/vn-clock";
+import { scheduleDayHref } from "@/lib/schedule/day-link";
+import { substituteOf } from "@/lib/schedule/substitute";
+import type { Lesson } from "@/lib/schedule/week-schedule";
+import { feedbackService } from "@/lib/services/feedback.service";
+import { teacherAssignmentService } from "@/lib/services/teacher-assignment.service";
 import type { Class } from "@/lib/stores/classes-store";
 
-const MAX_ASSIGNMENTS = 5;
 const loadAssignments = () => teacherAssignmentService.getMyAssignments();
+const loadRatings = () => feedbackService.getMyRatings();
+const SCHEDULE = pathOf("teacher", "schedule");
 
-interface TeacherOverviewProps {
+/** Tổng quan của giáo viên (UXW-10). */
+export default function TeacherOverview({
+  name,
+  classes,
+  teacherId,
+  version,
+  onAttend,
+}: {
+  name: string;
   classes: Class[];
   teacherId: string;
+  /** Đổi khi vừa lưu điểm danh hoặc lịch đã cũ: tải lại lịch, giữ các thẻ khác. */
+  version: number;
   onAttend: (open: OpenLesson) => void;
-}
-
-/** Phần đầu Tổng quan của giáo viên: số liệu, buổi dạy hôm nay, bài chờ chấm (UXW-08). */
-export default function TeacherOverview({ classes, teacherId, onAttend }: TeacherOverviewProps) {
-  const week = useLoad(fetchThisWeekSessions);
+}) {
+  const now = useNow();
+  const minute = minutesOf(now);
+  const schedule = useLoad(fetchTwoWeekSessions);
+  useOnNewDay(now, schedule.retry);
+  useOnChange(version, schedule.retry);
   const assignments = useLoad(loadAssignments);
+  const ratings = useLoad(loadRatings);
+
   const source = useMemo(
-    () => ({
-      classes: classes.map((c) => ({ ...c, teacherName: c.teacher?.name })),
-      sessions: week.data ?? [],
-    }),
-    [classes, week.data],
+    () =>
+      onVnClock({
+        classes: classes.map((c) => ({ ...c, teacherName: c.teacher?.name })),
+        sessions: schedule.data ?? [],
+      }),
+    [classes, schedule.data],
   );
-  const waiting = (assignments.data ?? []).filter((a) => (a.ungradedCount ?? 0) > 0);
-  // API cũ chưa trả số bài chờ chấm: ẩn hẳn, không hiện nhầm số 0.
+  const subjectOf = (classId: string | undefined) => classes.find((c) => c._id === classId)?.subject;
+  const isMine = (lesson: Lesson) => substituteOf(lesson, teacherId) !== "other";
+  const lessons = todayLessons(source, now);
+  const today = schedule.data
+    ? toDayLessons(
+        lessons.map(({ lesson }) => lesson),
+        subjectOf,
+        (lesson) => substituteOf(lesson, teacherId),
+      )
+    : null;
+  const nearest = nearestLesson(
+    schedule.data ? upcomingLessons(source, now).filter(({ lesson }) => isMine(lesson)) : [],
+    now,
+    "dạy",
+  );
+
+  const waiting = (assignments.data ?? [])
+    .filter((assignment) => waitingOf(assignment) > 0)
+    .sort((a, b) => waitingOf(b) - waitingOf(a));
+  // API cũ chưa trả số bài chờ chấm: ẩn hẳn, không hiện nhầm số 0
   const hasCounts = (assignments.data ?? []).every((a) => a.ungradedCount !== undefined);
-  const papers = waiting.reduce((sum, a) => sum + (a.ungradedCount ?? 0), 0);
+  // Dưới 3 lượt thì server trả null để giữ kín người đánh giá
+  const rating = ratings.data?.stats.averageRating;
+  const stats: StatItem[] = [
+    {
+      icon: BookOpen,
+      tone: "blue",
+      value: classes.filter((c) => c.status === "active").length,
+      label: "Lớp đang dạy",
+      href: pathOf("teacher", "classes"),
+    },
+    {
+      icon: CalendarDays,
+      tone: "green",
+      value: schedule.data ? remainingThisWeek(source, now) : "—",
+      label: "Buổi còn lại tuần này",
+      href: SCHEDULE,
+    },
+  ];
+  if (hasCounts) {
+    stats.push({
+      icon: NotebookPen,
+      tone: "amber",
+      value: assignments.data ? waiting.reduce((sum, a) => sum + waitingOf(a), 0) : "—",
+      label: "Bài chờ chấm",
+      href: pathOf("teacher", "grading"),
+    });
+  }
+  if (rating) {
+    stats.push({
+      icon: Star,
+      tone: "violet",
+      value: decimalFixed(rating),
+      label: "Điểm đánh giá",
+      href: pathOf("teacher", "ratings"),
+    });
+  }
 
   return (
     <div className="space-y-4">
-      <StatStrip
-        stats={[
-          {
-            label: "Lớp đang dạy",
-            value: classes.filter((c) => c.status === "active").length,
-          },
-          { label: "Buổi còn lại tuần này", value: week.data ? remainingThisWeek(source) : "—" },
-          ...(hasCounts
-            ? [{ label: "Bài chờ chấm", value: assignments.data ? papers : "—" }]
-            : []),
-        ]}
+      <PageHeading text={lessonGreeting("dạy", name, today, minute)} />
+      <TodayStrip
+        title="Hôm nay"
+        groups={today && [{ lessons: today }]}
+        failed={schedule.failed}
+        onRetry={schedule.retry}
+        line={nextLine(today ?? [], minute, "dạy")}
+        empty={{ text: nearest.text, href: scheduleDayHref(SCHEDULE, nearest.day) }}
+        href={scheduleDayHref(SCHEDULE, now)}
+        now={minute}
       />
+      <StatGrid items={stats} />
       <OverviewColumns>
-        <TodayLessons
-          week={week}
-          lessons={todayLessons(source)}
+        <TeacherLessonsCard
+          lessons={lessons}
+          isReady={!!schedule.data}
+          failed={schedule.failed}
+          onRetry={schedule.retry}
           classes={classes}
           teacherId={teacherId}
+          version={version}
           onAttend={onAttend}
         />
-        {hasCounts && <WaitingPapers assignments={assignments} waiting={waiting} />}
+        {hasCounts && (
+          <WaitingPapersCard assignments={assignments} waiting={waiting} subjectOf={subjectOf} />
+        )}
       </OverviewColumns>
     </div>
-  );
-}
-
-function TodayLessons({
-  week,
-  lessons,
-  classes,
-  teacherId,
-  onAttend,
-}: TeacherOverviewProps & { week: Loaded<unknown>; lessons: DatedLesson[] }) {
-  return (
-    <OverviewCard
-      title="Buổi dạy hôm nay"
-      footer={<FooterLink href={pathOf("teacher", "schedule")}>Xem lịch cả tuần</FooterLink>}
-    >
-      {week.failed && (
-        <LoadFailed onRetry={week.retry}>
-          Chưa tải được buổi học bù, kiểm tra và buổi nghỉ của hôm nay.
-        </LoadFailed>
-      )}
-      {!week.data && !week.failed ? (
-        <OverviewLoading>Đang tải lịch dạy...</OverviewLoading>
-      ) : lessons.length === 0 ? (
-        <OverviewNote>Hôm nay không có buổi dạy nào.</OverviewNote>
-      ) : (
-        <ul>
-          {lessons.map(({ date, lesson }) => {
-            const classData = classes.find((c) => c._id === lesson.classId);
-            const tag = lessonTag(lesson);
-            const substitute = substituteOf(lesson, teacherId);
-            return (
-              <OverviewRow
-                key={lesson.key}
-                time={lesson.startTime}
-                title={lesson.className}
-                detail={joinText(
-                  lesson.room && roomText(lesson.room),
-                  classData && `${classData.studentIds?.length ?? 0} học sinh`,
-                  substitute === "me" && "Dạy thay",
-                  substitute === "other" && `${lesson.teacherName} dạy thay`,
-                )}
-              >
-                {tag && <Tag tone={tag.tone}>{tag.text}</Tag>}
-                {canOpenAttendance(lesson) && (
-                  <ActionButton
-                    label="Điểm danh"
-                    target={`${lesson.className} ${lesson.startTime}`}
-                    onClick={() => onAttend({ lesson, classData, date })}
-                  />
-                )}
-              </OverviewRow>
-            );
-          })}
-        </ul>
-      )}
-    </OverviewCard>
-  );
-}
-
-function WaitingPapers({
-  assignments,
-  waiting,
-}: {
-  assignments: Loaded<unknown>;
-  waiting: Assignment[];
-}) {
-  const grading = pathOf("teacher", "grading");
-  return (
-    <OverviewCard
-      title="Bài chờ chấm"
-      footer={
-        <FooterLink href={grading}>
-          {waiting.length > MAX_ASSIGNMENTS ? `Xem cả ${waiting.length} bài tập` : "Xem mọi bài tập"}
-        </FooterLink>
-      }
-    >
-      {assignments.failed ? (
-        <LoadFailed onRetry={assignments.retry}>Chưa tải được bài chờ chấm.</LoadFailed>
-      ) : !assignments.data ? (
-        <OverviewLoading>Đang tải bài tập...</OverviewLoading>
-      ) : waiting.length === 0 ? (
-        <OverviewNote>Không có bài nào chờ chấm.</OverviewNote>
-      ) : (
-        <ul>
-          {waiting.slice(0, MAX_ASSIGNMENTS).map((assignment) => (
-            <OverviewRow
-              key={assignment._id}
-              title={assignment.title}
-              detail={joinText(assignment.classId?.name, `${assignment.ungradedCount} bài`)}
-            >
-              <ActionLink
-                label="Chấm"
-                target={assignment.title}
-                href={`${grading}?bai=${assignment._id}`}
-              />
-            </OverviewRow>
-          ))}
-        </ul>
-      )}
-    </OverviewCard>
   );
 }

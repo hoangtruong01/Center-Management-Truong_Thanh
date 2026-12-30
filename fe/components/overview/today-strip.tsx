@@ -97,7 +97,7 @@ export default function TodayStrip({
         )
       ) : isEmpty ? (
         <p className="px-4 pb-4 text-sm text-gray-600 sm:px-5">
-          Hôm nay không có buổi học. {empty.text}
+          {empty.text}
         </p>
       ) : (
         <Lanes title={title} groups={groups} href={href} now={now} />

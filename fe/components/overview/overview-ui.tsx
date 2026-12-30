@@ -62,6 +62,7 @@ export function OverviewRow({
   title,
   detail,
   tag,
+  below,
   href,
   children,
 }: {
@@ -72,6 +73,8 @@ export function OverviewRow({
   detail?: ReactNode;
   /** Nhãn dưới dòng phụ, khi cuối dòng đã có nút. */
   tag?: ReactNode;
+  /** Phần dưới cùng, vd. thanh tiến độ. */
+  below?: ReactNode;
   /** Có thì cả dòng là liên kết. */
   href?: string;
   /** Nhãn hoặc nút ở cuối dòng. */
@@ -85,6 +88,7 @@ export function OverviewRow({
         <p className="wrap-break-word font-bold text-gray-900">{title}</p>
         {detail && <p className="wrap-break-word text-[13px] text-gray-600">{detail}</p>}
         {tag && <p className="mt-1 flex">{tag}</p>}
+        {below}
       </div>
       {children}
     </>
@@ -222,6 +226,15 @@ export function LoadFailed({ children, onRetry }: { children: ReactNode; onRetry
       <Button variant="outline" size="sm" onClick={onRetry}>
         Thử lại
       </Button>
+    </div>
+  );
+}
+
+/** Chỉ để nhìn: con số đã ghi bằng chữ ở bên cạnh. */
+export function ProgressBar({ percent }: { percent: number }) {
+  return (
+    <div aria-hidden className="mt-3 h-2 overflow-hidden rounded-full bg-gray-200">
+      <div className="h-full rounded-full bg-green-600" style={{ width: `${percent}%` }} />
     </div>
   );
 }

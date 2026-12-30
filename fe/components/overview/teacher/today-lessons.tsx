@@ -1,0 +1,115 @@
+"use client";
+
+import { useCallback } from "react";
+import {
+  ActionButton,
+  FooterLink,
+  LoadFailed,
+  OverviewCard,
+  OverviewLoading,
+  OverviewNote,
+  OverviewRow,
+  Tag,
+} from "@/components/overview/overview-ui";
+import type { OpenLesson } from "@/components/teacher/schedule/teacher-week-grid";
+import { SubjectTile } from "@/components/ui/icon";
+import { pathOf } from "@/lib/navigation";
+import { lessonTag, type DatedLesson } from "@/lib/overview/lessons";
+import { fetchMarkedSessions } from "@/lib/overview/marked-lessons";
+import { roomName } from "@/lib/overview/today";
+import { useLoad, useOnChange } from "@/lib/overview/use-load";
+import { localDateKey } from "@/lib/schedule/cancelled-slots";
+import { canOpenAttendance, substituteOf } from "@/lib/schedule/substitute";
+import type { Lesson } from "@/lib/schedule/week-schedule";
+import type { Class } from "@/lib/stores/classes-store";
+
+const hasStarted = (lesson: Lesson) => canOpenAttendance(lesson) && lesson.phase !== "upcoming";
+
+/** Buổi dạy hôm nay và nút Điểm danh cho buổi đang dạy hoặc đã qua mà chưa điểm danh. */
+export default function TeacherLessonsCard({
+  lessons,
+  isReady,
+  failed,
+  onRetry,
+  classes,
+  teacherId,
+  version,
+  onAttend,
+}: {
+  lessons: DatedLesson[];
+  isReady: boolean;
+  /** Chỉ tải được lịch cố định. */
+  failed: boolean;
+  onRetry: () => void;
+  classes: Class[];
+  teacherId: string;
+  version: number;
+  onAttend: (open: OpenLesson) => void;
+}) {
+  // Buổi theo lịch cố định chưa mở thì chưa thể có điểm danh, không cần hỏi server
+  const classIds = lessons
+    .filter(({ lesson }) => lesson.sessionId && hasStarted(lesson))
+    .map(({ lesson }) => lesson.classId)
+    .join();
+  const day = lessons[0] && localDateKey(lessons[0].date);
+  const load = useCallback(() => fetchMarkedSessions(classIds.split(","), day), [classIds, day]);
+  const marked = useLoad(classIds ? load : null);
+  useOnChange(version, marked.retry);
+
+  return (
+    <OverviewCard
+      title="Buổi dạy hôm nay"
+      footer={<FooterLink href={pathOf("teacher", "schedule")}>Xem lịch cả tuần</FooterLink>}
+    >
+      {failed && (
+        <LoadFailed onRetry={onRetry}>
+          Chưa tải được buổi học bù, kiểm tra và buổi nghỉ của hôm nay.
+        </LoadFailed>
+      )}
+      {!isReady && !failed ? (
+        <OverviewLoading>Đang tải lịch dạy...</OverviewLoading>
+      ) : lessons.length === 0 ? (
+        <OverviewNote>Hôm nay bạn không có buổi dạy.</OverviewNote>
+      ) : (
+        <ul>
+          {lessons.map(({ date, lesson }) => {
+            const classData = classes.find((c) => c._id === lesson.classId);
+            const tag = lessonTag(lesson);
+            const substitute = substituteOf(lesson, teacherId);
+            const isKnown = !lesson.sessionId || !!marked.data || marked.failed;
+            return (
+              <OverviewRow
+                key={lesson.key}
+                lead={<SubjectTile subject={classData?.subject || lesson.className} />}
+                title={`${lesson.startTime}, ${lesson.className}`}
+                detail={[
+                  lesson.room && roomName(lesson.room),
+                  classData && `${classData.studentIds?.length ?? 0} học sinh`,
+                  substitute === "me" && "dạy thay",
+                  substitute === "other" && `${lesson.teacherName} dạy thay`,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              >
+                {tag && <Tag tone={tag.tone}>{tag.text}</Tag>}
+                {!canOpenAttendance(lesson) ? null : !hasStarted(lesson) ? (
+                  <Tag tone="gray">Sắp tới</Tag>
+                ) : lesson.sessionId && marked.data?.has(lesson.sessionId) ? (
+                  <Tag tone="green">Đã điểm danh</Tag>
+                ) : (
+                  isKnown && (
+                    <ActionButton
+                      label="Điểm danh"
+                      target={`${lesson.className} ${lesson.startTime}`}
+                      onClick={() => onAttend({ lesson, classData, date })}
+                    />
+                  )
+                )}
+              </OverviewRow>
+            );
+          })}
+        </ul>
+      )}
+    </OverviewCard>
+  );
+}
