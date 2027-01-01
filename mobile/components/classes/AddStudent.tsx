@@ -1,5 +1,6 @@
 import { Alert, FlatList, View, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import LoadMoreFooter from "@/components/LoadMoreFooter";
 import { matchStudent } from "@/lib/classes/students";
 import type { ClassStudent } from "@/lib/classes/students";
 import type { ClassDetail } from "@/lib/classes/use-class-detail";
@@ -15,8 +16,16 @@ interface Props {
 
 /** Admin only: students not in the open class yet; press one to add it */
 export function AddStudent({ detail, selectedClass }: Props) {
-  const { students, allStudents, addSearch, setAddSearch, loadingAllStudents, handleAddStudent } =
-    detail;
+  const {
+    students,
+    allStudents,
+    addSearch,
+    setAddSearch,
+    loadingAllStudents,
+    addError,
+    openAddStudent,
+    handleAddStudent,
+  } = detail;
 
   const confirmAdd = (item: ClassStudent) =>
     Alert.alert(
@@ -63,6 +72,8 @@ export function AddStudent({ detail, selectedClass }: Props) {
             <View style={styles.empty}>
               <LoadingStudents />
             </View>
+          ) : addError ? (
+            <LoadMoreFooter loading={false} error={addError} onRetry={openAddStudent} />
           ) : addSearch ? (
             <NoStudents title="Không tìm thấy học sinh" hint="Thử tìm với từ khóa khác" />
           ) : (

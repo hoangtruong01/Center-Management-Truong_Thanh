@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { periodLine } from "@/lib/evaluations/period-line";
 import { formatDateVN } from "@/lib/format/date";
 import { useFeedbackStore, type PendingEvaluation } from "@/lib/stores/feedback-store";
-import { colors } from "@/lib/theme/colors";
+import { colors, dark } from "@/lib/theme/colors";
 import { useDark } from "@/lib/theme/use-dark";
 import { RateTeacherModal } from "./RateTeacherModal";
 import { styles } from "./styles";
@@ -92,7 +92,7 @@ export function RateTeachers() {
                   )}
                 </View>
               </View>
-              <Ionicons name="chevron-forward" size={20} color={colors.muted} />
+              <Ionicons name="chevron-forward" size={20} color={isDark ? dark.muted : colors.muted} />
             </TouchableOpacity>
           ))}
         </View>

@@ -100,7 +100,7 @@ export const styles = StyleSheet.create({
     color: dark.text,
   },
   textMuted: {
-    color: colors.muted,
+    color: dark.muted,
   },
   starContainer: {
     flexDirection: "row",

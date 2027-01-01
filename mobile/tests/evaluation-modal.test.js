@@ -47,6 +47,13 @@ test("dark sheet: every word on the background has its dark colour", () => {
   assert.ok(sheet.includes("placeholderTextColor={isDark ? dark.muted : colors.muted}"));
 });
 
+test("dark lists (student and teacher): small words 4.5 or more on page and card", () => {
+  const list = load("components/evaluations/styles.ts").styles;
+  for (const back of ["containerDark", "cardDark", "feedbackCardDark"]) {
+    assert.ok(contrast(list.textMuted.color, list[back].backgroundColor) >= 4.5, back);
+  }
+});
+
 test("two open periods: the row key has the period, the class and the teacher", () => {
   assert.ok(read("components/evaluations/RateTeachers.tsx").includes("key={`${item.periodId}-${item.classId}-${item.teacher._id}`}"));
 });

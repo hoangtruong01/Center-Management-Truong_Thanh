@@ -45,13 +45,13 @@ test("direct GET /users only in admin screens or admin-only blocks", () => {
   assert.deepEqual(offenders, []);
   const users = [...walk("app"), ...walk("lib"), ...walk("components")].filter((f) => read(f).includes("accounts/account-list"));
   assert.deepEqual(users, ["app/(tabs)/admin/accounts.tsx"]);
-  // useClassDetail only calls it from openAddStudent, and one button does that
+  // useClassDetail only calls it from openAddStudent: the admin's button, then "Thử lại" behind it
   const hook = read("lib/classes/use-class-detail.ts");
   const at = hook.indexOf('api.get("/users"');
   assert.ok(at - hook.lastIndexOf("const openAddStudent = async", at) < 300);
   const callers = [...walk("app"), ...walk("components")].filter((f) => /openAddStudent/.test(read(f)));
-  assert.deepEqual(callers, ["components/classes/ClassStudents.tsx"]);
-  const list = read(callers[0]);
+  assert.deepEqual(callers, ["components/classes/AddStudent.tsx", "components/classes/ClassStudents.tsx"]);
+  const list = read("components/classes/ClassStudents.tsx");
   assert.match(list, /\{isAdmin && \(\s*<TouchableOpacity[^>]*onPress=\{openAddStudent\}/);
   assert.equal((list.match(/\{openAddStudent\}/g) || []).length, 1);
 });
