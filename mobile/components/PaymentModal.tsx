@@ -365,8 +365,12 @@ export default function PaymentModal({
     } catch (err: any) {
       const message = friendlyError(err, "Có lỗi xảy ra khi tạo giao dịch");
       if (message.toLowerCase().includes("đã được thanh toán")) {
-        // Paid meanwhile (other device / other parent): refresh the list.
-        Alert.alert("Khoản phí đã được thanh toán", "Khoản phí này đã được thanh toán trước đó. Danh sách sẽ được cập nhật.", [
+        // Paid meanwhile (other device / other parent): refresh the list. The server
+        // says "không hợp lệ hoặc đã được thanh toán" for a cancelled or waived fee too.
+        const [title, text] = message.includes("không hợp lệ hoặc")
+          ? ["Khoản này không còn phải đóng", "Khoản này vừa được đóng, huỷ hoặc miễn. Danh sách sẽ được cập nhật."]
+          : ["Khoản phí đã được thanh toán", "Khoản phí này đã được thanh toán trước đó. Danh sách sẽ được cập nhật."];
+        Alert.alert(title, text, [
           {
             text: "Đóng",
             onPress: () => {

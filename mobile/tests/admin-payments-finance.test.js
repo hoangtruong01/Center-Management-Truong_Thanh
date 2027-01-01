@@ -16,6 +16,8 @@ const load = (rel) => {
 };
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 const H = load("lib/finance/class-health.ts");
+assert.equal(H.paidOfText({ paidCount: 3, totalStudents: 6, waivedCount: 1 }), "3/5 HS");
+assert.equal(H.paidOfText({ paidCount: 3, totalStudents: 6 }), "3/6 HS");
 const P = load("lib/admin/payments-list.ts");
 
 let passed = 0;

@@ -54,6 +54,11 @@ test("scholarship line: from the money taken off, percent only when there is one
   for (const f of ["components/PaymentModal.tsx", "app/(tabs)/payments.tsx"]) assert.ok(!/scholarship(Type|Percent)/.test(read(f)), f);
 });
 
+test("waived or cancelled while the sheet is open: not called paid", () => {
+  const src = read("components/PaymentModal.tsx");
+  assert.match(src, /includes\("không hợp lệ hoặc"\)[\s\S]{0,160}vừa được đóng, huỷ hoặc miễn/);
+});
+
 test("PaymentModal closes and refreshes the list on that code", () => {
   const src = read("components/PaymentModal.tsx");
   const i = src.indexOf('err?.code === "PAYMENT_REQUEST_NOT_PAYABLE"');

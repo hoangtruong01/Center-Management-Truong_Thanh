@@ -52,6 +52,8 @@ export interface ClassFinancialHealthItem {
   dueDate?: string;
   totalStudents: number;
   paidCount: number;
+  /** Nothing to pay; older servers do not send it. */
+  waivedCount?: number;
   paidRate: number;
   snapshot: {
     listedRevenue: number;

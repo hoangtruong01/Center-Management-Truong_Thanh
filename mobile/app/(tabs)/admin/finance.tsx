@@ -21,7 +21,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFinanceStore } from "@/lib/stores/finance-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { checkExpenseDate } from "@/lib/finance/expense";
-import { paidRateText } from "@/lib/finance/class-health";
+import { paidOfText, paidRateText } from "@/lib/finance/class-health";
 import { financeYears, vnYear } from "@/lib/finance/years";
 import ExpenseDateField from "@/components/finance/ExpenseDateField";
 import { getSubjectStyle } from "@/lib/constants/subjects";
@@ -620,7 +620,7 @@ export default function FinanceScreen() {
                         </Text>
                         <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
                           <View style={[styles.riskDot, { backgroundColor: item.snapshot.riskLevel === "red" ? colors.red : item.snapshot.riskLevel === "yellow" ? colors.amber : colors.green }]} />
-                          <Text style={{ fontSize: 11, color: colors.muted }}>{item.paidCount}/{item.totalStudents} HS</Text>
+                          <Text style={{ fontSize: 11, color: colors.muted }}>{paidOfText(item)}</Text>
                         </View>
                       </View>
                       <View style={{ flex: 1, alignItems: "center" }}>

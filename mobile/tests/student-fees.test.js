@@ -70,6 +70,15 @@ test("numbers: only paid money is paid; the scholarship of the fee due next", ()
   assert.equal(F.scholarshipNow([]), "—");
 });
 
+test("waived: in no total, no count, no list to pay, though it keeps its amount", () => {
+  const C = load("lib/payments/children-summary.ts");
+  const list = [fee({ _id: "a", dueDate: "2020-01-01" }), fee({ _id: "w", status: "waived", dueDate: "2020-01-01", finalAmount: 900000, isOverdue: false })];
+  assert.deepEqual(C.pendingSummary(list), { count: 1, amount: 600000, overdue: 1 });
+  assert.equal(C.familySummary([{ requests: [list[1]] }]).childrenWithPending, 0);
+  assert.deepEqual(F.openFees(list).map((f) => f._id), ["a"]);
+  assert.equal(F.paidTotal(list), 0);
+});
+
 test("store: one call gives every fee and the open ones; a failure keeps them unknown", async () => {
   let answer = async () => { throw new Error("500"); };
   const urls = [];

@@ -158,7 +158,7 @@ function PaymentRequestCard({
           <Text style={styles.amountLabel}>
             {isPending ? "Số tiền cần thanh toán" : request.status === "paid" ? "Đã thanh toán" : "Số tiền"}
           </Text>
-          <Text style={styles.amountValue}>
+          <Text style={[styles.amountValue, request.status === "waived" && styles.amountWaived]}>
             {formatCurrency(request.finalAmount)}
           </Text>
           {scholarship && (
@@ -763,6 +763,11 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: "700",
     color: colors.ink,
+  },
+  // The amount before the fee was waived
+  amountWaived: {
+    color: colors.muted,
+    textDecorationLine: "line-through",
   },
   discountInfo: {
     flexDirection: "row",

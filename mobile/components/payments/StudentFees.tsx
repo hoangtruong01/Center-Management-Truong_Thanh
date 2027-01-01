@@ -62,7 +62,7 @@ export function StudentFees({ fees, all, failed, onRetry, onPay }: StudentFeesPr
             below={
               <View style={styles.pay}>
                 <View style={styles.money}>
-                  <Text style={styles.amount}>{moneyText(fee.finalAmount)}</Text>
+                  <Text style={[styles.amount, fee.status === "waived" && styles.waived]}>{moneyText(fee.finalAmount)}</Text>
                   {chip && <Chip {...chip} />}
                 </View>
                 {isOpenFee(fee) && (
@@ -84,5 +84,7 @@ const styles = StyleSheet.create({
   value: { fontSize: 18, lineHeight: 24, fontWeight: "800", color: colors.ink },
   pay: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 4 },
   money: { flexShrink: 1, alignItems: "flex-start", gap: 4 },
+  /** The amount before the fee was waived. */
+  waived: { color: colors.muted, textDecorationLine: "line-through" },
   amount: { fontSize: 16, fontWeight: "800", color: colors.ink },
 });
