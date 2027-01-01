@@ -421,6 +421,38 @@ describe('Sửa khoản thu của từng học sinh (e2e)', () => {
     });
   });
 
+  it('admin tăng số tiền đúng lúc tiền về: khoản vẫn còn nợ, giao dịch bị gắn cờ đối soát', async () => {
+    const s = await setup();
+    await s.change('adjust', { newAmount: 700_000 }).expect(200);
+    const open = await payments.create({
+      requestIds: [new Types.ObjectId(s.id)],
+      paidBy: new Types.ObjectId(s.hs),
+      studentId: new Types.ObjectId(s.hs),
+      amount: 700_000,
+      method: 'CASH',
+      status: 'pending_cash',
+    } as Partial<Payment>);
+    const real = charges.updateMany.bind(charges);
+    const spy = jest
+      .spyOn(charges, 'updateMany')
+      .mockImplementationOnce(((...args: Parameters<typeof real>) =>
+        charges
+          .updateOne({ _id: s.id }, { finalAmount: FEE })
+          .then(() => real(...args))) as never);
+    await call('post', '/payments/cash/confirm', {
+      paymentId: String(open._id),
+    }).expect(201);
+    spy.mockRestore();
+    expect(await s.read()).toMatchObject({
+      status: 'pending',
+      finalAmount: FEE,
+    });
+    expect(await payments.findById(open._id).lean()).toMatchObject({
+      status: 'success',
+      needsReconciliation: true,
+    });
+  });
+
   it('lớp huỷ khoản thu đúng lúc bỏ miễn: khoản vừa mở lại bị huỷ theo', async () => {
     const s = await setup();
     await s.change('waive').expect(200);
@@ -439,12 +471,18 @@ describe('Sửa khoản thu của từng học sinh (e2e)', () => {
   it('không tạo được giao dịch cho khoản được miễn', async () => {
     const s = await setup();
     await s.change('waive').expect(200);
-    await call(
+    const res = await call(
       'post',
       '/payments/create',
       { requestIds: [s.id], method: 'CASH' },
       s.hs,
     ).expect(400);
+    expect(res.body).toEqual({
+      statusCode: 400,
+      error: 'Bad Request',
+      code: 'CHARGE_NOT_PAYABLE',
+      message: 'Một số yêu cầu không hợp lệ hoặc đã được thanh toán',
+    });
     // Miễn xen vào lúc đang tạo link: giao dịch phải bị coi là cũ.
     expect(
       await app

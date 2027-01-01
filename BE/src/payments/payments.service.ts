@@ -1148,12 +1148,15 @@ export class PaymentsService {
       );
       return `Tiền còn giữ không đủ nên các khoản sau vẫn còn nợ: ${names}`;
     }
-    await this.paymentRequestsService.markAsPaid(
+    const { settled, unsettled } = await this.paymentRequestsService.markAsPaid(
       due.map((r) => r._id.toString()),
       payment._id as Types.ObjectId,
-      { paidAt: payment.paidAt },
+      { paidAt: payment.paidAt, receivedAmount: held },
     );
-    return `${due.length} khoản còn nợ đã được ghi nhận là đã đóng`;
+    const done = `${settled} khoản còn nợ đã được ghi nhận là đã đóng`;
+    return unsettled > 0
+      ? `${done}; ${unsettled} khoản vừa thay đổi nên chưa ghi nhận, hãy kiểm tra lại`
+      : done;
   }
 
   /** Đóng giao dịch đang chờ (chỉ khi nó vẫn còn ở trạng thái mở). */
