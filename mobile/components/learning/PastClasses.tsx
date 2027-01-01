@@ -20,7 +20,7 @@ export function PastClasses({ studentId, version = 0 }: { studentId?: string; ve
       {data?.map((c) => (
         <HomeRow
           key={c.enrollmentId}
-          lead={<SubjectTile subject={c.subject} />}
+          lead={<SubjectTile subject={c.subject ?? ""} />}
           title={c.className}
           detail={periodText(c)}
           end={<Ionicons name="chevron-forward" size={20} color={colors.muted} />}

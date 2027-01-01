@@ -51,7 +51,11 @@ export default function PastClassScreen() {
       <ScreenHeader title="Lớp đã học" />
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
         <HomeCard title={data.className}>
-          <HomeRow lead={<SubjectTile subject={data.subject} />} title={data.subject} detail={periodText(data)} />
+          <HomeRow
+            lead={<SubjectTile subject={data.subject ?? ""} />}
+            title={data.subject || periodText(data)}
+            detail={data.subject ? periodText(data) : undefined}
+          />
         </HomeCard>
         <View style={styles.note}>
           <Ionicons name="time-outline" size={20} color={colors.brandDark} />

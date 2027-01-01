@@ -39,6 +39,13 @@ export const REASONS = [
 
 export const reasonText = (reason?: string): string => REASONS.find((r) => r.value === reason)?.label ?? "";
 
+/** In the history: "Lý do khác" says nothing when the note says it. */
+export function whyText({ reason, note }: { reason?: string | null; note?: string | null }): string {
+  const words = note?.trim();
+  if (reason === "other" && words) return `Lý do: ${words}`;
+  return [reasonText(reason ?? undefined) && `Lý do: ${reasonText(reason ?? undefined)}`, words].filter(Boolean).join(" · ");
+}
+
 export const unpaidOf = (preview: LeavePreview): UnpaidCharge[] => preview.classes.flatMap((c) => c.unpaid);
 
 /** What was chosen, as long as the server still allows it; else the server's own choice. */

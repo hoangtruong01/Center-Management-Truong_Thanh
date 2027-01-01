@@ -5,7 +5,7 @@ import { useLoad } from "@/lib/home/use-load";
 import { vnClock } from "@/lib/home/vn-clock";
 import { formatDateVN, toDate } from "@/lib/format/date";
 import { fetchHistory } from "@/lib/learning/api";
-import { changeLearning, changeProblem, reasonText } from "@/lib/learning/change";
+import { changeLearning, changeProblem, whyText } from "@/lib/learning/change";
 import { learningLine, learningNow, learningStatusOf, type LearningFields } from "@/lib/learning/status";
 import type { LearningEvent } from "@/lib/learning/types";
 import { localDateKey } from "@/lib/schedule/cancelled-slots";
@@ -19,8 +19,7 @@ const titleOf = (e: LearningEvent) =>
 const detailOf = (e: LearningEvent) =>
   [
     formatDateVN(e.at),
-    reasonText(e.reason) && `Lý do: ${reasonText(e.reason)}`,
-    e.note,
+    whyText(e),
     toDate(e.expectedReturnAt) && `Hẹn quay lại ${formatDateVN(e.expectedReturnAt)}`,
   ]
     .filter(Boolean)

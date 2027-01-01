@@ -121,6 +121,13 @@ test("codes of the server: action gone, not in the class, day not possible", asy
   await assert.rejects(C.fetchLeavePreview("u", "2027-01-01"));
 });
 
+test("history: the note takes the place of \"Lý do khác\"", () => {
+  assert.equal(C.whyText({ reason: "other", note: "Chuyển sang tự học" }), "Lý do: Chuyển sang tự học");
+  assert.equal(C.whyText({ reason: "schedule", note: "Ôn thi" }), "Lý do: Trùng lịch học chính khoá · Ôn thi");
+  assert.equal(C.whyText({ reason: "other" }), "Lý do: Lý do khác");
+  assert.equal(C.whyText({}), "");
+});
+
 test("months later: end of month, turn of the year", () => {
   assert.equal(C.monthsLater("2027-01-13", 1), "2027-02-13");
   assert.equal(C.monthsLater("2027-01-31", 1), "2027-02-28");

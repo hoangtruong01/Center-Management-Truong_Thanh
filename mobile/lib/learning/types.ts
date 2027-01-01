@@ -22,16 +22,18 @@ export interface PastClass {
   enrollmentId: string;
   classId: string;
   className: string;
-  subject: string;
-  joinedAt?: string;
+  /** Missing for a class that was removed or is old. */
+  subject?: string | null;
+  joinedAt?: string | null;
   leftAt?: string;
 }
 
 /** GET /users/:id/past-classes/:enrollmentId: up to the day of leaving, nothing newer. */
 export interface PastClassResult {
   className: string;
-  subject: string;
-  joinedAt?: string;
+  /** Missing for a class that was removed or is old. */
+  subject?: string | null;
+  joinedAt?: string | null;
   leftAt?: string;
   attendance?: { present: number; total: number };
   averageGrade?: number | null;
