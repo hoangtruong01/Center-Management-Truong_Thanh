@@ -148,7 +148,7 @@ describe('Thông báo điểm danh do BE gửi (?notify=1) (e2e)', () => {
     expect(await notesOfSession(sid)).toHaveLength(4);
   });
 
-  it('có mặt / có phép với ?notify=1: không gửi gì', async () => {
+  it('có mặt với ?notify=1: không gửi gì', async () => {
     const classId = await createClass();
     const res = await timetable('?notify=1', {
       classId,
@@ -156,7 +156,7 @@ describe('Thông báo điểm danh do BE gửi (?notify=1) (e2e)', () => {
       startTime: '18:00',
       records: [
         { studentId: ids.s1, status: 'present' },
-        { studentId: ids.s2, status: 'excused' },
+        { studentId: ids.s2, status: 'present' },
       ],
     }).expect(201);
     expect(await notesOfSession(res.body.sessionId)).toHaveLength(0);

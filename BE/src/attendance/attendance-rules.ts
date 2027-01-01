@@ -1,3 +1,5 @@
+import { addDaysToDateKey, vnDateKey, vnDateTime } from '../utils/vn-time';
+
 /** ATT-02: các mốc điểm danh. Đổi bằng biến môi trường, giá trị sai thì dùng mặc định. */
 export interface AttendanceRules {
   /** Buổi xong bao nhiêu phút mà chưa điểm danh đủ thì nhắc giáo viên. */
@@ -21,4 +23,10 @@ export const attendanceRules = (): AttendanceRules => ({
 export const autoAbsentAt = (endTime: Date | string): Date =>
   new Date(
     new Date(endTime).getTime() + attendanceRules().graceMinutes * 60_000,
+  );
+
+/** Từ lúc này giáo viên không sửa được buổi học ngày `classDay` nữa: 00:00 giờ VN. */
+export const attendanceLockedAt = (classDay: Date | string): Date =>
+  vnDateTime(
+    addDaysToDateKey(vnDateKey(classDay), attendanceRules().editDays + 1),
   );

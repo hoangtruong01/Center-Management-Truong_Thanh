@@ -92,6 +92,8 @@ describe('Attendance idempotency (BE-08a) + VN time (BE-05) (e2e)', () => {
     process.env.JWT_EXPIRES_IN = '15m';
     process.env.REFRESH_EXPIRES_IN = '7d';
     delete process.env.ATTENDANCE_NOTIFY_ON_MARK;
+    // Các buổi dưới đây dùng ngày cố định, không được khoá khi ngày đó đã qua quá 7 ngày.
+    process.env.ATTENDANCE_EDIT_DAYS = '36500';
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -177,6 +179,7 @@ describe('Attendance idempotency (BE-08a) + VN time (BE-05) (e2e)', () => {
 
   afterAll(async () => {
     delete process.env.ATTENDANCE_NOTIFY_ON_MARK;
+    delete process.env.ATTENDANCE_EDIT_DAYS;
     if (app) await app.close();
     if (mongo) await mongo.stop();
   });

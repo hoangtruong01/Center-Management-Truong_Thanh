@@ -17,6 +17,17 @@ export enum AttendanceSource {
   Auto = 'auto',
 }
 
+/** ATT-02: một lần đổi trạng thái. Lần điểm danh đầu không tính. */
+export interface AttendanceChange {
+  from: AttendanceStatus;
+  to: AttendanceStatus;
+  at: Date;
+  /** null: hệ thống đổi theo đơn xin nghỉ. */
+  by: Types.ObjectId | null;
+  reason: string | null;
+  source: 'manual' | 'leave';
+}
+
 @Schema({ timestamps: true })
 export class Attendance {
   createdAt?: Date;
@@ -52,6 +63,27 @@ export class Attendance {
 
   @Prop({ type: String, enum: LeaveReason, select: false })
   leaveReason?: LeaveReason;
+
+  /**
+   * ATT-02: lịch sử sửa, cũ trước. Nằm trong bản ghi để ghi cùng lúc với trạng thái, hai người sửa
+   * một lúc không mất dòng nào. Có lý do nên mặc định không đọc ra, chỉ API của admin xin thêm.
+   */
+  @Prop({
+    type: [
+      {
+        _id: false,
+        from: String,
+        to: String,
+        at: Date,
+        by: { type: MongooseSchema.Types.ObjectId, ref: 'User' },
+        reason: String,
+        source: String,
+      },
+    ],
+    default: undefined,
+    select: false,
+  })
+  history?: AttendanceChange[];
 }
 
 export const AttendanceSchema = SchemaFactory.createForClass(Attendance);
