@@ -66,8 +66,10 @@ test("period status: missing = active (server default); unknown is not guessed",
 });
 
 test("admin screen: no old enum left; period body never sends a status outside the enum", () => {
-  const screen = fs.readFileSync(path.join(ROOT, "app/(tabs)/admin/evaluations.tsx"), "utf8");
-  assert.ok(!/"inactive"|"completed"/.test(screen), "old status values still in admin/evaluations.tsx");
+  const screen = ["PeriodsAdmin", "PeriodModal", "PeriodStats"]
+    .map((f) => fs.readFileSync(path.join(ROOT, `components/evaluations/${f}.tsx`), "utf8"))
+    .join("\n");
+  assert.ok(!/"inactive"|"completed"/.test(screen), "old status values still in the admin screen");
   assert.ok(screen.includes("periodStatusConfig"));
   const sent = screen.match(/status:\s*"(\w+)"/g) || [];
   sent.forEach((s) => assert.ok(/"(draft|active|closed)"/.test(s), `status outside the enum: ${s}`));
