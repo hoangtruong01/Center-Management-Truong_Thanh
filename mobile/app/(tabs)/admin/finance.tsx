@@ -22,6 +22,7 @@ import { useFinanceStore } from "@/lib/stores/finance-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { checkExpenseDate } from "@/lib/finance/expense";
 import { paidRateText } from "@/lib/finance/class-health";
+import { financeYears, vnYear } from "@/lib/finance/years";
 import ExpenseDateField from "@/components/finance/ExpenseDateField";
 import { getSubjectStyle } from "@/lib/constants/subjects";
 import { DuoIcon, IconTile } from "@/components/ui/icons";
@@ -241,7 +242,7 @@ function YearPicker({
   onSelect: (year: number) => void;
 }) {
   const [showPicker, setShowPicker] = useState(false);
-  const years = [2026, 2025, 2024, 2023];
+  const years = financeYears();
 
   return (
     <>
@@ -295,7 +296,7 @@ export default function FinanceScreen() {
   const { branches, fetchBranches } = useBranchesStore();
 
   const [selectedBranch, setSelectedBranch] = useState<string>("ALL");
-  const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
+  const [selectedYear, setSelectedYear] = useState<number>(() => vnYear());
   const [showExpenseModal, setShowExpenseModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
