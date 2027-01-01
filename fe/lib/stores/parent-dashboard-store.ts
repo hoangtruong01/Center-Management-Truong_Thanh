@@ -32,6 +32,8 @@ export interface ChildClassInfo {
     room?: string;
   }>;
   studentCount: number;
+  /** Lớp đã kết thúc vẫn có tên con trong danh sách. */
+  status?: string;
 }
 
 export interface ChildSession {

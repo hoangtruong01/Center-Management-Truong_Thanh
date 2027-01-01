@@ -2,6 +2,7 @@ import LearningTag from "@/components/learning/learning-tag";
 import { FooterLink, OverviewCard, OverviewNote } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
 import { SubjectTile } from "@/components/ui/icon";
+import { learningText } from "@/lib/learning/family";
 import { classAverageText, type GradeSummary } from "@/lib/grades/grade-summary";
 import { pathOf } from "@/lib/navigation";
 import type { ChildClassInfo, ChildInfo } from "@/lib/stores/parent-dashboard-store";
@@ -18,17 +19,21 @@ export default function ChildInfoCard({
   summary: GradeSummary | null;
   onOpenDetail: () => void;
 }) {
+  const status = learningText(child);
   return (
     <OverviewCard
       title="Thông tin con"
       footer={<FooterLink href={pathOf("parent", "progress")}>Xem tiến độ học tập</FooterLink>}
     >
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-3">
-        <p className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
-          {child.name}
-          {child.studentCode && ` (${child.studentCode})`}
-          <LearningTag learningStatus={child.learningStatus} />
-        </p>
+        <div className="text-sm text-gray-600">
+          <p className="flex flex-wrap items-center gap-2">
+            {child.name}
+            {child.studentCode && ` (${child.studentCode})`}
+            <LearningTag learningStatus={child.learningStatus} />
+          </p>
+          {status && <p className="mt-1">{status}</p>}
+        </div>
         <Button variant="outline" onClick={onOpenDetail}>
           Xem chi tiết
         </Button>

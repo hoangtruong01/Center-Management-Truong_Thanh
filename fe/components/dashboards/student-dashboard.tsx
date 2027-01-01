@@ -733,6 +733,7 @@ export default function StudentDashboard({
           studentId={authUser?._id || user.id}
           name={user.name}
           grades={gradeSummary}
+          state={learningState}
         />
       </Section>
 

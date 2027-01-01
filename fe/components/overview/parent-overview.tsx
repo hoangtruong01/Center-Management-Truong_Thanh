@@ -27,8 +27,10 @@ export default function ParentOverview({
   onOpenDetail: () => void;
 }) {
   const { childrenRequests, isLoading, error } = usePaymentRequestsStore();
-  const { child, children, classes } = data;
+  const { child, children } = data;
   if (!child) return null;
+  // Lớp đã kết thúc vẫn có tên con; cùng quy tắc với Lịch học.
+  const classes = data.classes.filter(({ status }) => !status || status === "active");
 
   const feesReady = !error && (!isLoading || childrenRequests.length > 0);
   const average = grades.summary?.average10 ?? null;
