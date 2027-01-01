@@ -97,6 +97,33 @@ test("store: POST /payments/create — parent body has studentId, student body h
   assert.equal("studentId" in posts[1].body, false);
 });
 
+test("amount on screen is sent; an older server gets it once more without, any other refusal is not resent", async () => {
+  const base = { requestIds: ["r1"], method: "CASH" };
+  assert.equal(P.createPaymentBody({ ...base, expectedAmount: 0 }).expectedAmount, 0);
+  for (const bad of [undefined, 1000.5, NaN, "1000"]) assert.equal("expectedAmount" in P.createPaymentBody({ ...base, expectedAmount: bad }), false);
+  const refuse = (status, data) => Object.assign(new Error("x"), { response: { status, data } });
+  const send = async (answers) => {
+    const bodies = [];
+    const run = compat.postWithCompat("/payments/create", P.createPaymentBody({ ...base, expectedAmount: 900000 }), async (_, body) => {
+      bodies.push(body);
+      const a = answers[bodies.length - 1];
+      if (a) throw a;
+      return "ok";
+    });
+    return { bodies, result: await run.catch((e) => e) };
+  };
+  const unknown = refuse(400, { code: "VALIDATION_FAILED", message: ["property expectedAmount should not exist"] });
+  const old = await send([unknown]);
+  assert.equal(old.result, "ok");
+  assert.deepEqual(old.bodies.map((b) => b.expectedAmount), [900000, undefined]);
+  assert.equal(old.bodies[1].platform, "mobile");
+  assert.equal((await send([unknown, unknown])).bodies.length, 2, "only once");
+  const changed = refuse(409, { code: "CHARGE_AMOUNT_CHANGED", currentAmount: 550000 });
+  const now = await send([changed]);
+  assert.equal(now.bodies.length, 1);
+  assert.equal(now.result, changed);
+});
+
 test("screen wiring: modal gets the viewed child and checks before sending", () => {
   const screen = fs.readFileSync(path.join(ROOT, "app/(tabs)/payments.tsx"), "utf8");
   assert.ok(screen.includes("handlePay(request, child.studentId)"), "child section passes its studentId");

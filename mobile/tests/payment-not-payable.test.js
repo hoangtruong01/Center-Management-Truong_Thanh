@@ -71,6 +71,16 @@ test("CHARGE_NOT_PAYABLE: read before the words, which stay for an older server"
   assert.match(src.slice(code, words), /đóng, huỷ, miễn hoặc đang chờ trung tâm duyệt[\s\S]*handleClose\(\);\s*onSuccess\(\);/);
 });
 
+test("CHARGE_AMOUNT_CHANGED: the new amount reaches the modal, which reloads and does not pay again", async () => {
+  failure = { isAxiosError: true, response: { status: 409, data: { code: "CHARGE_AMOUNT_CHANGED", message: MESSAGE, currentAmount: 550000 } } };
+  await assert.rejects(pay(), (e) => e.code === "CHARGE_AMOUNT_CHANGED" && e.currentAmount === 550000);
+  const src = read("components/PaymentModal.tsx");
+  assert.ok(src.includes("expectedAmount: request.finalAmount"));
+  const part = src.slice(src.indexOf('=== "CHARGE_AMOUNT_CHANGED"'), src.indexOf('=== "CHARGE_NOT_PAYABLE"'));
+  assert.match(part, /handleClose\(\);\s*onSuccess\(\);/);
+  assert.ok(!/createPayment|handlePay/.test(part));
+});
+
 test("PaymentModal closes and refreshes the list on that code", () => {
   const src = read("components/PaymentModal.tsx");
   const i = src.indexOf('err?.code === "PAYMENT_REQUEST_NOT_PAYABLE"');

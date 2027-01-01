@@ -49,11 +49,16 @@ export function resolvePayer(
   return { ok: true, studentId: child };
 }
 
-/** Body for POST /payments/create. studentId only when given. */
+/**
+ * Body for POST /payments/create. studentId only when given.
+ * expectedAmount: total on screen; the server refuses when the fee is another
+ * amount by now. Left out when it is not a whole number, which the server rejects.
+ */
 export function createPaymentBody(params: {
   requestIds: string[];
   method: PayMethod;
   studentId?: string;
+  expectedAmount?: number;
 }): Record<string, unknown> {
   const body: Record<string, unknown> = {
     requestIds: params.requestIds,
@@ -61,5 +66,6 @@ export function createPaymentBody(params: {
     platform: "mobile",
   };
   if (params.studentId) body.studentId = params.studentId;
+  if (Number.isSafeInteger(params.expectedAmount)) body.expectedAmount = params.expectedAmount;
   return body;
 }
