@@ -31,6 +31,7 @@ import { PaymentTransactionSchema } from '../payments/schemas/payment-transactio
 import { PushTokenSchema } from '../push/schemas/push-token.schema';
 import { RefreshSessionSchema } from '../auth/refresh-sessions/refresh-session.schema';
 import { ScholarshipSettingsSchema } from '../scholarships/schemas/scholarship-settings.schema';
+import { EnrollmentHistorySchema } from '../classes/schemas/enrollment-history.schema';
 import { SessionSchema } from '../sessions/schemas/session.schema';
 import { StudentScholarshipsSchema } from '../scholarships/schemas/student-scholarships.schema';
 import { StudentPaymentRequestSchema } from '../payment-requests/schemas/student-payment-request.schema';
@@ -57,6 +58,7 @@ export const MODEL_REGISTRY: RegisteredModel[] = [
   { name: 'ClassPaymentRequest', schema: ClassPaymentRequestSchema },
   { name: 'Counter', schema: CounterSchema },
   { name: 'DocumentEntity', schema: DocumentSchema },
+  { name: 'EnrollmentHistory', schema: EnrollmentHistorySchema },
   { name: 'EvaluationPeriod', schema: EvaluationPeriodSchema },
   { name: 'Expense', schema: ExpenseSchema },
   { name: 'Feedback', schema: FeedbackSchema },

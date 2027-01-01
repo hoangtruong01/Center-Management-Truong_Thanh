@@ -17,6 +17,14 @@ export const ENROLLMENT_SOURCE = {
 export type EnrollmentSource =
   (typeof ENROLLMENT_SOURCE)[keyof typeof ENROLLMENT_SOURCE];
 
+/** FIN-05: học phí tháng đang học khi em vào lớp giữa tháng. Thiếu thì như `full`. */
+export const MID_TERM_FEE_POLICIES = [
+  'full',
+  'by_remaining_sessions',
+  'none',
+] as const;
+export type MidTermFeePolicy = (typeof MID_TERM_FEE_POLICIES)[number];
+
 /** Ngày HS vào lớp. studentIds vẫn là nguồn sự thật về "ai đang trong lớp". */
 @Schema({ _id: false })
 export class ClassEnrollment {
@@ -32,6 +40,14 @@ export class ClassEnrollment {
     enum: Object.values(ENROLLMENT_SOURCE),
   })
   enrolledAtSource: EnrollmentSource;
+
+  /** FIN-05: cách tính admin chọn riêng cho em lúc thêm. */
+  @Prop({ type: String, enum: MID_TERM_FEE_POLICIES })
+  feePolicy?: MidTermFeePolicy;
+
+  /** FIN-05: chưa tạo xong khoản thu cho lần vào này. Bỏ khi xong. */
+  @Prop()
+  feePending?: boolean;
 }
 
 export const ClassEnrollmentSchema =
@@ -105,6 +121,15 @@ export class ClassEntity {
 
   @Prop()
   feeNote?: string;
+
+  /** FIN-05: chỉ admin thấy, nên mặc định không đọc ra. */
+  @Prop({
+    type: String,
+    enum: MID_TERM_FEE_POLICIES,
+    default: 'full',
+    select: false,
+  })
+  midTermFeePolicy?: MidTermFeePolicy;
 
   // ===== Lưu trữ (DAT-03) =====
   /** Không có hoặc null = đang hoạt động. */

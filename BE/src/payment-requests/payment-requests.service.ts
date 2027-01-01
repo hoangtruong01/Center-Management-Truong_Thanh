@@ -132,7 +132,7 @@ const CHARGE_ERRORS = {
     'Khoản này vừa được người khác sửa. Tải lại danh sách để xem số mới.',
 };
 
-function chargeConflict(code: keyof typeof CHARGE_ERRORS): ConflictException {
+export function chargeConflict(code: keyof typeof CHARGE_ERRORS): ConflictException {
   return new ConflictException({
     statusCode: 409,
     code,
@@ -180,7 +180,7 @@ function assertRequestId(id: string): void {
  * Kỳ để tính học bổng: periodKey nếu là một tháng; kỳ tự đặt ("HK1-2027") thì lấy tháng của hạn
  * nộp, không có hạn nộp thì tháng tạo.
  */
-function scholarshipPeriodOf(request: {
+export function scholarshipPeriodOf(request: {
   periodKey?: string;
   dueDate?: Date;
   createdAt?: Date;
@@ -192,7 +192,7 @@ function scholarshipPeriodOf(request: {
 }
 
 /** Phần học bổng và số phải trả của một khoản học sinh. */
-function pricingOf(baseAmount: number, discount: ChargeDiscount | null) {
+export function pricingOf(baseAmount: number, discount: ChargeDiscount | null) {
   const discountAmount = discount?.discountAmount ?? 0;
   const finalAmount = Math.max(baseAmount - discountAmount, 0);
   return {
@@ -440,7 +440,6 @@ export class PaymentRequestsService {
     }));
 
     const initialSnapshot = this.buildFinancialSnapshot(
-      amount,
       studentRequests,
       financialInputs,
       0,
@@ -677,6 +676,16 @@ export class PaymentRequestsService {
       .populate('adjustments.by', 'name')
       .sort({ studentName: 1 });
 
+    // Khoản thu còn hiệu lực: em rời lớp vẫn có dòng đã huỷ nhưng không tính vào sĩ số.
+    const active = await this.classRequestModel.exists({
+      _id: classRequestId,
+      status: { $ne: ClassPaymentRequestStatus.CANCELLED },
+    });
+    const leftCount = active
+      ? students.filter(
+          (s) => s.status === StudentPaymentRequestStatus.CANCELLED,
+        ).length
+      : 0;
     const paid = students.filter(
       (s) => s.status === StudentPaymentRequestStatus.PAID,
     ).length;
@@ -685,7 +694,7 @@ export class PaymentRequestsService {
     ).length;
 
     return {
-      total: students.length,
+      total: students.length - leftCount,
       paid,
       pending,
       waived: students.filter(
@@ -1443,17 +1452,20 @@ export class PaymentRequestsService {
   }
 
   /** Tính lại số đã thu và ảnh chụp tài chính của các khoản thu lớp chứa những khoản HS này. */
-  private async recomputeClassTotals(
+  async recomputeClassTotals(
     studentRequestIds: Types.ObjectId[],
   ): Promise<void> {
     const requests = await this.studentRequestModel.find({
       _id: { $in: studentRequestIds },
     });
 
-    const classRequestIds = [
+    await this.recomputeClassRequests([
       ...new Set(requests.map((r) => r.classPaymentRequestId.toString())),
-    ];
+    ]);
+  }
 
+  /** Như recomputeClassTotals, theo id khoản thu của lớp. */
+  async recomputeClassRequests(classRequestIds: string[]): Promise<void> {
     for (const classRequestId of classRequestIds) {
       const all = await this.studentRequestModel.find({
         classPaymentRequestId: new Types.ObjectId(classRequestId),
@@ -1486,6 +1498,19 @@ export class PaymentRequestsService {
             0,
           ),
       });
+
+      // Em rời lớp thì thôi tính. Cả khoản thu đã huỷ thì giữ sĩ số lúc huỷ.
+      await this.classRequestModel.updateOne(
+        {
+          _id: classRequestId,
+          status: { $ne: ClassPaymentRequestStatus.CANCELLED },
+        },
+        {
+          totalStudents: all.filter(
+            (r) => r.status !== StudentPaymentRequestStatus.CANCELLED,
+          ).length,
+        },
+      );
 
       await this.recomputeClassFinancialSnapshot(classRequestId);
     }
@@ -1675,8 +1700,8 @@ export class PaymentRequestsService {
   }
 
   private buildFinancialSnapshot(
-    amount: number,
     studentRequests: Array<{
+      baseAmount: number;
       discountAmount: number;
       finalAmount: number;
       status: StudentPaymentRequestStatus;
@@ -1687,7 +1712,11 @@ export class PaymentRequestsService {
     overdueDebtAmount: number,
   ): FinancialSnapshot {
     const studentCount = studentRequests.length;
-    const listedRevenue = amount * studentCount;
+    // Em vào giữa tháng có học phí gốc riêng (FIN-05).
+    const listedRevenue = studentRequests.reduce(
+      (sum, r) => sum + r.baseAmount,
+      0,
+    );
     const scholarshipDiscountTotal = studentRequests.reduce(
       (sum, r) => sum + r.discountAmount,
       0,
@@ -1713,7 +1742,7 @@ export class PaymentRequestsService {
     const isCapExceeded = scholarshipDiscountTotal > effectiveCap;
 
     const outstandingAmount = Math.max(chargedAmount - collectedRevenue, 0);
-    const chargedListed = amount * charged.length;
+    const chargedListed = charged.reduce((sum, r) => sum + r.baseAmount, 0);
     const actualCollectionRate =
       chargedListed > 0
         ? collectedRevenue / chargedListed
@@ -1757,6 +1786,10 @@ export class PaymentRequestsService {
 
     const students = await this.studentRequestModel.find({
       classPaymentRequestId: new Types.ObjectId(classRequestId),
+      // Em đã rời lớp không còn trong số phải thu.
+      ...(classRequest.status === ClassPaymentRequestStatus.CANCELLED
+        ? {}
+        : { status: { $ne: StudentPaymentRequestStatus.CANCELLED } }),
     });
 
     const collectedRevenue = students
@@ -1768,7 +1801,6 @@ export class PaymentRequestsService {
       .reduce((sum, r) => sum + r.finalAmount, 0);
 
     const snapshot = this.buildFinancialSnapshot(
-      classRequest.amount,
       students,
       {
         expectedCollectionRate:

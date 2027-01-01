@@ -900,7 +900,7 @@ export class PaymentsService {
   /**
    * Đóng giao dịch của khoản thu bị huỷ hoặc vừa đổi số tiền, kèm link PayOS. Trả số giao dịch vừa
    * đóng. Có `classRequestId` là khoản thu của lớp bị huỷ, có `studentId` là tính lại học phí,
-   * có `chargeId` là admin sửa khoản của một em.
+   * có `chargeId` là admin sửa khoản của một em, có `classId` là em rời lớp đó.
    */
   private async closeOpenPayments(
     openPayments: PaymentDocument[],
@@ -909,16 +909,19 @@ export class PaymentsService {
       reason,
       ...source
     }: {
-      adminId: string | Types.ObjectId;
+      adminId?: string | Types.ObjectId;
       reason: string;
     } & (
       | { classRequestId: string }
       | { studentId: string }
       | { chargeId: string }
+      | { classId: string }
     ),
   ): Promise<number> {
     const cancelled = 'classRequestId' in source;
-    const adminObjectId = new Types.ObjectId(String(adminId));
+    const adminObjectId = adminId
+      ? new Types.ObjectId(String(adminId))
+      : undefined;
     let cancelledPayments = 0;
     for (const open of openPayments) {
       const orderCode =
@@ -950,6 +953,8 @@ export class PaymentsService {
             ? 'Cancelled: khoản thu của lớp bị huỷ'
             : 'chargeId' in source
               ? 'Cancelled: admin sửa khoản của học sinh'
+              : 'classId' in source
+                ? 'Cancelled: học sinh rời lớp'
               : 'Cancelled: học phí được tính lại theo học bổng',
           adminObjectId,
         );
@@ -1264,24 +1269,13 @@ export class PaymentsService {
           : null;
 
       if (orderCode !== null && this.payosGateway.isConfigured) {
-        const link = await this.payosGateway
-          .getPaymentLink(orderCode)
-          .catch((error: Error) => {
-            this.logger.warn(
-              `Không lấy được trạng thái PayOS ${orderCode}: ${error.message}`,
-            );
-            return null;
-          });
-
-        if (link?.status === 'PAID' && link.amountPaid >= open.amount) {
-          await this.markPaymentSucceeded(
-            open._id as Types.ObjectId,
-            OPEN_STATUSES,
-            { vnpTransactionNo: `PAYOS_${orderCode}` },
-            TransactionType.SYSTEM,
-            { orderCode, payosStatus: link.status },
+        if (
+          await this.recordIfPaid(
+            open,
+            orderCode,
             'PayOS: phát hiện đã thanh toán khi tạo giao dịch mới',
-          );
+          )
+        ) {
           throw new BadRequestException(
             'Khoản phí này đã được thanh toán. Vui lòng tải lại trang.',
           );
@@ -1299,6 +1293,87 @@ export class PaymentsService {
         TransactionType.SYSTEM,
       );
     }
+  }
+
+  /** Hỏi PayOS: link đã được trả thì ghi nhận ngay, không chờ webhook. Không hỏi được thì false. */
+  private async recordIfPaid(
+    open: PaymentDocument,
+    orderCode: number,
+    message: string,
+  ): Promise<boolean> {
+    const link = await this.payosGateway
+      .getPaymentLink(orderCode)
+      .catch((error: Error) => {
+        this.logger.warn(
+          `Không lấy được trạng thái PayOS ${orderCode}: ${error.message}`,
+        );
+        return null;
+      });
+    if (link?.status !== 'PAID' || link.amountPaid < open.amount) return false;
+    await this.markPaymentSucceeded(
+      open._id as Types.ObjectId,
+      OPEN_STATUSES,
+      { vnpTransactionNo: `PAYOS_${orderCode}` },
+      TransactionType.SYSTEM,
+      { orderCode, payosStatus: link.status },
+      message,
+    );
+    return true;
+  }
+
+  // ==================== HỌC SINH RỜI LỚP (FIN-05) ====================
+
+  /** Các khoản đang có yêu cầu nộp tiền mặt chờ admin xác nhận. */
+  async awaitingCash(chargeIds: string[]): Promise<Set<string>> {
+    const open = await this.findOpenPayments(chargeIds);
+    return new Set(
+      open
+        .filter((p) => p.status === PaymentStatus.PENDING_CASH)
+        .flatMap((p) => p.requestIds.map(String)),
+    );
+  }
+
+  /** Ghi nhận link PayOS đã trả mà webhook chưa tới. Trả true nếu có giao dịch vừa được ghi nhận. */
+  async recordPaidLinks(chargeIds: string[]): Promise<boolean> {
+    if (!this.payosGateway.isConfigured) return false;
+    let recorded = false;
+    for (const open of await this.findOpenPayments(chargeIds)) {
+      const orderCode =
+        open.method === PaymentMethod.PAYOS
+          ? parsePayosOrderCode(open.vnpTxnRef)
+          : null;
+      if (
+        orderCode !== null &&
+        (await this.recordIfPaid(
+          open,
+          orderCode,
+          'PayOS: phát hiện đã thanh toán khi học sinh rời lớp',
+        ))
+      ) {
+        recorded = true;
+      }
+    }
+    return recorded;
+  }
+
+  /** Đóng giao dịch đang mở có khoản đã huỷ hoặc không còn đúng số tiền, kèm link PayOS. */
+  async closeStalePayments(
+    chargeIds: string[],
+    source: { classId: string; adminId?: string },
+  ): Promise<number> {
+    const stale: PaymentDocument[] = [];
+    for (const open of await this.findOpenPayments(chargeIds)) {
+      const { requestIds, amount } = open;
+      if (
+        await this.paymentRequestsService.isPaymentStale(requestIds, amount)
+      ) {
+        stale.push(open);
+      }
+    }
+    return this.closeOpenPayments(stale, {
+      ...source,
+      reason: 'Học sinh rời lớp nên học phí thay đổi',
+    });
   }
 
   // ==================== PAYOS HANDLERS ====================

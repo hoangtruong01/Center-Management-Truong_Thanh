@@ -62,6 +62,16 @@ const CHARGE_FIELDS = {
 export const tuitionLink = (studentId: string, requestId?: string) =>
   `/(tabs)/payments?child=${studentId}${requestId ? `&request=${requestId}` : ''}`;
 
+/** Khoản đến hạn sớm nhất; khoản không có hạn xếp cuối. */
+const earliestDue = <T extends { dueDate?: Date | null }>(
+  charges: T[],
+): T | undefined =>
+  [...charges].sort(
+    (a, b) =>
+      (a.dueDate ? +a.dueDate : Infinity) - (b.dueDate ? +b.dueDate : Infinity) ||
+      0,
+  )[0];
+
 const dateLabel = (date: Date) =>
   vnDateKey(date).split('-').reverse().join('/');
 
@@ -184,6 +194,109 @@ export class TuitionNoticesService {
     } catch (error) {
       this.logger.warn(
         `Không gửi được thông báo sửa khoản thu: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /** FIN-05: các em vừa vào lớp, mỗi người nhận một thông báo gộp mọi khoản thu mới. */
+  async studentsJoined(
+    cls: { _id: Types.ObjectId; name: string },
+    joined: Array<{
+      studentId: string;
+      joinedAt: Date;
+      charges: StudentPaymentRequestDocument[];
+    }>,
+  ): Promise<void> {
+    const byStudent = new Map(joined.map((j) => [j.studentId, j]));
+    await this.noticeEnrollment([...byStudent.keys()], (studentId) => {
+      const { charges, joinedAt } = byStudent.get(studentId)!;
+      const owing = charges.filter((c) => UNPAID_STATUSES.includes(c.status));
+      const lines = owing.map(
+        (c) =>
+          `${c.title}: ${formatVnd(c.finalAmount)}${c.dueDate ? `, hạn nộp ${dateLabel(c.dueDate)}` : ''}.`,
+      );
+      return {
+        title: owing.length > 0 ? 'Có khoản học phí mới' : 'Vào lớp mới',
+        detail: [`đã vào lớp ${cls.name}.`, ...lines].join(' '),
+        link:
+          owing.length > 0
+            ? tuitionLink(studentId, String(earliestDue(owing)!._id))
+            : undefined,
+        // Bắt đầu bằng payment: thì màn hình khoá không hiện số tiền.
+        dedupeKey: `${owing.length > 0 ? 'payment' : 'class'}:joined:${String(cls._id)}:${studentId}:${+joinedAt}`,
+      };
+    });
+  }
+
+  /** FIN-05: em vừa rời lớp. Không nêu lý do. */
+  async studentLeft(
+    left: {
+      className: string;
+      studentId: string;
+      historyId: Types.ObjectId;
+      leftDay: string;
+    },
+    charges: Array<{
+      id: string;
+      title: string;
+      dueDate: Date | null;
+      cancelled: boolean;
+      amount: number;
+    }>,
+  ): Promise<void> {
+    const cancelled = charges.filter((c) => c.cancelled).map((c) => c.title);
+    const owing = earliestDue(charges.filter((c) => c.amount > 0));
+    const total = charges.reduce((sum, c) => sum + c.amount, 0);
+    const lines = [
+      `đã rời lớp ${left.className} từ ${dateLabel(new Date(left.leftDay))}.`,
+      ...(cancelled.length > 0 ? [`Đã huỷ: ${cancelled.join(', ')}.`] : []),
+      ...(total > 0 ? [`Còn phải đóng ${formatVnd(total)}.`] : []),
+    ];
+    await this.noticeEnrollment([left.studentId], (studentId) => ({
+      title: 'Đã rời lớp',
+      detail: lines.join(' '),
+      link: tuitionLink(studentId, owing?.id),
+      dedupeKey: `${charges.length > 0 ? 'payment' : 'class'}:left:${String(left.historyId)}`,
+    }));
+  }
+
+  /** Gửi em và phụ huynh của em. Lỗi chỉ ghi log vì việc vào, rời lớp đã xong. */
+  private async noticeEnrollment(
+    studentIds: string[],
+    noticeFor: (studentId: string) => {
+      title: string;
+      detail: string;
+      link?: string;
+      dedupeKey: string;
+    },
+  ): Promise<void> {
+    if (studentIds.length === 0) return;
+    try {
+      const [recipients, students] = await Promise.all([
+        findStudentParentRecipients(this.users, studentIds),
+        this.users.find({ _id: { $in: studentIds } }, { name: 1 }).lean(),
+      ]);
+      const nameOf = new Map(students.map((s) => [String(s._id), s.name]));
+      await this.notifications.createManyOnce(
+        recipients.map(({ userId, studentId }) => {
+          const { title, detail, link, dedupeKey } = noticeFor(studentId);
+          const who = userId === studentId ? 'Em' : nameOf.get(studentId);
+          return {
+            dto: {
+              userId,
+              studentId,
+              type: 'info',
+              title,
+              body: `${who} ${detail}`,
+              link,
+            },
+            dedupeKey,
+          };
+        }),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Không gửi được thông báo vào, rời lớp: ${(error as Error).message}`,
       );
     }
   }
