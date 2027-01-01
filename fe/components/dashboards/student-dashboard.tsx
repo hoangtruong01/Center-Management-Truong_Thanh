@@ -62,6 +62,7 @@ import {
   lessonKindText,
 } from "@/lib/schedule/week-schedule";
 import type { LearningState } from "@/lib/learning/api";
+import { isLearning } from "@/lib/learning/family";
 import { usePastClasses } from "@/lib/learning/use-past-classes";
 import { logError } from "@/lib/log";
 import { ALL_ITEMS, GUIDE, pathOf } from "@/lib/navigation";
@@ -676,13 +677,13 @@ export default function StudentDashboard({
     [selectedWeekStart, dashboardData, attendanceRecords],
   );
 
-  // Không còn lớp nào. Tải lớp bị lỗi thì giữ lịch tuần như cũ.
+  const learningState: LearningState = fullUserDetails ?? {};
+  // Không còn lớp đang học (bảo lưu, đã nghỉ có thể còn lớp đã kết thúc). Tải lớp bị lỗi thì giữ lịch tuần.
   const hasNoClass =
     !!dashboardData &&
     !dashboardData.scheduleFailed &&
-    dashboardData.classes.length === 0 &&
+    (dashboardData.classes.length === 0 || !isLearning(learningState)) &&
     weekSchedule.every((day) => day.lessons.length === 0);
-  const learningState: LearningState = fullUserDetails ?? {};
   const pastClasses = usePastClasses(
     section === "progress" || (section === "schedule" && hasNoClass)
       ? authUser?._id || user.id

@@ -113,7 +113,7 @@ export default function UnpaidCharges({ groups, loading, loadError, onRetry, for
 
   const all = groups.flatMap((group) => group.unpaid);
   if (all.length === 0) {
-    return <p className="rounded-xl bg-gray-50 px-3.5 py-2.5 text-sm text-gray-700">Em không có khoản nào chưa đóng.</p>;
+    return <p className="rounded-xl bg-gray-50 px-3.5 py-2.5 text-sm text-gray-700">Lớp đang học không có khoản nào chưa đóng.</p>;
   }
   const isBlocked = all.some((charge) => charge.blockedReason);
 

@@ -51,6 +51,7 @@ import { useChildGrades } from "@/lib/grades/use-child-grades";
 import FeeBanner from "@/components/overview/fee-banner";
 import ParentOverview from "@/components/overview/parent-overview";
 import FamilyToday from "@/components/overview/parent/family-today";
+import { isLearning } from "@/lib/learning/family";
 import { usePastClasses } from "@/lib/learning/use-past-classes";
 import { logError } from "@/lib/log";
 import { ALL_ITEMS, GUIDE, pathOf } from "@/lib/navigation";
@@ -566,8 +567,9 @@ export default function ParentDashboard({
       }),
     [selectedWeekStart, dashboardData],
   );
+  // Con bảo lưu hoặc đã nghỉ có thể còn lớp đã kết thúc: lớp đó không có lịch nữa.
   const hasSchedule =
-    !!dashboardData?.classes?.length ||
+    (!!dashboardData?.classes?.length && isLearning(childData ?? {})) ||
     weekSchedule.some((day) => day.lessons.length > 0);
 
   const pastClasses = usePastClasses(
