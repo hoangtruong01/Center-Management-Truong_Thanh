@@ -41,4 +41,23 @@ test("branches screen: no isActive-only read or write left", () => {
   assert.ok(src.includes("toggleBranchBody(branch)"));
 });
 
+test("new data: open branches only; editing keeps the old one", () => {
+  const list = [{ _id: "a" }, { _id: "b", status: "inactive" }, { _id: "c", isActive: false }];
+  const ids = (keep) => B.branchChoices(list, keep).map((b) => b._id);
+  assert.deepEqual(ids(), ["a"]);
+  assert.deepEqual(ids(""), ["a"]);
+  assert.deepEqual(ids("b"), ["a", "b"]);
+});
+
+test("create forms use it; filters and login still list every branch", () => {
+  const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
+  assert.ok(read("components/classes/CreateClassModal.tsx").includes("branchChoices(branches).map"));
+  assert.ok(read("components/evaluations/PeriodModal.tsx").includes("branchChoices(branches, periodBranch).map"));
+  assert.ok(read("app/(tabs)/admin/finance.tsx").includes("{canAddExpense && ("));
+  assert.ok(read("components/home/AdminMoney.tsx").includes("canAdd && <RowButton"));
+  for (const f of ["app/(auth)/login.tsx", "app/(tabs)/admin/finance.tsx", "components/leaderboard/BranchPicker.tsx", "components/schedule/BranchPickerModal.tsx"]) {
+    assert.ok(/\{branches\.map\(/.test(read(f)), f);
+  }
+});
+
 console.log(`${passed} passed`);

@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { branchChoices } from "@/lib/branches/status";
 import { GRADE_LEVELS } from "@/lib/classes/labels";
 import type { CreateClass, CreatePicker } from "@/lib/classes/use-create-class";
 import { SUBJECTS } from "@/lib/constants/subjects";
@@ -72,8 +73,8 @@ export function CreateClassModal({ create }: { create: CreateClass }) {
             <PickerField
               label="Cơ sở *"
               placeholder="Chọn cơ sở"
-              emptyText="Không có cơ sở nào"
-              {...picker("branch", "branchId", branches.map((b) => ({ value: b._id, label: b.name })))}
+              emptyText="Không có cơ sở nào đang hoạt động"
+              {...picker("branch", "branchId", branchChoices(branches).map((b) => ({ value: b._id, label: b.name })))}
             />
             <PickerField
               label="Môn học *"
