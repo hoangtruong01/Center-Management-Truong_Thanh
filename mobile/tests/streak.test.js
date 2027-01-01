@@ -36,6 +36,7 @@ const O = load("lib/notifications/open-target.ts", {
   "@/lib/stores/auth-store": { useAuthStore: { getState: () => ({ user }) } },
   "@/lib/stores/children-store": { useChildrenStore: childStore },
   "@/lib/push/push": pushMod,
+  "@/lib/payments/fee-link": load("lib/payments/fee-link.ts"),
 });
 
 let passed = 0;

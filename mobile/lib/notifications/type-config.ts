@@ -15,17 +15,21 @@ export interface NotificationTypeConfig {
     | "ribbon"
     | "alert-circle"
     | "swap-horizontal"
+    | "alarm"
     | "information-circle";
   tone: Tone;
   label: string;
 }
 
-export function notificationTypeConfig(type: string | undefined | null): NotificationTypeConfig {
+/** `link`: a warning about a fee is an overdue one, red like its "Quá hạn" label. */
+export function notificationTypeConfig(type: string | undefined | null, link?: string | null): NotificationTypeConfig {
   switch (type) {
     case "success":
       return { icon: "checkmark-circle", tone: "green", label: "Thành công" };
     case "warning":
-      return { icon: "warning", tone: "amber", label: "Cảnh báo" };
+      return { icon: "warning", tone: link?.startsWith("/(tabs)/payments") ? "red" : "amber", label: "Cảnh báo" };
+    case "reminder":
+      return { icon: "alarm", tone: "violet", label: "Nhắc nhở" };
     case "error":
       return { icon: "close-circle", tone: "red", label: "Lỗi" };
     case "urgent":

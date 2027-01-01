@@ -27,7 +27,9 @@ import { CASH_NOTED, feeName, feeReceived } from "@/lib/done-text";
 import { resolvePayer } from "@/lib/payments/payer";
 import { celebrate, showDone } from "@/lib/stores/done-store";
 import { colors, tones, type Tone } from "@/lib/theme/colors";
+import { isOverdueFee } from "@/lib/payments/overdue";
 import { scholarshipLine } from "@/lib/payments/scholarship";
+import { Chip } from "@/components/home/HomeCard";
 
 // ==========================================================================
 // Types
@@ -458,7 +460,10 @@ export default function PaymentModal({
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
             >
-              <Text style={styles.amountLabel}>Số tiền cần thanh toán</Text>
+              <View style={styles.amountHead}>
+                <Text style={styles.amountLabel}>Số tiền cần thanh toán</Text>
+                {isOverdueFee(request) && <Chip text="Quá hạn" tone="red" />}
+              </View>
               <Text style={styles.amountValue}>
                 {formatCurrency(request.finalAmount)}
               </Text>
@@ -727,6 +732,12 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 18,
     marginBottom: 20,
+  },
+  amountHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
   amountLabel: {
     fontSize: 13,

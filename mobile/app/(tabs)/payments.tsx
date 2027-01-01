@@ -1,5 +1,5 @@
-import { useState, useCallback } from "react";
-import { useFocusEffect } from "expo-router";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
   View,
   Text,
@@ -20,15 +20,18 @@ import {
 } from "@/lib/stores";
 import PaymentModal from "@/components/PaymentModal";
 import SavedCopyNote from "@/components/SavedCopyNote";
+import { ClosedFeeNote } from "@/components/payments/ClosedFeeNote";
 import { StudentFeeNumbers, StudentFees } from "@/components/payments/StudentFees";
 import { Failed } from "@/components/home/HomeCard";
 import { useEnsureChildren } from "@/lib/children/use-ensure-children";
 import { useChildrenStore } from "@/lib/stores/children-store";
 import { shownFeeStatus } from "@/lib/payments/overdue";
+import { linkedFee } from "@/lib/payments/fee-link";
 import { scholarshipLine } from "@/lib/payments/scholarship";
 import {
   childrenSuffix,
   familySummary,
+  isOpenFee,
   pendingSummary,
 } from "@/lib/payments/children-summary";
 import { colors, tones } from "@/lib/theme/colors";
@@ -298,6 +301,15 @@ export default function PaymentsScreen() {
   // Parent: the child whose section "Thanh toán" was tapped in.
   const [payingChildId, setPayingChildId] = useState<string | null>(null);
 
+  // From a notification: whose fees, and which one
+  const { child, request } = useLocalSearchParams<{ child?: string; request?: string }>();
+  const linked = useRef(false);
+  linked.current = !!(child || request);
+  const [closedFee, setClosedFee] = useState<StudentPaymentRequest | null>(null);
+  const scroll = useRef<ScrollView>(null);
+  const listTop = useRef(0);
+  const sectionTops = useRef<Record<string, number>>({});
+
   const isStudent = user?.role === "student";
   const isParent = user?.role === "parent";
 
@@ -314,7 +326,9 @@ export default function PaymentsScreen() {
   // Also when coming back to the tab: a scholarship may have changed the amounts
   useFocusEffect(
     useCallback(() => {
-      loadData();
+      // With a link, the effect below loads
+      if (!linked.current) loadData();
+      return () => setClosedFee(null);
     }, [loadData]),
   );
 
@@ -328,6 +342,32 @@ export default function PaymentsScreen() {
     setPayingChildId(childStudentId ?? null);
     setPayModalVisible(true);
   };
+
+  // Ask the server first: the fee may be paid since the notification was sent.
+  // A payment already open is left alone; the link waits until it is closed.
+  useEffect(() => {
+    if (!user || payModalVisible || !(child || request)) return;
+    let stale = false;
+    setClosedFee(null);
+    loadData().then(() => {
+      if (stale) return;
+      const now = usePaymentRequestsStore.getState();
+      const found = linkedFee({ child, request }, isStudent ? now.allMyRequests : null, isParent ? now.childrenRequests : []);
+      const open = !!found && isOpenFee(found.fee);
+      if (found && open) handlePay(found.fee, found.childId);
+      else if (found) setClosedFee(found.fee);
+      // So that the same notification can be opened again
+      router.setParams({ child: undefined, request: undefined });
+      // After the list has been drawn with the new answer
+      setTimeout(() => {
+        const y = found && !open ? 0 : sectionTops.current[child ?? ""];
+        if (y !== undefined) scroll.current?.scrollTo({ y: y && listTop.current + y, animated: true });
+      }, 100);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [child, request, payModalVisible, loadData]);
 
   const handlePaymentSuccess = () => {
     setPayModalVisible(false);
@@ -375,6 +415,7 @@ export default function PaymentsScreen() {
     <SafeAreaView style={styles.container} edges={["left", "right"]}>
       <SavedCopyNote kind="fees" />
       <ScrollView
+        ref={scroll}
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         refreshControl={
@@ -382,6 +423,8 @@ export default function PaymentsScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
+        {closedFee && <ClosedFeeNote fee={closedFee} />}
+
         {/* Summary Section */}
         <View
           style={[styles.summaryCard, { backgroundColor: summaryTone.soft }]}
@@ -475,7 +518,7 @@ export default function PaymentsScreen() {
         )}
 
         {/* Content */}
-        <View style={styles.content}>
+        <View style={styles.content} onLayout={(e) => (listTop.current = e.nativeEvent.layout.y)}>
           {isStudent ? (
             <StudentFees fees={activeTab === "all" ? allMyRequests : fees} all={activeTab === "all"} failed={!!error} onRetry={loadData} onPay={handlePay} />
           ) : isParent ? (
@@ -494,12 +537,16 @@ export default function PaymentsScreen() {
               </View>
             ) : (
               childrenRequests.map((child) => (
-                <ChildPaymentSection
+                <View
                   key={child.studentId}
-                  archived={kids.some((k) => k._id === child.studentId && !!k.archivedAt)}
-                  childData={child}
-                  onPay={(request) => handlePay(request, child.studentId)}
-                />
+                  onLayout={(e) => (sectionTops.current[child.studentId] = e.nativeEvent.layout.y)}
+                >
+                  <ChildPaymentSection
+                    archived={kids.some((k) => k._id === child.studentId && !!k.archivedAt)}
+                    childData={child}
+                    onPay={(request) => handlePay(request, child.studentId)}
+                  />
+                </View>
               ))
             )
           ) : (

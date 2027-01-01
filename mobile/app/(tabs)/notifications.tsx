@@ -227,7 +227,7 @@ export default function NotificationsScreen() {
   };
 
   const renderNotification = ({ item }: { item: Notification }) => {
-    const config = getNotificationConfig(item.type);
+    const config = getNotificationConfig(item.type, item.link);
     const tone = tones[config.tone];
     const card = (
         <TouchableOpacity
@@ -446,7 +446,7 @@ export default function NotificationsScreen() {
             >
               {/* Notification Type Badge */}
               {(() => {
-                const config = getNotificationConfig(selectedNotification.type);
+                const config = getNotificationConfig(selectedNotification.type, selectedNotification.link);
                 const tone = tones[config.tone];
                 return (
                   <View style={styles.detailTypeContainer}>

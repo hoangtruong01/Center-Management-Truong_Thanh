@@ -23,6 +23,8 @@ export interface StudentPaymentRequest {
   finalAmount: number;
   currency: string;
   status: "pending" | "paid" | "overdue" | "cancelled" | "waived";
+  /** Worked out by the server; older servers do not send it. */
+  isOverdue?: boolean;
   paidAt?: string;
   createdAt: string;
 }
