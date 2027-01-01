@@ -67,6 +67,7 @@ const H = load("lib/paging/use-paged-list.ts", { "@/lib/paging/page-list": P });
 const paging = { "@/lib/api": { default: api, __esModule: true }, "@/lib/paging/page-list": P, "@/lib/paging/use-paged-list": H };
 const A = load("lib/accounts/account-list.ts", paging);
 const store = load("lib/stores/classes-store.ts", {
+  "@/lib/classes/fee-policy": { sendWithPolicy: async (_f, body, send) => ({ result: await send(body), dropped: false }) },
   "@/lib/api": paging["@/lib/api"],
   "@/lib/constants/subjects": load("lib/constants/subjects.ts"),
   "./auth-store": { translateErrorMessage: (_e, text) => text },
@@ -422,7 +423,7 @@ test("timetable: every session list asks for a date range", () => {
 
 test("screens: no search or status filter left on the loaded part only", () => {
   const accounts = read("app/(tabs)/admin/accounts.tsx");
-  assert.match(accounts, /useAccountList<User>\(selectedRole, statusFilter, searchQuery\)/);
+  assert.match(accounts, /useAccountList<User>\(selectedRole, statusFilter, searchQuery, learningFilter\)/);
   assert.doesNotMatch(accounts, /api\.get\(|\.items\.filter|fetchUsers/);
   assert.match(accounts, /onEndReached=\{accounts\.loadMore\}/);
   const classes = read("app/(tabs)/classes.tsx");

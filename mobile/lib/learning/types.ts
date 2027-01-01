@@ -1,6 +1,9 @@
 /** Learning status and past classes (ACC-06). Separate from the account status: nobody is signed out by it. */
 export type LearningStatus = "active" | "paused" | "left" | "graduated";
 
+/** Filter of the admin's list of students. */
+export type LearningFilter = LearningStatus | "all";
+
 /** GET /users/:id/learning-history. `reason` and `note` are only sent to an admin. */
 export interface LearningEvent {
   type: "joined" | "left_class" | "status";

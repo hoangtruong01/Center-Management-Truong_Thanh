@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import api from "@/lib/api";
+import { sendWithPolicy, type FeePolicy } from "@/lib/classes/fee-policy";
 import { getSubjectLabel } from "@/lib/constants/subjects";
 import { translateErrorMessage } from "./auth-store";
 
@@ -26,6 +27,8 @@ export interface Class {
   endDate: Date;
   maxStudents: number;
   // No tuition on a class: the server does not store one (fees are payment requests).
+  /** Admin only; missing means "full". */
+  midTermFeePolicy?: FeePolicy;
   status: "active" | "inactive" | "completed";
   isActive: boolean;
   createdAt: Date;
@@ -99,6 +102,7 @@ interface CreateClassData {
   maxStudents?: number;
   startDate?: string;
   endDate?: string;
+  midTermFeePolicy?: FeePolicy;
 }
 
 interface ClassesState {
@@ -230,7 +234,7 @@ export const useClassesStore = create<ClassesState>((set, get) => ({
   createClass: async (data: CreateClassData) => {
     set({ isLoading: true, error: null });
     try {
-      const response = await api.post("/classes", data);
+      const { result: response } = await sendWithPolicy("midTermFeePolicy", data, (body) => api.post("/classes", body));
       const newClass = normalizeClass(response.data);
       set((state) => ({
         classes: [...state.classes, newClass],

@@ -15,6 +15,8 @@ import { branchChoices } from "@/lib/branches/status";
 import { GRADE_LEVELS } from "@/lib/classes/labels";
 import type { CreateClass, CreatePicker } from "@/lib/classes/use-create-class";
 import { SUBJECTS } from "@/lib/constants/subjects";
+import { RadioList } from "@/components/ui/Choice";
+import { FEE_POLICIES } from "@/lib/classes/fee-policy";
 import { useBranchesStore, useUsersStore } from "@/lib/stores";
 import { colors } from "@/lib/theme/colors";
 import { DateField } from "./DateField";
@@ -124,6 +126,11 @@ export function CreateClassModal({ create }: { create: CreateClass }) {
                 placeholder="30"
                 keyboardType="numeric"
               />
+            </View>
+
+            <View style={styles.formGroup}>
+              <Text style={styles.formLabel}>Khi học sinh vào lớp giữa kỳ</Text>
+              <RadioList label="Khi học sinh vào lớp giữa kỳ" options={FEE_POLICIES} value={create.feePolicy} onChange={create.setFeePolicy} />
             </View>
 
             <ScheduleFields

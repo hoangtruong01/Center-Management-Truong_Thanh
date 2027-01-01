@@ -14,6 +14,12 @@ export const styles = StyleSheet.create({
     color: colors.ink,
     marginBottom: 8,
   },
+  formNote: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.muted,
+    marginTop: 8,
+  },
   formInput: {
     backgroundColor: colors.page,
     borderWidth: 1,

@@ -6,6 +6,7 @@ import type { ClassStudent } from "@/lib/classes/students";
 import type { ClassDetail } from "@/lib/classes/use-class-detail";
 import type { Class } from "@/lib/stores";
 import { colors } from "@/lib/theme/colors";
+import { AddStudentFee } from "./AddStudentFee";
 import { LoadingStudents, NoStudents, StudentName, StudentSearch } from "./student-parts";
 import { styles } from "./student-styles";
 
@@ -25,8 +26,11 @@ export function AddStudent({ detail, selectedClass }: Props) {
     addError,
     openAddStudent,
     handleAddStudent,
+    chosen,
+    setChosen,
   } = detail;
 
+  /** An older server cannot say the fees first: asked as before. */
   const confirmAdd = (item: ClassStudent) =>
     Alert.alert(
       "Xác nhận",
@@ -42,6 +46,25 @@ export function AddStudent({ detail, selectedClass }: Props) {
     : allStudents.filter(
         (u) => !students.some((s) => s._id === u._id) && matchStudent(u, addSearch),
       );
+
+  if (chosen) {
+    return (
+      <View style={styles.fee}>
+        <AddStudentFee
+          key={chosen._id}
+          classId={selectedClass._id}
+          className={selectedClass.name}
+          student={chosen}
+          onAdd={handleAddStudent}
+          onCancel={() => setChosen(null)}
+          onUnsupported={() => {
+            setChosen(null);
+            confirmAdd(chosen);
+          }}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1 }}>
@@ -61,7 +84,7 @@ export function AddStudent({ detail, selectedClass }: Props) {
           <TouchableOpacity
             style={styles.row}
             activeOpacity={0.7}
-            onPress={() => confirmAdd(item)}
+            onPress={() => setChosen(item)}
           >
             <StudentName item={item} />
             <Ionicons name="add-circle-outline" size={24} color={colors.brand} />

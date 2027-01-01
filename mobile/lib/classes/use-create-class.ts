@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
+import { POLICY_NOT_SAVED, type FeePolicy } from "@/lib/classes/fee-policy";
 import { friendlyError } from "@/lib/errors";
 import { useClassesStore } from "@/lib/stores";
 
@@ -33,6 +34,7 @@ export function useCreateClass(reloadClasses: () => void) {
   const inFlight = useRef(false);
   const [createForm, setCreateForm] = useState(EMPTY_FORM);
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
+  const [feePolicy, setFeePolicy] = useState<FeePolicy>("full");
   const [openPicker, setOpenPicker] = useState<CreatePicker | null>(null);
 
   const setField = (field: keyof typeof EMPTY_FORM, value: string) =>
@@ -41,6 +43,7 @@ export function useCreateClass(reloadClasses: () => void) {
   const open = () => {
     setCreateForm(EMPTY_FORM);
     setSchedules([]);
+    setFeePolicy("full");
     setOpenPicker(null);
     setIsVisible(true);
   };
@@ -70,7 +73,7 @@ export function useCreateClass(reloadClasses: () => void) {
     inFlight.current = true;
     setIsCreating(true);
     try {
-      await createClass({
+      const created = await createClass({
         name: createForm.name,
         subject: createForm.subject,
         grade: createForm.grade,
@@ -87,8 +90,11 @@ export function useCreateClass(reloadClasses: () => void) {
         ),
         ...(createForm.startDate && { startDate: createForm.startDate }),
         ...(createForm.endDate && { endDate: createForm.endDate }),
+        // "full" is what the server does without it
+        ...(feePolicy !== "full" && { midTermFeePolicy: feePolicy }),
       });
-      Alert.alert("Thành công", "Đã tạo lớp học mới");
+      if (feePolicy !== "full" && created.midTermFeePolicy !== feePolicy) Alert.alert("Đã tạo lớp học mới", POLICY_NOT_SAVED);
+      else Alert.alert("Thành công", "Đã tạo lớp học mới");
       close();
       reloadClasses();
     } catch (error) {
@@ -116,6 +122,8 @@ export function useCreateClass(reloadClasses: () => void) {
     createForm,
     setField,
     handleCreateClass,
+    feePolicy,
+    setFeePolicy,
     openPicker,
     setOpenPicker,
     schedules,

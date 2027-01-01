@@ -7,6 +7,7 @@ import {
   MSG_CLASS_NAME_REQUIRED,
   MSG_CLASS_UPDATE_FAILED,
 } from "@/lib/classes/edit";
+import { addedText, feePolicyOf, POLICY_NOT_SAVED, sendWithPolicy, type FeePolicy, type FeeResult } from "@/lib/classes/fee-policy";
 import { studentsOf } from "@/lib/classes/students";
 import type { ClassStudent } from "@/lib/classes/students";
 import type { Class } from "@/lib/stores";
@@ -24,12 +25,15 @@ export function useClassDetail(reloadClasses: () => void) {
     name: "",
     maxStudents: "",
     description: "",
+    midTermFeePolicy: "full" as FeePolicy,
   });
   const [students, setStudents] = useState<ClassStudent[]>([]);
   const [studentSearch, setStudentSearch] = useState("");
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [allStudents, setAllStudents] = useState<ClassStudent[]>([]);
   const [addSearch, setAddSearch] = useState("");
+  /** Picked to be added: the fees are shown first */
+  const [chosen, setChosen] = useState<ClassStudent | null>(null);
   const [loadingAllStudents, setLoadingAllStudents] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   // Changes each time a class is opened or closed: a late answer for the class
@@ -50,6 +54,7 @@ export function useClassDetail(reloadClasses: () => void) {
       name: classItem.name,
       maxStudents: classItem.maxStudents?.toString() || "30",
       description: classItem.description || "",
+      midTermFeePolicy: feePolicyOf(classItem.midTermFeePolicy),
     });
     setIsVisible(true);
     setIsEditing(editing);
@@ -62,6 +67,7 @@ export function useClassDetail(reloadClasses: () => void) {
     setIsEditing(false);
     setView("info");
     setAddSearch("");
+    setChosen(null);
     setStudents([]);
     setStudentSearch("");
     setLoadingStudents(false);
@@ -72,7 +78,8 @@ export function useClassDetail(reloadClasses: () => void) {
 
   /** Back arrow: one step back, then out of the sheet */
   const back = () => {
-    if (view === "add") setView("students");
+    if (view === "add" && chosen) setChosen(null);
+    else if (view === "add") setView("students");
     else if (view === "students") setView("info");
     else close();
   };
@@ -99,6 +106,7 @@ export function useClassDetail(reloadClasses: () => void) {
   const openAddStudent = async () => {
     const isSameSheet = sheetCheck();
     setAddSearch("");
+    setChosen(null);
     setAddError(null);
     setView("add");
     setLoadingAllStudents(true);
@@ -130,23 +138,29 @@ export function useClassDetail(reloadClasses: () => void) {
     setStudents(shown);
     setSelectedClass((c) => c && { ...c, studentCount: shown.length });
     setView((v) => (v === "add" ? "students" : v));
+    setChosen(null);
     setAddSearch("");
   };
 
-  const handleAddStudent = async (studentId: string) => {
-    if (!selectedClass) return;
+  /** `feePolicy`: the one whose amounts the admin has seen. False when the student was not added. */
+  const handleAddStudent = async (studentId: string, feePolicy?: FeePolicy): Promise<boolean> => {
+    if (!selectedClass) return false;
     const classId = selectedClass._id;
     const request = `${classId}/${studentId}`;
-    if (inFlight.current.has(request)) return;
+    if (inFlight.current.has(request)) return false;
     const isSameSheet = sheetCheck();
     inFlight.current.add(request);
     try {
-      await api.post(`/classes/${classId}/students`, { studentId });
-      Alert.alert("Thành công", "Đã thêm học sinh vào lớp");
+      const { result } = await sendWithPolicy("feePolicy", { studentId, ...(feePolicy && { feePolicy }) }, (body) =>
+        api.post<{ feeResult?: FeeResult } | null>(`/classes/${classId}/students`, body),
+      );
+      Alert.alert("Thành công", addedText(result.data?.feeResult));
       await showAdded(classId, studentId, isSameSheet);
       reloadClasses();
+      return true;
     } catch (error) {
       Alert.alert("Lỗi", friendlyError(error, "Không thể thêm học sinh"));
+      return false;
     } finally {
       inFlight.current.delete(request);
     }
@@ -155,22 +169,26 @@ export function useClassDetail(reloadClasses: () => void) {
   const handleSaveEdit = async () => {
     if (!selectedClass) return;
     // The server has no tuition on a class: only name / size / description.
-    const body = classEditBody(editForm);
-    if (!body) {
+    const info = classEditBody(editForm);
+    if (!info) {
       Alert.alert("Thiếu thông tin", MSG_CLASS_NAME_REQUIRED);
       return;
     }
+    // Sent only when it was changed
+    const { midTermFeePolicy } = editForm;
+    const body = { ...info, ...(midTermFeePolicy !== feePolicyOf(selectedClass.midTermFeePolicy) && { midTermFeePolicy }) };
     const classId = selectedClass._id;
     if (inFlight.current.has(classId)) return;
     const isSameSheet = sheetCheck();
     inFlight.current.add(classId);
 
     try {
-      await api.patch(`/classes/${selectedClass._id}`, body);
-      Alert.alert("Thành công", "Đã cập nhật thông tin lớp học");
+      const { dropped } = await sendWithPolicy("midTermFeePolicy", body, (sent) => api.patch(`/classes/${classId}`, sent));
+      if (dropped) Alert.alert("Đã lưu một phần", POLICY_NOT_SAVED);
+      else Alert.alert("Thành công", "Đã cập nhật thông tin lớp học");
       reloadClasses();
       if (!isSameSheet()) return;
-      setSelectedClass((c) => c && { ...c, ...body });
+      setSelectedClass((c) => c && { ...c, ...(dropped ? info : body) });
       setIsEditing(false);
     } catch (error) {
       Alert.alert("Lỗi", friendlyError(error, MSG_CLASS_UPDATE_FAILED));
@@ -202,6 +220,8 @@ export function useClassDetail(reloadClasses: () => void) {
     loadingAllStudents,
     addError,
     openAddStudent,
+    chosen,
+    setChosen,
     handleAddStudent,
   };
 }
