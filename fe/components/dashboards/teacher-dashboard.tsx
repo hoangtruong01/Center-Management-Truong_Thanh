@@ -948,7 +948,7 @@ export default function TeacherDashboard({
       )}
 
       {chatWith && (
-        <ChatWindow recipient={chatWith} onClose={() => setChatWith(null)} />
+        <ChatWindow key={chatWith._id} recipient={chatWith} onClose={() => setChatWith(null)} />
       )}
       {timetableAttendance && (
         <LessonAttendanceDialog

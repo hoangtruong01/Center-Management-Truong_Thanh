@@ -912,7 +912,7 @@ export default function StudentDashboard({
       </Section>
 
       {chatWith && (
-        <ChatWindow recipient={chatWith} onClose={() => setChatWith(null)} />
+        <ChatWindow key={chatWith._id} recipient={chatWith} onClose={() => setChatWith(null)} />
       )}
       {showSettings && (
         <SettingsModal
