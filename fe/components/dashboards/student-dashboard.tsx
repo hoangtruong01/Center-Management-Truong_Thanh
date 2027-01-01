@@ -60,7 +60,7 @@ import {
   lessonKindText,
 } from "@/lib/schedule/week-schedule";
 import { logError } from "@/lib/log";
-import { ALL_ITEMS } from "@/lib/navigation";
+import { ALL_ITEMS, GUIDE } from "@/lib/navigation";
 
 interface StudentDashboardProps {
   user: {
@@ -706,7 +706,7 @@ export default function StudentDashboard({
       onLogout={handleLogout}
     >
       {/* Màn "Tất cả mục" đã có mục Học phí */}
-      {section !== ALL_ITEMS && pendingPayments.length > 0 && (
+      {section !== ALL_ITEMS && section !== GUIDE && pendingPayments.length > 0 && (
         <FeeBanner count={pendingPayments.length} amount={totalPendingAmount} />
       )}
 

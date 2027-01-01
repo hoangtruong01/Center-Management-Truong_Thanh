@@ -1,12 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import GuideInvite from "@/components/guide/guide-invite";
+import GuideView from "@/components/guide/guide-view";
+import HelpButton from "@/components/guide/help-button";
 import NotificationCenter from "@/components/notification-center";
 import AccountMenu from "@/components/shell/account-menu";
 import { AllItems, BottomNav, SideMenu, type NavBadges } from "@/components/shell/nav-links";
 import { PageHeadingContext } from "@/components/shell/page-heading";
 import { useScrollToTop, useSection } from "@/components/shell/section";
-import { ALL_ITEMS, labelOf, type NavRole } from "@/lib/navigation";
+import { ALL_ITEMS, GUIDE, HOME, labelOf, type NavRole } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 interface AppShellProps {
@@ -52,6 +55,7 @@ export default function AppShell({
               {heading ?? labelOf(role, current)}
             </h1>
             <div className="ml-auto flex shrink-0 items-center gap-2">
+              <HelpButton role={role} section={current} />
               <NotificationCenter userRole={role} />
               <AccountMenu
                 name={user.name}
@@ -74,7 +78,11 @@ export default function AppShell({
           )}
         >
           {current === ALL_ITEMS && <AllItems role={role} badges={badges} />}
-          <PageHeadingContext value={setHeading}>{children}</PageHeadingContext>
+          {current === HOME && <GuideInvite role={role} />}
+          <PageHeadingContext value={setHeading}>
+            {current === GUIDE && <GuideView role={role} />}
+            {children}
+          </PageHeadingContext>
         </main>
       </div>
       <BottomNav role={role} current={current} badges={badges} />

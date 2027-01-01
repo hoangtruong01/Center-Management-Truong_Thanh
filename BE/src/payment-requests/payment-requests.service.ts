@@ -70,6 +70,7 @@ const CANCELLABLE_STUDENT_STATUSES = [
 /** Các con số ở đầu trang học phí của admin. */
 export interface ClassPaymentSummary {
   requestCount: number;
+  /** Gồm cả tiền đã nhận của khoản thu đã huỷ. Các số khác không tính khoản đã huỷ. */
   totalCollected: number;
   /** Số lượt học sinh chưa trả, không phải số tiền. */
   unpaidCount: number;
@@ -573,21 +574,20 @@ export class PaymentRequestsService {
   async getClassPaymentSummary(
     query: ClassPaymentSummaryDto,
   ): Promise<ClassPaymentSummary> {
-    const filter = await this.classRequestSearch(query);
-    const [[totals], classCount, overdue] = await Promise.all([
+    const [filter, withCancelled] = await Promise.all([
+      this.classRequestSearch(query),
+      this.classRequestSearch(query, true),
+    ]);
+    const [[totals], [collected], classCount, overdue] = await Promise.all([
       this.classRequestModel
         .aggregate<
-          Pick<
-            ClassPaymentSummary,
-            'requestCount' | 'totalCollected' | 'unpaidCount'
-          >
+          Pick<ClassPaymentSummary, 'requestCount' | 'unpaidCount'>
         >([
           { $match: filter },
           {
             $group: {
               _id: null,
               requestCount: { $sum: 1 },
-              totalCollected: { $sum: '$totalCollected' },
               totalStudents: { $sum: '$totalStudents' },
               paidCount: { $sum: '$paidCount' },
               waivedCount: { $sum: '$waivedCount' },
@@ -597,7 +597,6 @@ export class PaymentRequestsService {
             $project: {
               _id: 0,
               requestCount: 1,
-              totalCollected: 1,
               unpaidCount: {
                 $subtract: [
                   '$totalStudents',
@@ -608,6 +607,13 @@ export class PaymentRequestsService {
           },
         ])
         .exec(),
+      // Huỷ khoản thu không trả lại tiền các em đã đóng, nên vẫn cộng vào "Đã thu".
+      this.classRequestModel
+        .aggregate<Pick<ClassPaymentSummary, 'totalCollected'>>([
+          { $match: withCancelled },
+          { $group: { _id: null, totalCollected: { $sum: '$totalCollected' } } },
+        ])
+        .exec(),
       this.classModel.countDocuments(NOT_ARCHIVED).exec(),
       this.classRequestModel
         .distinct('_id', filter)
@@ -616,7 +622,9 @@ export class PaymentRequestsService {
     ]);
     const debts = [...overdue.values()].filter((amount) => amount > 0);
     return {
-      ...(totals ?? { requestCount: 0, totalCollected: 0, unpaidCount: 0 }),
+      requestCount: totals?.requestCount ?? 0,
+      totalCollected: collected?.totalCollected ?? 0,
+      unpaidCount: totals?.unpaidCount ?? 0,
       classCount,
       overdueRequestCount: debts.length,
       overdueAmount: debts.reduce((sum, amount) => sum + amount, 0),

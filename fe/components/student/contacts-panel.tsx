@@ -1,18 +1,25 @@
 "use client";
 
-import { ClipboardList, CircleHelp, Mail, Phone, UserRound } from "lucide-react";
+import Link from "next/link";
+import { ClipboardList, CircleHelp, Phone, UserRound } from "lucide-react";
 import type { ChatRecipient } from "@/components/chat-window";
 import ContactRow from "@/components/contact-row";
 import { Card } from "@/components/ui/card";
 import { IconTile, type IconTone } from "@/components/ui/icon";
+import { HOTLINES, telHref } from "@/lib/guide/hotlines";
+import { GUIDE, pathOf } from "@/lib/navigation";
 import { useChatStore } from "@/lib/stores/chat-store";
 
-const SUPPORT = [
-  { label: "Gọi hotline", icon: Phone, tone: "blue" },
-  { label: "Gửi email", icon: Mail, tone: "green" },
-  { label: "Câu hỏi thường gặp", icon: CircleHelp, tone: "amber" },
-  { label: "Góp ý", icon: ClipboardList, tone: "violet" },
-] satisfies { label: string; icon: typeof Phone; tone: IconTone }[];
+const SUPPORT: { label: string; href: string; icon: typeof Phone; tone: IconTone }[] = [
+  ...HOTLINES.map((phone) => ({
+    label: `Gọi ${phone}`,
+    href: telHref(phone),
+    icon: Phone,
+    tone: "blue" as const,
+  })),
+  { label: "Câu hỏi thường gặp", href: pathOf("student", GUIDE), icon: CircleHelp, tone: "amber" },
+  { label: "Góp ý", href: pathOf("student", "incidents"), icon: ClipboardList, tone: "violet" },
+];
 
 interface ContactsPanelProps {
   classes: { name: string; teacherName?: string }[];
@@ -51,15 +58,15 @@ export default function ContactsPanel({ classes, onChat }: ContactsPanelProps) {
       <div className="border-t border-gray-200 p-4">
         <h2 className="mb-3 text-sm font-semibold text-gray-700">Hỗ trợ nhanh</h2>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {SUPPORT.map(({ label, icon, tone }) => (
-            <button
+          {SUPPORT.map(({ label, href, icon, tone }) => (
+            <Link
               key={label}
-              type="button"
-              className="flex flex-col items-center gap-1.5 rounded-xl border border-gray-200 p-3 text-[13px] font-semibold text-gray-900 transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              href={href}
+              className="flex flex-col items-center gap-1.5 rounded-xl border border-gray-200 p-3 text-center text-[13px] font-semibold text-gray-900 transition-colors hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               <IconTile icon={icon} tone={tone} />
               {label}
-            </button>
+            </Link>
           ))}
         </div>
       </div>

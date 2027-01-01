@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, TriangleAlert } from "lucide-react";
+import { AllPausedNote, isPaused, ReopenLink, type BranchChoice } from "@/components/admin/branch-choices";
 import { ClassHealth, WeeklyReport, type RiskFilter } from "@/components/admin/finance/class-health";
 import { MonthChart, MonthTable } from "@/components/admin/finance/month-figures";
 import RevenueByMethod, { vnYearRange } from "@/components/admin/finance/revenue-by-method";
@@ -25,7 +26,7 @@ interface FinanceTabProps {
   setSelectedBranch: (id: string) => void;
   selectedYear: number;
   setSelectedYear: (year: number) => void;
-  branches: { _id: string; name: string }[];
+  branches: BranchChoice[];
   financeLoading: boolean;
   financeError: string | null;
   clearFinanceError: () => void;
@@ -65,6 +66,7 @@ export default function FinanceTab({
   handleAddExpense,
 }: FinanceTabProps) {
   const isOneBranch = selectedBranch !== "ALL";
+  const isBranchPaused = branches.some((b) => b._id === selectedBranch && isPaused(b));
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
@@ -100,12 +102,20 @@ export default function FinanceTab({
           </select>
         </label>
         {/* Khoản chi luôn thuộc một cơ sở, nên phải chọn cơ sở trước */}
-        {isOneBranch && financeDashboard && !financeError && (
+        {isOneBranch && !isBranchPaused && financeDashboard && !financeError && (
           <Button className="min-h-10" onClick={() => setShowExpenseModal(true)}>
             <Plus className="h-4 w-4" aria-hidden /> Thêm chi phí
           </Button>
         )}
       </div>
+
+      {isBranchPaused ? (
+        <p role="status" className="text-sm text-amber-800">
+          Cơ sở này đang tạm ngưng nên không thêm được chi phí mới. <ReopenLink />
+        </p>
+      ) : (
+        <AllPausedNote branches={branches} />
+      )}
 
       {financeLoading && <FinanceSkeleton />}
 

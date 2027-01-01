@@ -13,7 +13,8 @@ import { addDaysToDateKey, vnDateKey, vnDateTime } from '../src/utils/vn-time';
 
 /**
  * CLS-08, trang học phí của admin.
- * - GET /payment-requests/class/summary: bằng đúng con số web tự cộng từ danh sách đầy đủ.
+ * - GET /payment-requests/class/summary: bằng đúng con số web tự cộng từ danh sách đầy đủ;
+ *   riêng số đã thu gồm cả tiền đã nhận của khoản thu đã huỷ.
  * - GET /payments/admin/all?page: lọc theo cơ sở ra cùng tiền với báo cáo doanh thu.
  */
 describe('Trang học phí của admin (CLS-08, e2e)', () => {
@@ -166,7 +167,7 @@ describe('Trang học phí của admin (CLS-08, e2e)', () => {
     await insert('ClassPaymentRequest', [
       fee(0x401, CLASS.q1, 'Học phí tháng 1', [10, 4, 2_000_001]),
       fee(0x402, CLASS.q1, 'Học phí tháng 2', [10, 0, 0]),
-      // Huỷ khi đã có người trả: vẫn không được cộng.
+      // Huỷ khi đã có người trả: chỉ cộng vào số đã thu.
       fee(0x403, CLASS.q1, 'Học phí tháng 3', [9, 2, 900_010], {
         status: 'cancelled',
       }),
@@ -297,18 +298,17 @@ describe('Trang học phí của admin (CLS-08, e2e)', () => {
     const summary = (params: Params = {}) =>
       read<Record<string, number>>('/payment-requests/class/summary', params);
 
-    /** Cách fe/app/admin/payments/page.tsx tính bốn thẻ từ danh sách không chia trang. */
+    /** Tính bốn thẻ từ danh sách không chia trang; số đã thu gồm cả khoản đã huỷ. */
     const webCards = async (keep: (r: Row) => boolean = () => true) => {
       const requests = await read<Row[]>('/payment-requests/class', {
         includeCancelled: 'true',
       });
       const classes = await read<Row[]>('/classes');
-      const counted = requests
-        .filter(keep)
-        .filter((r) => r.status !== 'cancelled');
+      const kept = requests.filter(keep);
+      const counted = kept.filter((r) => r.status !== 'cancelled');
       return {
         requestCount: counted.length,
-        totalCollected: counted.reduce((sum, r) => sum + r.totalCollected, 0),
+        totalCollected: kept.reduce((sum, r) => sum + r.totalCollected, 0),
         unpaidCount: counted.reduce(
           (sum, r) => sum + r.totalStudents - r.paidCount,
           0,
@@ -340,7 +340,7 @@ describe('Trang học phí của admin (CLS-08, e2e)', () => {
       expect(result).toEqual(await webCards());
       expect(result).toEqual({
         requestCount: 7,
-        totalCollected: 6_011_101,
+        totalCollected: 6_911_111,
         unpaidCount: 26,
         classCount: 4,
       });
@@ -408,7 +408,7 @@ describe('Trang học phí của admin (CLS-08, e2e)', () => {
     it('Lọc cơ sở: theo cơ sở hiện tại của lớp, gồm cả lớp đã lưu trữ', async () => {
       expect(await cards({ branchId: id(BRANCH.q1) })).toEqual({
         requestCount: 4,
-        totalCollected: 4_500_101,
+        totalCollected: 5_400_111,
         unpaidCount: 16,
         classCount: 4,
       });
@@ -440,7 +440,12 @@ describe('Trang học phí của admin (CLS-08, e2e)', () => {
       ];
       for (const params of filters) {
         const { items, total } = await page('/payment-requests/class', params);
-        const sum = items.reduce((s, r) => s + r.totalCollected, 0);
+        const all = await page('/payment-requests/class', {
+          ...params,
+          includeCancelled: 'true',
+        });
+        expect(items).toHaveLength(total);
+        const sum = all.items.reduce((s, r) => s + r.totalCollected, 0);
         expect(await summary(params)).toMatchObject({
           requestCount: total,
           totalCollected: sum,

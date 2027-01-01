@@ -14,6 +14,7 @@ import {
   TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { isBranchOpen } from "@/lib/branches/status";
 import { friendlyError } from "@/lib/errors";
 import { formatDateVN } from "@/lib/format/date";
 import { compactMoney } from "@/lib/format/numbers";
@@ -359,6 +360,9 @@ export default function FinanceScreen() {
     ]);
   };
 
+  // An expense belongs to one branch that is still open; a closed one is view only
+  const canAddExpense = isBranchOpen(branches.find((b) => b._id === selectedBranch));
+
   // Chart helpers
   const revenueByMonth = financeDashboard?.chart?.revenueByMonth || [];
   const expenseByMonth = financeDashboard?.chart?.expenseByMonth || [];
@@ -459,7 +463,7 @@ export default function FinanceScreen() {
                   <View style={styles.summaryCardBody}>
                     <View style={styles.summaryCardHeader}>
                       <Ionicons name="trending-down" size={22} color={colors.amber} />
-                      {selectedBranch !== "ALL" && (
+                      {canAddExpense && (
                         <TouchableOpacity
                           style={styles.addExpenseBtn}
                           onPress={() => setShowExpenseModal(true)}

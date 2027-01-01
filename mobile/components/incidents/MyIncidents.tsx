@@ -192,6 +192,8 @@ export function MyIncidents({ data, onBack, isScreen }: Props) {
           style={styles.fab}
           onPress={() => setShowReportModal(true)}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Thêm mới"
         >
           <View style={[styles.fabGradient, { backgroundColor: colors.brand }]}>
             <Ionicons name="add" size={28} color={colors.white} />

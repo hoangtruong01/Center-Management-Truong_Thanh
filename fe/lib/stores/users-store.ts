@@ -237,7 +237,7 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
         data.code.startsWith("IMPORT_") &&
         typeof data.message === "string"
           ? data.message
-          : translateErrorMessage(error, "Lỗi khi import người dùng");
+          : translateErrorMessage(error, "Lỗi khi nhập người dùng");
       set({ isLoading: false, error: message });
       throw new Error(message);
     }
@@ -259,7 +259,7 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
       a.click();
       URL.revokeObjectURL(url);
     } catch (error: any) {
-      const message = translateErrorMessage(error, "Lỗi khi tải template");
+      const message = translateErrorMessage(error, "Lỗi khi tải file mẫu");
       set({ error: message });
       throw new Error(message);
     }

@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { ModalHeader } from "@/components/ui/modal-header";
 import { Button } from "@/components/ui/button";
 import { Class } from "@/lib/stores/classes-store";
+import { AllPausedNote, BranchOptions } from "@/components/admin/branch-choices";
 import { Branch } from "@/lib/stores/branches-store";
 import api from "@/lib/api";
 import { TEMP_PASSWORD_WARNING } from "@/components/pages/temp-password-notice";
@@ -105,7 +106,7 @@ export default function ImportStudentsModal({
       link.remove();
     } catch (err) {
       logError("Error downloading template:", err);
-      setError("Không thể tải template");
+      setError("Không tải được file mẫu, vui lòng thử lại");
     }
   };
 
@@ -154,7 +155,7 @@ export default function ImportStudentsModal({
         err as { response?: { data?: { message?: string | string[] } } }
       ).response?.data?.message;
       const message = Array.isArray(raw) ? raw.join(", ") : raw;
-      setError(message || "Lỗi khi import học sinh");
+      setError(message || "Không nhập được học sinh, vui lòng thử lại");
     } finally {
       setIsLoading(false);
     }
@@ -174,8 +175,8 @@ export default function ImportStudentsModal({
         <div className="mb-6">
           <ModalHeader
             icon={FileUp}
-            title="Import học sinh vào lớp"
-            detail="Upload file Excel danh sách học sinh và chọn lớp"
+            title="Nhập học sinh vào lớp từ Excel"
+            detail="Chọn lớp và file Excel có danh sách học sinh"
           />
         </div>
 
@@ -189,7 +190,7 @@ export default function ImportStudentsModal({
         {/* Result Summary */}
         {result && (
           <div className="mb-4 p-4 bg-gray-50 border rounded-lg">
-            <h4 className="font-semibold text-gray-800 mb-2">Kết quả Import</h4>
+            <h4 className="font-semibold text-gray-800 mb-2">Kết quả nhập</h4>
             <div className="grid grid-cols-3 gap-4 text-center mb-3">
               <div className="p-2 bg-blue-100 rounded">
                 <div className="text-2xl font-bold text-blue-700">
@@ -288,12 +289,9 @@ export default function ImportStudentsModal({
                 className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">-- Chọn cơ sở --</option>
-                {branches.map((b) => (
-                  <option key={b._id} value={b._id}>
-                    {b.name}
-                  </option>
-                ))}
+                <BranchOptions branches={branches} />
               </select>
+              <AllPausedNote branches={branches} onLeave={onClose} />
             </div>
 
             {/* Class Selection */}
@@ -357,7 +355,7 @@ export default function ImportStudentsModal({
                   onClick={handleDownloadTemplate}
                   className="min-h-10"
                 >
-                  <Download className="h-4 w-4" aria-hidden /> Template
+                  <Download className="h-4 w-4" aria-hidden /> Tải file mẫu
                 </Button>
               </div>
               <p className="text-xs text-gray-500 mt-1">
@@ -371,13 +369,13 @@ export default function ImportStudentsModal({
                 Hướng dẫn:
               </h4>
               <ol className="text-xs text-blue-700 list-decimal list-inside space-y-1">
-                <li>Tải template Excel bằng nút &ldquo;Template&rdquo;</li>
-                <li>Điền thông tin học sinh vào template</li>
+                <li>Bấm &ldquo;Tải file mẫu&rdquo; để lấy file Excel mẫu</li>
+                <li>Điền thông tin học sinh vào file mẫu</li>
                 <li>Chọn cơ sở và lớp học</li>
-                <li>Upload file và nhấn &ldquo;Import&rdquo;</li>
+                <li>Chọn file đã điền và bấm &ldquo;Nhập học sinh&rdquo;</li>
                 <li>
                   Mỗi học sinh có mật khẩu tạm riêng, hiện một lần trong kết
-                  quả import
+                  quả nhập
                 </li>
               </ol>
             </div>
@@ -393,7 +391,7 @@ export default function ImportStudentsModal({
                 disabled={isLoading || !file || !selectedClassId}
                 className="min-h-10 flex-1"
               >
-                {isLoading ? "Đang import..." : "Import học sinh"}
+                {isLoading ? "Đang nhập..." : "Nhập học sinh"}
               </Button>
               <Button
                 type="button"

@@ -12,18 +12,9 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { isDateKey } from "@/lib/date";
 import { setUrlFilter, useUrlFilter, useUrlPage } from "@/lib/paging/url-query";
+import { paymentStatus } from "@/lib/payments/payment-status";
 import { usePagedList } from "@/lib/paging/use-paged-list";
 import { defaultPaymentsRange, type AdminPayment, type PaymentsRange } from "@/lib/stores/payments-store";
-
-const IN_PROGRESS = { label: "Đang xử lý", look: "bg-yellow-100 text-yellow-800" };
-const STATUS: Partial<Record<string, { label: string; look: string }>> = {
-  success: { label: "Thành công", look: "bg-green-100 text-green-800" },
-  pending: IN_PROGRESS,
-  init: IN_PROGRESS,
-  pending_cash: { label: "Chờ nộp tiền mặt", look: "bg-amber-100 text-amber-800" },
-  cancelled: { label: "Đã huỷ", look: "bg-gray-100 text-gray-700" },
-  failed: { label: "Thất bại", look: "bg-red-100 text-red-800" },
-};
 
 const HEADINGS = [
   "Mã GD",
@@ -124,7 +115,7 @@ export default function PaymentHistoryTab({ q, branchId }: { q: string; branchId
 }
 
 function PaymentRow({ payment: p }: { payment: AdminPayment }) {
-  const status = STATUS[p.status] ?? { label: p.status, look: "bg-red-100 text-red-800" };
+  const status = paymentStatus(p.status);
   return (
     <tr className="hover:bg-gray-50">
       <td className="px-4 py-3 font-mono text-xs">{shortPaymentId(p._id)}</td>

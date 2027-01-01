@@ -116,6 +116,7 @@ export default function AdminPaymentRequestsPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState<number | "">("");
+  const [amountMsg, setAmountMsg] = useState<string | null>(null);
   const [dueDate, setDueDate] = useState("");
   // FIN-03: kỳ thu; chưa sửa tay thì lấy YYYY-MM theo hạn nộp (hoặc tháng này)
   const [periodKey, setPeriodKey] = useState("");
@@ -211,22 +212,27 @@ export default function AdminPaymentRequestsPage() {
     return filtered;
   }, [classes, selectedBranches, selectedGrades, selectedSubjects]);
 
-  // Tinh tong so hoc sinh tu cac lop da chon
-  const totalStudentsInSelectedClasses = useMemo(() => {
-    const classesToUse =
+  /** Lớp sẽ được tạo khoản thu. Chưa chọn lớp nào thì lấy tất cả lớp đang hiện. */
+  const targetClasses = useMemo(
+    () =>
       selectedClasses.length > 0
         ? classes.filter((c) => selectedClasses.includes(c._id))
-        : filteredClasses;
-    return classesToUse.reduce(
-      (sum, c) => sum + (c.studentIds?.length || 0),
-      0,
-    );
-  }, [classes, selectedClasses, filteredClasses]);
+        : filteredClasses,
+    [classes, selectedClasses, filteredClasses],
+  );
+  const targetStudentCount = targetClasses.reduce((sum, c) => sum + (c.studentIds?.length || 0), 0);
 
   const shownCashPayments = pendingCashPayments.filter((p) => matches(p, q, branchId));
   const shownReconciliation = reconciliation.items.filter((p) => matches(p, q, branchId));
 
   const handleCreateRequest = async () => {
+    const wrongAmount =
+      amountError(amount) ??
+      (Number(amount) < MIN_AMOUNT || Number(amount) > MAX_AMOUNT
+        ? "Số tiền từ 1.000đ đến 1.000.000.000đ"
+        : null);
+    setAmountMsg(wrongAmount);
+
     if (!title) {
       const msg = "Vui lòng nhập tiêu đề";
       setError(msg);
@@ -234,25 +240,21 @@ export default function AdminPaymentRequestsPage() {
       return;
     }
 
-    const classesToProcess =
-      selectedClasses.length > 0
-        ? classes.filter((c) => selectedClasses.includes(c._id))
-        : filteredClasses;
-
-    if (classesToProcess.length === 0) {
+    if (targetClasses.length === 0) {
       const msg = "Vui lòng chọn ít nhất một lớp";
       setError(msg);
       notify.warning(msg);
       return;
     }
 
-    // Số tiền để trống = dùng học phí lớp; nếu có nhập thì phải là số nguyên 1.000đ–1 tỷ.
+    if (wrongAmount) {
+      setError(null);
+      document.getElementById("payment-amount")?.focus();
+      return;
+    }
+
     const effectivePeriod = (periodTouched ? periodKey : defaultPeriodKey(dueDate)).trim();
     const validationMsg =
-      (amount !== "" ? amountError(amount) : null) ??
-      (amount !== "" && (amount < MIN_AMOUNT || amount > MAX_AMOUNT)
-        ? "Số tiền từ 1.000đ đến 1.000.000.000đ"
-        : null) ??
       (effectivePeriod.length === 0 || effectivePeriod.length > 30
         ? "Kỳ thu cần từ 1 đến 30 ký tự"
         : null) ??
@@ -274,14 +276,14 @@ export default function AdminPaymentRequestsPage() {
       /** Câu server báo cho các lớp không tạo được, vd. vượt trần học bổng. */
       const reasons = new Set<string>();
 
-      for (const cls of classesToProcess) {
+      for (const cls of targetClasses) {
         try {
           const result = await createClassPaymentRequest(
             {
               classId: cls._id,
               title,
               description: description || undefined,
-              amount: amount ? Number(amount) : cls.fee || undefined,
+              amount: Number(amount),
               dueDate: dueDate || undefined,
               periodKey: effectivePeriod,
             },
@@ -303,7 +305,7 @@ export default function AdminPaymentRequestsPage() {
         }
       }
 
-      const failedCount = classesToProcess.length - successCount;
+      const failedCount = targetClasses.length - successCount;
       const duplicateMsg = duplicateClasses.length
         ? `Lớp ${duplicateClasses.join(", ")} đã có khoản thu cho kỳ ${effectivePeriod}.`
         : "";
@@ -311,7 +313,7 @@ export default function AdminPaymentRequestsPage() {
         const msg =
           duplicateMsg && duplicateClasses.length === failedCount
             ? duplicateMsg
-            : `Không tạo được yêu cầu đóng tiền cho lớp nào (${failedCount} lớp lỗi). ${[duplicateMsg, ...reasons].filter(Boolean).join(" ") || "Kiểm tra học phí của lớp hoặc nhập số tiền."}`;
+            : `Không tạo được yêu cầu đóng tiền cho lớp nào (${failedCount} lớp lỗi). ${[duplicateMsg, ...reasons].filter(Boolean).join(" ") || "Vui lòng thử lại."}`;
         setError(msg);
         notify.error(msg);
         return;
@@ -347,6 +349,7 @@ export default function AdminPaymentRequestsPage() {
     setTitle("");
     setDescription("");
     setAmount("");
+    setAmountMsg(null);
     setDueDate("");
     setPeriodKey("");
     setPeriodTouched(false);
@@ -934,7 +937,7 @@ export default function AdminPaymentRequestsPage() {
               {/* Amount */}
               <div>
                 <label htmlFor="payment-amount" className="block text-sm font-medium text-gray-700 mb-1">
-                  Số tiền (VNĐ) - để trống sẽ dùng học phí của từng lớp
+                  Số tiền (VNĐ) <span className="text-red-500">*</span>
                 </label>
                 <Input
                   id="payment-amount"
@@ -945,9 +948,17 @@ export default function AdminPaymentRequestsPage() {
                     // FIN-03: chỉ nhận số nguyên, hiển thị có dấu phân cách hàng nghìn
                     const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
                     setAmount(digits ? Number(digits) : "");
+                    setAmountMsg(null);
                   }}
-                  placeholder="Nhập số tiền hoặc để trống"
+                  aria-required
+                  aria-invalid={!!amountMsg}
+                  aria-describedby="payment-amount-error"
+                  className={cn(amountMsg && "border-red-500")}
+                  placeholder="Nhập số tiền"
                 />
+                <p id="payment-amount-error" role="alert" className="mt-1 text-[13px] text-red-700 empty:hidden">
+                  {amountMsg}
+                </p>
               </div>
 
               {/* Due Date */}
@@ -1011,15 +1022,11 @@ export default function AdminPaymentRequestsPage() {
                 </p>
                 <p>
                   • Số lớp:{" "}
-                  <strong>
-                    {selectedClasses.length > 0
-                      ? selectedClasses.length
-                      : filteredClasses.length}
-                  </strong>
+                  <strong>{targetClasses.length}</strong>
                 </p>
                 <p>
                   • Tổng số học sinh:{" "}
-                  <strong>{totalStudentsInSelectedClasses}</strong>
+                  <strong>{targetStudentCount}</strong>
                 </p>
                 <p className="text-xs text-blue-700 mt-2">
                   Học bổng sẽ được tự động áp dụng cho từng học sinh
@@ -1041,7 +1048,11 @@ export default function AdminPaymentRequestsPage() {
                 onClick={handleCreateRequest}
                 disabled={isCreatingMultiple}
               >
-                {isCreatingMultiple ? "Đang tạo..." : "Tạo yêu cầu"}
+                {isCreatingMultiple
+                  ? "Đang tạo..."
+                  : targetClasses.length > 0
+                    ? `Tạo yêu cầu cho ${targetClasses.length} lớp`
+                    : "Tạo yêu cầu"}
               </Button>
             </div>
           </DialogContent>

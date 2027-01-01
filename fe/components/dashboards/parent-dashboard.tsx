@@ -50,7 +50,7 @@ import FeeBanner from "@/components/overview/fee-banner";
 import ParentOverview from "@/components/overview/parent-overview";
 import FamilyToday from "@/components/overview/parent/family-today";
 import { logError } from "@/lib/log";
-import { ALL_ITEMS } from "@/lib/navigation";
+import { ALL_ITEMS, GUIDE } from "@/lib/navigation";
 import { dayAnchor, ScheduleDayLink } from "@/lib/schedule/day-link";
 import {
   LeaveActions,
@@ -592,12 +592,12 @@ export default function ParentDashboard({
       onLogout={handleLogout}
       subheader={
         // Học phí gộp mọi con và có bộ lọc riêng
-        section !== "payments" && <ChildSwitcher />
+        section !== "payments" && section !== GUIDE && <ChildSwitcher />
       }
     >
       <UnlinkedNotice />
       {/* Màn "Tất cả mục" đã có mục Học phí */}
-      {section !== ALL_ITEMS && pendingPayments.length > 0 && (
+      {section !== ALL_ITEMS && section !== GUIDE && pendingPayments.length > 0 && (
         <FeeBanner
           count={pendingPayments.length}
           amount={totalPendingAmount}

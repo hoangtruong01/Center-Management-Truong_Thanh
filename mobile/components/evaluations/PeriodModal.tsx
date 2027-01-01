@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import DateTimePicker, { type DateTimePickerEvent } from "@react-native-community/datetimepicker";
 import { Ionicons } from "@expo/vector-icons";
+import { branchChoices, type BranchFlags } from "@/lib/branches/status";
 import { periodBody } from "@/lib/feedback/periods";
 import { formatDateVN } from "@/lib/format/date";
 import { colors } from "@/lib/theme/colors";
@@ -23,7 +24,7 @@ export function PeriodModal({
   onClose: () => void;
   onSubmit: (data: PeriodBody) => void;
   period?: EvaluationPeriod | null;
-  branches: { _id: string; name: string }[];
+  branches: ({ _id: string; name: string } & BranchFlags)[];
   isLoading: boolean;
 }) {
   const [name, setName] = useState("");
@@ -37,17 +38,16 @@ export function PeriodModal({
   const [showEndPicker, setShowEndPicker] = useState(false);
   const [showBranchPicker, setShowBranchPicker] = useState(false);
 
+  const periodBranch =
+    (typeof period?.branchId === "object" ? period.branchId?._id : period?.branchId) || "";
+
   useEffect(() => {
     if (period) {
       setName(period.name);
       setDescription(period.description || "");
       setStartDate(new Date(period.startDate));
       setEndDate(new Date(period.endDate));
-      const branchId =
-        typeof period.branchId === "object"
-          ? period.branchId?._id
-          : period.branchId;
-      setSelectedBranch(branchId || "");
+      setSelectedBranch(periodBranch);
     } else {
       setName("");
       setDescription("");
@@ -208,7 +208,7 @@ export function PeriodModal({
                     <Ionicons name="checkmark" size={20} color={colors.brandDark} />
                   )}
                 </TouchableOpacity>
-                {branches.map((branch) => (
+                {branchChoices(branches, periodBranch).map((branch) => (
                   <TouchableOpacity
                     key={branch._id}
                     style={styles.pickerItem}

@@ -150,7 +150,7 @@ export default function UsersTab({
               className="min-h-10"
               onClick={() => setShowImportModal(true)}
             >
-              <FileUp className="h-4 w-4" aria-hidden /> Import
+              <FileUp className="h-4 w-4" aria-hidden /> Nhập từ Excel
             </Button>
             <Button
               className="min-h-10"

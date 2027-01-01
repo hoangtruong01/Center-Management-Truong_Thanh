@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { IconTile, type DuoName } from "@/components/ui/icons";
 import { Input } from "@/components/ui/Input";
 import { PressScale } from "@/components/ui/PressScale";
+import { isBranchOpen } from "@/lib/branches/status";
 import { toLocalDateString } from "@/lib/date";
 import { friendlyError } from "@/lib/errors";
 import { checkExpenseDate } from "@/lib/finance/expense";
@@ -39,6 +40,8 @@ export function AdminMoney({ year, version }: { year: number; version: number })
   const most = Math.max(1, ...months.flatMap((m) => [m.revenue, m.expense]));
   const options = [{ _id: "ALL", name: "Tất cả cơ sở" }, ...branches];
   const branchName = options.find((b) => b._id === branch)?.name ?? "Chọn cơ sở";
+  // An expense belongs to one branch that is still open; a closed one is view only
+  const canAdd = isBranchOpen(branches.find((b) => b._id === branch));
   const total = (icon: DuoName, tone: Tone, label: string, amount: number, end?: React.ReactNode) => (
     <HomeRow lead={<IconTile name={icon} tone={tone} />} title={compactMoney(amount)} detail={label} end={end} />
   );
@@ -86,8 +89,7 @@ export function AdminMoney({ year, version }: { year: number; version: number })
               "amber",
               "Chi phí",
               shown.summary.totalExpense,
-              // An expense belongs to one branch
-              branch !== "ALL" && <RowButton main={false} text="Thêm chi" label={`Thêm chi phí cho ${branchName}`} onPress={() => setAdding(true)} />,
+              canAdd && <RowButton main={false} text="Thêm chi" label={`Thêm chi phí cho ${branchName}`} onPress={() => setAdding(true)} />,
             )}
             {total("diamond", shown.summary.profit < 0 ? "red" : "brand", "Lợi nhuận", shown.summary.profit)}
           </>

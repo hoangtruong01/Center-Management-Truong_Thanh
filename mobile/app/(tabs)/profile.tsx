@@ -47,6 +47,7 @@ import {
   logoutAllDevices,
   reRegisterPushAfterPasswordChange,
 } from "@/lib/auth/logout-all";
+import { callCenter, showAbout } from "@/lib/guide/center";
 import { colors, dark, tones } from "@/lib/theme/colors";
 
 const CLOUDINARY_CLOUD_NAME = "dtwbakrv7";
@@ -340,21 +341,21 @@ export default function ProfileScreen() {
       items: [
         {
           icon: "help-circle-outline" as const,
-          label: "Trợ giúp",
+          label: "Hướng dẫn sử dụng",
           tone: tones.green,
-          onPress: () => {},
+          onPress: () => router.push("/guide"),
         },
         {
           icon: "chatbubble-outline" as const,
           label: "Liên hệ hỗ trợ",
           tone: tones.brand,
-          onPress: () => {},
+          onPress: callCenter,
         },
         {
           icon: "information-circle-outline" as const,
           label: "Về ứng dụng",
           tone: tones.gray,
-          onPress: () => {},
+          onPress: showAbout,
         },
       ],
     },

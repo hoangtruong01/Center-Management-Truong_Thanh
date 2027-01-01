@@ -56,6 +56,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 type ItemLite = {
   _id: Types.ObjectId;
+  classPaymentRequestId: Types.ObjectId;
   classId: Types.ObjectId;
   studentId: Types.ObjectId;
   studentName?: string;
@@ -181,7 +182,13 @@ export class TuitionDebtReportService {
     if (status === 'paid') filter.status = StudentPaymentRequestStatus.PAID;
     else if (status === 'unpaid' || status === 'overdue') filter.status = { $in: UNPAID_STATUSES };
     else filter.status = { $ne: StudentPaymentRequestStatus.CANCELLED };
-    if (cancelledParents.length) filter.classPaymentRequestId = { $nin: cancelledParents };
+    // Khoản thu của lớp đã huỷ: tiền đã nhận vẫn phải có trong báo cáo, phần còn lại thì bỏ.
+    if (cancelledParents.length) {
+      filter.$or = [
+        { classPaymentRequestId: { $nin: cancelledParents } },
+        { status: StudentPaymentRequestStatus.PAID, finalAmount: { $gt: 0 } },
+      ];
+    }
     if (classScope) filter.classId = { $in: classScope };
 
     const due: Record<string, Date> = {};
@@ -196,7 +203,7 @@ export class TuitionDebtReportService {
       this.studentRequestModel
         .find(filter)
         .select(
-          'classId studentId studentName studentCode className classSubject title dueDate baseAmount scholarshipPercent discountAmount finalAmount status paidAt adjusted',
+          'classPaymentRequestId classId studentId studentName studentCode className classSubject title dueDate baseAmount scholarshipPercent discountAmount finalAmount status paidAt adjusted',
         )
         .lean()
         .exec() as Promise<ItemLite[]>,
@@ -237,6 +244,7 @@ export class TuitionDebtReportService {
     );
 
     // ----- Tính số liệu -----
+    const cancelledIds = new Set(cancelledParents.map(String));
     const groups = new Map<string, ClassGroup>();
     const rows = items.map((i) => {
       const key = i.classId.toString();
@@ -260,7 +268,8 @@ export class TuitionDebtReportService {
         g.overdue += amount;
         g.overdueStudents.add(sid);
       }
-      return { item: i, group: g, overdue };
+      const cancelled = cancelledIds.has(String(i.classPaymentRequestId));
+      return { item: i, group: g, overdue, cancelled };
     });
 
     const byBranchThenClass = (
@@ -291,7 +300,7 @@ export class TuitionDebtReportService {
             }${query.dueTo ? `đến ${vnDateLabel(vnDateTime(query.dueTo))}` : ''}`,
           ]
         : []),
-      'Không tính khoản đã huỷ',
+      'Khoản thu đã huỷ: chỉ tính phần đã đóng',
     ];
     const meta = {
       title: 'BÁO CÁO CÔNG NỢ HỌC PHÍ',
@@ -443,7 +452,13 @@ export class TuitionDebtReportService {
   private writeDetailSheet(
     ws: ExcelJS.Worksheet,
     meta: Parameters<typeof writeReportHeader>[1],
-    rows: { item: ItemLite; group: ClassGroup; overdue: boolean }[],
+    rows: {
+      item: ItemLite;
+      group: ClassGroup;
+      overdue: boolean;
+      /** Khoản thu của lớp đã huỷ; em này đã đóng trước đó. */
+      cancelled: boolean;
+    }[],
     todayKey: string,
   ) {
     const headers = [
@@ -465,7 +480,7 @@ export class TuitionDebtReportService {
     const headerRow = writeReportHeader(ws, meta, headers.length);
     writeColumnHeader(ws, headerRow, headers);
 
-    rows.forEach(({ item: i, group: g, overdue }, idx) => {
+    rows.forEach(({ item: i, group: g, overdue, cancelled }, idx) => {
       const row = ws.getRow(headerRow + 1 + idx);
       const paid = i.status === StudentPaymentRequestStatus.PAID;
       const waived = i.status === StudentPaymentRequestStatus.WAIVED;
@@ -485,7 +500,9 @@ export class TuitionDebtReportService {
         waived
           ? 'Được miễn'
           : paid
-            ? 'Đã đóng'
+            ? cancelled
+              ? 'Đã đóng (khoản thu đã huỷ)'
+              : 'Đã đóng'
             : overdue
               ? 'Quá hạn'
               : 'Chưa đóng',
@@ -509,7 +526,7 @@ export class TuitionDebtReportService {
       cell.font = { italic: true, color: { argb: 'FF555555' } };
     }
 
-    [20, 22, 12, 26, 28, 12, 14, 12, 14, 14, 12, 12, 12, 14].forEach(
+    [20, 22, 12, 26, 28, 12, 14, 12, 14, 14, 28, 12, 12, 14].forEach(
       (w, i) => (ws.getColumn(i + 1).width = w),
     );
   }
