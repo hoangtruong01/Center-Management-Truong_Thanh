@@ -103,6 +103,7 @@ function buildService() {
     authz,
     notifications,
     {} as any, // RevenueService: không dùng trong các test này
+    {} as any, // TuitionNoticesService: không dùng trong các test này
   );
 
   return {

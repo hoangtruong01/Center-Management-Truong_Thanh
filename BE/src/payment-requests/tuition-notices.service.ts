@@ -18,6 +18,7 @@ import {
   vnDateTime,
 } from '../utils/vn-time';
 import { UNPAID_STATUSES } from './overdue-debt';
+import type { ChargeChange } from './payment-requests.service';
 import {
   ClassPaymentRequest,
   ClassPaymentRequestDocument,
@@ -61,10 +62,13 @@ const CHARGE_FIELDS = {
 export const tuitionLink = (studentId: string, requestId?: string) =>
   `/(tabs)/payments?child=${studentId}${requestId ? `&request=${requestId}` : ''}`;
 
+const dateLabel = (date: Date) =>
+  vnDateKey(date).split('-').reverse().join('/');
+
 /** Phụ huynh có thể có nhiều con nên câu của phụ huynh kèm tên em. */
 function describe(charge: Charge, toStudent: boolean): string {
   const due = charge.dueDate
-    ? `, hạn nộp ${vnDateKey(charge.dueDate).split('-').reverse().join('/')}`
+    ? `, hạn nộp ${dateLabel(charge.dueDate)}`
     : '';
   const owner = toStudent ? '' : ` của ${charge.studentName}`;
   return `${charge.title} lớp ${charge.className}${owner}: ${formatVnd(charge.finalAmount)}${due}.`;
@@ -121,6 +125,65 @@ export class TuitionNoticesService {
     } catch (error) {
       this.logger.warn(
         `Không gửi được thông báo khoản thu mới: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /**
+   * FIN-04: admin vừa sửa khoản của một em. Báo số tiền hoặc hạn mới, không nêu lý do. Lỗi chỉ ghi
+   * log vì khoản đã đổi.
+   */
+  async chargeChanged(
+    { charge, action, from, to }: ChargeChange,
+    paymentsClosed: boolean,
+  ): Promise<void> {
+    const due = charge.dueDate
+      ? `, hạn nộp ${dateLabel(charge.dueDate)}`
+      : '';
+    const { title, detail } = {
+      adjust: () => ({
+        title: 'Học phí vừa được điều chỉnh',
+        detail: `${formatVnd(from as number)} thành ${formatVnd(to as number)}${due}`,
+      }),
+      waive: () => ({
+        title: 'Khoản học phí được miễn',
+        detail: 'không phải đóng khoản này',
+      }),
+      unwaive: () => ({
+        title: 'Khoản học phí không còn được miễn',
+        detail: `phải đóng ${formatVnd(charge.finalAmount)}${due}`,
+      }),
+      extend: () => ({
+        title: 'Hạn nộp học phí vừa thay đổi',
+        detail: `hạn nộp mới là ${dateLabel(to as Date)}, số tiền ${formatVnd(charge.finalAmount)}`,
+      }),
+    }[action]();
+    const closed = !paymentsClosed
+      ? ''
+      : action === 'waive'
+        ? ' Giao dịch đang chờ đã được huỷ.'
+        : ' Giao dịch đang chờ đã được huỷ, vui lòng thanh toán lại theo số mới.';
+    try {
+      const recipients = await findStudentParentRecipients(this.users, [
+        String(charge.studentId),
+      ]);
+      const dedupeKey = `payment:changed:${String(charge._id)}:${String(new Types.ObjectId())}`;
+      await this.notifications.createManyOnce(
+        recipients.map(({ userId, studentId }) => ({
+          dto: {
+            userId,
+            studentId,
+            type: 'info',
+            title,
+            body: `${charge.title} lớp ${charge.className}${userId === studentId ? '' : ` của ${charge.studentName}`}: ${detail}.${closed}`,
+            link: tuitionLink(studentId, String(charge._id)),
+          },
+          dedupeKey,
+        })),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Không gửi được thông báo sửa khoản thu: ${(error as Error).message}`,
       );
     }
   }

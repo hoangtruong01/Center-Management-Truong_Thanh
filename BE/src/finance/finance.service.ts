@@ -62,6 +62,8 @@ export interface ClassFinancialHealthItem {
   dueDate?: Date;
   totalStudents: number;
   paidCount: number;
+  waivedCount: number;
+  /** Số đã đóng trên số em phải đóng (không tính em được miễn). */
   paidRate: number;
   snapshot: {
     listedRevenue: number;
@@ -337,8 +339,10 @@ export class FinanceService {
     const itemsWithPayout = await Promise.all(
       items.map(async (item) => {
         const overdueDebtAmount = overdue.get(item._id.toString()) ?? 0;
+        const waivedCount = item.waivedCount ?? 0;
+        const payers = item.totalStudents - waivedCount;
         const paidRate =
-          item.totalStudents > 0 ? item.paidCount / item.totalStudents : 0;
+          payers > 0 ? item.paidCount / payers : Number(waivedCount > 0);
 
         const payout = await this.payoutModel
           .findOne({
@@ -356,6 +360,7 @@ export class FinanceService {
           dueDate: item.dueDate,
           totalStudents: item.totalStudents,
           paidCount: item.paidCount,
+          waivedCount,
           paidRate,
           payoutStatus: payout?.status || 'unpaid',
           snapshot: {

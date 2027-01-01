@@ -63,6 +63,14 @@ export class ClassPaymentRequest {
   @Prop({ default: 0 })
   totalCollected: number;
 
+  /** FIN-04: số em được miễn. */
+  @Prop({ default: 0 })
+  waivedCount: number;
+
+  /** FIN-04: tổng admin đã giảm so với học phí sau học bổng (âm là đã tăng). Không gồm khoản được miễn. */
+  @Prop({ default: 0 })
+  adjustmentTotal: number;
+
   /** FIN-03: kỳ thu (giữ cả khi đã huỷ, để tra cứu). */
   @Prop()
   periodKey?: string;

@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 import { ClassPaymentCancelController } from './class-payment-cancel.controller';
+import { StudentChargeController } from './student-charge.controller';
 
 import { Payment, PaymentSchema } from './schemas/payment.schema';
 import {
@@ -34,7 +35,11 @@ import { PaymentGatewayFactory } from './gateways/gateway.factory';
     // FIN-02: cùng cách tính doanh thu với finance dashboard và admin stats
     RevenueModule,
   ],
-  controllers: [PaymentsController, ClassPaymentCancelController],
+  controllers: [
+    PaymentsController,
+    ClassPaymentCancelController,
+    StudentChargeController,
+  ],
   providers: [PaymentsService, PayosGateway, PaymentGatewayFactory],
   exports: [PaymentsService],
 })

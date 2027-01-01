@@ -30,6 +30,6 @@ import { ClassEntity, ClassSchema } from '../classes/schemas/class.schema';
   ],
   controllers: [PaymentRequestsController],
   providers: [PaymentRequestsService, TuitionNoticesService],
-  exports: [PaymentRequestsService],
+  exports: [PaymentRequestsService, TuitionNoticesService],
 })
 export class PaymentRequestsModule {}
