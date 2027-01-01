@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   View,
   Text,
@@ -26,12 +26,15 @@ export function ReportIncidentModal({
 }: {
   visible: boolean;
   onClose: () => void;
-  onSubmit: (type: IncidentType, description: string) => void;
+  /** Resolves to true once the server has the report */
+  onSubmit: (type: IncidentType, description: string) => Promise<boolean>;
   isLoading: boolean;
 }) {
   const [selectedType, setSelectedType] = useState<IncidentType | null>(null);
   const [description, setDescription] = useState("");
   const [step, setStep] = useState<"type" | "description">("type");
+
+  const isSending = useRef(false);
 
   const resetForm = () => {
     setSelectedType(null);
@@ -40,15 +43,17 @@ export function ReportIncidentModal({
   };
 
   const handleClose = () => {
-    resetForm();
+    // While sending the words stay: they are needed again if it fails
+    if (!isSending.current) resetForm();
     onClose();
   };
 
-  const handleSubmit = () => {
-    if (selectedType && description.trim().length >= 10) {
-      onSubmit(selectedType, description.trim());
-      resetForm();
-    }
+  const handleSubmit = async () => {
+    if (isSending.current || !selectedType || description.trim().length < 10) return;
+    isSending.current = true;
+    const isSent = await onSubmit(selectedType, description.trim());
+    isSending.current = false;
+    if (isSent) resetForm();
   };
 
   return (

@@ -39,11 +39,13 @@ export function useMyIncidents(visible: boolean) {
         "Thành công",
         "Báo cáo sự cố của bạn đã được gửi. Chúng tôi sẽ xem xét và phản hồi sớm nhất.",
       );
+      return true;
     } catch (err) {
       Alert.alert(
         "Lỗi",
         friendlyError(err, "Không thể gửi báo cáo. Vui lòng thử lại."),
       );
+      return false;
     }
   };
 

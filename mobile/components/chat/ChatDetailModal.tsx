@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -15,7 +15,8 @@ import { Ionicons } from "@expo/vector-icons";
 import ComposerNote from "@/components/chat/ComposerNote";
 import { useOlderMessages } from "@/components/chat/older-messages";
 import { getRoleColor, getRoleLabel } from "@/lib/chat/roles";
-import { CHAT_MAX_LENGTH, idOf, validateChatText } from "@/lib/chat/send";
+import { CHAT_MAX_LENGTH, idOf } from "@/lib/chat/send";
+import { useDrafts } from "@/lib/chat/use-drafts";
 import { useAuthStore, useChatStore } from "@/lib/stores";
 import type { Message, ChatUser } from "@/lib/stores";
 import { colors } from "@/lib/theme/colors";
@@ -43,14 +44,13 @@ export function ChatDetailModal({
     isLoading,
     markAsRead,
   } = useChatStore();
-  const [inputText, setInputText] = useState("");
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
+  // This sheet stays mounted, so what is typed is kept per person
+  const drafts = useDrafts(sendMessage);
+  const { text: inputText, sending, error: sendError } = drafts.draftOf(recipient?._id);
   const scrollViewRef = useRef<FlatList>(null);
   const olderMessages = useOlderMessages(recipient?._id);
 
   useEffect(() => {
-    setSendError(null);
     if (visible && recipient && accessToken) {
       initializeSocket(accessToken);
       setCurrentConversation(recipient._id);
@@ -69,21 +69,6 @@ export function ChatDetailModal({
     ? messages[recipient._id] || []
     : [];
 
-  const handleSend = async () => {
-    if (!recipient || sending) return;
-    const invalid = validateChatText(inputText);
-    if (invalid) {
-      setSendError(invalid);
-      return;
-    }
-    setSending(true);
-    setSendError(null);
-    const result = await sendMessage(recipient._id, inputText);
-    setSending(false);
-    // A refused message keeps its text so it can be fixed and sent again
-    if (result.ok) setInputText("");
-    else setSendError(result.error);
-  };
   const canSend = !!inputText.trim() && !sending;
 
   const isOnline = recipient ? onlineUsers.includes(recipient._id) : false;
@@ -183,10 +168,7 @@ export function ChatDetailModal({
               style={styles.chatInput}
               placeholder="Nhập tin nhắn..."
               value={inputText}
-              onChangeText={(t) => {
-                setInputText(t);
-                if (sendError) setSendError(null);
-              }}
+              onChangeText={(t) => drafts.type(recipient._id, t)}
               maxLength={CHAT_MAX_LENGTH}
               multiline
               placeholderTextColor={colors.muted}
@@ -196,7 +178,7 @@ export function ChatDetailModal({
                 styles.sendButton,
                 !canSend && styles.sendButtonDisabled,
               ]}
-              onPress={handleSend}
+              onPress={() => drafts.submit(recipient._id)}
               disabled={!canSend}
               accessibilityRole="button"
               accessibilityLabel="Gửi"
