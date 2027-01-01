@@ -8,7 +8,7 @@ import {
   StudentPaymentRequest,
 } from "@/lib/stores/payment-requests-store";
 import { usePaymentsStore } from "@/lib/stores/payments-store";
-import { isOverdue, isUnpaid } from "@/lib/payments/fees";
+import { feeDate, isOverdue, isUnpaid } from "@/lib/payments/fees";
 import { LoadFailed, StatStrip } from "@/components/overview/overview-ui";
 import ClosedFeeNote from "@/components/payment/closed-fee-note";
 import { Card } from "@/components/ui/card";
@@ -411,10 +411,7 @@ export default function PaymentPage() {
 
                             {req.dueDate && (
                               <p className="text-xs text-gray-500 mb-2">
-                                Hạn:{" "}
-                                {new Date(req.dueDate).toLocaleDateString(
-                                  "vi-VN",
-                                )}
+                                Hạn: {feeDate(req.dueDate)}
                               </p>
                             )}
 
@@ -651,9 +648,7 @@ export default function PaymentPage() {
                                 : "Tiền mặt"}
                           </p>
                           <p className="text-xs text-gray-500">
-                            {new Date(payment.createdAt).toLocaleDateString(
-                              "vi-VN",
-                            )}
+                            {feeDate(payment.createdAt)}
                           </p>
                         </div>
                       </div>

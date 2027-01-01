@@ -18,6 +18,15 @@ export function isOverdue(fee: Fee, now = new Date()): boolean {
   return new Date(fee.dueDate).getTime() < startOfTodayVn(now);
 }
 
+/** "04/01/2027" theo giờ Việt Nam, luôn đủ hai chữ số. */
+export const feeDate = (value: string) =>
+  new Date(value).toLocaleDateString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "Asia/Ho_Chi_Minh",
+  });
+
 export const totalOf = (fees: StudentPaymentRequest[]) =>
   fees.reduce((sum, fee) => sum + fee.finalAmount, 0);
 

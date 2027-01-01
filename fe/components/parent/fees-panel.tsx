@@ -5,7 +5,7 @@ import { useState } from "react";
 import { OverviewLoading } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { isOverdue, paymentUrl, totalOf, unpaidFees } from "@/lib/payments/fees";
+import { feeDate, isOverdue, paymentUrl, totalOf, unpaidFees } from "@/lib/payments/fees";
 import { useParentDashboardStore } from "@/lib/stores/parent-dashboard-store";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
 import { cn } from "@/lib/utils";
@@ -98,7 +98,7 @@ export default function FeesPanel() {
                 <p className="text-sm text-gray-600">
                   {many && `${fee.studentName} · `}
                   {fee.dueDate
-                    ? `hạn ${new Date(fee.dueDate).toLocaleDateString("vi-VN")}`
+                    ? `hạn ${feeDate(fee.dueDate)}`
                     : "không có hạn"}
                   {isOverdue(fee) && <span className="font-bold text-red-700"> · Quá hạn</span>}
                 </p>

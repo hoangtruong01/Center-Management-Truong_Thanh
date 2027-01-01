@@ -15,7 +15,7 @@ import { feeDueLabel } from "@/lib/overview/due";
 import { money } from "@/lib/overview/text";
 import { useNow } from "@/lib/overview/use-now";
 import { vnClock } from "@/lib/overview/vn-clock";
-import { paymentUrl, totalOf, unpaidByDue } from "@/lib/payments/fees";
+import { feeDate, paymentUrl, totalOf, unpaidByDue } from "@/lib/payments/fees";
 import {
   usePaymentRequestsStore,
   type StudentPaymentRequest,
@@ -64,14 +64,13 @@ export default function FeesSummary({ scholarship }: { scholarship: string }) {
 
 function FeeRow({ fee, now }: { fee: StudentPaymentRequest; now: Date }) {
   const name = `${fee.className} · ${fee.title}`;
-  const dueDay = fee.dueDate ? vnClock(fee.dueDate) : null;
-  const due = dueDay && feeDueLabel(dueDay, now);
+  const due = fee.dueDate ? feeDueLabel(vnClock(fee.dueDate), now) : null;
   return (
     <OverviewRow
       lead={<SubjectTile subject={fee.classSubject || fee.className} />}
       title={name}
       detail={[
-        dueDay ? `Hạn ${dueDay.toLocaleDateString("vi-VN")}` : "Không có hạn",
+        fee.dueDate ? `Hạn ${feeDate(fee.dueDate)}` : "Không có hạn",
         discountText(fee),
       ]
         .filter(Boolean)

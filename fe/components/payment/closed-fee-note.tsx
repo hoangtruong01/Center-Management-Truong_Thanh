@@ -1,6 +1,6 @@
 import { Tag } from "@/components/overview/overview-ui";
 import type { TagTone } from "@/lib/overview/lessons";
-import { vnClock } from "@/lib/overview/vn-clock";
+import { feeDate } from "@/lib/payments/fees";
 import type { StudentPaymentRequest } from "@/lib/stores/payment-requests-store";
 
 const CLOSED: Partial<
@@ -17,7 +17,7 @@ export default function ClosedFeeNote({ fee }: { fee: StudentPaymentRequest | un
   if (!closed) return null;
   const paidOn =
     fee.status === "paid" && fee.paidAt
-      ? `Đóng ngày ${vnClock(fee.paidAt).toLocaleDateString("vi-VN")}. `
+      ? `Đóng ngày ${feeDate(fee.paidAt)}. `
       : "";
   return (
     <div
