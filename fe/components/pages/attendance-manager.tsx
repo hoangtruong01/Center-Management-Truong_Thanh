@@ -9,225 +9,18 @@ import {
   fetchClassAttendanceSummary,
   type AttendanceAlertsResponse,
   type ClassAttendanceSummary,
-  type StudentAttendanceSummary,
 } from "@/lib/services/attendance-insights";
 import { useClassesStore, type Class } from "@/lib/stores/classes-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
-import api from "@/lib/api";
-import { ClipboardCheck, Phone, CheckCircle2, XCircle, Clock, UserCheck, CircleDashed, FileSpreadsheet, TriangleAlert } from "lucide-react";
-import { toLocalDateString, formatDate } from "@/lib/date";
+import { FileSpreadsheet, Phone, UserCheck, TriangleAlert } from "lucide-react";
+import { toLocalDateString } from "@/lib/date";
 import { BranchFilter, FILTER_SELECT, SearchBox } from "@/components/admin/filters";
-import { OverviewLoading, ProgressBar, StatStrip, Tag } from "@/components/overview/overview-ui";
+import { ProgressBar, StatStrip } from "@/components/overview/overview-ui";
 import { Icon, IconTile, SubjectTile } from "@/components/ui/icon";
-import { ModalHeader } from "@/components/ui/modal-header";
-import { fetchDayLeaves, leaveLabel, type DayLeave } from "@/lib/leave/attendance";
+import AttendanceDetailDialog from "@/components/admin/attendance/attendance-detail-dialog";
 import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
 import { ATTENDANCE_RATE_HINT, formatAttendanceRate } from "@/lib/attendance-rate";
 import { logError } from "@/lib/log";
-
-interface AttendanceDetailModalProps {
-  classData: Class;
-  date: string;
-  onClose: () => void;
-  /** Mở hộp xuất Excel điểm danh của lớp này. */
-  onExport: () => void;
-}
-
-type AttendanceStatus = "present" | "absent" | "late" | "excused";
-
-interface StudentAttendance {
-  studentId: string;
-  studentName: string;
-  studentCode: string;
-  parentPhone?: string;
-  /** null: chưa có bản ghi điểm danh cho ngày này. */
-  status: AttendanceStatus | null;
-  /** Vắng do hệ thống tự ghi khi buổi kết thúc mà chưa điểm danh (source "auto"), không do GV đánh. */
-  autoAbsent: boolean;
-  /** Đơn xin nghỉ của em trong ngày này, đang chờ hoặc đã duyệt. */
-  leave?: DayLeave;
-  /** Trong lớp này, 30 ngày gần nhất (GET /attendance/class-summary?perStudent=1); null = không tải được. */
-  totalAbsences: number | null;
-  totalSessions: number | null;
-  checkInTime?: string;
-  notes?: string;
-}
-
-/** Icon, màu và nhãn theo trạng thái; chưa điểm danh thì xám. */
-const STATUS_VIEW: Record<
-  AttendanceStatus | "unmarked",
-  { label: string; icon: React.ReactNode; iconBox: string; pill: string }
-> = {
-  present: { label: "Có mặt", icon: <CheckCircle2 />, iconBox: "bg-emerald-100 text-emerald-600", pill: "bg-green-100 text-green-700" },
-  absent: { label: "Vắng học", icon: <XCircle />, iconBox: "bg-red-100 text-red-600", pill: "bg-red-100 text-red-700" },
-  late: { label: "Đi muộn", icon: <Clock />, iconBox: "bg-amber-100 text-amber-600", pill: "bg-amber-100 text-amber-800" },
-  excused: { label: "Có phép", icon: <Clock />, iconBox: "bg-sky-100 text-sky-600", pill: "bg-sky-100 text-sky-800" },
-  unmarked: { label: "Chưa điểm danh", icon: <CircleDashed />, iconBox: "bg-gray-100 text-gray-500", pill: "bg-gray-100 text-gray-700" },
-};
-
-const ATTENDANCE_STATUSES: readonly string[] = ["present", "absent", "late", "excused"];
-const toStatus = (value: unknown): AttendanceStatus | null =>
-  typeof value === "string" && ATTENDANCE_STATUSES.includes(value)
-    ? (value as AttendanceStatus)
-    : null;
-
-function AttendanceDetailModal({
-  classData,
-  date,
-  onClose,
-  onExport,
-}: AttendanceDetailModalProps) {
-  const [attendanceData, setAttendanceData] = useState<StudentAttendance[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchAttendanceData = async () => {
-      try {
-        // 2 lệnh gọi cho cả lớp (trước đây mỗi HS 1 lệnh /attendance/statistics, lại tính mọi lớp).
-        const [recordsRes, summaryRes, leavesRes] = await Promise.allSettled([
-          api.get("/attendance/by-class-date", {
-            params: { classId: classData._id, date },
-          }),
-          fetchClassAttendanceSummary({ classId: classData._id, perStudent: true }),
-          fetchDayLeaves(classData._id, date),
-        ]);
-        if (leavesRes.status === "rejected") {
-          logError("Error fetching leave requests:", leavesRes.reason);
-        }
-        const leaves = leavesRes.status === "fulfilled" ? leavesRes.value : [];
-        if (recordsRes.status === "rejected") throw recordsRes.reason;
-        const existingRecords = recordsRes.value.data || [];
-        if (summaryRes.status === "rejected") {
-          logError("Error fetching per-student summary:", summaryRes.reason);
-        }
-        const statsByStudent = new Map<string, StudentAttendanceSummary>(
-          summaryRes.status === "fulfilled"
-            ? (summaryRes.value.items[0]?.studentStats ?? []).map((s) => [s.studentId, s])
-            : [],
-        );
-        const summaryLoaded = summaryRes.status === "fulfilled";
-
-        const studentsWithStats: StudentAttendance[] = (classData.students || []).map((student) => {
-          const stats = statsByStudent.get(student._id);
-          const record = existingRecords.find(
-            (r: any) => (r.studentId?._id || r.studentId) === student._id
-          );
-
-          const leave = leaves.find((l) => l.studentId === student._id);
-
-          return {
-            studentId: student._id,
-            studentName: student.name,
-            studentCode: (student as any).studentCode || "—",
-            parentPhone: (student as any).parentPhone,
-            // Buổi chưa điểm danh mà đơn đã duyệt thì tính là có phép.
-            status: toStatus(record?.status) ?? (leave?.status === "approved" ? "excused" : null),
-            leave,
-            autoAbsent: record?.status === "absent" && record?.source === "auto",
-            totalAbsences: summaryLoaded ? (stats?.absent ?? 0) : null,
-            totalSessions: summaryLoaded ? (stats?.total ?? 0) : null,
-            checkInTime: record?.createdAt ? new Date(record.createdAt).toLocaleTimeString("vi-VN") : undefined,
-          };
-        });
-
-        setAttendanceData(studentsWithStats);
-      } catch (error) {
-        logError("Error fetching attendance details:", error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchAttendanceData();
-  }, [classData, date]);
-
-  return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
-      <Card className="bg-white shadow-2xl w-full max-w-3xl overflow-hidden animate-in zoom-in-95 duration-200">
-        <div className="border-b border-gray-200 px-4 py-4 sm:px-6">
-          <ModalHeader
-            icon={ClipboardCheck}
-            title="Chi tiết điểm danh"
-            detail={`${classData.name} • ${formatDate(date)}`}
-            onClose={onClose}
-          >
-            <Button variant="outline" size="sm" className="min-h-10" onClick={onExport}>
-              <FileSpreadsheet className="h-4 w-4" aria-hidden /> Xuất tháng này
-            </Button>
-          </ModalHeader>
-        </div>
-
-        <div className="max-h-[70vh] overflow-y-auto p-4 sm:p-6">
-          {isLoading ? (
-            <OverviewLoading>Đang tải dữ liệu học sinh...</OverviewLoading>
-          ) : (
-            <div className="space-y-3">
-              {attendanceData.map((student) => {
-                const absenceRate =
-                  student.totalSessions && student.totalAbsences !== null
-                    ? (student.totalAbsences / student.totalSessions) * 100
-                    : 0;
-                const isHighRisk = absenceRate >= 20;
-                const view = STATUS_VIEW[student.status ?? "unmarked"];
-
-                return (
-                  <div key={student.studentId} className={`flex flex-col justify-between rounded-2xl border px-4 py-3 md:flex-row md:items-center ${
-                    student.status === "absent" ? "bg-red-50 border-red-100" : "bg-white border-gray-200"
-                  }`}>
-                    <div className="flex items-center gap-4 flex-1">
-                      <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${view.iconBox}`}>
-                        {view.icon}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="font-bold text-gray-900">{student.studentName}</h4>
-                          <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">{student.studentCode}</span>
-                        </div>
-                        <div className="flex flex-wrap gap-x-4 mt-1">
-                          <p className="text-xs text-gray-500 flex items-center gap-1">
-                             <Phone size={12} className="text-gray-500" /> {student.parentPhone || "Không có SĐT"}
-                          </p>
-                          <p className={`text-xs font-medium ${isHighRisk ? "text-red-600" : "text-gray-500"}`}>
-                            Tỷ lệ nghỉ trong lớp này, 30 ngày gần nhất:{" "}
-                            {student.totalSessions === null
-                              ? "—"
-                              : student.totalSessions === 0
-                                ? "chưa có buổi"
-                                : `${absenceRate.toFixed(0)}% (${student.totalAbsences}/${student.totalSessions})`}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
-                      {student.leave && (student.leave.status === "pending" || student.status === "excused") && (
-                        <Tag tone={student.leave.status === "pending" ? "amber" : "violet"}>
-                          {leaveLabel(student.leave)}
-                        </Tag>
-                      )}
-                      {isHighRisk && (
-                        <Button size="sm" variant="destructive" className="h-10">
-                          <Phone size={14} /> Gọi ngay
-                        </Button>
-                      )}
-                      <div className={`rounded-lg px-3 py-1 text-sm font-bold ${view.pill}`}>
-                        {student.autoAbsent ? "Vắng (tự động)" : view.label}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="flex justify-end border-t border-gray-200 px-4 py-3 sm:px-6">
-          <Button variant="outline" className="min-h-10" onClick={onClose}>Đóng</Button>
-        </div>
-      </Card>
-    </div>
-  );
-}
 
 export default function AttendanceManager() {
   const [selectedDate, setSelectedDate] = useState(() => toLocalDateString());
@@ -245,6 +38,8 @@ export default function AttendanceManager() {
 
   /** Số lượt vắng trong hôm nay theo classId; lớp chưa có buổi nào hôm nay thì không có. */
   const [absentToday, setAbsentToday] = useState<Record<string, number>>({});
+  /** Đổi khi admin vừa sửa điểm danh, để số liệu ở màn này tải lại. */
+  const [marksVersion, setMarksVersion] = useState(0);
 
   useEffect(() => {
     fetchClasses();
@@ -289,7 +84,7 @@ export default function AttendanceManager() {
     return () => {
       cancelled = true;
     };
-  }, [selectedBranchFilter]);
+  }, [selectedBranchFilter, marksVersion]);
 
   const filteredClasses = useMemo(() => {
     let result = classes;
@@ -456,11 +251,15 @@ export default function AttendanceManager() {
       </div>
 
       {selectedClassDetail && (
-        <AttendanceDetailModal
+        <AttendanceDetailDialog
           classData={selectedClassDetail}
-          date={selectedDate}
+          day={selectedDate}
+          onChanged={() => setMarksVersion((n) => n + 1)}
           onClose={() => setSelectedClassDetail(null)}
-          onExport={() => setExportTarget({ classes: [selectedClassDetail] })}
+          onExport={() => {
+            setSelectedClassDetail(null);
+            setExportTarget({ classes: [selectedClassDetail] });
+          }}
         />
       )}
 

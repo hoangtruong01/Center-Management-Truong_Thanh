@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toLocalDateString } from "@/lib/date";
 import { fetchDayLeaves, type DayLeave } from "@/lib/leave/attendance";
 import { useLeaveVersion } from "@/lib/leave/updates";
@@ -13,6 +13,7 @@ export function useSheetLeaves(classId: string, date: Date) {
   const version = useLeaveVersion();
   const [leaves, setLeaves] = useState<DayLeave[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let ignore = false;
@@ -32,7 +33,9 @@ export function useSheetLeaves(classId: string, date: Date) {
     return () => {
       ignore = true;
     };
-  }, [classId, day, version]);
+  }, [classId, day, version, attempt]);
 
-  return { leaves, failed };
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+
+  return { leaves, failed, reload };
 }
