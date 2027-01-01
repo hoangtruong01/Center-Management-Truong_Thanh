@@ -88,12 +88,24 @@ export function changeBody(form: ChangeForm, preview: LeavePreview, choices: Cho
     ...(form.status === "paused" && { expectedReturnAt: form.back }),
     ...(asks && { reason: form.reason }),
     ...(asks && form.note.trim() && { note: form.note.trim() }),
-    charges: unpaidOf(preview).map((c) => ({ studentPaymentRequestId: c.studentPaymentRequestId, action: actionOf(c, choices) })),
+    charges: unpaidOf(preview).map((c) => ({
+      studentPaymentRequestId: c.studentPaymentRequestId,
+      action: actionOf(c, choices),
+      // What is owed now, not what will be left: the server refuses when it is no longer so
+      expectedAmount: c.finalAmount,
+    })),
   };
 }
 
-export const fetchLeavePreview = async (userId: string, leftAt: string): Promise<LeavePreview> =>
-  (await api.get<LeavePreview>(`/users/${userId}/leave-preview`, { params: { leftAt } })).data;
+/** `dateProblem`: the day cannot be used, e.g. before the student joined; asking again would not help. */
+export async function fetchLeavePreview(userId: string, leftAt: string): Promise<{ preview: LeavePreview | null; dateProblem?: string }> {
+  try {
+    return { preview: (await api.get<LeavePreview>(`/users/${userId}/leave-preview`, { params: { leftAt } })).data };
+  } catch (error) {
+    if (errorCode(error) === "LEAVE_DATE_INVALID") return { preview: null, dateProblem: changeProblem(error) };
+    throw error;
+  }
+}
 
 export const changeLearning = (userId: string, body: object) => api.patch(`/users/${userId}/learning-status`, body);
 
@@ -103,6 +115,9 @@ export function changeProblem(error: unknown): string {
   const code = errorCode(error);
   if (code === "CHARGE_CHANGED") return "Học phí của em vừa thay đổi. Hãy xem lại số tiền rồi xác nhận lần nữa.";
   if (code === "CHARGE_CASH_PENDING") return CASH_PENDING;
+  if (code === "CHARGE_ACTION_INVALID") return "Cách xử lý vừa chọn không còn dùng được cho khoản này. Hãy xem lại các khoản rồi xác nhận lần nữa.";
+  if (code === "STUDENT_NOT_IN_CLASS") return "Em không còn trong lớp này. Danh sách lớp đã tải lại, hãy xem rồi xác nhận lần nữa.";
+  if (code === "LEAVE_DATE_INVALID") return friendlyError(error, "Ngày này không dùng được. Hãy chọn ngày khác.");
   return friendlyError(error, "Chưa đổi được trạng thái học. Vui lòng thử lại.");
 }
 

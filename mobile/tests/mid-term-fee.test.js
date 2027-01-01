@@ -88,7 +88,12 @@ test("form: what is needed for each status", () => {
 test("body: only the fields of that status, every fee with its choice", () => {
   assert.deepEqual(C.changeBody(form, preview, { j: "by_sessions" }), {
     status: "paused", effectiveAt: "2027-01-13", expectedReturnAt: "2027-03-01", reason: "schedule",
-    charges: [{ studentPaymentRequestId: "d", action: "keep" }, { studentPaymentRequestId: "j", action: "by_sessions" }, { studentPaymentRequestId: "f", action: "cancel" }],
+    // The amount owed now, also when less will be left
+    charges: [
+      { studentPaymentRequestId: "d", action: "keep", expectedAmount: 1500000 },
+      { studentPaymentRequestId: "j", action: "by_sessions", expectedAmount: 1500000 },
+      { studentPaymentRequestId: "f", action: "cancel", expectedAmount: 1500000 },
+    ],
   });
   assert.deepEqual(C.changeBody({ ...form, status: "graduated", note: "x" }, { ...preview, classes: [] }, {}), { status: "graduated", effectiveAt: "2027-01-13", charges: [] });
 });
@@ -101,6 +106,19 @@ test("refusals: fees changed, cash waiting, no network", () => {
   assert.match(src, /setProblem\(changeProblem\(error\)\);[\s\S]{0,120}await reload\(\);/);
   assert.match(src, /if \(!ready \|\| inFlight\.current\) return;/);
   assert.match(src, /ready = !!preview && !preview\.blocked && !loading && !failed/);
+});
+
+test("codes of the server: action gone, not in the class, day not possible", async () => {
+  assert.match(C.changeProblem(refuse(400, { code: "CHARGE_ACTION_INVALID", message: "x" })), /không còn dùng được/);
+  assert.match(C.changeProblem(refuse(409, { code: "STUDENT_NOT_IN_CLASS", message: "x" })), /không còn trong lớp/);
+  const day = refuse(400, { code: "LEAVE_DATE_INVALID", message: "Ngày rời lớp không được trước ngày vào lớp." });
+  assert.equal(C.changeProblem(day), "Ngày rời lớp không được trước ngày vào lớp.");
+  assert.match(C.changeProblem(refuse(400, { code: "LEAVE_DATE_INVALID", message: "bad date" })), /chọn ngày khác|Ngày/);
+  // Shown at the day, without a "Thử lại" that cannot help
+  answer = () => { throw day; };
+  assert.deepEqual(await C.fetchLeavePreview("u", "2020-01-01"), { preview: null, dateProblem: C.changeProblem(day) });
+  answer = () => { throw refuse(500); };
+  await assert.rejects(C.fetchLeavePreview("u", "2027-01-01"));
 });
 
 test("months later: end of month, turn of the year", () => {

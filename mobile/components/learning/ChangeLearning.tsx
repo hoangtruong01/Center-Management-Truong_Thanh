@@ -49,7 +49,8 @@ export function ChangeLearning({ userId, name, onCancel, onDone }: Props) {
   const [saving, setSaving] = useState(false);
   // Two quick presses come before the button is drawn as disabled
   const inFlight = useRef(false);
-  const { data: preview, loading, failed, reload } = useLoad(`${userId}|${form.from}`, () => fetchLeavePreview(userId, form.from));
+  const { data, loading, failed, reload } = useLoad(`${userId}|${form.from}`, () => fetchLeavePreview(userId, form.from));
+  const preview = data?.preview ?? null;
 
   const set = (change: Partial<ChangeForm>) => {
     setForm((f) => ({ ...f, ...change }));
@@ -89,7 +90,7 @@ export function ChangeLearning({ userId, name, onCancel, onDone }: Props) {
         <RadioList label="Trạng thái mới" options={STATUSES} value={form.status} onChange={(status) => set({ status })} disabled={saving} />
         <View>
           <DateField label="Từ ngày" placeholder="Chọn ngày" value={form.from} onChange={(from) => set({ from })} />
-          <FieldError text={errors.from} />
+          <FieldError text={errors.from ?? data?.dateProblem} />
           {form.status === "paused" && (
             <>
               <DateField label="Hẹn quay lại *" placeholder="Chọn ngày" value={form.back} onChange={(back) => set({ back })} />
@@ -140,7 +141,9 @@ export function ChangeLearning({ userId, name, onCancel, onDone }: Props) {
             </Text>
           </View>
         )}
-        <UnpaidCharges preview={preview} failed={failed} onRetry={reload} choices={choices} onChoose={setChoices} disabled={saving} />
+        {!data?.dateProblem && (
+          <UnpaidCharges preview={preview} failed={failed} onRetry={reload} choices={choices} onChoose={setChoices} disabled={saving} />
+        )}
         <FieldError text={problem} />
         <View style={styles.actions}>
           <Button title="Quay lại" variant="outline" onPress={onCancel} disabled={saving} style={styles.act} />

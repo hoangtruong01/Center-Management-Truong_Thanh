@@ -94,6 +94,7 @@ export const adminTopics: GuideTopic[] = [
         ],
         notes: [
           "Em rời mọi lớp đang học. Trung tâm không giữ chỗ khi bảo lưu.",
+          "Cho rời riêng một lớp thì làm trên web: mục Lớp học, nút Học sinh, Cho rời lớp.",
           "Tài khoản vẫn đăng nhập được để xem lại điểm và chuyên cần. Muốn chặn đăng nhập thì khoá tài khoản.",
           "Có khoản đang chờ xác nhận tiền mặt thì xử lý ở mục Thanh toán trước.",
           "Phụ huynh không thấy lý do và ghi chú.",
@@ -189,10 +190,10 @@ export const adminTopics: GuideTopic[] = [
         steps: [
           "Ở lớp của em, bấm **Học sinh**.",
           "Muốn chuyển: bấm **Chuyển lớp** ở em đó, chọn lớp mới rồi bấm **Gửi & mở tab Chuyển lớp**.",
-          "Muốn cho rời lớp: bấm nút xoá ở em đó, rồi bấm **Xóa khỏi lớp**.",
+          "Muốn cho rời lớp: bấm **Cho rời lớp** ở em đó, chọn ngày và lý do, xem các khoản chưa đóng rồi bấm **Cho rời lớp**.",
         ],
         notes: ["Gửi yêu cầu chuyển lớp xong thì duyệt được ngay trong ứng dụng, xem bài Duyệt chuyển lớp."],
-        keywords: "xoá học sinh, nghỉ học, đổi lớp",
+        keywords: "xoá học sinh, nghỉ học, đổi lớp, rời lớp",
       },
       {
         id: "duyet-chuyen-lop",
