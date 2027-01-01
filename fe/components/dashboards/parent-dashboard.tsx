@@ -19,12 +19,14 @@ import ChildSwitcher from "@/components/parent/child-switcher";
 import FeesPanel from "@/components/parent/fees-panel";
 import { DayColumn, NoLessons } from "@/components/schedule/day-column";
 import { AttendanceChip, LessonChip } from "@/components/schedule/lesson-status";
-import { IconTile, InlineIcon } from "@/components/ui/icon";
+import { InlineIcon } from "@/components/ui/icon";
+import LearningProgress from "@/components/learning/learning-progress";
+import NoClassNote from "@/components/learning/no-class-note";
 import NoChildCard from "@/components/parent/no-child-card";
 import UnlinkedNotice from "@/components/parent/unlinked-notice";
 import { totalOf, unpaidFees } from "@/lib/payments/fees";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
-import { CalendarDays, Camera, MapPin, UserRound } from "lucide-react";
+import { Camera, MapPin, UserRound } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import api from "@/lib/api";
 import { uploadToCloudinary } from "@/lib/cloudinary";
@@ -49,8 +51,9 @@ import { useChildGrades } from "@/lib/grades/use-child-grades";
 import FeeBanner from "@/components/overview/fee-banner";
 import ParentOverview from "@/components/overview/parent-overview";
 import FamilyToday from "@/components/overview/parent/family-today";
+import { usePastClasses } from "@/lib/learning/use-past-classes";
 import { logError } from "@/lib/log";
-import { ALL_ITEMS, GUIDE } from "@/lib/navigation";
+import { ALL_ITEMS, GUIDE, pathOf } from "@/lib/navigation";
 import { dayAnchor, ScheduleDayLink } from "@/lib/schedule/day-link";
 import {
   LeaveActions,
@@ -567,6 +570,10 @@ export default function ParentDashboard({
     !!dashboardData?.classes?.length ||
     weekSchedule.some((day) => day.lessons.length > 0);
 
+  const pastClasses = usePastClasses(
+    section === "progress" || (section === "schedule" && !hasSchedule) ? childData?._id : undefined,
+  );
+
   const handleLogout = () => {
     toast.info("Đang đăng xuất...", {
       position: "top-right",
@@ -751,13 +758,11 @@ export default function ParentDashboard({
                 })}
               </div>
             ) : (
-              <div className="text-center py-12 text-gray-500">
-                <IconTile icon={CalendarDays} className="mx-auto mb-3" />
-                <p className="font-medium">Chưa có lịch học</p>
-                <p className="text-sm mt-2">
-                  Con chưa được xếp lịch học vào lớp nào
-                </p>
-              </div>
+              <NoClassNote
+                text="Con chưa được xếp vào lớp nào."
+                state={childData ?? {}}
+                progressHref={pastClasses.items?.length ? pathOf("parent", "progress") : null}
+              />
             )}
           </Card>
         </ChildPanel>
@@ -766,7 +771,17 @@ export default function ParentDashboard({
 
       <Section name="progress">
         <ChildPanel>
-          <ProgressPanel title="Tiến độ học tập của con" grades={childGrades} summary={gradeSummary} />
+          {childData && (
+            <LearningProgress
+              studentId={childData._id}
+              name={childData.name}
+              question="Muốn cho con học lại?"
+              state={childData}
+              pastClasses={pastClasses}
+            >
+              <ProgressPanel title="Tiến độ học tập của con" grades={childGrades} summary={gradeSummary} />
+            </LearningProgress>
+          )}
         </ChildPanel>
       </Section>
 

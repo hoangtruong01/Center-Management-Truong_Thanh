@@ -2,8 +2,15 @@
 
 import { useEffect, useRef } from "react";
 import ChildAvatar from "@/components/parent/child-avatar";
-import { useParentDashboardStore } from "@/lib/stores/parent-dashboard-store";
+import { isLearning } from "@/lib/learning/family";
+import { LEARNING_LOOK } from "@/lib/learning/text";
+import { useParentDashboardStore, type ChildInfo } from "@/lib/stores/parent-dashboard-store";
 import { cn } from "@/lib/utils";
+
+function statusOf(child: ChildInfo) {
+  if (child.learningStatus && !isLearning(child)) return LEARNING_LOOK[child.learningStatus].label;
+  return child.archivedAt && "Đã nghỉ";
+}
 
 /** Thanh chọn con dưới tiêu đề. Một con thì không cần chọn. */
 export default function ChildSwitcher() {
@@ -27,7 +34,7 @@ export default function ChildSwitcher() {
       >
         {data.children.map((child) => {
           const active = child._id === childId;
-          const note = [child.studentCode, child.archivedAt && "Đã nghỉ"].filter(Boolean).join(" · ");
+          const note = [child.studentCode, statusOf(child)].filter(Boolean).join(" · ");
           return (
             <button
               key={child._id}

@@ -76,6 +76,21 @@ const topics: GuideTopic[] = [
         keywords: ["chuyên cần", "số buổi nghỉ"],
       },
       {
+        id: "xem-lop-da-hoc",
+        title: "Xem lại lớp đã học",
+        section: "progress",
+        when: "Khi em đã chuyển lớp, đang bảo lưu hoặc đã nghỉ học.",
+        steps: [
+          "Tìm phần **Lớp đã học**, rồi bấm vào lớp cần xem.",
+          "Xem số buổi có mặt, điểm trung bình và điểm từng bài.",
+        ],
+        notes: [
+          "Chỉ xem được đến ngày em rời lớp.",
+          "Muốn học lại thì gọi trung tâm theo số hiện trên màn này.",
+        ],
+        keywords: ["lớp cũ", "học lại", "kết quả cũ"],
+      },
+      {
         id: "xem-xep-hang",
         title: "Xem bảng xếp hạng",
         section: "leaderboard",

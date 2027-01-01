@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import AppShell from "@/components/shell/app-shell";
 import { Section, useSection } from "@/components/shell/section";
 import ProgressPanel from "@/components/grades/progress-panel";
+import LearningProgress from "@/components/learning/learning-progress";
+import NoClassNote from "@/components/learning/no-class-note";
 import { DayColumn, NoLessons } from "@/components/schedule/day-column";
 import { AttendanceChip, LessonChip } from "@/components/schedule/lesson-status";
 import ContactsPanel from "@/components/student/contacts-panel";
@@ -59,8 +61,10 @@ import {
   LESSON_PHASE_LABEL,
   lessonKindText,
 } from "@/lib/schedule/week-schedule";
+import type { LearningState } from "@/lib/learning/api";
+import { usePastClasses } from "@/lib/learning/use-past-classes";
 import { logError } from "@/lib/log";
-import { ALL_ITEMS, GUIDE } from "@/lib/navigation";
+import { ALL_ITEMS, GUIDE, pathOf } from "@/lib/navigation";
 
 interface StudentDashboardProps {
   user: {
@@ -672,6 +676,19 @@ export default function StudentDashboard({
     [selectedWeekStart, dashboardData, attendanceRecords],
   );
 
+  // Không còn lớp nào. Tải lớp bị lỗi thì giữ lịch tuần như cũ.
+  const hasNoClass =
+    !!dashboardData &&
+    !dashboardData.scheduleFailed &&
+    dashboardData.classes.length === 0 &&
+    weekSchedule.every((day) => day.lessons.length === 0);
+  const learningState: LearningState = fullUserDetails ?? {};
+  const pastClasses = usePastClasses(
+    section === "progress" || (section === "schedule" && hasNoClass)
+      ? authUser?._id || user.id
+      : undefined,
+  );
+
   useEffect(() => {
     // Fetch dashboard data when component mounts
     const studentId = authUser?._id || user.id;
@@ -772,7 +789,14 @@ export default function StudentDashboard({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+          {hasNoClass && (
+            <NoClassNote
+              text="Bạn chưa được xếp vào lớp nào."
+              state={learningState}
+              progressHref={pastClasses.items?.length ? pathOf("student", "progress") : null}
+            />
+          )}
+          <div hidden={hasNoClass} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
             {weekSchedule.map((day, dayIndex) => {
               // Mờ đi khi ngày đã qua, hoặc hôm nay đã học xong hết
               const isPast =
@@ -862,7 +886,15 @@ export default function StudentDashboard({
       </Section>
 
       <Section name="progress">
-        <ProgressPanel title="Tiến độ học tập" grades={studentGrades} summary={gradeSummary} />
+        <LearningProgress
+          studentId={authUser?._id || user.id}
+          name={user.name}
+          question="Muốn học lại?"
+          state={learningState}
+          pastClasses={pastClasses}
+        >
+          <ProgressPanel title="Tiến độ học tập" grades={studentGrades} summary={gradeSummary} />
+        </LearningProgress>
       </Section>
 
       <Section name="grades">

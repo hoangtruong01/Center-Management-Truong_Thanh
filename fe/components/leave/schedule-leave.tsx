@@ -7,6 +7,7 @@ import LeaveFormDialog from "@/components/leave/leave-form";
 import LeaveListDialog from "@/components/leave/leave-list";
 import { Tag } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
+import { isLearning } from "@/lib/learning/family";
 import type { LeaveLesson } from "@/lib/leave/api";
 import { closeLeave, openLeave, useOpenedLeave } from "@/lib/leave/open-leave";
 import { lessonBadge, lessonText } from "@/lib/leave/text";
@@ -37,7 +38,7 @@ export function ScheduleLeave({ studentId, weekStart, family, children }: Schedu
   const [view, setView] = useState<View | null>(null);
   const openedId = useOpenedLeave();
   const lessonAt = useWeekLeaves(studentId, weekStart, version);
-  const learners = family?.filter((child) => !child.archivedAt) ?? [];
+  const learners = family?.filter((child) => !child.archivedAt && isLearning(child)) ?? [];
 
   useLeaveNotices();
 

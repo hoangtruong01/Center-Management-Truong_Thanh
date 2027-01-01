@@ -1,3 +1,4 @@
+import LearningTag from "@/components/learning/learning-tag";
 import { FooterLink, OverviewCard, OverviewNote } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
 import { SubjectTile } from "@/components/ui/icon";
@@ -23,9 +24,10 @@ export default function ChildInfoCard({
       footer={<FooterLink href={pathOf("parent", "progress")}>Xem tiến độ học tập</FooterLink>}
     >
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-3">
-        <p className="text-sm text-gray-600">
+        <p className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
           {child.name}
           {child.studentCode && ` (${child.studentCode})`}
+          <LearningTag learningStatus={child.learningStatus} />
         </p>
         <Button variant="outline" onClick={onOpenDetail}>
           Xem chi tiết
