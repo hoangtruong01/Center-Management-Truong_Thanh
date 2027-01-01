@@ -19,7 +19,8 @@ import { friendlyError } from "@/lib/errors";
 import { Ionicons } from "@expo/vector-icons";
 import ComposerNote from "@/components/chat/ComposerNote";
 import { useOlderMessages } from "@/components/chat/older-messages";
-import { DASH, formatDateTimeVN, toDate } from "@/lib/format/date";
+import { messageTime } from "@/lib/chat/time";
+import { formatDateTimeVN } from "@/lib/format/date";
 import { CHAT_MAX_LENGTH, validateChatText } from "@/lib/chat/send";
 import {
   useAuthStore,
@@ -41,31 +42,6 @@ import { resolverName } from "@/lib/incidents/resolved";
 import { colors } from "@/lib/theme/colors";
 
 // ============ SHARED HELPERS ============
-
-const formatTime = (dateString: any) => {
-  const date = toDate(dateString);
-  if (!date) return DASH;
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-  if (diffDays === 0) {
-    return date.toLocaleTimeString("vi-VN", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } else if (diffDays === 1) {
-    return "Hôm qua";
-  } else if (diffDays < 7) {
-    const days = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
-    return days[date.getDay()];
-  } else {
-    return date.toLocaleDateString("vi-VN", {
-      day: "2-digit",
-      month: "2-digit",
-    });
-  }
-};
 
 const getRoleLabel = (role: string) => {
   switch (role) {
@@ -221,7 +197,7 @@ function ChatDetailModal({
               isOwnMessage && styles.ownMessageTime,
             ]}
           >
-            {formatTime(item.createdAt)}
+            {messageTime(item.createdAt)}
           </Text>
         </View>
       </View>
@@ -1331,7 +1307,7 @@ export default function ChatScreen() {
                       </Text>
                       <Text style={styles.chatTime}>
                         {conv.lastMessage
-                          ? formatTime(conv.lastMessage.createdAt)
+                          ? messageTime(conv.lastMessage.createdAt)
                           : ""}
                       </Text>
                     </View>

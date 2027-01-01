@@ -40,6 +40,8 @@ export const styles = StyleSheet.create({
     borderRadius: 8,
   },
   weekTitle: {
+    flexShrink: 1,
+    textAlign: "center",
     fontSize: 15,
     fontWeight: "600",
     color: colors.ink,
@@ -654,6 +656,8 @@ export const styles = StyleSheet.create({
     borderRadius: 8,
   },
   weekNavText: {
+    flexShrink: 1,
+    textAlign: "center",
     fontSize: 14,
     fontWeight: "600",
     color: colors.ink,

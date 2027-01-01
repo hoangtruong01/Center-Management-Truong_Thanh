@@ -52,6 +52,7 @@ import ClassDetailModal from "@/components/schedule/ClassDetailModal";
 import CreateSessionModal from "@/components/schedule/CreateSessionModal";
 import SessionStatusBadge from "@/components/schedule/SessionStatusBadge";
 import { extraKind, extraTone, hasExtraSessionOn, hasStaffLessonOn, isExtraSession } from "@/lib/schedule/week-marks";
+import { weekTitle } from "@/lib/schedule/week-title";
 import { extraFields, matchDay, slotFields, toHHMM } from "@/lib/schedule/match-slots";
 import { isSubstitute, substituteRows, substituteSessionIds } from "@/lib/schedule/substitute";
 import { confirmRemoveSession } from "@/lib/archive/confirm-remove-session";
@@ -1516,8 +1517,7 @@ export default function ScheduleScreen() {
                 <Ionicons name="chevron-back" size={20} color={colors.muted} />
               </TouchableOpacity>
               <Text style={styles.weekTitle}>
-                Tháng {currentWeekStart.getMonth() + 1},{" "}
-                {currentWeekStart.getFullYear()}
+                {weekTitle(currentWeekStart)}
               </Text>
               <TouchableOpacity
                 style={styles.weekNavButton}

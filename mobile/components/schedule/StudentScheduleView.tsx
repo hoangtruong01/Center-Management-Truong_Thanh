@@ -21,6 +21,7 @@ import { lessonBadge } from "@/lib/leave/text";
 import { useWeekLeaves } from "@/lib/leave/use-week-leaves";
 import SavedCopyNote from "@/components/SavedCopyNote";
 import { subjectLine } from "@/lib/schedule/week-marks";
+import { weekTitle } from "@/lib/schedule/week-title";
 import { getSubjectStyle } from "@/lib/constants/subjects";
 import { colors, tones } from "@/lib/theme/colors";
 
@@ -87,8 +88,7 @@ export default function StudentScheduleView({
             <Ionicons name="chevron-back" size={20} color={colors.muted} />
           </TouchableOpacity>
           <Text style={styles.weekTitle}>
-            Tháng {weekStart.getMonth() + 1},{" "}
-            {weekStart.getFullYear()}
+            {weekTitle(weekStart)}
           </Text>
           <TouchableOpacity style={styles.weekNavButton} onPress={onNextWeek} accessibilityRole="button" accessibilityLabel="Tuần sau">
             <Ionicons name="chevron-forward" size={20} color={colors.muted} />
