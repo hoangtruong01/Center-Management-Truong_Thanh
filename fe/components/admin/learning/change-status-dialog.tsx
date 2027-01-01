@@ -1,13 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  DateField,
-  LEARNING_DIALOG,
-  LearningFooter,
-  LearningHeader,
-  scrollToError,
-} from "@/components/admin/learning/dialog-parts";
+import { DateField, LEARNING_DIALOG, LearningFooter, LearningHeader } from "@/components/admin/learning/dialog-parts";
 import RadioList from "@/components/admin/learning/radio-list";
 import UnpaidCharges, { LeaveErrorNote, ReasonFields } from "@/components/admin/learning/unpaid-charges";
 import { Note } from "@/components/admin/scholarships/parts";
@@ -49,8 +43,9 @@ export default function ChangeStatusDialog({ student, onDone, onClose }: ChangeS
   const isReturnOk = isDateKey(expectedReturnAt) && expectedReturnAt > effectiveAt;
   const [previewDate, setPreviewDate] = useState(today);
   const preview = useGet<UserLeavePreview>(userLeavePath(student._id), { leftAt: previewDate });
-  const form = useLeaveForm(preview.retry);
+  const form = useLeaveForm({ reloadPreview: preview.retry });
   const { data, loading } = preview;
+  const isDateRefused = preview.code === "LEAVE_DATE_INVALID";
   const isReady = !!data && !loading && !preview.error && !data.blocked && isDateOk;
   const classNames = data?.classes.map(({ className }) => className).join(", ");
 
@@ -93,7 +88,7 @@ export default function ChangeStatusDialog({ student, onDone, onClose }: ChangeS
           detail={[student.name, student.studentCode].filter(Boolean).join(" · ")}
         />
         <div className="mt-4 space-y-4">
-          <LeaveErrorNote error={form.error} />
+          <LeaveErrorNote form={form} />
           <RadioList
             label="Trạng thái mới"
             options={OPTIONS}
@@ -110,8 +105,14 @@ export default function ChangeStatusDialog({ student, onDone, onClose }: ChangeS
               value={effectiveAt}
               max={today}
               disabled={form.isSending}
+              error={
+                isDateOk
+                  ? form.dateError || (isDateRefused ? (preview.error ?? "") : "")
+                  : "Chọn ngày bắt đầu, không sau hôm nay."
+              }
               onChange={(value) => {
                 setEffectiveAt(value);
+                form.clearDateError();
                 if (isDateKey(value) && value <= today) setPreviewDate(value);
               }}
             />
@@ -121,6 +122,7 @@ export default function ChangeStatusDialog({ student, onDone, onClose }: ChangeS
                 value={expectedReturnAt}
                 min={effectiveAt}
                 disabled={form.isSending}
+                error={returnMissing ? "Chọn ngày hẹn quay lại, sau ngày bắt đầu bảo lưu." : ""}
                 onChange={(value) => {
                   setExpectedReturnAt(value);
                   setReturnMissing(false);
@@ -128,16 +130,6 @@ export default function ChangeStatusDialog({ student, onDone, onClose }: ChangeS
               />
             )}
           </div>
-          {!isDateOk && (
-            <p role="alert" className="text-sm text-red-700">
-              Chọn ngày bắt đầu, không sau hôm nay.
-            </p>
-          )}
-          {returnMissing && (
-            <p ref={scrollToError} role="alert" className="text-sm text-red-700">
-              Chọn ngày hẹn quay lại, sau ngày bắt đầu bảo lưu.
-            </p>
-          )}
           {status !== "graduated" && <ReasonFields form={form} />}
           {classNames && (
             <Note tone="warn">
@@ -147,13 +139,15 @@ export default function ChangeStatusDialog({ student, onDone, onClose }: ChangeS
                 : "Giáo viên không còn thấy em trong danh sách điểm danh mới."}
             </Note>
           )}
-          <UnpaidCharges
-            groups={data?.classes}
-            loading={loading}
-            loadError={preview.error}
-            onRetry={preview.retry}
-            form={form}
-          />
+          {!isDateRefused && (
+            <UnpaidCharges
+              groups={data?.classes}
+              loading={loading}
+              loadError={preview.error}
+              onRetry={preview.retry}
+              form={form}
+            />
+          )}
         </div>
         <LearningFooter>
           <Button type="button" variant="outline" className="min-h-10" onClick={close} disabled={form.isSending}>

@@ -24,8 +24,17 @@ function CashLink() {
   );
 }
 
-/** Lỗi lúc gửi, đặt ngay trên phần khoản chưa đóng. */
-export function LeaveErrorNote({ error }: { error: LeaveForm["error"] }) {
+/** Bấm sau khi đã xử lý khoản tiền mặt. */
+function ReloadButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="min-h-8 font-semibold underline underline-offset-2">
+      Tải lại
+    </button>
+  );
+}
+
+/** Lỗi lúc gửi, đặt ở đầu hộp. */
+export function LeaveErrorNote({ form: { error, recheckCash } }: { form: LeaveForm }) {
   if (!error) return null;
   return (
     <div ref={scrollToError}>
@@ -34,7 +43,7 @@ export function LeaveErrorNote({ error }: { error: LeaveForm["error"] }) {
         {error.cashPending && (
           <>
             {" "}
-            Hãy xác nhận hoặc hủy khoản đó trước. <CashLink />
+            Hãy xác nhận hoặc hủy khoản đó trước. <CashLink /> <ReloadButton onClick={recheckCash} />
           </>
         )}
       </Note>
@@ -123,9 +132,7 @@ export default function UnpaidCharges({ groups, loading, loadError, onRetry, for
       {isBlocked && !form.error?.cashPending && (
         <Note tone="warn">
           Có khoản tiền mặt đang chờ xác nhận. Xác nhận hoặc hủy khoản đó rồi mới tiếp tục được. <CashLink />{" "}
-          <button type="button" onClick={onRetry} className="min-h-8 font-semibold underline underline-offset-2">
-            Tải lại
-          </button>
+          <ReloadButton onClick={onRetry} />
         </Note>
       )}
       {groups.map(

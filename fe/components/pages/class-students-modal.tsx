@@ -195,9 +195,8 @@ export default function ClassStudentsModal({
   }, [fetchPeople, fetchClasses]);
 
   /** Nạp lại hộp và danh sách đang mở. Việc chính đã xong, nên lỗi ở đây chỉ báo là số đang cũ. */
-  const refresh = async (message: string) => {
+  const refresh = async () => {
     setError(null);
-    notify.success(message);
     useUsersStore.getState().markChanged();
     fetchPeople("student").catch(logError);
     try {
@@ -750,9 +749,10 @@ export default function ClassStudentsModal({
                 setSelectedStudentId("");
                 setAddSearchQuery("");
                 setShowAddStudent(false);
-                void refresh(
+                notify.success(
                   `Đã thêm ${adding.name} vào lớp.${fee?.createdCount ? ` Đã tạo ${fee.createdCount} khoản thu, tổng ${vnd(fee.total)}.` : ""}`,
                 );
+                void refresh();
               }}
             />
           )}
@@ -764,7 +764,13 @@ export default function ClassStudentsModal({
               onClose={() => setLeaving(null)}
               onDone={() => {
                 setLeaving(null);
-                void refresh(`${leaving.name} đã rời lớp.`);
+                notify.success(`${leaving.name} đã rời lớp.`);
+                void refresh();
+              }}
+              onGone={() => {
+                setLeaving(null);
+                notify.info(`${leaving.name} không còn trong lớp này. Danh sách đã được tải lại.`);
+                void refresh();
               }}
             />
           )}

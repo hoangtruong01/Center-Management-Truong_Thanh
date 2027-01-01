@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DateField, LEARNING_DIALOG, LearningFooter, LearningHeader } from "@/components/admin/learning/dialog-parts";
 import UnpaidCharges, { LeaveErrorNote, ReasonFields } from "@/components/admin/learning/unpaid-charges";
 import { Button } from "@/components/ui/button";
@@ -22,19 +22,27 @@ interface LeaveClassDialogProps {
   className: string;
   student: { _id: string; name: string };
   onDone: () => void;
+  /** Em đã được cho rời lớp ở nơi khác: đóng hộp và tải lại danh sách. */
+  onGone: () => void;
   onClose: () => void;
 }
 
 /** Cho một em rời lớp: ngày, lý do và cách xử lý các khoản chưa đóng. */
-export default function LeaveClassDialog({ classId, className, student, onDone, onClose }: LeaveClassDialogProps) {
+export default function LeaveClassDialog({ classId, className, student, onDone, onGone, onClose }: LeaveClassDialogProps) {
   const today = toLocalDateString();
   const [leftAt, setLeftAt] = useState(today);
   const isDateOk = isDateKey(leftAt) && leftAt <= today;
   /** Ngày đang gõ dở thì giữ số tiền của ngày hợp lệ gần nhất. */
   const [previewDate, setPreviewDate] = useState(today);
   const preview = useGet<ClassLeavePreview>(classLeavePath(classId, student._id), { leftAt: previewDate });
-  const form = useLeaveForm(preview.retry);
+  const form = useLeaveForm({ reloadPreview: preview.retry, onGone });
   const { data, loading, noRoute } = preview;
+  const isDateRefused = preview.code === "LEAVE_DATE_INVALID";
+  const isGone = preview.code === "STUDENT_NOT_IN_CLASS";
+  const gone = useRef(onGone);
+  useEffect(() => {
+    if (isGone) gone.current();
+  }, [isGone]);
   const isReady = noRoute || (!!data && !loading && !preview.error && !data.blocked && isDateOk);
 
   const close = () => {
@@ -62,7 +70,7 @@ export default function LeaveClassDialog({ classId, className, student, onDone, 
       <DialogContent className={LEARNING_DIALOG}>
         <LearningHeader title={`Cho ${student.name} rời lớp?`} detail={className} />
         <div className="mt-4 space-y-4">
-          <LeaveErrorNote error={form.error} />
+          <LeaveErrorNote form={form} />
           {noRoute ? (
             <p className="text-sm text-gray-700">Học sinh sẽ không còn xem được lịch học của lớp này.</p>
           ) : (
@@ -72,24 +80,27 @@ export default function LeaveClassDialog({ classId, className, student, onDone, 
                 value={leftAt}
                 max={today}
                 disabled={form.isSending}
+                error={
+                  isDateOk
+                    ? form.dateError || (isDateRefused ? (preview.error ?? "") : "")
+                    : "Chọn ngày rời lớp, không sau hôm nay."
+                }
                 onChange={(value) => {
                   setLeftAt(value);
+                  form.clearDateError();
                   if (isDateKey(value) && value <= today) setPreviewDate(value);
                 }}
               />
-              {!isDateOk && (
-                <p role="alert" className="text-sm text-red-700">
-                  Chọn ngày rời lớp, không sau hôm nay.
-                </p>
-              )}
               <ReasonFields form={form} />
-              <UnpaidCharges
-                groups={data ? [{ classId, unpaid: data.unpaid }] : undefined}
-                loading={loading}
-                loadError={preview.error}
-                onRetry={preview.retry}
-                form={form}
-              />
+              {!isDateRefused && (
+                <UnpaidCharges
+                  groups={data ? [{ classId, unpaid: data.unpaid }] : undefined}
+                  loading={loading}
+                  loadError={preview.error}
+                  onRetry={preview.retry}
+                  form={form}
+                />
+              )}
               <p className="text-sm text-gray-600">
                 Điểm và chuyên cần đến ngày rời lớp vẫn xem lại được. Tiền đã đóng giữ nguyên.
               </p>

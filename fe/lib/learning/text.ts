@@ -86,4 +86,5 @@ export const choicesOf = (charges: UnpaidCharge[], chosen: ChargeActions): Charg
   charges.map((charge) => ({
     studentPaymentRequestId: charge.studentPaymentRequestId,
     action: actionOf(charge, chosen),
+    expectedAmount: charge.finalAmount,
   }));

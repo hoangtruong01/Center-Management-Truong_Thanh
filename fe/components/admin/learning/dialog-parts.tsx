@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { FIELD, LABEL } from "@/components/admin/scholarships/parts";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -33,6 +33,7 @@ export function DateField({
   min,
   max,
   disabled,
+  error,
   onChange,
 }: {
   label: string;
@@ -40,20 +41,31 @@ export function DateField({
   min?: string;
   max?: string;
   disabled: boolean;
+  /** Câu báo ngay dưới ô; trống là không có lỗi. */
+  error?: string;
   onChange: (value: string) => void;
 }) {
+  const errorId = useId();
   return (
-    <label className={LABEL}>
-      {label}
-      <input
-        type="date"
-        value={value}
-        min={min}
-        max={max}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn(FIELD, "mt-1")}
-      />
-    </label>
+    <div>
+      <label className={LABEL}>
+        {label}
+        <input
+          type="date"
+          value={value}
+          min={min}
+          max={max}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value)}
+          className={cn(FIELD, "mt-1")}
+          {...(error && { "aria-invalid": true, "aria-describedby": errorId })}
+        />
+      </label>
+      {error && (
+        <p ref={scrollToError} id={errorId} role="alert" className="mt-1.5 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

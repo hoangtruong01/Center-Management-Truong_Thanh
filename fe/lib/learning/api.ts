@@ -75,6 +75,8 @@ export interface UserLeavePreview {
 export interface ChargeChoice {
   studentPaymentRequestId: string;
   action: ChargeAction;
+  /** Số đang phải đóng admin nhìn thấy, không phải số sau khi chọn. Lệch thì máy chủ trả CHARGE_CHANGED. */
+  expectedAmount: number;
 }
 
 // ---------- Trạng thái học ----------
@@ -105,7 +107,7 @@ export interface PastClass {
   enrollmentId: string;
   classId: string;
   className: string;
-  subject?: string;
+  subject?: string | null;
   joinedAt?: string | null;
   leftAt: string;
 }

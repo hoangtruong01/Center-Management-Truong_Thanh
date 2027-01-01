@@ -170,7 +170,7 @@ function Fees({
         <h3 className="mb-1.5 text-sm font-semibold text-gray-900">Khoản thu sẽ tạo</h3>
         {data.charges.length === 0 ? (
           <p className="rounded-xl bg-gray-50 px-3.5 py-2.5 text-sm text-gray-700">
-            Lớp chưa có khoản thu nào cho em. Khi lớp có khoản thu mới, em sẽ nhận như các bạn.
+            Không có khoản thu nào cần tạo lúc này. Khi lớp có khoản thu mới, em sẽ nhận như các bạn.
           </p>
         ) : (
           <ul className="divide-y divide-gray-200 rounded-xl border border-gray-200">
