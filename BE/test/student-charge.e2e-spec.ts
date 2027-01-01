@@ -686,6 +686,50 @@ describe('Sửa khoản thu của từng học sinh (e2e)', () => {
     }
   });
 
+  it('huỷ khoản thu của lớp: "Đã thu" giữ nguyên số tiền đã nhận, các số khác bỏ khoản đã huỷ', async () => {
+    const s = await setup();
+    const summary = () =>
+      get(`/payment-requests/class/summary?classId=${s.classId}`);
+    await settle(s.id, new Types.ObjectId());
+    expect(await summary()).toMatchObject({
+      requestCount: 1,
+      totalCollected: FEE,
+      unpaidCount: 3,
+      overdueRequestCount: 1,
+      overdueAmount: 3 * FEE,
+    });
+    await call('delete', `/payment-requests/class/${s.classRequestId}`).expect(
+      200,
+    );
+    expect(await summary()).toMatchObject({
+      requestCount: 0,
+      totalCollected: FEE,
+      unpaidCount: 0,
+      overdueRequestCount: 0,
+      overdueAmount: 0,
+    });
+
+    // Khoản 0đ của em học bổng 100% không làm đổi số tiền, kể cả khi khoản thu bị huỷ.
+    await users.updateOne(
+      { _id: s.mates[0] },
+      { hasScholarship: true, scholarshipPercent: 100 },
+    );
+    const second = await bill(s.classId);
+    const free = await second(s.mates[0]);
+    expect([free.status, free.finalAmount]).toEqual(['paid', 0]);
+    const paid = { requestCount: 1, totalCollected: FEE, unpaidCount: 3 };
+    expect(await summary()).toMatchObject(paid);
+    await call(
+      'delete',
+      `/payment-requests/class/${String(free.classPaymentRequestId)}`,
+    ).expect(200);
+    expect(await summary()).toMatchObject({
+      requestCount: 0,
+      totalCollected: FEE,
+      unpaidCount: 0,
+    });
+  });
+
   it('các con số tổng không đếm em được miễn', async () => {
     const s = await setup();
     const q = `classId=${s.classId}`;

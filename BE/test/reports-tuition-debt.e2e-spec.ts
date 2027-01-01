@@ -330,6 +330,85 @@ describe('Reports: công nợ học phí Excel (e2e)', () => {
     ).toEqual(['Lê Chi']);
   });
 
+  it('khoản thu của lớp đã huỷ: vẫn thấy em đã đóng tiền, không thấy em chưa đóng, được miễn hay 0đ', async () => {
+    const model = (name: string) => app.get<mongoose.Model<unknown>>(getModelToken(name));
+    const newId = () => new mongoose.Types.ObjectId();
+    const [classId, cancelled, active] = [newId(), newId(), newId()];
+    await model(ClassEntity.name).create({
+      _id: classId,
+      name: 'Hoá 9',
+      subject: 'Hoá',
+      branchId: branchAId,
+      teacherId: newId(),
+    });
+    const parent = (_id: typeof classId, title: string, status: ClassPaymentRequestStatus) => ({
+      _id,
+      classId,
+      title,
+      amount: 1_000_000,
+      createdBy: newId(),
+      className: 'Hoá 9',
+      status,
+    });
+    await model(ClassPaymentRequest.name).create([
+      parent(cancelled, 'Kỳ đã huỷ', ClassPaymentRequestStatus.CANCELLED),
+      parent(active, 'Kỳ đang thu', ClassPaymentRequestStatus.ACTIVE),
+    ]);
+    const S = StudentPaymentRequestStatus;
+    const row = (
+      parentId: typeof classId,
+      studentName: string,
+      status: StudentPaymentRequestStatus,
+      finalAmount = 1_000_000,
+    ) => ({
+      classPaymentRequestId: parentId,
+      classId,
+      studentId: newId(),
+      studentName,
+      className: 'Hoá 9',
+      title: 'Học phí',
+      dueDate: vnDateTime(past, '23:59'),
+      baseAmount: 1_000_000,
+      finalAmount,
+      status,
+    });
+    await model(StudentPaymentRequest.name).create([
+      row(cancelled, 'Đã đóng rồi huỷ', S.PAID),
+      row(cancelled, 'Huỷ, 0đ', S.PAID, 0),
+      row(cancelled, 'Huỷ, được miễn', S.WAIVED),
+      row(cancelled, 'Huỷ, chưa đóng', S.CANCELLED),
+      row(cancelled, 'Huỷ, sót dòng nợ', S.OVERDUE),
+      row(active, 'Đang thu, đã đóng', S.PAID),
+      row(active, 'Đang thu, còn nợ', S.PENDING),
+    ]);
+
+    const read = async (status: string) => {
+      const { book } = await download(`classId=${classId.toString()}&status=${status}`);
+      const summary = book.sheet('Tổng hợp');
+      return {
+        filters: String(summary[2][0]),
+        total: dataRows(summary, 'Cơ sở').data[0]?.slice(3),
+        detail: dataRows(book.sheet('Chi tiết'), 'Cơ sở').data.map((r) => [r[3], r[9], r[10]]),
+      };
+    };
+    const kept = ['Đã đóng rồi huỷ', 1_000_000, 'Đã đóng (khoản thu đã huỷ)'];
+    const paid = ['Đang thu, đã đóng', 1_000_000, 'Đã đóng'];
+    const owing = ['Đang thu, còn nợ', 1_000_000, 'Quá hạn'];
+
+    const all = await read('all');
+    expect(all.detail).toHaveLength(3);
+    expect(all.detail).toEqual(expect.arrayContaining([kept, paid, owing]));
+    expect(all.total).toEqual([3, 3_000_000, 2_000_000, 1_000_000, 1_000_000, 1, 66.7]);
+    expect(all.filters).toContain('Khoản thu đã huỷ: chỉ tính phần đã đóng');
+
+    const onlyPaid = await read('paid');
+    expect(onlyPaid.detail).toHaveLength(2);
+    expect(onlyPaid.detail).toEqual(expect.arrayContaining([kept, paid]));
+    for (const status of ['unpaid', 'overdue']) {
+      expect((await read(status)).detail).toEqual([owing]);
+    }
+  });
+
   it('không có dữ liệu vẫn xuất được, có ghi chú', async () => {
     const { book } = await download(`dueFrom=${addDaysToDateKey(today, 100)}`);
     const texts = book

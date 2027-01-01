@@ -2,7 +2,7 @@ import { Transform } from 'class-transformer';
 import { IsMongoId, IsOptional, IsString, MaxLength } from 'class-validator';
 import { emptyToUndefined } from '../../common/validation';
 
-/** Cùng bộ lọc với danh sách khoản thu. Khoản đã huỷ không bao giờ được tính. */
+/** Cùng bộ lọc với danh sách khoản thu. Khoản đã huỷ chỉ được tính vào số đã thu. */
 export class ClassPaymentSummaryDto {
   @IsOptional()
   @Transform(emptyToUndefined)
