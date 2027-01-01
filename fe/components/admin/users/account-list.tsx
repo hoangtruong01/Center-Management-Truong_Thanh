@@ -13,7 +13,7 @@ export interface AccountFilter {
   q?: string;
   branchId?: string;
   hasScholarship?: string;
-  scholarshipType?: string;
+  scholarshipTypeId?: string;
 }
 
 interface AccountListProps {

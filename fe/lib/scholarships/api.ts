@@ -35,6 +35,8 @@ export interface Scholarship {
   reason: string;
   createdAt: string;
   stopReason: string | null;
+  /** Đã dừng có chọn tính lại khoản chưa đóng, nhưng máy chủ chưa tính xong. */
+  unpaidPending?: boolean;
 }
 
 export interface HistoryEntry {
@@ -110,6 +112,10 @@ export const extendScholarship = async (id: string, toPeriod: string | null, rea
 export const stopScholarship = async (id: string, reason: string) =>
   (await api.post<WriteResult & { current: Scholarship | null }>(`/scholarships/${id}/stop`, { reason }))
     .data;
+
+/** Tính tiếp các khoản chưa đóng của lần dừng dở dang: gửi lại lệnh dừng, không ghi thêm lịch sử. */
+export const resumeStop = async (id: string, reason: string) =>
+  (await api.post<WriteResult>(`/scholarships/${id}/stop`, { reason, applyToUnpaid: true })).data;
 
 export type TypeInput = Pick<ScholarshipType, "name" | "defaultMode" | "defaultValue">;
 

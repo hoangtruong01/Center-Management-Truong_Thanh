@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import api from "@/lib/api";
 import AccountList, { type AccountFilter, type AccountRole } from "@/components/admin/users/account-list";
+import ScholarshipFilter from "@/components/admin/users/scholarship-filter";
 import { errorText, isJustReset } from "@/lib/approvals/requests";
 import {
   isRecordId,
@@ -16,7 +17,7 @@ import {
 } from "@/lib/paging/url-query";
 import { usePagedList } from "@/lib/paging/use-paged-list";
 import { useAuthStore, type User } from "@/lib/stores/auth-store";
-import { useUsersStore, type ScholarshipType } from "@/lib/stores/users-store";
+import { useUsersStore } from "@/lib/stores/users-store";
 import TempPasswordNotice from "@/components/pages/temp-password-notice";
 
 /** Trường tối thiểu để cấp lại mật khẩu cho 1 tài khoản. */
@@ -53,10 +54,6 @@ const ADD_FORMS: Record<AccountRole, { title: string; fields: string[] }> = {
 
 const isRole = (value: string): value is AccountRole => ACCOUNT_TABS.some((tab) => tab.role === value);
 const isYesNo = (value: string): value is "true" | "false" => value === "true" || value === "false";
-const isScholarshipType = (value: string): value is ScholarshipType =>
-  ["teacher_child", "poor_family", "orphan"].includes(value);
-
-/** Tổng số tài khoản của một vai trò với bộ lọc đang chọn. */
 function useAccountTotal(filter: AccountFilter): number | undefined {
   const version = useUsersStore((s) => s.version);
   return usePagedList<User>("/users", { ...filter, page: 1, limit: 1 }, version).data?.total;
@@ -74,9 +71,9 @@ export default function UsersTab({
   const branchId = useUrlFilter("branchId", isRecordId);
   const role = useUrlFilter("role", isRole) || "student";
   const hasScholarship = useUrlFilter("hasScholarship", isYesNo);
-  const scholarshipType = useUrlFilter("scholarshipType", isScholarshipType);
+  const scholarshipTypeId = useUrlFilter("scholarshipTypeId", isRecordId);
   const filters: Record<AccountRole, AccountFilter> = {
-    student: { role: "student", q, branchId, hasScholarship, scholarshipType },
+    student: { role: "student", q, branchId, hasScholarship, scholarshipTypeId },
     parent: { role: "parent", q, branchId },
     teacher: { role: "teacher", q, branchId },
   };
@@ -197,7 +194,7 @@ export default function UsersTab({
             <button
               key={tab.role}
               aria-pressed={role === tab.role}
-              onClick={() => setUrlFilter({ role: tab.role, hasScholarship: "", scholarshipType: "" })}
+              onClick={() => setUrlFilter({ role: tab.role, hasScholarship: "", scholarshipTypeId: "" })}
               className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
                 role === tab.role ? "bg-white text-blue-700 shadow-sm" : "text-gray-600 hover:bg-white/50"
               }`}
@@ -211,53 +208,7 @@ export default function UsersTab({
           ))}
         </div>
 
-        {role === "student" && (
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-gray-700">🎓 Học bổng:</span>
-              <select
-                aria-label="Lọc theo học bổng"
-                value={hasScholarship}
-                onChange={(e) =>
-                  setUrlFilter({
-                    hasScholarship: e.target.value,
-                    ...(e.target.value === "false" && { scholarshipType: "" }),
-                  })
-                }
-                className="nice-select rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm"
-              >
-                <option value="">Tất cả</option>
-                <option value="true">Có học bổng</option>
-                <option value="false">Không học bổng</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-gray-700">Loại:</span>
-              <select
-                aria-label="Lọc theo loại học bổng"
-                value={scholarshipType}
-                onChange={(e) => setUrlFilter({ scholarshipType: e.target.value })}
-                disabled={hasScholarship === "false"}
-                className="nice-select rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm disabled:opacity-60"
-              >
-                <option value="">Tất cả loại</option>
-                <option value="teacher_child">Con giáo viên</option>
-                <option value="poor_family">Hộ nghèo</option>
-                <option value="orphan">Con mồ côi</option>
-              </select>
-            </div>
-            {(hasScholarship || scholarshipType) && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setUrlFilter({ hasScholarship: "", scholarshipType: "" })}
-                className="rounded-lg"
-              >
-                Xóa lọc
-              </Button>
-            )}
-          </div>
-        )}
+        {role === "student" && <ScholarshipFilter hasScholarship={hasScholarship} typeId={scholarshipTypeId} />}
 
         <AccountList
           key={role}
