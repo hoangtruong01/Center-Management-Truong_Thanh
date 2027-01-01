@@ -8,17 +8,23 @@ import { useAuthStore } from "@/lib/stores/auth-store";
 import { usePendingPaymentsStore } from "./pending-payments";
 import { refreshFeesForCurrentUser } from "./refresh-fees";
 
+/** "Xem biên lai", for a payment that has one. */
+export const receiptAction = (paymentId?: string) =>
+  paymentId ? [{ label: "Xem biên lai", onPress: () => router.push({ pathname: "/receipt/[id]", params: { id: paymentId } }) }] : [];
+
 /** Tells a final result found outside the payment-result screen. */
 export function announcePaymentResult(
   label: string | undefined,
   kind: "success" | "cancelled",
   amount?: number,
+  /** Payment whose receipt can be seen. */
+  receiptOf?: string,
 ) {
   const what = label ? `"${label}"` : "khoản phí";
   if (kind === "success") {
     celebrate({
       ...feeReceived(label, amount),
-      actions: [{ label: "Xem khoản thu", onPress: () => router.push("/(tabs)/payments") }, { label: "Đóng" }],
+      actions: [{ label: "Xem khoản thu", onPress: () => router.push("/(tabs)/payments") }, ...receiptAction(receiptOf), { label: "Đóng" }],
     });
   } else {
     Alert.alert(
@@ -59,7 +65,9 @@ export function usePendingPaymentsCheck() {
         refreshFeesForCurrentUser();
       }
       toAnnounce.forEach(({ payment, result }) => {
-        if (result.kind === "success") announcePaymentResult(payment.label, "success", result.amount);
+        if (result.kind === "success") {
+          announcePaymentResult(payment.label, "success", result.amount, result.receiptNo && payment.paymentId);
+        }
         else if (result.kind === "cancelled") announcePaymentResult(payment.label, "cancelled");
       });
     };

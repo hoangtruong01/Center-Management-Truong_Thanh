@@ -36,28 +36,86 @@ export function filterPaymentsByTab<T extends { status?: string }>(list: T[], ta
   return list.filter((p) => paymentTabOf(p.status) === tab);
 }
 
+/** Letters without accents, for searching: "Đỗ" and "do" are the same. */
+const plain = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[đĐ]/g, "d")
+    .toLowerCase();
+
+interface SearchedPayment {
+  receiptNo?: string | null;
+  subjectName?: string;
+  studentId?: { name?: string; studentCode?: string } | null;
+  paidBy?: { name?: string } | null;
+}
+
+/**
+ * Search by student, payer, subject or receipt number. Done here because the
+ * whole list is loaded at once; nothing is sent to the server.
+ */
+export function searchPayments<T extends SearchedPayment>(list: T[], search: string, subjectText: (name: string) => string = (s) => s): T[] {
+  const words = plain(search).split(/\s+/).filter(Boolean);
+  if (!words.length) return list;
+  return list.filter((p) => {
+    const text = plain(
+      [p.studentId?.name, p.studentId?.studentCode, p.paidBy?.name, p.subjectName && subjectText(p.subjectName), p.receiptNo].filter(Boolean).join(" "),
+    );
+    return words.every((w) => text.includes(w));
+  });
+}
+
+/** What stays with the center, as the server counts it: a refund, whole or part, is taken off. */
+export const keptAmount = (p: { amount?: number; refundedAmount?: number | null }): number =>
+  Math.max(0, (Number(p.amount) || 0) - (Number(p.refundedAmount) || 0));
+
+interface CountedPayment {
+  status?: string;
+  method?: string;
+  amount?: number;
+  refundedAmount?: number | null;
+  /** True while the center still has to check this payment (paid twice, late money...) */
+  needsReconciliation?: boolean;
+}
+
+/** Scholarships and test payments bring no money in; a missing method (old data) is real money. */
+const isRealMoney = (p: CountedPayment) => p.method !== "SCHOLARSHIP" && p.method !== "FAKE";
+
 export interface PaymentSummary {
+  /** Counted as in BE finance/revenue.service.ts */
   totalRevenue: number;
+  /** Received but not in the revenue yet: waiting to be checked */
+  toCheckAmount: number;
+  toCheckCount: number;
   totalPending: number;
   totalCompleted: number;
   totalCount: number;
 }
 
 /** Summary cards always describe the whole list, whatever tab is open. */
-export function summarizePayments(list: { status?: string; amount?: number }[]): PaymentSummary {
+export function summarizePayments(list: CountedPayment[]): PaymentSummary {
   let totalRevenue = 0;
+  let toCheckAmount = 0;
+  let toCheckCount = 0;
   let totalPending = 0;
   let totalCompleted = 0;
   for (const p of list) {
     const tab = paymentTabOf(p.status);
     if (tab === "success") {
       totalCompleted++;
-      totalRevenue += Number(p.amount) || 0;
+      if (!isRealMoney(p)) continue;
+      if (p.needsReconciliation === true) {
+        toCheckCount++;
+        toCheckAmount += keptAmount(p);
+      } else {
+        totalRevenue += keptAmount(p);
+      }
     } else if (tab === "pending" || tab === "pending_cash") {
       totalPending++;
     }
   }
-  return { totalRevenue, totalPending, totalCompleted, totalCount: list.length };
+  return { totalRevenue, toCheckAmount, toCheckCount, totalPending, totalCompleted, totalCount: list.length };
 }
 
 const METHODS: Record<string, string> = {

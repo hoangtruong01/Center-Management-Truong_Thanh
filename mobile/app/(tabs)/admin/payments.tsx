@@ -11,11 +11,13 @@ import {
   Modal,
   Dimensions,
 } from "react-native";
+import { router } from "expo-router";
 import Animated from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { closeGap, LeavingRow, useLeaving } from "@/components/ui";
 import { friendlyError } from "@/lib/errors";
 import { compactMoney, moneyText } from "@/lib/format/numbers";
+import { receiptNoOf, refundText, type ReceiptFields } from "@/lib/payments/receipts";
 import { showDone } from "@/lib/stores/done-store";
 import { getSubjectLabel } from "@/lib/constants/subjects";
 import { Ionicons } from "@expo/vector-icons";
@@ -24,13 +26,16 @@ import {
   PAYMENT_TABS,
   filterPaymentsByTab,
   methodLabel,
+  searchPayments,
   summarizePayments,
 } from "@/lib/admin/payments-list";
+import SearchBar from "@/components/SearchBar";
+import { formatDateTimeVN, formatDateVN } from "@/lib/format/date";
 import { colors } from "@/lib/theme/colors";
 
 const { width } = Dimensions.get("window");
 
-interface Payment {
+interface Payment extends ReceiptFields {
   _id: string;
   paidBy?: {
     _id: string;
@@ -42,6 +47,7 @@ interface Payment {
     _id: string;
     name?: string;
     fullName?: string;
+    studentCode?: string;
   };
   amount: number;
   method?: string;
@@ -51,6 +57,7 @@ interface Payment {
   paidAt?: string;
   branchName?: string;
   subjectName?: string;
+  needsReconciliation?: boolean;
 }
 
 // Map BE status → display config
@@ -91,6 +98,7 @@ export default function AdminPaymentsScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedStatus, setSelectedStatus] = useState("all");
+  const [search, setSearch] = useState("");
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
   const [isDetailVisible, setIsDetailVisible] = useState(false);
 
@@ -98,8 +106,8 @@ export default function AdminPaymentsScreen() {
   const confirming = useRef(false);
 
   const payments = useMemo(
-    () => filterPaymentsByTab(show(allPayments), selectedStatus),
-    [allPayments, selectedStatus, show],
+    () => searchPayments(filterPaymentsByTab(show(allPayments), selectedStatus), search, getSubjectLabel),
+    [allPayments, selectedStatus, search, show],
   );
   // Summary cards describe the whole list, whatever tab is open.
   const summary = useMemo(() => summarizePayments(allPayments), [allPayments]);
@@ -156,6 +164,12 @@ export default function AdminPaymentsScreen() {
     setIsDetailVisible(true);
   };
 
+  // The details are a layer over every screen: closed first
+  const openReceipt = (payment: Payment) => {
+    setIsDetailVisible(false);
+    router.push({ pathname: "/receipt/[id]", params: { id: payment._id } });
+  };
+
   const renderPaymentCard = ({ item: payment }: { item: Payment }) => {
     const status = getStatusConfig(payment.status);
     const payer = payment.paidBy;
@@ -183,6 +197,8 @@ export default function AdminPaymentsScreen() {
               {methodLabel(payment.method) ?? "Thanh toán học phí"}
               {payment.subjectName ? ` - ${getSubjectLabel(payment.subjectName)}` : ""}
             </Text>
+            {!!receiptNoOf(payment) && <Text style={styles.paymentType}>{receiptNoOf(payment)}</Text>}
+            {!!refundText(payment) && <Text style={styles.refunded}>{refundText(payment)}</Text>}
           </View>
           <View style={[styles.statusBadge, { backgroundColor: status.bg }]}>
             <Text style={[styles.statusText, { color: status.color }]}>
@@ -212,7 +228,7 @@ export default function AdminPaymentsScreen() {
           </View>
           {payment.createdAt && (
             <Text style={styles.dateText}>
-              {new Date(payment.createdAt).toLocaleDateString("vi-VN")}
+              {formatDateVN(payment.createdAt)}
             </Text>
           )}
         </View>
@@ -232,6 +248,11 @@ export default function AdminPaymentsScreen() {
               {compactMoney(summary.totalRevenue)}
             </Text>
             <Text style={styles.headerSubtitle}>Tổng doanh thu</Text>
+            {summary.toCheckCount > 0 && (
+              <Text style={styles.headerSubtitle}>
+                {`Chưa tính ${moneyText(summary.toCheckAmount)} của ${summary.toCheckCount} giao dịch đang chờ đối soát`}
+              </Text>
+            )}
           </View>
         </View>
       </View>
@@ -258,6 +279,10 @@ export default function AdminPaymentsScreen() {
             <Text style={styles.summaryLabelSmall}>Tổng giao dịch</Text>
           </View>
         </View>
+      </View>
+
+      <View style={styles.search}>
+        <SearchBar value={search} onChange={setSearch} placeholder="Tìm theo tên, môn hoặc số biên lai" />
       </View>
 
       {/* Status Tabs */}
@@ -308,15 +333,18 @@ export default function AdminPaymentsScreen() {
           )}
           keyExtractor={(item) => item._id}
           contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
-          ListHeaderComponent={renderListHeader}
+          // Drawn in place, not as a component: the search box keeps the keyboard open
+          ListHeaderComponent={renderListHeader()}
           refreshControl={
             <RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />
           }
           ListEmptyComponent={() => (
             <View style={styles.emptyContainer}>
               <Ionicons name="card-outline" size={48} color={colors.line} />
-              <Text style={styles.emptyText}>Không có giao dịch nào</Text>
+              <Text style={styles.emptyText}>{search.trim() ? "Không tìm thấy giao dịch nào" : "Không có giao dịch nào"}</Text>
             </View>
           )}
         />
@@ -420,7 +448,7 @@ export default function AdminPaymentsScreen() {
                     <View style={styles.infoContent}>
                       <Text style={styles.infoLabel}>Ngày tạo</Text>
                       <Text style={styles.infoValue}>
-                        {new Date(selectedPayment.createdAt).toLocaleString("vi-VN")}
+                        {formatDateTimeVN(selectedPayment.createdAt)}
                       </Text>
                     </View>
                   </View>
@@ -432,12 +460,44 @@ export default function AdminPaymentsScreen() {
                     <View style={styles.infoContent}>
                       <Text style={styles.infoLabel}>Ngày thanh toán</Text>
                       <Text style={[styles.infoValue, { color: colors.green }]}>
-                        {new Date(selectedPayment.paidAt).toLocaleString("vi-VN")}
+                        {formatDateTimeVN(selectedPayment.paidAt)}
                       </Text>
                     </View>
                   </View>
                 )}
+                {!!receiptNoOf(selectedPayment) && (
+                  <View style={styles.infoRow}>
+                    <Ionicons name="receipt-outline" size={20} color={colors.muted} />
+                    <View style={styles.infoContent}>
+                      <Text style={styles.infoLabel}>Số biên lai</Text>
+                      <Text style={styles.infoValue}>{receiptNoOf(selectedPayment)}</Text>
+                    </View>
+                  </View>
+                )}
+
+                {!!refundText(selectedPayment) && (
+                  <View style={styles.infoRow}>
+                    <Ionicons name="return-down-back-outline" size={20} color={colors.amber} />
+                    <View style={styles.infoContent}>
+                      <Text style={styles.infoLabel}>Hoàn tiền</Text>
+                      <Text style={[styles.infoValue, { color: colors.amber }]}>{refundText(selectedPayment)}</Text>
+                    </View>
+                  </View>
+                )}
               </View>
+
+              {!!receiptNoOf(selectedPayment) && (
+                <View style={styles.actionButtons}>
+                  <TouchableOpacity
+                    style={[styles.actionButton, { backgroundColor: colors.brandSoft }]}
+                    onPress={() => openReceipt(selectedPayment)}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="receipt-outline" size={20} color={colors.brandDark} />
+                    <Text style={[styles.actionButtonText, { color: colors.brandDark }]}>Xem biên lai</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
 
               {/* Action Buttons — only for pending_cash status */}
               {selectedPayment.status === "pending_cash" && (
@@ -564,6 +624,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
     textAlign: "center",
   },
+  search: {
+    marginHorizontal: -16,
+  },
   // Tabs
   tabsScrollView: {
     marginVertical: 12,
@@ -627,6 +690,12 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: "700",
     color: colors.ink,
+  },
+  refunded: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: colors.amber,
+    marginTop: 2,
   },
   paymentType: {
     fontSize: 13,

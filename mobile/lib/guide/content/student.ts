@@ -109,9 +109,9 @@ export const studentTopics: GuideTopic[] = [
         ],
         notes: [
           "Chuyển khoản xong, quay lại ứng dụng và bấm **Đã thanh toán - Kiểm tra ngay**.",
-          "Bấm **Tất cả** để xem cả các khoản đã đóng.",
+          "Bấm **Tất cả** để xem cả các khoản đã đóng. Ở phần **Đã thanh toán**, bấm **Biên lai** để xem, lưu hoặc gửi.",
         ],
-        keywords: "nộp tiền, chuyển khoản, qr, tiền mặt",
+        keywords: "nộp tiền, chuyển khoản, qr, tiền mặt, biên lai, hoá đơn",
         open: { label: "Mở Học phí", to: "/(tabs)/payments" },
       },
     ],

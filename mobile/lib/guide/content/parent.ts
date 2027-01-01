@@ -144,6 +144,24 @@ export const parentTopics: GuideTopic[] = [
         keywords: "nộp tiền, chuyển khoản, qr, tiền mặt",
         open: { label: "Mở Học phí", to: "/(tabs)/payments" },
       },
+      {
+        id: "bien-lai",
+        title: "Xem và gửi biên lai học phí",
+        where: "Học phí",
+        when: "Khi cần giữ lại hoặc gửi giấy xác nhận đã đóng tiền.",
+        steps: [
+          "Mở tab **Học phí**, kéo xuống phần **Đã thanh toán**.",
+          "Ở lần thanh toán cần xem, bấm **Biên lai**.",
+          "Bấm **Gửi** để gửi qua Zalo hoặc thư, bấm **Tải về** để lưu vào máy. Trên iPhone là một nút **Lưu hoặc gửi**.",
+        ],
+        notes: [
+          "Chuyển khoản thì có biên lai ngay. Tiền mặt thì có sau khi trung tâm xác nhận.",
+          "Lần đóng tiền trước khi có tính năng này không có biên lai trong ứng dụng. Cần giấy xác nhận thì liên hệ trung tâm.",
+          "Đây là biên lai của trung tâm, không thay hoá đơn thuế.",
+        ],
+        keywords: "hoá đơn, giấy thu, pdf, chứng từ",
+        open: { label: "Mở Học phí", to: "/(tabs)/payments" },
+      },
     ],
   },
   {

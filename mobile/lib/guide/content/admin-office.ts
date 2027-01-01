@@ -81,6 +81,25 @@ export const officeTopics: GuideTopic[] = [
         open: PAYMENTS,
       },
       {
+        id: "bien-lai",
+        title: "Xem và gửi biên lai",
+        where: "Quản lý › Thanh toán",
+        when: "Khi gia đình cần giấy xác nhận đã đóng tiền.",
+        steps: [
+          "Gõ tên học sinh hoặc số biên lai vào ô tìm, rồi bấm vào giao dịch cần xem.",
+          "Bấm **Xem biên lai**.",
+          "Bấm **Gửi** hoặc **Tải về**. Trên iPhone là một nút **Lưu hoặc gửi**.",
+        ],
+        notes: [
+          "Số biên lai tự cấp khi nhận tiền, không sửa và không dùng lại.",
+          "Đã hoàn tiền thì biên lai vẫn còn và ghi rõ số tiền đã hoàn.",
+          "Giao dịch trước khi có tính năng này không có biên lai.",
+          "Đây là biên lai của trung tâm, không thay hoá đơn thuế.",
+        ],
+        keywords: "hoá đơn, giấy thu, pdf, chứng từ, hoàn tiền",
+        open: PAYMENTS,
+      },
+      {
         id: "tao-khoan-thu",
         title: "Tạo khoản thu cho lớp",
         web: "Thu học phí",

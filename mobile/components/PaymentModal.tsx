@@ -22,6 +22,7 @@ import {
 } from "@/lib/stores/payments-store";
 import { StudentPaymentRequest } from "@/lib/stores/payment-requests-store";
 import { usePendingPaymentsStore } from "@/lib/payments/pending-payments";
+import { receiptAction } from "@/lib/payments/use-pending-payments-check";
 import { friendlyError } from "@/lib/errors";
 import { CASH_NOTED, feeName, feeReceived } from "@/lib/done-text";
 import { resolvePayer } from "@/lib/payments/payer";
@@ -205,7 +206,7 @@ export default function PaymentModal({
       stopPolling();
       if (claimAnnouncement(paymentId)) {
         const fee = request && feeName(request);
-        celebrate({ ...feeReceived(fee || undefined, result.amount), actions: [{ label: "Xem khoản thu" }] });
+        celebrate({ ...feeReceived(fee || undefined, result.amount), actions: [{ label: "Xem khoản thu" }, ...receiptAction(result.receiptNo && paymentId)] });
       }
       handleClose();
       onSuccess();
