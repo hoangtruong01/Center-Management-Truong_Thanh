@@ -30,10 +30,10 @@ const text = (r, verb = "duyệt") => B.bulkFailureText(r, (id) => names[id], ve
 test("add a student: server's sentence, the list stays open", () => {
   const error = { response: { status: 409, data: { code: "CLASS_BUSY", message: BUSY } } };
   assert.equal(E.friendlyError(error, "Không thể thêm học sinh"), BUSY);
-  const src = read("app/(tabs)/classes.tsx");
+  const src = read("lib/classes/use-class-detail.ts");
   const failed = src.split("const handleAddStudent")[1].split("} catch")[1].split("} finally")[0];
   assert.match(failed, /friendlyError\(error, "Không thể thêm học sinh"\)/);
-  assert.doesNotMatch(failed, /setShowAddStudentModal\(false\)/);
+  assert.doesNotMatch(failed, /setView\(/);
 });
 
 test("bulk: every refusal with its reason, same reasons grouped", () => {

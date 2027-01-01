@@ -21,6 +21,7 @@ test("removed: updateSession, updateAttendance, updateClass, payTeacher, handleD
     "lib/stores/finance-store.ts": /\bpayTeacher\b|payroll\/payout/,
     "app/(tabs)/schedule.tsx": /handleDeleteSelectedOccurrence|deleteOccurrenceReason|isDeletingOccurrence/,
     "app/(tabs)/classes.tsx": /\bupdateClass\b/,
+    "lib/classes/use-class-detail.ts": /\bupdateClass\b/,
   };
   for (const [rel, re] of Object.entries(gone)) assert.ok(!re.test(read(rel)), `${rel} still has ${re}`);
 });
