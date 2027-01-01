@@ -11,6 +11,8 @@ export class PaymentApiError extends Error {
     message: string,
     public readonly status?: number,
     public readonly code?: string,
+    /** Tổng hiện tại của các khoản vừa gửi, kèm mã CHARGE_AMOUNT_CHANGED. */
+    public readonly currentAmount?: number,
   ) {
     super(message);
     this.name = "PaymentApiError";
@@ -19,7 +21,7 @@ export class PaymentApiError extends Error {
 
 /**
  * Khoản phí không thể thanh toán tiếp từ màn hiện tại và cần tải lại danh sách:
- * - 409: còn yêu cầu tiền mặt chờ xác nhận;
+ * - 409: còn yêu cầu tiền mặt chờ xác nhận, hoặc số tiền vừa thay đổi;
  * - 400 CHARGE_NOT_PAYABLE: khoản vừa đóng, bị huỷ hoặc được miễn;
  * - 400 "đã được thanh toán": PayOS báo khoản này đã trả xong.
  */
