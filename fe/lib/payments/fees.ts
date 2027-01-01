@@ -42,6 +42,12 @@ export const unpaidFees = (list: ChildPaymentRequests[], childId?: string | null
     list.filter((c) => !childId || c.studentId === childId).flatMap((c) => c.requests),
   );
 
+/** Một giao dịch trả cho những khoản nào: "Toán 10A · Học phí tháng 01/2027". Không thấy khoản thì trống. */
+export function paidFor(requestIds: string[], fees: StudentPaymentRequest[]) {
+  const paid = requestIds.flatMap((id) => fees.find((fee) => fee._id === id) ?? []);
+  return { title: paid.map((fee) => `${fee.className} · ${fee.title}`).join("; "), student: paid[0]?.studentName };
+}
+
 /** Mở trang thanh toán với đúng con, có thể chọn sẵn một khoản. */
 export const paymentUrl = (childId: string, requestId?: string) =>
   `/payment?${new URLSearchParams({ child: childId, ...(requestId ? { request: requestId } : {}) })}`;

@@ -9,10 +9,12 @@ import {
 } from "@/lib/stores/payment-requests-store";
 import { usePaymentsStore } from "@/lib/stores/payments-store";
 import { paymentStatus } from "@/lib/payments/payment-status";
-import { feeDate, isOverdue, isUnpaid } from "@/lib/payments/fees";
+import { feeDate, isOverdue, isUnpaid, paidFor } from "@/lib/payments/fees";
 import { amountChangedText, changedAmounts, changesText } from "@/lib/payments/changed-amounts";
 import { closedAmong, closedMessage } from "@/lib/payments/closed-fees";
 import { LoadFailed, StatStrip } from "@/components/overview/overview-ui";
+import ReceiptButton from "@/components/payment/receipt-button";
+import ReceiptTag from "@/components/payment/receipt-tag";
 import ClosedFeeNote from "@/components/payment/closed-fee-note";
 import { Card } from "@/components/ui/card";
 import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
@@ -116,6 +118,14 @@ export default function PaymentPage() {
       : user?.role === "parent"
         ? (currentChild?.requests ?? [])
         : [];
+
+  // Giao dịch của mọi con đều nằm trong lịch sử, nên tìm khoản thu ở mọi con.
+  const everyRequest = user?.role === "student" ? myRequests : childrenRequests.flatMap((c) => c.requests);
+  const paidText = (requestIds: string[]) => {
+    const { title, student } = paidFor(requestIds, everyRequest);
+    if (!title) return `Thanh toán cho ${requestIds.length} khoản thu`;
+    return childrenRequests.length > 1 ? `${title} · ${student}` : title;
+  };
 
   // Filter pending requests
   const pendingRequests = allRequests.filter(isUnpaid);
@@ -680,9 +690,13 @@ export default function PaymentPage() {
                         </div>
                       </div>
 
-                      <p className="text-xs text-gray-500">
-                        Thanh toán cho {payment.requestIds.length} khoản thu
-                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                        <div className="min-w-0 flex-1 basis-48 space-y-1">
+                          <p className="wrap-break-word text-xs text-gray-600">{paidText(payment.requestIds)}</p>
+                          <ReceiptTag payment={payment} />
+                        </div>
+                        <ReceiptButton payment={payment} />
+                      </div>
                     </div>
                   ))}
                 </div>

@@ -2,6 +2,7 @@ import { create } from "zustand";
 import api from "../api";
 import { PaymentApiError } from "@/lib/payment-config";
 import { toLocalDateString } from "@/lib/date";
+import type { ReceiptInfo } from "@/lib/payments/receipt";
 
 /** Khoảng ngày (YYYY-MM-DD, giờ VN) của danh sách giao dịch admin. */
 export interface PaymentsRange {
@@ -28,7 +29,7 @@ interface ApiErrorShape {
   };
 }
 
-export interface Payment {
+export interface Payment extends ReceiptInfo {
   _id: string;
   requestIds: string[];
   paidBy: string | { _id: string; name?: string; email?: string };
@@ -45,7 +46,7 @@ export interface Payment {
 }
 
 /** Giao dịch trong các danh sách của quản trị: kèm học sinh và cơ sở lúc tạo giao dịch. */
-export interface AdminPayment {
+export interface AdminPayment extends ReceiptInfo {
   _id: string;
   studentId?: { _id: string; name?: string; email?: string; studentCode?: string };
   paidBy?: string | { _id?: string; name?: string } | null;

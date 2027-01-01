@@ -9,6 +9,7 @@ import {
   StatStrip,
   Tag,
 } from "@/components/overview/overview-ui";
+import PaidCard from "@/components/payment/paid-card";
 import { SubjectTile } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { feeDueLabel } from "@/lib/overview/due";
@@ -21,7 +22,7 @@ import {
   type StudentPaymentRequest,
 } from "@/lib/stores/payment-requests-store";
 
-/** Màn Học phí của học sinh: các khoản cần đóng. Khoản đã đóng xem ở trang thanh toán. */
+/** Màn Học phí của học sinh: các khoản cần đóng và các lần đã đóng. */
 export default function FeesSummary({ scholarship }: { scholarship: string }) {
   const now = useNow();
   const { myRequests, isLoading, error, fetchMyRequests } = usePaymentRequestsStore();
@@ -58,6 +59,7 @@ export default function FeesSummary({ scholarship }: { scholarship: string }) {
           </ul>
         )}
       </OverviewCard>
+      <PaidCard fees={myRequests} />
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { OverviewLoading } from "@/components/overview/overview-ui";
+import PaidCard from "@/components/payment/paid-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { feeDate, isOverdue, paymentUrl, totalOf, unpaidFees } from "@/lib/payments/fees";
@@ -117,6 +118,12 @@ export default function FeesPanel() {
           ))}
         </ul>
       </Card>
+
+      <PaidCard
+        fees={childrenRequests.flatMap((child) => child.requests)}
+        childId={childId}
+        showStudent={many}
+      />
     </div>
   );
 }

@@ -4,12 +4,14 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { CheckCircle, Clock, Loader2, RefreshCw, XCircle } from "lucide-react";
+import ReceiptButton from "@/components/payment/receipt-button";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import DoneScreen from "@/components/ui/done-screen";
 import { feeReceivedText } from "@/lib/done-text";
 import api from "@/lib/api";
 import { useAuthStore } from "@/lib/stores/auth-store";
+import type { ReceiptInfo } from "@/lib/payments/receipt";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
 import { usePaymentsStore } from "@/lib/stores/payments-store";
 
@@ -24,7 +26,7 @@ import { usePaymentsStore } from "@/lib/stores/payments-store";
 type PaymentStatus =
   "init" | "pending" | "success" | "failed" | "cancelled" | "pending_cash";
 
-interface PaymentView {
+interface PaymentView extends ReceiptInfo {
   _id: string;
   amount: number;
   status: PaymentStatus;
@@ -99,6 +101,7 @@ function FeeReceived({ payment }: { payment: PaymentView }) {
           Xem khoản thu
         </Link>
       )}
+      <ReceiptButton payment={payment} label="Xem biên lai" className={`${BIG_BUTTON} border-gray-300 text-gray-900`} />
       <Link
         href="/"
         className={`${BIG_BUTTON} border border-gray-300 text-gray-900 hover:bg-gray-50`}

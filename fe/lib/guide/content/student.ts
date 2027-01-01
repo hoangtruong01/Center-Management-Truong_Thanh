@@ -131,6 +131,22 @@ const topics: GuideTopic[] = [
         ],
         keywords: ["đóng tiền", "chuyển khoản", "nợ"],
       },
+      {
+        id: "xem-bien-lai",
+        title: "Xem và tải biên lai",
+        section: "payments",
+        when: "Khi cần giấy xác nhận đã đóng học phí.",
+        steps: [
+          "Kéo xuống phần **Đã thanh toán**, tìm lần đóng cần xem.",
+          "Bấm **Biên lai**.",
+          "Bấm **Tải PDF** để lưu về máy, hoặc bấm **In**.",
+        ],
+        notes: [
+          "Đóng tiền mặt thì có biên lai sau khi trung tâm xác nhận đã nhận tiền.",
+          "Lần đóng trước khi có tính năng này không có biên lai, nên không có nút **Biên lai**.",
+        ],
+        keywords: ["hóa đơn", "phiếu thu", "in"],
+      },
     ],
   },
   {

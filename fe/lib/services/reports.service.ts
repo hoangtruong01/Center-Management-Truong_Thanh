@@ -24,7 +24,8 @@ async function blobErrorMessage(err: unknown, fallback: string): Promise<string>
   return fallback;
 }
 
-function saveBlob(blob: Blob, filename: string) {
+/** Lưu một file về máy. */
+export function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
