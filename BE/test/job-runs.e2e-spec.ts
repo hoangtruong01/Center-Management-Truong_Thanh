@@ -120,6 +120,12 @@ describe('GET /admin/job-runs (e2e)', () => {
           ...never,
         },
         {
+          job: 'receipt-numbers',
+          name: 'Cấp nốt số biên lai còn thiếu',
+          lateAfterMinutes: 60,
+          ...never,
+        },
+        {
           job: 'tuition-reminder',
           name: 'Nhắc học phí sắp đến hạn và quá hạn',
           lateAfterMinutes: 1560,

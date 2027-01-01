@@ -47,6 +47,7 @@ import { Branch, BranchDocument } from '../branches/schemas/branch.schema';
 import { PaymentGatewayFactory } from './gateways/gateway.factory';
 import { PayosGateway, PayosWebhook } from './gateways/payos.gateway';
 import type { PaymentResult } from './gateways/payment.gateway';
+import { ReceiptNumbersService } from './receipts/receipt-numbers.service';
 import { ListMyPaymentsDto } from './dto/list-my-payments.dto';
 import { ListAllPaymentsDto } from './dto/list-all-payments.dto';
 import { Page, paginate } from '../common/pagination/page-query';
@@ -113,6 +114,17 @@ function parsePayosOrderCode(ref?: string | null): number | null {
   return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
+/** Giờ PayOS gửi ("2026-12-22 10:00:00") là giờ VN, không theo múi giờ của máy chủ. */
+function payosTime(value?: string): Date {
+  const text = value?.trim() ?? '';
+  const time = new Date(
+    /^\d{4}-\d{2}-\d{2}[ T][\d:.]+$/.test(text)
+      ? `${text.replace(' ', 'T')}+07:00`
+      : text,
+  );
+  return Number.isNaN(time.getTime()) ? new Date() : time;
+}
+
 /** Giao dịch thành công cùng khoản phí, chỉ các trường cần để chọn giao dịch "chính". */
 interface SiblingPayment {
   _id: Types.ObjectId;
@@ -143,6 +155,7 @@ export class PaymentsService {
     private readonly notifications: NotificationsService,
     private readonly revenueService: RevenueService,
     private readonly tuitionNotices: TuitionNoticesService,
+    private readonly receiptNumbers: ReceiptNumbersService,
   ) {}
 
   // ==================== OWNERSHIP HELPERS ====================
@@ -276,6 +289,11 @@ export class PaymentsService {
       branchName: branchName,
       subjectName: subjectName || undefined,
       returnPlatform: dto.platform === 'mobile' ? 'mobile' : 'web',
+      receiptItems: requests.map((request) => ({
+        title: request.title,
+        className: request.className,
+        amount: request.finalAmount,
+      })),
     });
 
     // 5. Gateway Factory Logic
@@ -474,6 +492,7 @@ export class PaymentsService {
           ...extraSet,
           // Đặt sau extraSet để không bị ghi đè: thứ tự ghi nhận thật trên server
           succeededAt: new Date(),
+          receiptDue: true,
         },
       },
       { new: true },
@@ -482,6 +501,8 @@ export class PaymentsService {
     if (!updated) return null;
 
     await this.settleRequestsOrFlagDuplicate(updated);
+    // FIN-07: sau khi khoản phí đã được gắn. Cấp lỗi chỉ ghi log, cron cấp nốt.
+    await this.receiptNumbers.ensure(updated._id);
     await this.emitPaymentStatusUpdated(updated);
     await this.logTransaction(
       updated._id as Types.ObjectId,
@@ -1012,7 +1033,13 @@ export class PaymentsService {
           needsReconciliation: true,
           reconciliationOutcome: null,
         },
-        { $set: { reconciliationOutcome: outcome, refundedAmount } },
+        {
+          $set: {
+            reconciliationOutcome: outcome,
+            refundedAmount,
+            ...(refundedAmount > 0 ? { refundedAt: new Date() } : {}),
+          },
+        },
       );
     }
     // Đọc lại: admin khác có thể vừa ghi kết quả khác, hoặc lần trước dừng giữa chừng.
@@ -1436,6 +1463,7 @@ export class PaymentsService {
       if (!payment.needsReconciliation && !payment.reconciliationResolvedAt) {
         await this.applyToRequests(payment);
       }
+      await this.receiptNumbers.ensure(payment._id);
       return { success: true, message: 'Already processed' };
     }
 
@@ -1447,9 +1475,7 @@ export class PaymentsService {
       payment._id as Types.ObjectId,
       [...OPEN_STATUSES, PaymentStatus.CANCELLED, PaymentStatus.FAILED],
       {
-        paidAt: data.transactionDateTime
-          ? new Date(data.transactionDateTime)
-          : new Date(),
+        paidAt: payosTime(data.transactionDateTime),
         vnpTransactionNo: data.reference || `PAYOS_${orderCode}`,
         ...(wasClosed
           ? {
@@ -1766,7 +1792,7 @@ export class PaymentsService {
     return paginate(
       this.paymentModel
         .find(await this.ownFilter(userId, userRole))
-        .and([searchIn(query.q, ['subjectName', 'branchName'])]),
+        .and([searchIn(query.q, ['subjectName', 'branchName', 'receiptNo'])]),
       query,
     );
   }
@@ -1818,7 +1844,7 @@ export class PaymentsService {
     };
   }
 
-  /** Tìm theo tên, mã, email của học sinh hoặc một phần mã giao dịch. */
+  /** Tìm theo tên, mã, email của học sinh, số biên lai hoặc một phần mã giao dịch. */
   private async paymentSearch(
     q?: string,
   ): Promise<FilterQuery<PaymentDocument>> {
@@ -1833,6 +1859,7 @@ export class PaymentsService {
     return {
       $or: [
         { studentId: { $in: studentIds } },
+        searchIn(q, ['receiptNo']),
         ...(/^[\da-f]+$/.test(code) ? [byCode] : []),
       ],
     };

@@ -90,6 +90,7 @@ Bước 12 chỉ chạy khi máy chủ đã có trang Học bổng (có `GET /sc
 - Kiểm lại bằng `npm run db:indexes -- --check --all`: mọi dòng phải là `✓ ...: đủ index.` Đọc từng dòng, vì lệnh kiểm này không báo lỗi khi còn thiếu.
 - Từ các đợt sau, chạy lại bước này mỗi khi bản mới có thêm index.
 - Lịch sử rời lớp (`enrollment_history`): bảng mới, bản có tính năng bảo lưu và lịch sử lớp mới dùng tới. Index `{ studentId: 1, leftAt: -1 }` không phải loại chống trùng, chỉ giúp mở lịch sử của một học sinh nhanh hơn. Chưa tạo thì mọi thứ vẫn chạy đúng. Không có dữ liệu cũ cần đổi.
+- Biên lai (`payments`): bản có [biên lai học phí](bien-lai.md) thêm hai index. `{ receiptNo: 1 }` chống trùng số biên lai, `{ receiptDue: 1 }` để tìm giao dịch còn thiếu số. Nên tạo **trước** khi deploy bản đó. Giao dịch cũ không có số nên không có dữ liệu trùng phải xử lý. Chưa tạo thì số vẫn cấp đúng nhờ bộ đếm, chỉ thiếu lớp chặn trùng ở database.
 - Đơn xin nghỉ (`leaverequests`, `leaveimages`): backend tự tạo index của hai bảng này mỗi lần khởi động, không cần chạy gì thêm. Nếu log có dòng `Chưa tạo được index của leaverequests` thì khởi động lại backend hoặc chạy lại bước này. Thiếu index `uniq_active_leave_per_lesson` thì hai lần gửi cùng lúc có thể tạo hai đơn cho cùng một buổi.
 
 ## 6. Nhận ra lỗi và cách xử lý

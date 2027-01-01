@@ -124,7 +124,20 @@ export const INDEX_TARGETS: Target[] = [
     ],
   },
   // Index của tab Bảo mật (SEC-01): { requestIds: 1, status: 1 } và các index khác của Payment.
-  { modelName: 'Payment', schema: PaymentSchema, uniqueChecks: [] },
+  // FIN-07: số biên lai không trùng.
+  {
+    modelName: 'Payment',
+    schema: PaymentSchema,
+    uniqueChecks: [
+      {
+        indexName: 'receiptNo_1',
+        pipeline: dupPipeline(
+          { receiptNo: { $type: 'string' } },
+          { receiptNo: '$receiptNo' },
+        ),
+      },
+    ],
+  },
   // Đợt 3 (FIN-03): một khoản thu hiệu lực mỗi (lớp, kỳ). Chạy payment-requests:backfill-period trước.
   {
     modelName: 'ClassPaymentRequest',
