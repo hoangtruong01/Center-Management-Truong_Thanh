@@ -68,7 +68,7 @@ export function RateTeachers() {
           </Text>
           {pendingEvaluations.map((item) => (
             <TouchableOpacity
-              key={`${item.classId}-${item.teacher._id}`}
+              key={`${item.periodId}-${item.classId}-${item.teacher._id}`}
               style={[styles.teacherCard, isDark && styles.cardDark]}
               onPress={() => open(item)}
             >

@@ -8,9 +8,10 @@ interface Props {
   onChange?: (val: number) => void;
   size?: number;
   disabled?: boolean;
+  emptyColor?: string;
 }
 
-export function StarRating({ value, onChange, size = 28, disabled = false }: Props) {
+export function StarRating({ value, onChange, size = 28, disabled = false, emptyColor = colors.muted }: Props) {
   return (
     <View style={styles.starContainer}>
       {[1, 2, 3, 4, 5].map((star) => (
@@ -22,7 +23,7 @@ export function StarRating({ value, onChange, size = 28, disabled = false }: Pro
           <Ionicons
             name={star <= value ? "star" : "star-outline"}
             size={size}
-            color={star <= value ? colors.sun : colors.muted}
+            color={star <= value ? colors.sun : emptyColor}
           />
         </TouchableOpacity>
       ))}

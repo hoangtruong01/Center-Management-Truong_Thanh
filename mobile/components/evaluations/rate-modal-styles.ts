@@ -6,7 +6,7 @@ export const styles = StyleSheet.create({
     color: dark.text,
   },
   textMuted: {
-    color: colors.muted,
+    color: dark.muted,
   },
   modalOverlay: {
     flex: 1,

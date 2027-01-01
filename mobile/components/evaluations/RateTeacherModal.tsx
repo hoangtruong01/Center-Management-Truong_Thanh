@@ -100,7 +100,7 @@ export function RateTeacherModal({ teacher, visible, onClose }: Props) {
               style={[styles.evaluatingTeacher, isDark && styles.textMuted]}
             >
               Đánh giá cho{" "}
-              <Text style={styles.bold}>
+              <Text style={[styles.bold, isDark && styles.textDark]}>
                 {teacher.teacher?.name || "Giáo viên"}
               </Text>{" "}
               - {teacher.className}
@@ -130,6 +130,7 @@ export function RateTeacherModal({ teacher, visible, onClose }: Props) {
                   {CRITERIA_LABELS[key]}
                 </Text>
                 <StarRating
+                  emptyColor={isDark ? dark.muted : undefined}
                   value={criteria[key]}
                   onChange={(val) =>
                     setCriteria((prev) => ({ ...prev, [key]: val }))
@@ -155,14 +156,14 @@ export function RateTeacherModal({ teacher, visible, onClose }: Props) {
             <TextInput
               style={[styles.commentInput, isDark && styles.inputDark]}
               placeholder="Chia sẻ cảm nhận của bạn..."
-              placeholderTextColor={colors.muted}
+              placeholderTextColor={isDark ? dark.muted : colors.muted}
               multiline
               numberOfLines={4}
               maxLength={500}
               value={comment}
               onChangeText={setComment}
             />
-            <Text style={styles.charCount}>{comment.length}/500</Text>
+            <Text style={[styles.charCount, isDark && styles.textMuted]}>{comment.length}/500</Text>
 
             {/* Submit Button */}
             <TouchableOpacity
