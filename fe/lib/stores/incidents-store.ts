@@ -96,7 +96,7 @@ interface IncidentsActions {
 
 // Incident type labels
 export const INCIDENT_TYPE_LABELS: Record<IncidentType, string> = {
-  bug_error: "Lỗi hệ thống / Bug",
+  bug_error: "Lỗi phần mềm",
   ui_issue: "Vấn đề giao diện",
   performance_issue: "Hiệu suất chậm",
   feature_request: "Đề xuất tính năng",

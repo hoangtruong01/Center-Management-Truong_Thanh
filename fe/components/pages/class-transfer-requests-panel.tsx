@@ -17,6 +17,15 @@ import {
 } from "@/lib/stores/classes-store";
 import { formatDateTime } from "@/lib/date";
 
+type LogAction = NonNullable<NonNullable<ClassTransferRequest["metadata"]>["auditLogs"]>[number]["action"];
+
+const LOG_LABEL: Record<LogAction, string> = {
+  requested: "Gửi yêu cầu",
+  approved: "Đã duyệt",
+  rejected: "Đã từ chối",
+  executed: "Đã chuyển lớp",
+};
+
 interface ClassTransferRequestsPanelProps {
   onAfterDecision?: () => Promise<void> | void;
   onRequestsLoaded?: (requests: ClassTransferRequest[]) => void;
@@ -472,7 +481,7 @@ export default function ClassTransferRequestsPanel({
                   )}
                   {request.status === "pending" && (
                     <p className="text-xs mt-1 text-amber-700">
-                      Ưu tiên: xếp theo SLA 24h và yêu cầu cũ nhất lên đầu.
+                      Yêu cầu chờ lâu nhất được xếp lên đầu.
                     </p>
                   )}
                   {request.metadata?.rejectReason && (
@@ -520,7 +529,7 @@ export default function ClassTransferRequestsPanel({
                           className="text-xs text-gray-600"
                         >
                           • {formatDateTime(log.at)}:{" "}
-                          {log.action}
+                          {LOG_LABEL[log.action] ?? "Cập nhật"}
                           {log.note ? ` - ${log.note}` : ""}
                         </p>
                       ))}

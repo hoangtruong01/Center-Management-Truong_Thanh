@@ -8,6 +8,7 @@ import {
   StudentPaymentRequest,
 } from "@/lib/stores/payment-requests-store";
 import { usePaymentsStore } from "@/lib/stores/payments-store";
+import { paymentStatus } from "@/lib/payments/payment-status";
 import { feeDate, isOverdue, isUnpaid } from "@/lib/payments/fees";
 import { amountChangedText, changedAmounts, changesText } from "@/lib/payments/changed-amounts";
 import { closedAmong, closedMessage } from "@/lib/payments/closed-fees";
@@ -654,27 +655,8 @@ export default function PaymentPage() {
                             <p className="font-bold text-gray-900">
                               {payment.amount.toLocaleString("vi-VN")} đ
                             </p>
-                            <Badge
-                              variant={
-                                payment.status === "success"
-                                  ? "default"
-                                  : payment.status === "pending"
-                                    ? "outline"
-                                    : "destructive"
-                              }
-                              className={
-                                payment.status === "success"
-                                  ? "bg-green-600 hover:bg-green-600"
-                                  : payment.status === "pending"
-                                    ? "text-yellow-600 border-yellow-600"
-                                    : ""
-                              }
-                            >
-                              {payment.status === "success"
-                                ? "Thành công"
-                                : payment.status === "pending"
-                                  ? "Đang xử lý"
-                                  : "Thất bại"}
+                            <Badge className={paymentStatus(payment.status).look}>
+                              {paymentStatus(payment.status).label}
                             </Badge>
                           </div>
                           <p className="text-xs text-gray-500 mt-1">

@@ -3,9 +3,10 @@ import { Button } from "@/components/ui/button";
 import type { useGet } from "@/lib/paging/use-get";
 import { cn } from "@/lib/utils";
 
-/** GET /payment-requests/class/summary: tính trên mọi khoản khớp bộ lọc, không tính khoản đã huỷ. */
+/** GET /payment-requests/class/summary: tính trên mọi khoản khớp bộ lọc. Khoản đã huỷ chỉ tính ở totalCollected. */
 export interface ClassRequestTotals {
   requestCount: number;
+  /** Gồm cả tiền đã nhận của các khoản đã huỷ, nên có thể lớn hơn tổng các dòng đang hiện. */
   totalCollected: number;
   /** Số lượt học sinh chưa trả. */
   unpaidCount: number;
@@ -26,10 +27,12 @@ interface ClassRequestSummaryProps {
   summary: ReturnType<typeof useGet<ClassRequestTotals>>;
   /** Cơ sở đang lọc; không có thì là mọi cơ sở. */
   branchName?: string;
+  /** Danh sách bên dưới đang hiện cả khoản đã huỷ. */
+  showCancelled: boolean;
 }
 
 /** Dải bốn số ở đầu tab Yêu cầu đóng tiền. Tải hỏng thì hiện "—", không hiện số cũ hay số 0. */
-export default function ClassRequestSummary({ summary, branchName }: ClassRequestSummaryProps) {
+export default function ClassRequestSummary({ summary, branchName, showCancelled }: ClassRequestSummaryProps) {
   const { data, error, loading, retry } = summary;
   return (
     <div className="space-y-2">
@@ -45,6 +48,9 @@ export default function ClassRequestSummary({ summary, branchName }: ClassReques
             Tải lại số tổng
           </Button>
         </div>
+      )}
+      {!error && !showCancelled && (
+        <p className="text-sm text-gray-600">Đã thu gồm cả tiền đã nhận của các khoản thu đã huỷ.</p>
       )}
       {branchName && (
         <p className="text-sm text-gray-600">

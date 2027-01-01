@@ -138,7 +138,7 @@ export default function ClassRequestsTab({
 
   return (
     <>
-      <ClassRequestSummary summary={summary} branchName={branchId && branchName} />
+      <ClassRequestSummary summary={summary} branchName={branchId && branchName} showCancelled={showCancelled} />
 
       <Card className="p-5">
         <div className="flex flex-wrap items-center justify-between gap-y-2 mb-4">

@@ -126,7 +126,7 @@ export default function ImportUsersModal({
       setImportResult(result);
     } catch (err: unknown) {
       setError(
-        (err instanceof Error && err.message) || "Có lỗi xảy ra khi import",
+        (err instanceof Error && err.message) || "Không nhập được file, vui lòng thử lại",
       );
     } finally {
       setIsLoading(false);
@@ -189,7 +189,7 @@ export default function ImportUsersModal({
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <Card className="w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
         <div className="mb-6">
-          <ModalHeader icon={FileUp} title="Import người dùng từ Excel" onClose={handleClose} />
+          <ModalHeader icon={FileUp} title="Nhập người dùng từ Excel" onClose={handleClose} />
         </div>
 
         {!importResult ? (
@@ -244,24 +244,24 @@ export default function ImportUsersModal({
               {/* Step 3: Tải template */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  3. Tải file mẫu (Template)
+                  3. Tải file mẫu
                 </label>
                 <Button
                   variant="outline"
                   onClick={() => onDownloadTemplate(selectedRole)}
                   className="w-full"
                 >
-                  <Download className="h-4 w-4" aria-hidden /> Tải template {roleLabels[selectedRole]}
+                  <Download className="h-4 w-4" aria-hidden /> Tải file mẫu {roleLabels[selectedRole]}
                 </Button>
                 <p className="text-xs text-gray-500 mt-1">
-                  Tải file mẫu, điền thông tin và upload lại
+                  Tải file mẫu, điền thông tin rồi chọn lại ở bước 4
                 </p>
               </div>
 
               {/* Step 4: Upload file */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  4. Upload file đã điền
+                  4. Chọn file đã điền
                 </label>
                 <div
                   onClick={() => fileInputRef.current?.click()}
@@ -290,7 +290,7 @@ export default function ImportUsersModal({
                     <div className="text-gray-500">
                       <FolderOpen className="mx-auto h-8 w-8" aria-hidden />
                       <p className="mt-2">
-                        Click để chọn file hoặc kéo thả vào đây
+                        Bấm để chọn file hoặc kéo thả vào đây
                       </p>
                       <p className="text-sm">
                         {IMPORT_FILE_HINT}
@@ -322,7 +322,7 @@ export default function ImportUsersModal({
                 onClick={handleImport}
                 disabled={!selectedFile || !selectedBranch || isLoading}
               >
-                {isLoading ? "Đang import..." : "Import"}
+                {isLoading ? "Đang nhập..." : "Nhập người dùng"}
               </Button>
             </div>
           </>

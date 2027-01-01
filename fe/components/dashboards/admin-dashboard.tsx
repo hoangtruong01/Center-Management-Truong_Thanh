@@ -23,7 +23,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { IconTile, Icon } from "@/components/ui/icon";
 import { ModalHeader } from "@/components/ui/modal-header";
-import { Building2, Camera, GraduationCap, Pencil, Plus, ShieldCheck, Trash2, UserRound, UsersRound, X } from "lucide-react";
+import { Camera, GraduationCap, Pencil, Plus, ShieldCheck, Trash2, UserRound, UsersRound, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import AppShell from "@/components/shell/app-shell";
 import { Section, useSection } from "@/components/shell/section";
@@ -89,6 +89,7 @@ const PAYROLL_TAB_ENABLED = false;
  * API nào (backend chưa có API cài đặt trung tâm).
  */
 const SETTINGS_TAB_ENABLED = false;
+import BranchModal, { type BranchFormData } from "@/components/admin/branch-modal";
 import BranchesTab from "@/components/admin/tabs/BranchesTab";
 import LeaderboardTab from "@/components/admin/tabs/LeaderboardTab";
 import IncidentsTab from "@/components/admin/tabs/IncidentsTab";
@@ -1212,8 +1213,8 @@ function AddModal({
         </div>
         {(isStudentForm || isTeacherForm || isParentForm) && (
           <p className="mb-4 text-xs text-gray-600 bg-blue-50 border border-blue-100 rounded-lg p-2">
-            Tài khoản được tạo với mật khẩu mặc định. Người dùng sẽ phải đổi
-            mật khẩu ở lần đăng nhập đầu.
+            Mỗi tài khoản có một mật khẩu tạm riêng, hiện một lần sau khi tạo.
+            Người dùng sẽ phải đổi mật khẩu ở lần đăng nhập đầu.
           </p>
         )}
         {error && !error.taken && (
@@ -1589,140 +1590,6 @@ function SettingsModal({
   );
 }
 
-// Modal thêm/sửa cơ sở
-function BranchModal({
-  isOpen,
-  branch,
-  onClose,
-  onSave,
-}: {
-  isOpen: boolean;
-  branch: BranchOption | null;
-  onClose: () => void;
-  /** Ném lỗi thì hộp giữ nguyên và hiện lý do. */
-  onSave: (data: { name: string; address: string; phone?: string }) => Promise<void>;
-}) {
-  const branchName = branch?.name || "";
-  const branchAddress = branch?.address || "";
-  const branchPhone = branch?.phone || "";
-  const [name, setName] = useState(branchName);
-  const [address, setAddress] = useState(branchAddress);
-  const [phone, setPhone] = useState(branchPhone);
-  const [formError, setFormError] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-
-  // Adjust state when branch/isOpen changes (React-recommended pattern)
-  const [prevBranch, setPrevBranch] = useState(branch);
-  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
-  if (branch !== prevBranch || isOpen !== prevIsOpen) {
-    setPrevBranch(branch);
-    setPrevIsOpen(isOpen);
-    setName(branchName);
-    setAddress(branchAddress);
-    setPhone(branchPhone);
-    setFormError("");
-  }
-
-  if (!isOpen) return null;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isSaving) return; // không khoá nút: khoá thì mất tiêu điểm bàn phím
-    if (!name.trim() || !address.trim()) {
-      setFormError("Vui lòng điền đầy đủ tên và địa chỉ cơ sở");
-      return;
-    }
-    setFormError("");
-    setIsSaving(true);
-    try {
-      await onSave({
-        name: name.trim(),
-        address: address.trim(),
-        phone: phone.trim() || undefined,
-      });
-    } catch (error) {
-      setFormError(
-        error instanceof Error && error.message
-          ? error.message
-          : "Không lưu được cơ sở, vui lòng thử lại",
-      );
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center px-3">
-      <Card className="w-full max-w-md p-6 bg-white shadow-2xl border-0">
-        <div className="mb-5">
-          <ModalHeader icon={Building2} title={branch ? "Sửa cơ sở" : "Thêm cơ sở mới"} />
-        </div>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-700">
-              Tên cơ sở <span className="text-red-500">*</span>
-            </label>
-            <Input
-              aria-label="Tên cơ sở"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="VD: Cơ sở Quận 1"
-              className="rounded-xl border-gray-200"
-              required
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-700">
-              Địa chỉ <span className="text-red-500">*</span>
-            </label>
-            <Input
-              aria-label="Địa chỉ"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="VD: 123 Nguyễn Huệ, Quận 1, TPHCM"
-              className="rounded-xl border-gray-200"
-              required
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-700">
-              Số điện thoại
-            </label>
-            <Input
-              aria-label="Số điện thoại"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="VD: 0123 456 789"
-              className="rounded-xl border-gray-200"
-            />
-          </div>
-          {formError && (
-            <p role="alert" className="text-sm text-red-600">
-              {formError}
-            </p>
-          )}
-          <div className="flex gap-3 pt-2">
-            <Button
-              type="submit"
-              className="min-h-10 flex-1"
-            >
-              {isSaving ? "Đang lưu..." : branch ? "Lưu thay đổi" : "Thêm cơ sở"}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="flex-1 rounded-xl"
-              onClick={onClose}
-            >
-              Hủy
-            </Button>
-          </div>
-        </form>
-      </Card>
-    </div>
-  );
-}
-
 export default function AdminDashboard({
   user,
   onLogout,
@@ -2084,11 +1951,7 @@ export default function AdminDashboard({
     }
   };
 
-  const handleSaveBranch = async (data: {
-    name: string;
-    address: string;
-    phone?: string;
-  }) => {
+  const handleSaveBranch = async (data: BranchFormData) => {
     if (editingBranch) {
       await updateBranch(editingBranch._id, data);
     } else {

@@ -206,7 +206,7 @@ export default function ExportTuitionDebtDialog({
 
         <p className="text-xs text-gray-500">
           File gồm 2 sheet: Tổng hợp (theo lớp, cộng theo cơ sở, tỉ lệ thu, nợ quá hạn) và Chi tiết
-          (từng khoản phí của từng học sinh). Không tính khoản đã huỷ.
+          (từng khoản phí của từng học sinh). Khoản đã huỷ chỉ có trong file nếu em đó đã đóng tiền.
         </p>
         {error && <p className="text-sm text-red-600">{error}</p>}
 

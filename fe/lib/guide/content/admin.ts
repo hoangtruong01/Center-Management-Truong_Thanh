@@ -29,7 +29,8 @@ const topics: GuideTopic[] = [
         ],
         notes: [
           "Cần đổi tên, địa chỉ hay số điện thoại thì bấm **Sửa** ở cơ sở đó.",
-          "Cơ sở còn lớp học hoặc tài khoản thì không xóa được. Cơ sở đã xóa không khôi phục lại được.",
+          "Cơ sở còn lớp học hoặc tài khoản thì không xóa được. Bấm **Sửa** rồi đổi **Trạng thái** sang **Tạm ngưng**.",
+          "Cơ sở đã xóa không khôi phục lại được.",
         ],
         keywords: ["chi nhánh", "địa điểm"],
       },
@@ -56,10 +57,10 @@ const topics: GuideTopic[] = [
         section: "users",
         when: "Khi cần tạo cả danh sách, ví dụ đầu khóa.",
         steps: [
-          "Bấm **Import**, chọn loại người dùng và cơ sở.",
-          "Bấm nút **Tải template** để lấy file mẫu, rồi mở bằng Excel.",
+          "Bấm **Nhập từ Excel**, chọn loại người dùng và cơ sở.",
+          "Bấm nút **Tải file mẫu** để lấy file mẫu, rồi mở bằng Excel.",
           "Xóa các dòng ví dụ và dòng ghi chú có sẵn, điền danh sách của bạn, rồi lưu file.",
-          "Quay lại, chọn file vừa lưu và bấm **Import**.",
+          "Quay lại, chọn file vừa lưu và bấm **Nhập người dùng**.",
           "Xem kết quả từng dòng, rồi bấm **Tải kết quả (CSV)** để lưu mật khẩu tạm của từng người.",
         ],
         notes: [
@@ -191,10 +192,10 @@ const topics: GuideTopic[] = [
         section: "classes",
         when: "Khi cả lớp là học sinh mới, chưa ai có tài khoản.",
         steps: [
-          "Bấm **Import học sinh** ở đầu màn.",
-          "Bấm **Template** để lấy file mẫu, xóa các dòng ví dụ và ghi chú, rồi điền danh sách.",
+          "Bấm **Nhập từ Excel** ở đầu màn.",
+          "Bấm **Tải file mẫu** để lấy file mẫu, xóa các dòng ví dụ và ghi chú, rồi điền danh sách.",
           "Chọn cơ sở, lớp học và file vừa điền.",
-          "Bấm **Import học sinh** ở cuối bảng, rồi ghi lại mật khẩu tạm của từng em.",
+          "Bấm **Nhập học sinh** ở cuối bảng, rồi ghi lại mật khẩu tạm của từng em.",
         ],
         notes: [
           "Mật khẩu tạm chỉ hiện một lần ở bảng kết quả này.",
@@ -492,11 +493,11 @@ const topics: GuideTopic[] = [
           "Bấm **Tạo yêu cầu mới**.",
           "Chọn cơ sở, rồi chọn một hoặc nhiều lớp.",
           "Điền tiêu đề, số tiền và hạn thanh toán.",
-          "Xem lại số lớp và số học sinh ở phần Tóm tắt, rồi bấm **Tạo yêu cầu**.",
+          "Xem lại số lớp và số học sinh ở phần Tóm tắt, rồi bấm nút **Tạo yêu cầu cho** ở cuối bảng. Trên nút có ghi số lớp.",
         ],
         notes: [
-          "Chưa chọn lớp nào thì khoản thu sẽ tạo cho tất cả lớp đang hiện. Xem kỹ phần Tóm tắt.",
-          "Luôn nhập số tiền. Lớp chưa có sẵn mức học phí mà để trống thì không tạo được.",
+          "Chưa chọn lớp nào thì khoản thu sẽ tạo cho tất cả lớp đang hiện. Xem kỹ số lớp trên nút trước khi bấm.",
+          "Số tiền là bắt buộc và áp dụng như nhau cho mọi lớp đã chọn. Lớp có mức khác thì tạo riêng.",
           "Mỗi lớp chỉ có một khoản thu cho mỗi kỳ. Gia đình nhận thông báo ngay, học bổng được trừ tự động.",
         ],
         keywords: ["thu tiền", "đóng tiền", "học phí tháng"],
@@ -765,7 +766,7 @@ const topics: GuideTopic[] = [
           "Chọn cơ sở, lớp, rồi chọn **Còn nợ** hoặc **Quá hạn** ở ô Trạng thái.",
           "Bấm **Tải file Excel**.",
         ],
-        notes: ["Trong file không có các khoản đã hủy."],
+        notes: ["Khoản đã hủy chỉ còn trong file nếu em đó đã đóng tiền."],
         keywords: ["công nợ", "nhắc nợ", "báo cáo học phí"],
       },
       {

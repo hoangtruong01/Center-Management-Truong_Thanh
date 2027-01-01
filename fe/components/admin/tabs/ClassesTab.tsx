@@ -61,7 +61,7 @@ export default function ClassesTab({
           />
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" className="min-h-10" onClick={onImport}>
-              <FileUp className="h-4 w-4" aria-hidden /> Import học sinh
+              <FileUp className="h-4 w-4" aria-hidden /> Nhập từ Excel
             </Button>
             <Button className="min-h-10" onClick={onAdd}>
               <Plus className="h-4 w-4" aria-hidden /> Thêm khóa học
