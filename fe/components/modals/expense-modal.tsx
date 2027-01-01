@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { errorText } from "@/lib/approvals/requests";
 import { toLocalDateString } from "@/lib/date";
 import { amountError } from "@/lib/validation";
 
@@ -64,8 +65,8 @@ export default function ExpenseModal({
         expenseDate: toLocalDateString(),
       });
       onClose();
-    } catch (err: any) {
-      setError(err.message || "Có lỗi xảy ra");
+    } catch (err) {
+      setError(errorText(err, "Chưa lưu được chi phí. Vui lòng thử lại."));
     } finally {
       setIsSubmitting(false);
     }

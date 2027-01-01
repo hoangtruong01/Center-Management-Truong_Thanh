@@ -75,7 +75,7 @@ export function ClassHealth({ items, filter, onFilter }: ClassHealthProps) {
               <th className={HEAD}>Thu</th>
               <th className={HEAD}>Lãi</th>
               <th className={HEAD}>Nợ quá hạn</th>
-              <th className={HEAD}>Rủi ro</th>
+              <th className={cn(HEAD, "hidden sm:table-cell")}>Rủi ro</th>
             </tr>
           </thead>
           <tbody>
@@ -98,6 +98,10 @@ export function ClassHealth({ items, filter, onFilter }: ClassHealthProps) {
                     {" · "}
                     {paidCount}/{totalStudents} đã đóng
                   </p>
+                  {/* Điện thoại: cột Rủi ro bị khuất bên phải nên để nhãn ở đây */}
+                  <p className="mt-1 sm:hidden">
+                    <RiskBadge level={snapshot.riskLevel} />
+                  </p>
                 </td>
                 <td className={CELL}>{signedMoney(snapshot.collectedRevenue)}</td>
                 <td className={`${CELL} ${snapshot.actualProfit < 0 ? "font-semibold text-red-700" : ""}`}>
@@ -106,7 +110,7 @@ export function ClassHealth({ items, filter, onFilter }: ClassHealthProps) {
                 <td className={`${CELL} ${snapshot.overdueDebtAmount > 0 ? "font-semibold text-red-700" : ""}`}>
                   {signedMoney(snapshot.overdueDebtAmount)}
                 </td>
-                <td className={CELL}>
+                <td className={cn(CELL, "hidden sm:table-cell")}>
                   <RiskBadge level={snapshot.riskLevel} />
                 </td>
               </tr>
