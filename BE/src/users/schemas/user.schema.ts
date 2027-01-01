@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
+import type { LeaveReason } from '../../classes/schemas/enrollment-history.schema';
 import { UserRole } from '../../common/enums/role.enum';
 import { UserStatus } from '../../common/enums/user-status.enum';
 
@@ -16,6 +17,29 @@ export enum ScholarshipType {
   TeacherChild = 'teacher_child', // Con giáo viên
   PoorFamily = 'poor_family', // Hộ nghèo
   Orphan = 'orphan', // Con mồ côi
+}
+
+// ACC-06: trạng thái học tập của học sinh, tách biệt với `status` của tài khoản.
+export const LEARNING_STATUSES = [
+  'active',
+  'paused',
+  'left',
+  'graduated',
+] as const;
+export type LearningStatus = (typeof LEARNING_STATUSES)[number];
+
+/** Một lần đổi trạng thái học tập. */
+export interface LearningStatusEntry {
+  status: LearningStatus;
+  /** Ngày áp dụng. */
+  at: Date;
+  expectedReturnAt?: Date;
+  /** Như lý do rời lớp. */
+  reason?: LeaveReason;
+  note?: string;
+  by?: Types.ObjectId;
+  /** Lúc ghi, để xếp các dòng cùng `at`. */
+  recordedAt: Date;
 }
 
 @Schema({ timestamps: true })
@@ -135,6 +159,37 @@ export class User {
 
   @Prop({ type: String, select: false })
   passwordResetBy?: string;
+
+  // ===== Trạng thái học tập (ACC-06) =====
+  /** Thiếu thì coi là `active`. Chỉ đổi qua PATCH /users/:id/learning-status hoặc khi vào lớp. */
+  @Prop({ type: String, enum: LEARNING_STATUSES })
+  learningStatus?: LearningStatus;
+
+  @Prop({ type: Date })
+  learningStatusAt?: Date;
+
+  /** Ngày dự kiến học lại, chỉ có khi bảo lưu. */
+  @Prop({ type: Date })
+  expectedReturnAt?: Date;
+
+  /** Cũ trước. Có lý do và ghi chú nội bộ nên mặc định không đọc ra. */
+  @Prop({
+    type: [
+      {
+        _id: false,
+        status: String,
+        at: Date,
+        expectedReturnAt: Date,
+        reason: String,
+        note: String,
+        by: MongooseSchema.Types.ObjectId,
+        recordedAt: Date,
+      },
+    ],
+    default: undefined,
+    select: false,
+  })
+  learningStatusHistory?: LearningStatusEntry[];
 
   // ===== Lưu trữ (DAT-03) =====
   /** Không có hoặc null = đang hoạt động. */

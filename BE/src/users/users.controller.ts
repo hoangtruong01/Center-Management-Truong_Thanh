@@ -25,12 +25,23 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { UserRole } from '../common/enums/role.enum';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import type { User, UserDocument } from './schemas/user.schema';
+import {
+  type LearningStatus,
+  type User,
+  type UserDocument,
+} from './schemas/user.schema';
 import { generateTempPassword } from '../common/security/temp-password';
 import { NOT_FOUND_MESSAGE, isObjectIdString, sameId } from '../common/authz';
 import { AccountScholarshipService } from '../scholarships/account-scholarship.service';
+import { learningStatusOf } from './learning-status';
 import { toTeacherUserView } from './teacher-user-view';
 import { toParentChildView } from './parent-child-view';
+
+/** Học sinh luôn có đủ ba trường trạng thái học tập, kể cả tài khoản cũ (ACC-06). */
+const withLearning = <T extends object>(user: T) =>
+  (user as { role?: UserRole }).role === UserRole.Student
+    ? { ...user, ...learningStatusOf(user) }
+    : user;
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -120,12 +131,13 @@ export class UsersController {
     @Query('subject') subject?: string,
     @Query('includeArchived') includeArchived?: string,
     @Query('archivedOnly') archivedOnly?: string,
+    @Query('learningStatus') learningStatus?: LearningStatus,
   ) {
     if (paged) {
       const page = await this.usersService.findPage(paged);
       return {
         ...page,
-        items: await this.accountScholarships.forAdmin(page.items),
+        items: await this.adminViews(page.items),
       };
     }
     const users = await this.usersService.findAll({
@@ -135,8 +147,9 @@ export class UsersController {
       subject,
       includeArchived,
       archivedOnly,
+      learningStatus,
     });
-    return this.accountScholarships.forAdmin(users);
+    return this.adminViews(users);
   }
 
   // Lấy danh sách môn học có sẵn
@@ -175,7 +188,7 @@ export class UsersController {
       const children = await this.usersService.getParentChildren(parentId);
       return children.map(toParentChildView);
     }
-    return this.accountScholarships.forAdmin(
+    return this.adminViews(
       await this.usersService.getParentChildren(parentId),
     );
   }
@@ -187,7 +200,7 @@ export class UsersController {
     @CurrentUser() currentUser: UserDocument,
     @Body() dto: UpdateMyProfileDto,
   ) {
-    return this.accountScholarships.forSelf(
+    return this.selfView(
       await this.usersService.updateMyProfile(currentUser._id.toString(), dto),
     );
   }
@@ -203,7 +216,7 @@ export class UsersController {
     if (child && currentUser.role === UserRole.Parent) {
       return toParentChildView(child);
     }
-    return child && (await this.accountScholarships.forAdmin([child]))[0];
+    return child && (await this.adminViews([child]))[0];
   }
 
   @Get(':id')
@@ -218,7 +231,7 @@ export class UsersController {
 
     // Ai cũng xem được hồ sơ của chính mình, trừ loại học bổng.
     if (currentUser._id.toString() === id) {
-      return this.accountScholarships.forSelf(
+      return this.selfView(
         await this.usersService.findById(id),
       );
     }
@@ -270,6 +283,14 @@ export class UsersController {
   }
 
   private async forAdmin(user: User) {
-    return (await this.accountScholarships.forAdmin([user]))[0];
+    return (await this.adminViews([user]))[0];
+  }
+
+  private async adminViews(users: User[]) {
+    return (await this.accountScholarships.forAdmin(users)).map(withLearning);
+  }
+
+  private async selfView(user: User) {
+    return withLearning(await this.accountScholarships.forSelf(user));
   }
 }

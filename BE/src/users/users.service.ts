@@ -7,7 +7,13 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, Types } from 'mongoose';
 import * as bcrypt from 'bcrypt';
-import { User, UserDocument } from './schemas/user.schema';
+import {
+  LEARNING_STATUSES,
+  type LearningStatus,
+  User,
+  UserDocument,
+} from './schemas/user.schema';
+import { learningStatusFilter } from './learning-status';
 import {
   PushToken,
   PushTokenDocument,
@@ -60,11 +66,14 @@ function duplicateUserCodeField(err: unknown): UserCodeField | undefined {
   );
 }
 
+type LearningCounts = Record<LearningStatus, number>;
+
 interface FindAllFilters extends ArchiveListQuery {
   role?: string;
   status?: string;
   branchId?: string;
   subject?: string; // Lọc giáo viên theo môn dạy
+  learningStatus?: LearningStatus;
 }
 
 /** Hồ sơ con kèm nguồn liên kết với phụ huynh (ACC-01). */
@@ -188,6 +197,10 @@ export class UsersService {
     if (filters?.subject) {
       query.subjects = { $in: subjectVariants(filters.subject) };
     }
+    if (filters?.learningStatus) {
+      query.role ??= UserRole.Student;
+      Object.assign(query, learningStatusFilter(filters.learningStatus));
+    }
 
     return query;
   }
@@ -199,25 +212,49 @@ export class UsersService {
       .exec();
   }
 
-  async findPage(query: ListUsersDto): Promise<Page<UserDocument>> {
-    const byScholarship = await this.accountScholarships.userFilter(query);
-    return paginate(
-      this.userModel
-        .find(this.listFilter(query))
-        .and([
-          byScholarship,
-          searchIn(query.q, [
-            'name',
-            'email',
-            'phone',
-            'studentCode',
-            'teacherCode',
-            'parentCode',
-          ]),
-        ])
-        .select('-passwordHash'),
-      query,
-    );
+  /** Lọc `role=student` thì kèm số em theo trạng thái học tập, tính theo các bộ lọc còn lại. */
+  async findPage(
+    query: ListUsersDto,
+  ): Promise<Page<UserDocument> & { learningStatusCounts?: LearningCounts }> {
+    const others: FilterQuery<UserDocument>[] = [
+      await this.accountScholarships.userFilter(query),
+      searchIn(query.q, [
+        'name',
+        'email',
+        'phone',
+        'studentCode',
+        'teacherCode',
+        'parentCode',
+      ]),
+    ];
+    const [page, counts] = await Promise.all([
+      paginate<UserDocument>(
+        this.userModel
+          .find(this.listFilter(query))
+          .and(others)
+          .select('-passwordHash'),
+        query,
+      ),
+      query.role === UserRole.Student
+        ? Promise.all(
+            LEARNING_STATUSES.map(
+              async (learningStatus): Promise<[LearningStatus, number]> => [
+                learningStatus,
+                await this.userModel
+                  .find(this.listFilter({ ...query, learningStatus }))
+                  .and(others)
+                  .countDocuments(),
+              ],
+            ),
+          )
+        : null,
+    ]);
+    return counts
+      ? {
+          ...page,
+          learningStatusCounts: Object.fromEntries(counts) as LearningCounts,
+        }
+      : page;
   }
 
   async findById(id: string): Promise<User> {

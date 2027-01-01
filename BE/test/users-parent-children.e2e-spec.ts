@@ -120,6 +120,9 @@ describe('Con của phụ huynh: chỉ childrenIds + childEmail (e2e)', () => {
   it('PH nhận đúng các trường app cần, không có SĐT phụ huynh / học bổng', async () => {
     const res = await childrenOf('p1').expect(200);
     expect(res.body[0]).toEqual({
+      learningStatus: 'active',
+      learningStatusAt: null,
+      expectedReturnAt: null,
       _id: ids.s1,
       name: 's1',
       email: 's1@pc.test',

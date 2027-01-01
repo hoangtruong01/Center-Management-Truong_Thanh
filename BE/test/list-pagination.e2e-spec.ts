@@ -70,6 +70,10 @@ describe('Phân trang danh sách (CLS-08, e2e)', () => {
     const { body } = await get(who, path, { page: 1, ...params }).expect(200);
     expect(Object.keys(body).sort()).toEqual([
       'items',
+      // Lọc học sinh thì kèm số em theo trạng thái học tập (ACC-06).
+      ...(path === '/users' && params.role === 'student'
+        ? ['learningStatusCounts']
+        : []),
       'limit',
       'page',
       'total',

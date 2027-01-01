@@ -1,3 +1,6 @@
+import { learningStatusOf } from './learning-status';
+import type { LearningStatus } from './schemas/user.schema';
+
 /**
  * Thông tin con mà phụ huynh nhận được (GET /users/parent/:id/children, GET /users/child-by-email).
  * Đúng các trường web (parent-dashboard-store) và mobile (children-store) đang đọc.
@@ -17,6 +20,10 @@ export interface ParentChildView {
   linkSource?: ChildLinkSource;
   /** Con đã lưu trữ: PH vẫn xem được lịch sử. */
   archivedAt?: Date;
+  /** ACC-06. Lý do và ghi chú của trạng thái là nội bộ. */
+  learningStatus: LearningStatus;
+  learningStatusAt: Date | null;
+  expectedReturnAt: Date | null;
 }
 
 export type ChildLinkSource = 'admin' | 'email';
@@ -33,6 +40,9 @@ type ChildLike = {
   branchId?: unknown;
   linkSource?: ChildLinkSource;
   archivedAt?: Date | null;
+  learningStatus?: LearningStatus;
+  learningStatusAt?: Date;
+  expectedReturnAt?: Date;
   toObject?: () => unknown;
 };
 
@@ -40,7 +50,11 @@ export function toParentChildView(child: ChildLike): ParentChildView {
   const c = (
     typeof child.toObject === 'function' ? child.toObject() : child
   ) as ChildLike;
-  const view: ParentChildView = { _id: String(c._id), name: c.name ?? '' };
+  const view: ParentChildView = {
+    _id: String(c._id),
+    name: c.name ?? '',
+    ...learningStatusOf(c),
+  };
   if (c.email) view.email = c.email;
   if (c.phone) view.phone = c.phone;
   if (c.studentCode) view.studentCode = c.studentCode;

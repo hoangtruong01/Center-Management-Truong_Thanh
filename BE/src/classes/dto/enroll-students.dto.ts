@@ -28,7 +28,7 @@ import {
   type LeaveReason,
 } from '../schemas/enrollment-history.schema';
 
-const trimmed = ({ value }: { value: unknown }) =>
+export const trimmed = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() || undefined : value;
 
 /** Ngày kiểu YYYY-MM-DD. Ngày không có thật được kiểm trong service. */

@@ -24,6 +24,8 @@ import {
 import { chargeConflict } from '../payment-requests/payment-requests.service';
 import { TuitionNoticesService } from '../payment-requests/tuition-notices.service';
 import { PaymentsService } from '../payments/payments.service';
+import { reactivateStudents } from '../users/learning-status';
+import { User, type UserDocument } from '../users/schemas/user.schema';
 import { isDuplicateKeyError } from '../utils/mongo-errors';
 import { addDaysToDateKey, vnDateKey, vnDateTime } from '../utils/vn-time';
 import {
@@ -68,6 +70,14 @@ interface LeaveInput {
 const FEE_CLASS_FIELDS = '+enrollments +midTermFeePolicy';
 const LEAVE_HOLD_MS = 60_000;
 
+/** Chuỗi YYYY-MM-DD có phải một ngày có thật không. */
+export const isRealDay = (day: string) =>
+  !Number.isNaN(Date.parse(day)) && addDaysToDateKey(day, 0) === day;
+
+/** Thời điểm rời lớp hoặc đổi trạng thái: hôm nay thì lấy lúc này, ngày đã qua thì cuối ngày đó. */
+export const leaveInstant = (day: string): Date =>
+  day === vnDateKey(new Date()) ? new Date() : vnDateTime(day, '23:59');
+
 /** Dòng lịch sử cố định theo lần học, nên rời lớp dở dang rồi làm lại vẫn là một dòng. */
 const historyIdOf = (
   classId: string,
@@ -89,7 +99,7 @@ const notInClass = () =>
     message: 'Học sinh không còn trong lớp này. Hãy tải lại danh sách.',
   });
 
-const dateInvalid = (message: string) =>
+export const dateInvalid = (message: string) =>
   new BadRequestException({
     statusCode: 400,
     code: 'LEAVE_DATE_INVALID',
@@ -110,6 +120,7 @@ export class EnrollmentFeesService {
     private readonly charges: EnrollmentChargesService,
     private readonly payments: PaymentsService,
     private readonly notices: TuitionNoticesService,
+    @InjectModel(User.name) private readonly users: Model<UserDocument>,
   ) {}
 
   private async feeClass(classId: string): Promise<FeeClass> {
@@ -169,6 +180,7 @@ export class EnrollmentFeesService {
       }));
     if (!cls || joiners.length === 0) return new Map();
 
+    await reactivateStudents(this.users, joiners);
     const created = await this.charges.createForJoiners(cls, joiners);
     await this.notices.studentsJoined(
       cls,
@@ -261,10 +273,7 @@ export class EnrollmentFeesService {
   private leaveDay(cls: FeeClass, studentId: string, leftAt?: string): string {
     const today = vnDateKey(new Date());
     const leftDay = leftAt ?? today;
-    if (
-      Number.isNaN(Date.parse(leftDay)) ||
-      addDaysToDateKey(leftDay, 0) !== leftDay
-    ) {
+    if (!isRealDay(leftDay)) {
       throw dateInvalid('Ngày rời lớp không hợp lệ');
     }
     if (leftDay > today) {
@@ -292,6 +301,41 @@ export class EnrollmentFeesService {
       }
     }
     return items;
+  }
+
+  /**
+   * Kiểm trước khi rời nhiều lớp: ngày, tiền mặt đang chờ và các lựa chọn của lớp này. Không ghi gì.
+   * Trả các lựa chọn thuộc lớp này.
+   */
+  async checkLeave(
+    { classId, studentId, leftAt }: LeaveInput,
+    choices: LeaveChoice[],
+  ): Promise<LeaveChoice[]> {
+    const cls = await this.feeClass(classId);
+    const leftDay = this.leaveDay(cls, studentId, leftAt);
+    const items = await this.plan(cls, studentId, leftDay);
+    if (items.some((i) => i.view.blockedReason)) throw cashPending();
+    const ids = new Set(items.map((i) => i.view.studentPaymentRequestId));
+    const own = choices.filter((c) =>
+      ids.has(c.studentPaymentRequestId.toLowerCase()),
+    );
+    this.charges.resolveChoices(items, own);
+    return own;
+  }
+
+  /** Lựa chọn không thuộc lớp nào đang học: chỉ nhận khoản của lớp đã rời ở lần gọi trước. */
+  async assertChoicesSettled(
+    choices: LeaveChoice[],
+    studentId: string,
+    currentClassIds: Types.ObjectId[],
+  ): Promise<void> {
+    if (choices.length === 0) return;
+    const settled = await this.charges.allFromLeftClasses(
+      choices.map((c) => c.studentPaymentRequestId),
+      studentId,
+      currentClassIds,
+    );
+    if (!settled) throw chargeConflict('CHARGE_CHANGED');
   }
 
   /** POST /classes/:id/students/:studentId/leave */
@@ -345,10 +389,7 @@ export class EnrollmentFeesService {
       subject: cls.subject,
       joinedAt,
       joinedAtSource: joinedRow?.enrolledAtSource,
-      leftAt:
-        leftDay === vnDateKey(new Date())
-          ? new Date()
-          : vnDateTime(leftDay, '23:59'),
+      leftAt: leaveInstant(leftDay),
       reason: input.reason,
       note: input.note,
       by: adminId ? new Types.ObjectId(adminId) : undefined,

@@ -521,6 +521,21 @@ export class EnrollmentChargesService {
     return rows.map((r) => String(r._id));
   }
 
+  /** Mọi khoản này có phải của em, ở các lớp em đã rời không. */
+  async allFromLeftClasses(
+    chargeIds: string[],
+    studentId: string,
+    currentClassIds: Types.ObjectId[],
+  ): Promise<boolean> {
+    const ids = [...new Set(chargeIds.map((id) => id.toLowerCase()))];
+    const found = await this.charges.countDocuments({
+      _id: { $in: ids },
+      studentId: new Types.ObjectId(studentId),
+      classId: { $nin: currentClassIds },
+    });
+    return found === ids.length;
+  }
+
   /** Tính lại số của các khoản thu lớp chứa những khoản này. */
   recompute(chargeIds: string[]): Promise<void> {
     return this.requests.recomputeClassTotals(

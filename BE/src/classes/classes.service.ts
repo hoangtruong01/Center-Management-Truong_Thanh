@@ -19,6 +19,12 @@ import {
   type LeaveResult,
 } from './enrollment-fees.service';
 import type { LeaveClassDto } from './dto/enroll-students.dto';
+import type { LeaveReason } from './schemas/enrollment-history.schema';
+import type {
+  LeaveCharge,
+  LeaveChoice,
+} from '../payment-requests/enrollment-charges.service';
+import { reactivateStudents } from '../users/learning-status';
 import {
   CLASS_BUSY,
   CLASS_BUSY_MESSAGE,
@@ -111,6 +117,13 @@ export interface AddStudentsResult {
   alreadyInClass: string[];
   rejected: RejectedStudent[];
   feeResult: FeeResult;
+}
+
+/** Khoản chưa đóng theo từng lớp nếu em rời mọi lớp (ACC-06). */
+export interface ClassLeavePreview {
+  blocked: boolean;
+  classes: Array<{ classId: string; className: string; unpaid: LeaveCharge[] }>;
+  remainingTotal: number;
 }
 
 /** Lớp trong danh sách theo trang: số học sinh thay cho danh sách học sinh. */
@@ -425,6 +438,10 @@ export class ClassesService {
     ]);
     await this.assertTeacherFree(null, doc.toObject());
     await doc.save();
+    await reactivateStudents(
+      this.userModel,
+      (dto.studentIds ?? []).map((studentId) => ({ studentId, joinedAt: now })),
+    );
     await doc.populate([
       { path: 'teacherId', select: 'name email' },
       { path: 'branchId', select: 'name' },
@@ -930,6 +947,86 @@ export class ClassesService {
       { ...dto, classId, studentId, choices: charges, adminId },
       () => this.pullStudent(classId, studentId),
     );
+  }
+
+  // ---------- Rời mọi lớp đang học (ACC-06) ----------
+
+  /** Lớp em đang học. Lớp đã kết thúc hoặc đã lưu trữ thì để nguyên. */
+  private studyingClasses(studentId: string) {
+    return this.classModel.collection
+      .find<{ _id: Types.ObjectId; name: string }>(
+        {
+          studentIds: { $in: idVariants(studentId) },
+          status: { $ne: 'completed' },
+          archivedAt: null,
+        },
+        { projection: { name: 1 } },
+      )
+      .sort({ _id: 1 })
+      .toArray();
+  }
+
+  async previewLeaveAll(
+    studentId: string,
+    leftAt?: string,
+  ): Promise<ClassLeavePreview> {
+    const result: ClassLeavePreview = {
+      blocked: false,
+      classes: [],
+      remainingTotal: 0,
+    };
+    for (const { _id, name } of await this.studyingClasses(studentId)) {
+      const classId = String(_id);
+      const one = await this.fees.previewLeave(classId, studentId, leftAt);
+      result.blocked ||= one.blocked;
+      result.remainingTotal += one.remainingTotal;
+      result.classes.push({ classId, className: name, unpaid: one.unpaid });
+    }
+    return result;
+  }
+
+  /**
+   * Rời mọi lớp đang học. Kiểm hết các lớp trước khi đổi lớp đầu tiên. Dừng giữa chừng thì gọi lại
+   * chỉ làm các lớp còn lại; lựa chọn của lớp đã rời được bỏ qua.
+   */
+  async leaveAll(
+    input: {
+      studentId: string;
+      leftAt: string;
+      reason: LeaveReason;
+      note?: string;
+      adminId: string;
+    },
+    choices: LeaveChoice[] = [],
+  ): Promise<Array<LeaveResult & { classId: string; className: string }>> {
+    const { studentId } = input;
+    const classes = await this.studyingClasses(studentId);
+    const plans: Array<{
+      classId: string;
+      className: string;
+      own: LeaveChoice[];
+    }> = [];
+    for (const { _id, name } of classes) {
+      const classId = String(_id);
+      const own = await this.fees.checkLeave({ ...input, classId }, choices);
+      plans.push({ classId, className: name, own });
+    }
+    await this.fees.assertChoicesSettled(
+      choices.filter((c) => !plans.some((p) => p.own.includes(c))),
+      studentId,
+      classes.map((c) => c._id),
+    );
+
+    const left: Array<LeaveResult & { classId: string; className: string }> =
+      [];
+    for (const { classId, className, own } of plans) {
+      const result = await this.fees.leave(
+        { ...input, classId, choices: own },
+        () => this.pullStudent(classId, studentId),
+      );
+      if (result) left.push({ ...result, classId, className });
+    }
+    return left;
   }
 
   // Xóa học sinh khỏi lớp
