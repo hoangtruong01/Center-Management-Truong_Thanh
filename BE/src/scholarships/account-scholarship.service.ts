@@ -5,6 +5,7 @@ import { ScholarshipType, UserDocument } from '../users/schemas/user.schema';
 import { vnMonthKey } from '../utils/vn-time';
 import type { ScholarshipItem } from './schemas/student-scholarships.schema';
 import {
+  LEGACY_SCHOLARSHIP_FILTER,
   ScholarshipStatus,
   hasLegacyScholarship,
   statusOf,
@@ -75,9 +76,11 @@ export class AccountScholarshipService {
   async userFilter(query: {
     hasScholarship?: 'true' | 'false';
     scholarshipType?: ScholarshipType;
+    scholarshipTypeId?: string;
   }): Promise<FilterQuery<UserDocument>> {
     const { hasScholarship, scholarshipType } = query;
-    if (!hasScholarship && !scholarshipType) return {};
+    const typeId = query.scholarshipTypeId?.toLowerCase();
+    if (!hasScholarship && !scholarshipType && !typeId) return {};
     const [current, codes] = await Promise.all([
       this.scholarships.currentByStudent(),
       this.legacyCodes(),
@@ -105,6 +108,19 @@ export class AccountScholarshipService {
           ? either(
               (item) => codes.get(String(item?.typeId)) === scholarshipType,
               { scholarshipType },
+            )
+          : {},
+        typeId
+          ? either(
+              (item) => !!item && String(item.typeId) === typeId,
+              // Loại trung tâm tự đặt không có trên hồ sơ kiểu cũ.
+              codes.has(typeId)
+                ? {
+                    role: UserRole.Student,
+                    ...LEGACY_SCHOLARSHIP_FILTER,
+                    scholarshipType: codes.get(typeId),
+                  }
+                : { _id: { $in: [] } },
             )
           : {},
       ],
