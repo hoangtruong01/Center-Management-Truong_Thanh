@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Loader2 } from "lucide-react";
+import { OverviewLoading } from "@/components/overview/overview-ui";
 import NoChildCard from "@/components/parent/no-child-card";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -36,10 +36,11 @@ export default function ChildPanel({ children }: { children: ReactNode }) {
 
   if (isLoading || !data) {
     return (
-      <div role="status" className="flex items-center justify-center gap-3 py-12 text-gray-600">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-600" aria-hidden="true" />
-        {child ? `Đang tải thông tin của ${child.name}...` : "Đang tải dữ liệu..."}
-      </div>
+      <Card className="overflow-hidden">
+        <OverviewLoading>
+          {child ? `Đang tải thông tin của ${child.name}...` : "Đang tải dữ liệu..."}
+        </OverviewLoading>
+      </Card>
     );
   }
 

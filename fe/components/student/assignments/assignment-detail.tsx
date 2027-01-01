@@ -1,6 +1,8 @@
 "use client";
 
 /** Chi tiết một bài tập: đề bài, file đề, hạn nộp; form nộp hoặc bài đã nộp + điểm. */
+import { ClipboardCheck } from "lucide-react";
+import { InlineIcon } from "@/components/ui/icon";
 import { submissionFileLabel } from "@/lib/services/submission-files";
 import type { SentWork, StudentAssignmentItem } from "@/lib/services/student-assignment.service";
 import FileItem from "./file-item";
@@ -34,7 +36,7 @@ export default function AssignmentDetail({ studentId, item, onBack, onSubmitted 
 
       <div>
         <h3 className="text-lg font-bold text-gray-900">
-          {assignment.type === "test" ? "📝 " : ""}
+          {assignment.type === "test" && <InlineIcon icon={ClipboardCheck} />}
           {assignment.title}
         </h3>
         <p className="mt-1 text-sm text-gray-500">{meta}</p>

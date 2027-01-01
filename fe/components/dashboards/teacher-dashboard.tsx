@@ -19,8 +19,9 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import AppShell from "@/components/shell/app-shell";
 import { Section } from "@/components/shell/section";
-import ChatWindow from "@/components/chat-window";
-import IncidentReportModal from "@/components/pages/incident-report-modal";
+import ChatWindow, { type ChatRecipient } from "@/components/chat-window";
+import ContactRow from "@/components/contact-row";
+import IncidentReport from "@/components/pages/incident-report";
 import { useClassesStore, Class } from "@/lib/stores/classes-store";
 import { useScheduleStore } from "@/lib/stores/schedule-store";
 import { useDocumentsStore } from "@/lib/stores/documents-store";
@@ -801,10 +802,7 @@ export default function TeacherDashboard({
   onLogout,
 }: TeacherDashboardProps) {
   const animated = !useReducedMotion();
-  const [chatWith, setChatWith] = useState<{
-    name: string;
-    role: string;
-  } | null>(null);
+  const [chatWith, setChatWith] = useState<ChatRecipient | null>(null);
   const [selectedClass, setSelectedClass] = useState<Class | null>(null);
   const [exportAttendanceClass, setExportAttendanceClass] = useState<Class | null>(null);
   const [selectedStudent, setSelectedStudent] = useState<StudentItem | null>(
@@ -1568,35 +1566,25 @@ export default function TeacherDashboard({
       </Section>
 
       <Section name="contacts">
-        <Card className="p-4 space-y-3">
-          <p className="font-semibold text-gray-900">
+        <Card className="overflow-hidden">
+          <h2 className="px-4 pb-1.5 pt-3.5 text-[17px] font-extrabold text-gray-900">
             Liên hệ với học sinh
-          </p>
-          {allStudents.length === 0 ? (
-            <p className="text-sm text-gray-500">
+          </h2>
+          {allStudents.length === 0 && (
+            <p className="p-4 text-sm text-gray-600">
               Chưa có học sinh nào trong các lớp của bạn
             </p>
-          ) : (
-            allStudents.map((s) => (
-              <div
-                key={s._id}
-                className="flex items-center justify-between rounded-lg border border-gray-200 px-4 py-3"
-              >
-                <div>
-                  <p className="font-semibold text-gray-900">{s.name}</p>
-                  <p className="text-xs text-gray-500">{s.className}</p>
-                </div>
-                <Button
-                  className="bg-blue-600 hover:bg-blue-700"
-                  onClick={() =>
-                    setChatWith({ name: s.name, role: "student" })
-                  }
-                >
-                  Chat
-                </Button>
-              </div>
-            ))
           )}
+          <ul>
+            {allStudents.map((s) => (
+              <ContactRow
+                key={s._id}
+                name={s.name}
+                detail={s.className}
+                onChat={() => setChatWith({ _id: s._id, name: s.name, role: "student" })}
+              />
+            ))}
+          </ul>
         </Card>
       </Section>
 
@@ -1606,14 +1594,7 @@ export default function TeacherDashboard({
       </Section>
 
       <Section name="incidents">
-        <IncidentReportModal
-          isOpen={true}
-          onClose={() => { }}
-          userName={user.name}
-          userEmail={user.email}
-          userRole={user.role}
-          isEmbedded={true}
-        />
+        <IncidentReport userName={user.name} userEmail={user.email} userRole={user.role} />
       </Section>
 
       <Section name="leaderboard">
@@ -1889,12 +1870,7 @@ export default function TeacherDashboard({
       )}
 
       {chatWith && (
-        <ChatWindow
-          recipientName={chatWith.name}
-          recipientRole={chatWith.role}
-          currentUserName={user.name}
-          onClose={() => setChatWith(null)}
-        />
+        <ChatWindow recipient={chatWith} onClose={() => setChatWith(null)} />
       )}
       {selectedStudent && (
         <StudentDetailModal

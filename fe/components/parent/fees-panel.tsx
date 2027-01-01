@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { OverviewLoading } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { isOverdue, paymentUrl, totalOf, unpaidFees } from "@/lib/payments/fees";
@@ -39,10 +39,9 @@ export default function FeesPanel() {
   }
   if (isLoading && childrenRequests.length === 0) {
     return (
-      <div role="status" className="flex items-center justify-center gap-3 py-12 text-gray-600">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-600" aria-hidden="true" />
-        Đang tải học phí...
-      </div>
+      <Card className="overflow-hidden">
+        <OverviewLoading>Đang tải học phí...</OverviewLoading>
+      </Card>
     );
   }
 

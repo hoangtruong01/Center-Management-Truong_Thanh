@@ -68,9 +68,9 @@ export default function AppShell({
           id="noi-dung"
           tabIndex={-1}
           className={cn(
-            "w-full max-w-7xl flex-1 px-3.5 pt-3.5 focus:outline-none lg:px-6 lg:py-5",
-            // Điện thoại: chừa chỗ cho thanh dưới, và cho nút chat (quản trị không có nút này)
-            role === "admin" ? "pb-24" : "pb-36",
+            "w-full max-w-7xl flex-1 px-3.5 pt-3.5 focus:outline-none lg:px-6 lg:pt-5",
+            // Chừa chỗ cho thanh dưới của điện thoại, và cho nút chat (quản trị không có nút này)
+            role === "admin" ? "pb-24 lg:pb-5" : "pb-36 lg:pb-24",
           )}
         >
           {current === ALL_ITEMS && <AllItems role={role} badges={badges} />}

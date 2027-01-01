@@ -1,26 +1,24 @@
 "use client";
 import AccountSecuritySection from "@/components/account/account-security-section";
 import { useState, useEffect, useMemo, useRef } from "react";
-import {
-  LineChart,
-  Line,
-  CartesianGrid,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-} from "recharts";
-import { Camera } from "lucide-react";
+import { Camera, FileText, MapPin, UserRound } from "lucide-react";
 import { Bounce, toast } from "react-toastify";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import AppShell from "@/components/shell/app-shell";
 import { Section, useSection } from "@/components/shell/section";
+import ProgressPanel from "@/components/grades/progress-panel";
+import { DayColumn, NoLessons } from "@/components/schedule/day-column";
+import { AttendanceChip, LessonChip } from "@/components/schedule/lesson-status";
+import ContactsPanel from "@/components/student/contacts-panel";
+import DocumentsList, { DocumentsDialog } from "@/components/student/documents-list";
+import FeesSummary from "@/components/student/fees-summary";
+import GradesPanel from "@/components/student/grades-panel";
+import LeaderboardPanel from "@/components/student/leaderboard-panel";
+import { InlineIcon } from "@/components/ui/icon";
 import StudentAssignmentsTab from "@/components/student/assignments/student-assignments-tab";
-import ChatWindow from "@/components/chat-window";
-import IncidentReportModal from "@/components/pages/incident-report-modal";
+import ChatWindow, { type ChatRecipient } from "@/components/chat-window";
+import IncidentReport from "@/components/pages/incident-report";
 import StudentEvaluationTab from "@/components/student-evaluation-tab";
 import { useStudentDashboardStore } from "@/lib/stores/student-dashboard-store";
 import { useAuthStore } from "@/lib/stores/auth-store";
@@ -37,21 +35,10 @@ import {
   studentGradingService,
   StudentGradeRecord,
 } from "@/lib/services/student-grading.service";
-import { GRADE_CATEGORY_LABELS } from "@/lib/services/teacher-grading.service";
 import StudentOverview from "@/components/overview/student-overview";
 import FeeBanner from "@/components/overview/fee-banner";
-import { formatAttendanceRate } from "@/lib/attendance-rate";
-import { decimal } from "@/lib/decimal";
+import type { GradeSummary } from "@/lib/grades/grade-summary";
 import {
-  averageBefore,
-  averageText,
-  bestRanking,
-  classAverageText,
-  classSummary,
-  type GradeSummary,
-} from "@/lib/grades/grade-summary";
-import {
-  WEEKDAY_LABELS,
   addDays,
   defaultWeekOfYear,
   formatWeekRange,
@@ -60,7 +47,7 @@ import {
   getWeeksInYear,
   isSameWeek,
 } from "@/lib/schedule/week";
-import { dayAnchor, useScheduleDayLink } from "@/lib/schedule/day-link";
+import { useScheduleDayLink } from "@/lib/schedule/day-link";
 import {
   LessonLeaveBadge,
   LessonLeaveButtons,
@@ -72,10 +59,8 @@ import {
   LESSON_PHASE_LABEL,
   lessonKindText,
 } from "@/lib/schedule/week-schedule";
-import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
 import { logError } from "@/lib/log";
 import { ALL_ITEMS } from "@/lib/navigation";
-import { useReducedMotion } from "@/lib/motion";
 
 interface StudentDashboardProps {
   user: {
@@ -89,117 +74,6 @@ interface StudentDashboardProps {
     avatarUrl?: string;
   };
   onLogout: () => void;
-}
-
-type RankingCategory = "score" | "attendance";
-
-// streakCards removed - now using dynamic attendance streak data
-
-// badges removed - now using dynamic badges computed from attendance data
-
-const leaderboardOptions: Record<
-  RankingCategory,
-  { label: string; desc: string }
-> = {
-  score: { label: "Top điểm", desc: "Điểm trung bình cao" },
-  attendance: { label: "Chuyên cần", desc: "Đi học đầy đủ" },
-};
-
-const tabIcons: Record<RankingCategory, string> = {
-  score: "🏆",
-  attendance: "👥",
-};
-
-// Không còn mock data scheduleWeek - sử dụng dữ liệu thật từ API
-
-// progressData sẽ được tính từ studentGrades thật
-
-// contacts sẽ được tính động từ dashboardData.classes (giáo viên thật)
-
-
-
-
-function GradeDetailModal({
-  subject,
-  average,
-  grades,
-  onClose,
-}: {
-  subject: string;
-  average: string;
-  grades: StudentGradeRecord[];
-  onClose: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-3">
-      <Card className="w-full max-w-3xl p-6 max-h-[90vh] overflow-y-auto bg-white">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-bold text-gray-900">
-            Chi tiết điểm số - {subject}
-          </h2>
-          <button
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-700 text-lg"
-          >
-            ×
-          </button>
-        </div>
-
-        <p className="text-sm text-gray-700 mb-4">
-          Điểm trung bình hệ số 10:{" "}
-          <span className="font-bold text-blue-600">{average}</span>
-        </p>
-
-        <div className="space-y-3 mb-4 max-h-[60vh] overflow-y-auto">
-          {grades.length > 0 ? (
-            grades.map((g, index) => (
-              <div
-                key={g._id || index}
-                className="flex items-center justify-between rounded-lg border border-gray-200 px-4 py-3"
-              >
-                <div>
-                  <p className="font-medium text-gray-900">
-                    {g.gradingSheetId?.title || "Bài kiểm tra"}
-                  </p>
-                  <p className="text-xs text-gray-600">
-                    Ngày: {new Date(g.gradedAt).toLocaleDateString("vi-VN")} •
-                    Loại:{" "}
-                    {GRADE_CATEGORY_LABELS[
-                      g.gradingSheetId
-                        ?.category as keyof typeof GRADE_CATEGORY_LABELS
-                    ] ||
-                      g.gradingSheetId?.category ||
-                      "Khác"}
-                  </p>
-                  {g.feedback && (
-                    <p className="text-xs text-blue-600 italic mt-1">
-                      " {g.feedback} "
-                    </p>
-                  )}
-                </div>
-                <div className="text-right">
-                  <p className="text-lg font-semibold text-blue-700">
-                    {g.score.toLocaleString("vi-VN")}/{g.maxScore.toLocaleString("vi-VN")}
-                  </p>
-                </div>
-              </div>
-            ))
-          ) : (
-            <p className="text-gray-500 text-center py-4">
-              Chưa có dữ liệu điểm chi tiết.
-            </p>
-          )}
-        </div>
-
-        <Button
-          className="w-full bg-blue-600 hover:bg-blue-700"
-          onClick={onClose}
-        >
-          Đóng
-        </Button>
-      </Card>
-    </div>
-  );
 }
 
 function SettingsModal({
@@ -343,7 +217,7 @@ function SettingsModal({
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center bg-linear-to-br from-blue-500 to-indigo-600 text-white text-4xl font-bold select-none">
+                <div className="w-full h-full flex items-center justify-center bg-blue-600 text-white text-4xl font-bold select-none">
                   {user.name.charAt(0).toUpperCase()}
                 </div>
               )}
@@ -573,7 +447,6 @@ export default function StudentDashboard({
   user,
   onLogout,
 }: StudentDashboardProps) {
-  const animated = !useReducedMotion();
   const section = useSection();
   const [avatarPreview, setAvatarPreview] = useState<string | null>(
     user.avatarUrl || null,
@@ -585,14 +458,7 @@ export default function StudentDashboard({
       setAvatarPreview(user.avatarUrl);
     }
   }, [user.avatarUrl]);
-  const [chatWith, setChatWith] = useState<{
-    name: string;
-    role: string;
-  } | null>(null);
-  const [selectedGrade, setSelectedGrade] = useState<{
-    subject: string;
-    classId?: string;
-  } | null>(null);
+  const [chatWith, setChatWith] = useState<ChatRecipient | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showDocumentsModal, setShowDocumentsModal] = useState(false);
   const [studentDocuments, setStudentDocuments] = useState<Document[]>([]);
@@ -614,7 +480,6 @@ export default function StudentDashboard({
     }, 500);
   };
 
-  const [rankingView, setRankingView] = useState<RankingCategory>("score");
   // Week navigation state
   const [selectedYear, setSelectedYear] = useState<number>(() =>
     new Date().getFullYear(),
@@ -632,19 +497,9 @@ export default function StudentDashboard({
 
   const { records: attendanceRecords, fetchAttendance } = useAttendanceStore();
   const { myRequests, fetchMyRequests } = usePaymentRequestsStore();
-  const { availableUsers, fetchAvailableUsers } = useChatStore();
+  const { fetchAvailableUsers } = useChatStore();
 
-  // Leaderboard store
-  const {
-    leaderboard,
-    myRank,
-    loading: leaderboardLoading,
-    error: leaderboardError,
-    fetchLeaderboard,
-    fetchMyRank,
-  } = useLeaderboardStore();
-  const myRankedStudents =
-    rankingView === "score" ? myRank?.scoreStudents : myRank?.attendanceStudents;
+  const { fetchLeaderboard, fetchMyRank } = useLeaderboardStore();
 
   // State to hold full user details including sensitive/personal info not in initial props
   const [fullUserDetails, setFullUserDetails] = useState<any>(null);
@@ -668,121 +523,6 @@ export default function StudentDashboard({
       .catch((err: unknown) => logError("Failed to fetch grade summary", err));
   }, [authUser, user.id]);
 
-  // Gộp điểm theo lớp để hiển thị
-  const processedSubjects = useMemo(() => {
-    const groups = new Map<string | undefined, StudentGradeRecord[]>();
-    studentGrades.forEach((g) => {
-      const key = g.classId?._id;
-      groups.set(key, [...(groups.get(key) ?? []), g]);
-    });
-
-    return [...groups].map(([classId, list]) => {
-      const score = classSummary(gradeSummary, classId)?.average10 ?? null;
-      const status =
-        score === null
-          ? null
-          : score >= 8
-            ? "Tốt"
-            : score >= 6.5
-              ? "Khá"
-              : score >= 5
-                ? "Trung bình"
-                : "Yếu";
-
-      return {
-        classId,
-        subject: list[0].classId?.name || "Lớp học",
-        /** Độ dài thanh điểm, thang 10. */
-        score: score ?? 0,
-        scoreText: score === null ? "—" : decimal(score),
-        status,
-        detail: `${list.length} đầu điểm`,
-      };
-    });
-  }, [studentGrades, gradeSummary]);
-
-  // Tính progressData từ studentGrades - biểu đồ điểm theo các bài kiểm tra, nhóm theo môn
-  const progressData = useMemo(() => {
-    if (!studentGrades.length) return [];
-
-    // Sắp xếp theo ngày chấm điểm
-    const sortedGrades = [...studentGrades].sort(
-      (a, b) => new Date(a.gradedAt).getTime() - new Date(b.gradedAt).getTime(),
-    );
-
-    // Tạo data cho biểu đồ: mỗi bài kiểm tra là 1 điểm trên biểu đồ
-    return sortedGrades.map((grade, index) => {
-      const title =
-        grade.gradingSheetId?.title ||
-        grade.assignmentId?.title ||
-        `Bài ${index + 1}`;
-      const className = grade.classId?.name || "";
-      const scorePercent =
-        grade.maxScore > 0 ? (grade.score / grade.maxScore) * 10 : 0;
-
-      return {
-        name: title.length > 15 ? title.substring(0, 15) + "..." : title,
-        fullName: title,
-        score: parseFloat(scorePercent.toFixed(1)),
-        className,
-        category: grade.gradingSheetId?.category || grade.category || "khac",
-        date: new Date(grade.gradedAt).toLocaleDateString("vi-VN"),
-      };
-    });
-  }, [studentGrades]);
-
-  const averageScore = gradeSummary?.average10 ?? null;
-  const lastWeekAverage = averageBefore(studentGrades, 7);
-
-  // Tạo data cho biểu đồ theo từng môn
-  const progressBySubject = useMemo(() => {
-    if (!studentGrades.length) return [];
-
-    // Nhóm theo classId (môn học)
-    const groups: Record<
-      string,
-      { name: string; classId: string; grades: typeof studentGrades }
-    > = {};
-
-    studentGrades.forEach((g) => {
-      const key = g.classId?._id || "unknown";
-      const name = g.classId?.name || "Lớp học";
-      if (!groups[key]) {
-        groups[key] = { name, classId: key, grades: [] };
-      }
-      groups[key].grades.push(g);
-    });
-
-    // Tạo series data cho mỗi môn
-    return Object.values(groups).map((group) => {
-      const sortedGrades = [...group.grades].sort(
-        (a, b) =>
-          new Date(a.gradedAt).getTime() - new Date(b.gradedAt).getTime(),
-      );
-
-      // Lấy thông tin xếp hạng của lớp này
-      const rankInfo = classSummary(gradeSummary, group.classId);
-
-      return {
-        name: group.name,
-        classId: group.classId,
-        rank: rankInfo?.rank || null,
-        totalStudents: rankInfo?.classSize || 0,
-        data: sortedGrades.map((g, i) => ({
-          label: g.gradingSheetId?.title || `Bài ${i + 1}`,
-          score:
-            g.maxScore > 0
-              ? parseFloat(((g.score / g.maxScore) * 10).toFixed(1))
-              : 0,
-          date: new Date(g.gradedAt).toLocaleDateString("vi-VN"),
-        })),
-      };
-    });
-  }, [studentGrades, gradeSummary]);
-
-  const overallRanking = bestRanking(gradeSummary);
-
-  const grades = processedSubjects;
   useEffect(() => {
     const fetchFullUserDetails = async () => {
       try {
@@ -1046,40 +786,14 @@ export default function StudentDashboard({
                   day.lessons.every((lesson) => lesson.phase === "past"));
 
               return (
-                <div
+                <DayColumn
                   key={day.date.toISOString()}
-                  {...dayAnchor(day.date)}
-                  className={`outline-none focus:ring-2 focus:ring-blue-500 rounded-2xl border-2 bg-white shadow-sm overflow-hidden flex flex-col transition-all duration-300 hover:shadow-md ${
-                    day.isToday
-                      ? "border-blue-400 ring-2 ring-blue-100"
-                      : isPast
-                        ? "border-gray-200"
-                        : "border-gray-100"
-                  }`}
+                  index={dayIndex}
+                  date={day.date}
+                  isToday={day.isToday}
+                  isPast={day.isPast}
+                  dimmed={isPast}
                 >
-                  <div
-                    className={`px-3 py-3 text-center text-white ${
-                      day.isToday
-                        ? "bg-linear-to-r from-blue-600 to-indigo-600"
-                        : isPast
-                          ? "bg-linear-to-r from-gray-500 to-gray-600"
-                          : "bg-linear-to-r from-gray-700 to-gray-800"
-                    }`}
-                  >
-                    <p className="text-xs font-bold leading-tight">
-                      {WEEKDAY_LABELS[dayIndex]}
-                    </p>
-                    <p className="text-lg font-bold leading-tight">
-                      {day.date.getDate()}
-                    </p>
-                    {day.isToday && (
-                      <p className="text-[10px] mt-0.5">Hôm nay</p>
-                    )}
-                    {day.isPast && (
-                      <p className="text-[10px] mt-0.5">Đã qua</p>
-                    )}
-                  </div>
-
                   {day.lessons.length > 0 ? (
                     <div className="flex-1 p-3 text-center flex flex-col">
                       <div className="divide-y divide-gray-200">
@@ -1103,44 +817,24 @@ export default function StudentDashboard({
                               </div>
                             )}
                             <div className="text-xs text-gray-600">
-                              📍 {lesson.room || "Chưa xếp phòng"}
+                              <InlineIcon icon={MapPin} />
+                              {lesson.room || "Chưa xếp phòng"}
                             </div>
                             <div className="text-sm text-gray-900 font-bold">
                               {lesson.startTime}-{lesson.endTime}
                             </div>
                             {lesson.teacherName && (
                               <div className="text-xs text-gray-600">
-                                👨‍🏫 {lesson.teacherName}
+                                <InlineIcon icon={UserRound} />
+                                {lesson.teacherName}
                               </div>
                             )}
                             {/* Attendance Status */}
                             {lesson.attendance ? (
-                              <div
-                                className={`w-full text-xs rounded-xl py-2 px-3 font-medium ${
-                                  lesson.attendance === "absent"
-                                    ? "bg-red-100 text-red-800 border border-red-200"
-                                    : lesson.attendance === "excused"
-                                      ? "bg-blue-100 text-blue-800 border border-blue-200"
-                                      : lesson.attendance === "cancelled"
-                                        ? "bg-gray-100 text-gray-700"
-                                        : "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                                }`}
-                              >
-                                {lesson.attendance === "present" &&
-                                  "✅ Có mặt"}
-                                {lesson.attendance === "absent" && "❌ Vắng"}
-                                {lesson.attendance === "late" &&
-                                  "✅ Có mặt (muộn)"}
-                                {lesson.attendance === "excused" &&
-                                  "📝 Có phép"}
-                                {lesson.attendance === "cancelled" &&
-                                  `🚫 ${cancelledSlotLabel(lesson.cancelReason)}`}
-                              </div>
+                              <AttendanceChip lesson={lesson} />
                             ) : (
                               <LessonLeaveBadge lesson={lesson} date={day.date}>
-                                <div className="w-full text-xs rounded-xl py-2 px-3 font-medium bg-gray-100 text-gray-700 border border-gray-200">
-                                  {LESSON_PHASE_LABEL[lesson.phase]}
-                                </div>
+                                <LessonChip>{LESSON_PHASE_LABEL[lesson.phase]}</LessonChip>
                               </LessonLeaveBadge>
                             )}
                             <LessonLeaveButtons lesson={lesson} date={day.date} />
@@ -1148,18 +842,18 @@ export default function StudentDashboard({
                         ))}
                       </div>
                       <Button
-                        className="mt-auto w-full bg-linear-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-orange-500 text-white text-xs rounded-xl shadow-md"
+                        variant="outline"
+                        className="mt-auto min-h-10 w-full text-xs"
                         onClick={() => setShowDocumentsModal(true)}
                       >
-                        📄 Tài liệu
+                        <InlineIcon icon={FileText} />
+                        Tài liệu
                       </Button>
                     </div>
                   ) : (
-                    <div className="flex-1 flex flex-col items-center justify-center text-gray-500 py-8">
-                      <span className="text-xs">Không có lịch</span>
-                    </div>
+                    <NoLessons />
                   )}
-                </div>
+                </DayColumn>
               );
             })}
           </div>
@@ -1173,817 +867,51 @@ export default function StudentDashboard({
       </Section>
 
       <Section name="progress">
-        <div className="grid gap-6 lg:grid-cols-3">
-          <Card className="lg:col-span-2 p-6">
-            <div className="flex items-center gap-3 mb-6">
-              <span className="text-2xl">📈</span>
-              <div>
-                <p className="font-bold text-gray-900 text-lg">
-                  Tiến độ học tập
-                </p>
-                <p className="text-xs text-gray-500">
-                  Điểm số qua các bài kiểm tra
-                </p>
-              </div>
-            </div>
-            {progressData.length === 0 ? (
-              <div className="h-72 flex items-center justify-center">
-                <div className="text-center text-gray-500">
-                  <span className="text-4xl mb-3 block">📊</span>
-                  <p className="font-medium">Chưa có dữ liệu điểm</p>
-                  <p className="text-sm">
-                    Điểm số sẽ hiển thị sau khi giáo viên chấm bài
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="h-72">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart
-                    data={progressData}
-                    margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
-                  >
-                    <defs>
-                      <linearGradient
-                        id="colorScore"
-                        x1="0"
-                        y1="0"
-                        x2="0"
-                        y2="1"
-                      >
-                        <stop
-                          offset="5%"
-                          stopColor="var(--color-blue-600)"
-                          stopOpacity={0.3}
-                        />
-                        <stop
-                          offset="95%"
-                          stopColor="var(--color-blue-600)"
-                          stopOpacity={0}
-                        />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-gray-200)" />
-                    <XAxis
-                      dataKey="name"
-                      tick={{ fontSize: 10, fill: "var(--color-gray-600)" }}
-                      angle={-20}
-                      textAnchor="end"
-                      height={60}
-                    />
-                    <YAxis
-                      domain={[0, 10]}
-                      tick={{ fontSize: 12, fill: "var(--color-gray-600)" }}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        borderRadius: "12px",
-                        border: "none",
-                        boxShadow: "0 4px 20px rgba(0,0,0,0.1)",
-                      }}
-                      formatter={(value: number) => [
-                        `${decimal(value)} điểm`,
-                        "Điểm",
-                      ]}
-                      labelFormatter={(label, payload) => {
-                        if (payload && payload[0]) {
-                          const data = payload[0].payload;
-                          return `${data.fullName || label} (${data.className}) - ${data.date}`;
-                        }
-                        return label;
-                      }}
-                    />
-                    <Area
-                      isAnimationActive={animated}
-                      type="monotone"
-                      dataKey="score"
-                      stroke="var(--color-blue-600)"
-                      strokeWidth={3}
-                      fill="url(#colorScore)"
-                      dot={{
-                        r: 6,
-                        fill: "var(--color-blue-600)",
-                        stroke: "#fff",
-                        strokeWidth: 2,
-                      }}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </Card>
-
-          <Card className="p-6">
-            <p className="font-bold text-gray-900 text-lg mb-4">
-              📊 Thống kê nhanh
-            </p>
-            <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-linear-to-r from-blue-50 to-indigo-50 border border-blue-100">
-                <p className="text-xs text-blue-600 font-medium">
-                  Điểm trung bình
-                </p>
-                <p className="text-2xl font-bold text-blue-700">
-                  {averageText(gradeSummary)}
-                </p>
-                {averageScore !== null && lastWeekAverage !== null && (
-                  <p
-                    className={`text-xs mt-1 ${averageScore >= lastWeekAverage ? "text-green-600" : "text-red-600"}`}
-                  >
-                    {averageScore >= lastWeekAverage ? "↑" : "↓"}{" "}
-                    {decimal(Math.abs(averageScore - lastWeekAverage))} so
-                    với trước
-                  </p>
-                )}
-              </div>
-              <div className="p-4 rounded-xl bg-linear-to-r from-emerald-50 to-green-50 border border-emerald-100">
-                <p className="text-xs text-emerald-700 font-medium">
-                  Số bài đã chấm
-                </p>
-                <p className="text-2xl font-bold text-emerald-700">
-                  {studentGrades.length}
-                </p>
-                <p className="text-xs text-gray-500 mt-1">
-                  {processedSubjects.length} môn học
-                </p>
-              </div>
-              <div className="p-4 rounded-xl bg-linear-to-r from-amber-50 to-orange-50 border border-amber-100">
-                <p className="text-xs text-amber-800 font-medium">
-                  Xếp hạng trong lớp
-                </p>
-                <p className="text-2xl font-bold text-amber-700">
-                  {overallRanking
-                    ? `#${overallRanking.bestRank}/${overallRanking.totalStudents}`
-                    : "—"}
-                </p>
-                <p className="text-xs text-gray-500 mt-1">
-                  {overallRanking
-                    ? `Dựa trên điểm TB (${overallRanking.classCount} lớp)`
-                    : "Chưa có xếp hạng"}
-                </p>
-              </div>
-            </div>
-          </Card>
-        </div>
-
-        {/* Chi tiết điểm theo từng môn */}
-        {progressBySubject.length > 0 && (
-          <Card className="mt-6 p-6">
-            <p className="font-bold text-gray-900 text-lg mb-4">
-              📚 Chi tiết điểm theo môn học
-            </p>
-            <div className="space-y-4">
-              {progressBySubject.map((subject, idx) => (
-                <div
-                  key={idx}
-                  className="border border-gray-100 rounded-xl p-4"
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <div>
-                      <p className="font-semibold text-gray-900">
-                        {subject.name}
-                      </p>
-                      {subject.rank && (
-                        <p className="text-xs text-amber-800 font-medium">
-                          🏆 Xếp hạng: #{subject.rank}/
-                          {subject.totalStudents}
-                        </p>
-                      )}
-                    </div>
-                    <span className="text-sm text-gray-500">
-                      {subject.data.length} bài kiểm tra
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-3">
-                    {subject.data.map((item, i) => (
-                      <div
-                        key={i}
-                        className={`px-3 py-2 rounded-lg text-sm ${
-                          item.score >= 8
-                            ? "bg-green-100 text-green-700"
-                            : item.score >= 6.5
-                              ? "bg-blue-100 text-blue-700"
-                              : item.score >= 5
-                                ? "bg-yellow-100 text-yellow-700"
-                                : "bg-red-100 text-red-700"
-                        }`}
-                        title={`${item.label} - ${item.date}`}
-                      >
-                        <span className="font-bold">{decimal(item.score)}</span>
-                        <span className="text-xs ml-1">
-                          {item.label.length > 10
-                            ? item.label.substring(0, 10) + "..."
-                            : item.label}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-        )}
+        <ProgressPanel title="Tiến độ học tập" grades={studentGrades} summary={gradeSummary} />
       </Section>
 
       <Section name="grades">
-        <Card className="p-6 space-y-4">
-          <div>
-            <p className="text-xs text-gray-500">Điểm trung bình</p>
-            <p className="text-2xl font-bold text-blue-600">
-              {averageText(gradeSummary)}
-            </p>
-          </div>
-          <div className="space-y-3">
-            {grades.map((g) => (
-              <div
-                key={g.classId ?? g.subject}
-                className="flex items-center gap-4 rounded-2xl border-2 border-gray-100 px-5 py-4 hover:border-blue-200 hover:shadow-md transition-all duration-300 bg-linear-to-r from-white to-gray-50"
-              >
-                <div className="w-12 h-12 rounded-xl bg-linear-to-br from-blue-500 to-indigo-500 flex items-center justify-center text-white text-xl font-bold shadow-md">
-                  {g.subject.charAt(0)}
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center gap-2">
-                    <p className="font-bold text-gray-900">{g.subject}</p>
-                    {g.status && (
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded-full ${
-                          g.status === "Tốt"
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-amber-100 text-amber-700"
-                        }`}
-                      >
-                        {g.status}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-gray-500 mt-0.5">{g.detail}</p>
-                  <div className="mt-2 h-2.5 bg-gray-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        g.score >= 8
-                          ? "bg-linear-to-r from-emerald-400 to-green-500"
-                          : g.score >= 7
-                            ? "bg-linear-to-r from-blue-400 to-blue-500"
-                            : "bg-linear-to-r from-amber-400 to-orange-500"
-                      }`}
-                      style={{ width: `${g.score * 10}%` }}
-                    />
-                  </div>
-                </div>
-                <div className="text-center">
-                  <p className="text-3xl font-bold bg-linear-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-                    {g.scoreText}
-                  </p>
-                  <p className="text-xs text-gray-500">điểm</p>
-                </div>
-                <Button
-                  variant="outline"
-                  className="border-blue-200 text-blue-600 hover:bg-blue-50 rounded-xl"
-                  onClick={() =>
-                    setSelectedGrade({ subject: g.subject, classId: g.classId })
-                  }
-                >
-                  Chi tiết →
-                </Button>
-              </div>
-            ))}
-          </div>
-        </Card>
+        <GradesPanel grades={studentGrades} summary={gradeSummary} />
       </Section>
 
       <Section name="leaderboard">
-        <Card className="p-5 space-y-4">
-          <div className="grid grid-cols-2 gap-2 rounded-xl bg-gray-100 p-1">
-            {Object.entries(leaderboardOptions).map(([key, opt]) => (
-              <button
-                key={key}
-                onClick={() => setRankingView(key as RankingCategory)}
-                className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
-                  rankingView === key
-                    ? "bg-white text-blue-700 shadow-sm"
-                    : "text-gray-700 hover:bg-white"
-                }`}
-              >
-                <span className="text-base leading-none">
-                  {tabIcons[key as RankingCategory]}
-                </span>
-                <span>{opt.label}</span>
-              </button>
-            ))}
-          </div>
-
-          {/* Loading State */}
-          {leaderboardLoading && (
-            <div className="text-center py-8">
-              <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mx-auto"></div>
-              <p className="text-gray-500 mt-4">
-                Đang tải bảng xếp hạng...
-              </p>
-            </div>
-          )}
-
-          {/* Leaderboard List */}
-          {!leaderboardLoading && (
-            <div className="space-y-3">
-              {rankingView === "score" &&
-                leaderboard?.score?.map((row, index) => (
-                  <div
-                    key={`score-${index}`}
-                    className={`flex items-center justify-between rounded-xl border px-4 py-3 shadow-sm ${
-                      row.isMe
-                        ? "border-blue-300 bg-blue-50"
-                        : "border-gray-200 bg-white"
-                    }`}
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="h-10 w-10 rounded-full bg-gray-50 flex items-center justify-center text-lg">
-                        {row.rank === 1 && (
-                          <span className="text-amber-500">🏆</span>
-                        )}
-                        {row.rank === 2 && (
-                          <span className="text-gray-500">🥈</span>
-                        )}
-                        {row.rank === 3 && (
-                          <span className="text-orange-400">🥉</span>
-                        )}
-                        {row.rank > 3 && (
-                          <span className="text-sm font-semibold text-gray-700">
-                            {row.rank}
-                          </span>
-                        )}
-                      </div>
-                      <div>
-                        <p className="font-semibold text-gray-900 leading-tight">
-                          {row.studentName}
-                          {row.isMe && (
-                            <span className="ml-2 text-xs text-blue-700">
-                              (Bạn)
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-lg font-bold text-blue-700">
-                        {decimal(row.averageScore)}
-                      </p>
-                      <p className="text-xs text-gray-600">Điểm TB</p>
-                    </div>
-                  </div>
-                ))}
-
-              {rankingView === "attendance" &&
-                leaderboard?.attendance?.map((row, index) => (
-                  <div
-                    key={`attendance-${index}`}
-                    className={`flex items-center justify-between rounded-xl border px-4 py-3 shadow-sm ${
-                      row.isMe
-                        ? "border-emerald-300 bg-emerald-50"
-                        : "border-gray-200 bg-white"
-                    }`}
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="h-10 w-10 rounded-full bg-gray-50 flex items-center justify-center text-lg">
-                        {row.rank === 1 && (
-                          <span className="text-amber-500">🏆</span>
-                        )}
-                        {row.rank === 2 && (
-                          <span className="text-gray-500">🥈</span>
-                        )}
-                        {row.rank === 3 && (
-                          <span className="text-orange-400">🥉</span>
-                        )}
-                        {row.rank > 3 && (
-                          <span className="text-sm font-semibold text-gray-700">
-                            {row.rank}
-                          </span>
-                        )}
-                      </div>
-                      <div>
-                        <p className="font-semibold text-gray-900 leading-tight">
-                          {row.studentName}
-                          {row.isMe && (
-                            <span className="ml-2 text-xs text-emerald-600">
-                              (Bạn)
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-lg font-bold text-emerald-700">
-                        {formatAttendanceRate(row.attendanceRate)}
-                      </p>
-                      <p className="text-xs text-gray-600">Chuyên cần</p>
-                    </div>
-                  </div>
-                ))}
-
-              {/* Lỗi (403 khác cơ sở, 404, mạng...) */}
-              {leaderboardError && (
-                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                  {leaderboardError}
-                </div>
-              )}
-
-              {/* Empty State */}
-              {!leaderboardLoading &&
-                !leaderboardError &&
-                ((rankingView === "score" &&
-                  (!leaderboard?.score ||
-                    leaderboard.score.length === 0)) ||
-                  (rankingView === "attendance" &&
-                    (!leaderboard?.attendance ||
-                      leaderboard.attendance.length === 0))) && (
-                  <div className="text-center py-8 text-gray-500">
-                    <p className="text-4xl mb-2">📊</p>
-                    <p>Chưa có dữ liệu xếp hạng</p>
-                  </div>
-                )}
-            </div>
-          )}
-
-          {/* My Rank */}
-          <div className="rounded-xl bg-blue-50 text-blue-700 text-sm text-center px-4 py-3">
-            Vị trí hiện tại của bạn:{" "}
-            <span className="font-semibold">
-              {rankingView === "score"
-                ? myRank?.scoreRank
-                  ? `Hạng ${myRank.scoreRank}`
-                  : "Chưa có xếp hạng"
-                : myRank?.attendanceRank
-                  ? `Hạng ${myRank.attendanceRank}`
-                  : "Chưa có xếp hạng"}
-            </span>{" "}
-            trong {leaderboardOptions[rankingView].label}
-            {!!myRankedStudents && (
-              <span className="text-gray-700 ml-1">
-                ({myRankedStudents} học sinh)
-              </span>
-            )}
-          </div>
-        </Card>
+        <LeaderboardPanel />
       </Section>
 
       <Section name="contacts">
-        <Card className="p-6 space-y-4">
-          <p className="text-sm text-gray-600">Nhắn tin trực tiếp với giáo viên của bạn</p>
-          <div className="space-y-3">
-            {availableUsers.length > 0 ? (
-              availableUsers.map((teacher) => {
-                // Find the class name this teacher teaches for this student
-                const teacherClass = dashboardData?.classes?.find(
-                  (cls) => cls.teacherName === teacher.name,
-                );
-                const subjectLabel = teacherClass
-                  ? `Giáo viên lớp ${teacherClass.name}`
-                  : "Giáo viên";
-
-                return (
-                  <div
-                    key={teacher._id}
-                    className="flex items-center justify-between rounded-2xl border-2 border-gray-100 px-5 py-4 hover:border-blue-200 hover:shadow-md transition-all duration-300 bg-linear-to-r from-white to-gray-50"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div className="relative">
-                        <div className="w-14 h-14 rounded-full bg-linear-to-br from-blue-100 to-indigo-100 flex items-center justify-center text-3xl">
-                          👨‍🏫
-                        </div>
-                        <span
-                          className={`absolute bottom-0 right-0 w-4 h-4 rounded-full border-2 border-white ${
-                            teacher.isOnline
-                              ? "bg-emerald-500"
-                              : "bg-gray-300"
-                          }`}
-                        />
-                      </div>
-                      <div>
-                        <p className="font-bold text-gray-900">
-                          {teacher.name}
-                        </p>
-                        <p className="text-sm text-gray-500">
-                          {subjectLabel}
-                        </p>
-                        <p
-                          className={`text-xs mt-0.5 ${
-                            teacher.isOnline
-                              ? "text-emerald-600"
-                              : "text-gray-500"
-                          }`}
-                        >
-                          {teacher.isOnline
-                            ? "● Đang hoạt động"
-                            : "○ Không hoạt động"}
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      className="bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl px-6 shadow-md shadow-blue-200"
-                      onClick={() =>
-                        setChatWith({ name: teacher.name, role: "teacher" })
-                      }
-                    >
-                      💬 Chat
-                    </Button>
-                  </div>
-                );
-              })
-            ) : (
-              <div className="text-center py-8 text-gray-500">
-                <span className="text-4xl mb-3 block">👨‍🏫</span>
-                <p className="font-medium">Chưa có giáo viên nào</p>
-                <p className="text-sm">
-                  Bạn cần tham gia lớp học để liên hệ với giáo viên
-                </p>
-              </div>
-            )}
-          </div>
-
-          {/* Quick Actions */}
-          <div className="mt-6 pt-6 border-t border-gray-100">
-            <p className="text-sm font-semibold text-gray-700 mb-3">
-              Hỗ trợ nhanh
-            </p>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <button className="p-4 rounded-xl bg-blue-50 hover:bg-blue-100 transition-colors text-center">
-                <span className="text-2xl">📞</span>
-                <p className="text-xs text-gray-700 mt-1 font-medium">
-                  Gọi hotline
-                </p>
-              </button>
-              <button className="p-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 transition-colors text-center">
-                <span className="text-2xl">📧</span>
-                <p className="text-xs text-gray-700 mt-1 font-medium">
-                  Gửi email
-                </p>
-              </button>
-              <button className="p-4 rounded-xl bg-amber-50 hover:bg-amber-100 transition-colors text-center">
-                <span className="text-2xl">❓</span>
-                <p className="text-xs text-gray-700 mt-1 font-medium">
-                  Câu hỏi thường gặp
-                </p>
-              </button>
-              <button className="p-4 rounded-xl bg-purple-50 hover:bg-purple-100 transition-colors text-center">
-                <span className="text-2xl">📋</span>
-                <p className="text-xs text-gray-700 mt-1 font-medium">
-                  Góp ý
-                </p>
-              </button>
-            </div>
-          </div>
-        </Card>
+        <ContactsPanel
+          classes={dashboardData?.classes ?? []}
+          onChat={setChatWith}
+        />
       </Section>
 
       <Section name="payments">
-        <Card className="p-6">
-          <div className="flex justify-end mb-6">
-            <Button
-              onClick={() => (window.location.href = "/payment")}
-              className="bg-linear-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700"
-            >
-              Xem tất cả →
-            </Button>
-          </div>
-
-          {/* Quick Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-            <div className="p-4 bg-linear-to-br from-yellow-500 to-orange-500 rounded-xl text-white">
-              <p className="text-sm opacity-90">Chờ thanh toán</p>
-              <p className="text-2xl font-bold">
-                {totalPendingAmount.toLocaleString("vi-VN")} đ
-              </p>
-            </div>
-            <div className="p-4 bg-linear-to-br from-green-500 to-emerald-600 rounded-xl text-white">
-              <p className="text-sm opacity-90">Đã thanh toán</p>
-              <p className="text-2xl font-bold">
-                {totalPaidAmount.toLocaleString("vi-VN")} đ
-              </p>
-            </div>
-            <div className="p-4 bg-linear-to-br from-blue-500 to-indigo-600 rounded-xl text-white">
-              <p className="text-sm opacity-90">Học bổng</p>
-              <p className="text-2xl font-bold">
-                {authUser?.scholarshipPercent ? `${authUser.scholarshipPercent}%` : authUser?.hasScholarship ? "Có" : "Không có"}
-              </p>
-            </div>
-          </div>
-
-          {/* CTA */}
-          <div className="text-center py-8 bg-gray-50 rounded-xl">
-            <div className="text-5xl mb-4">💰</div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">
-              Quản lý thanh toán học phí
-            </h3>
-            <p className="text-gray-500 mb-4">
-              Xem và thanh toán các yêu cầu đóng tiền từ trung tâm
-            </p>
-            <Button
-              onClick={() => (window.location.href = "/payment")}
-              className="bg-linear-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700"
-              size="lg"
-            >
-              Vào trang thanh toán
-            </Button>
-          </div>
-        </Card>
+        <FeesSummary
+          pending={totalPendingAmount}
+          paid={totalPaidAmount}
+          scholarship={
+            authUser?.scholarshipPercent
+              ? `${authUser.scholarshipPercent}%`
+              : authUser?.hasScholarship
+                ? "Có"
+                : "Không có"
+          }
+        />
       </Section>
 
       <Section name="documents">
-        <Card className="p-6">
-          {/* Filter buttons */}
-          <div className="flex gap-2 mb-6 flex-wrap">
-            <button className="px-4 py-2 rounded-lg text-sm font-medium bg-blue-600 text-white">
-              Tất cả ({studentDocuments.length})
-            </button>
-            <button className="px-4 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">
-              🔒 Lớp học (
-              {
-                studentDocuments.filter((d) => d.visibility === "class")
-                  .length
-              }
-              )
-            </button>
-            <button className="px-4 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200">
-              🌐 Cộng đồng (
-              {
-                studentDocuments.filter((d) => d.visibility === "community")
-                  .length
-              }
-              )
-            </button>
-          </div>
-
-          {/* Documents list */}
-          {documentsLoading ? (
-            <div className="text-center py-12">
-              <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-              <p className="text-gray-500">Đang tải tài liệu...</p>
-            </div>
-          ) : studentDocuments.length === 0 ? (
-            <div className="text-center py-12 text-gray-500">
-              <span className="text-6xl mb-4 block">📭</span>
-              <p className="text-lg font-medium">Chưa có tài liệu nào</p>
-              <p className="text-sm">
-                Giáo viên của bạn chưa chia sẻ tài liệu
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {studentDocuments.map((doc) => {
-                const fileName =
-                  doc.originalFileName ||
-                  doc.fileUrl.split("/").pop() ||
-                  "";
-                const ext = fileName.split(".").pop()?.toLowerCase() || "";
-                const getIcon = () => {
-                  switch (ext) {
-                    case "pdf":
-                      return {
-                        icon: "📕",
-                        bg: "bg-red-100",
-                        color: "text-red-800",
-                      };
-                    case "doc":
-                    case "docx":
-                      return {
-                        icon: "📘",
-                        bg: "bg-blue-100",
-                        color: "text-blue-800",
-                      };
-                    case "ppt":
-                    case "pptx":
-                      return {
-                        icon: "📙",
-                        bg: "bg-orange-100",
-                        color: "text-orange-800",
-                      };
-                    case "xls":
-                    case "xlsx":
-                      return {
-                        icon: "📗",
-                        bg: "bg-green-100",
-                        color: "text-green-800",
-                      };
-                    case "jpg":
-                    case "jpeg":
-                    case "png":
-                    case "gif":
-                    case "webp":
-                      return {
-                        icon: "🖼️",
-                        bg: "bg-purple-100",
-                        color: "text-purple-800",
-                      };
-                    case "mp4":
-                    case "webm":
-                    case "avi":
-                      return {
-                        icon: "🎬",
-                        bg: "bg-pink-100",
-                        color: "text-pink-800",
-                      };
-                    case "mp3":
-                    case "wav":
-                      return {
-                        icon: "🎵",
-                        bg: "bg-yellow-100",
-                        color: "text-yellow-800",
-                      };
-                    case "zip":
-                    case "rar":
-                      return {
-                        icon: "📦",
-                        bg: "bg-gray-200",
-                        color: "text-gray-600",
-                      };
-                    default:
-                      return {
-                        icon: "📄",
-                        bg: "bg-gray-100",
-                        color: "text-gray-600",
-                      };
-                  }
-                };
-                const { icon, bg, color } = getIcon();
-                return (
-                  <div
-                    key={doc._id}
-                    className="flex items-center justify-between rounded-xl border border-gray-200 bg-white p-4 hover:shadow-md hover:border-blue-200 transition-all"
-                  >
-                    <div className="flex items-center gap-4">
-                      <div
-                        className={`h-12 w-12 rounded-xl flex items-center justify-center ${bg}`}
-                      >
-                        <span className="text-2xl">{icon}</span>
-                      </div>
-                      <div>
-                        <p className="font-semibold text-gray-900">
-                          {doc.title}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 mt-1">
-                          {ext && (
-                            <span
-                              className={`px-2 py-0.5 ${bg} ${color} rounded uppercase font-medium`}
-                            >
-                              {ext}
-                            </span>
-                          )}
-                          <span>•</span>
-                          <span>
-                            👨‍🏫 {doc.ownerTeacherId?.name || "Giáo viên"}
-                          </span>
-                          <span>•</span>
-                          <span>
-                            {new Date(doc.createdAt).toLocaleDateString(
-                              "vi-VN",
-                            )}
-                          </span>
-                          <span>•</span>
-                          <span>⬇️ {doc.downloadCount} lượt tải</span>
-                          {doc.visibility === "community" && (
-                            <span className="px-2 py-0.5 bg-purple-100 text-purple-700 rounded">
-                              🌐 Cộng đồng
-                            </span>
-                          )}
-                        </div>
-                        {doc.description && (
-                          <p className="text-xs text-gray-500 mt-1">
-                            {doc.description}
-                          </p>
-                        )}
-                        {doc.classIds && doc.classIds.length > 0 && (
-                          <p className="text-xs text-blue-600 mt-1">
-                            📚 {doc.classIds.map((c) => c.name).join(", ")}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      className="shrink-0 bg-linear-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white shadow-md"
-                      disabled={downloadingDocId === doc._id}
-                      onClick={() => handleDownloadDocument(doc)}
-                    >
-                      {downloadingDocId === doc._id
-                        ? "Đang tải..."
-                        : "⬇️ Tải xuống"}
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+        <Card className="overflow-hidden">
+          <DocumentsList
+            documents={studentDocuments}
+            isLoading={documentsLoading}
+            onDownload={handleDownloadDocument}
+            downloadingId={downloadingDocId}
+          />
         </Card>
       </Section>
 
       <Section name="incidents">
-        <IncidentReportModal
-          isOpen={true}
-          onClose={() => {}}
-          userName={user.name}
-          userEmail={user.email}
-          userRole={user.role}
-          isEmbedded={true}
-        />
+        <IncidentReport userName={user.name} userEmail={user.email} userRole={user.role} />
       </Section>
 
       <Section name="evaluations">
@@ -1991,22 +919,7 @@ export default function StudentDashboard({
       </Section>
 
       {chatWith && (
-        <ChatWindow
-          recipientName={chatWith.name}
-          recipientRole={chatWith.role}
-          currentUserName={user.name}
-          onClose={() => setChatWith(null)}
-        />
-      )}
-      {selectedGrade && (
-        <GradeDetailModal
-          subject={selectedGrade.subject}
-          average={classAverageText(gradeSummary, selectedGrade.classId)}
-          grades={studentGrades.filter(
-            (g) => g.classId?._id === selectedGrade.classId,
-          )}
-          onClose={() => setSelectedGrade(null)}
-        />
+        <ChatWindow recipient={chatWith} onClose={() => setChatWith(null)} />
       )}
       {showSettings && (
         <SettingsModal
@@ -2015,7 +928,7 @@ export default function StudentDashboard({
         />
       )}
       {showDocumentsModal && (
-        <StudentDocumentsModal
+        <DocumentsDialog
           documents={studentDocuments}
           isLoading={documentsLoading}
           onClose={() => setShowDocumentsModal(false)}
@@ -2024,189 +937,5 @@ export default function StudentDashboard({
         />
       )}
     </AppShell>
-  );
-}
-
-// Modal xem tài liệu cho học sinh
-function StudentDocumentsModal({
-  documents,
-  isLoading,
-  onClose,
-  onDownload,
-  downloadingId,
-}: {
-  documents: Document[];
-  isLoading: boolean;
-  onClose: () => void;
-  onDownload: (doc: Document) => void;
-  downloadingId: string | null;
-}) {
-  const [filter, setFilter] = useState<"all" | "class" | "community">("all");
-
-  const filteredDocs = documents.filter((doc) => {
-    if (filter === "all") return true;
-    return doc.visibility === filter;
-  });
-
-  return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center px-3">
-      <Card className="w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 bg-white">
-        <div className="flex justify-between items-center mb-4">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">
-              📚 Tài liệu học tập
-            </h2>
-            <p className="text-sm text-gray-500">
-              Tài liệu từ giáo viên của bạn
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-700 text-2xl"
-          >
-            ×
-          </button>
-        </div>
-
-        {/* Filter tabs */}
-        <div className="flex gap-2 mb-4">
-          <button
-            onClick={() => setFilter("all")}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-              filter === "all"
-                ? "bg-blue-600 text-white"
-                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-            }`}
-          >
-            Tất cả ({documents.length})
-          </button>
-          <button
-            onClick={() => setFilter("class")}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-              filter === "class"
-                ? "bg-blue-600 text-white"
-                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-            }`}
-          >
-            🔒 Lớp học (
-            {documents.filter((d) => d.visibility === "class").length})
-          </button>
-          <button
-            onClick={() => setFilter("community")}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-              filter === "community"
-                ? "bg-purple-600 text-white"
-                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-            }`}
-          >
-            🌐 Cộng đồng (
-            {documents.filter((d) => d.visibility === "community").length})
-          </button>
-        </div>
-
-        {isLoading ? (
-          <div className="text-center py-12 text-gray-500">
-            Đang tải tài liệu...
-          </div>
-        ) : filteredDocs.length === 0 ? (
-          <div className="text-center py-12 text-gray-500">
-            <span className="text-4xl mb-3 block">📭</span>
-            Chưa có tài liệu nào
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {filteredDocs.map((doc) => {
-              const fileName =
-                doc.originalFileName || doc.fileUrl.split("/").pop() || "";
-              const ext = fileName.split(".").pop()?.toLowerCase() || "";
-              const getIcon = () => {
-                switch (ext) {
-                  case "pdf":
-                    return { icon: "📕", bg: "bg-red-100" };
-                  case "doc":
-                  case "docx":
-                    return { icon: "📘", bg: "bg-blue-100" };
-                  case "ppt":
-                  case "pptx":
-                    return { icon: "📙", bg: "bg-orange-100" };
-                  case "xls":
-                  case "xlsx":
-                    return { icon: "📗", bg: "bg-green-100" };
-                  case "jpg":
-                  case "jpeg":
-                  case "png":
-                  case "gif":
-                  case "webp":
-                    return { icon: "🖼️", bg: "bg-purple-100" };
-                  case "mp4":
-                  case "webm":
-                  case "avi":
-                    return { icon: "🎬", bg: "bg-pink-100" };
-                  case "mp3":
-                  case "wav":
-                    return { icon: "🎵", bg: "bg-yellow-100" };
-                  case "zip":
-                  case "rar":
-                    return { icon: "📦", bg: "bg-gray-200" };
-                  default:
-                    return { icon: "📄", bg: "bg-gray-100" };
-                }
-              };
-              const { icon, bg } = getIcon();
-              return (
-                <div
-                  key={doc._id}
-                  className="flex items-center justify-between rounded-lg border border-gray-200 bg-white p-4 hover:shadow-md transition-shadow"
-                >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`h-10 w-10 rounded-lg flex items-center justify-center ${bg}`}
-                    >
-                      <span className="text-lg">{icon}</span>
-                    </div>
-                    <div>
-                      <p className="font-semibold text-gray-900">{doc.title}</p>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-                        {ext && (
-                          <span className="px-2 py-0.5 bg-gray-100 text-gray-600 rounded uppercase">
-                            {ext}
-                          </span>
-                        )}
-                        <span>•</span>
-                        <span>
-                          👨‍🏫 {doc.ownerTeacherId?.name || "Giáo viên"}
-                        </span>
-                        <span>•</span>
-                        <span>
-                          {new Date(doc.createdAt).toLocaleDateString("vi-VN")}
-                        </span>
-                        {doc.visibility === "community" && (
-                          <span className="px-2 py-0.5 bg-purple-100 text-purple-700 rounded">
-                            🌐 Cộng đồng
-                          </span>
-                        )}
-                      </div>
-                      {doc.description && (
-                        <p className="text-xs text-gray-500 mt-1">
-                          {doc.description}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    className="shrink-0 bg-blue-600 hover:bg-blue-700 text-white"
-                    disabled={downloadingId === doc._id}
-                    onClick={() => onDownload(doc)}
-                  >
-                    {downloadingId === doc._id ? "Đang tải..." : "⬇️ Tải xuống"}
-                  </Button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Card>
-    </div>
   );
 }

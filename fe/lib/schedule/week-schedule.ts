@@ -95,8 +95,8 @@ const LESSON_KIND_LABEL: Record<Exclude<LessonKind, "regular">, string> = {
 
 /** Nhãn của buổi chưa có điểm danh. */
 export const LESSON_PHASE_LABEL: Record<LessonPhase, string> = {
-  upcoming: "⏭ Sắp học",
-  "in-progress": "🟢 Đang học",
+  upcoming: "Sắp học",
+  "in-progress": "Đang học",
   past: "Chưa điểm danh",
 };
 
