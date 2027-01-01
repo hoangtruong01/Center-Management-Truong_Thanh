@@ -9,9 +9,7 @@ import { useReducer, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import CancelClassRequestDialog from "@/components/admin/payments/cancel-class-request-dialog";
 import ClassRequestRow from "@/components/admin/payments/class-request-row";
-import ClassRequestStudents, {
-  type ClassRequestStudentsData,
-} from "@/components/admin/payments/class-request-students";
+import ClassRequestStudents from "@/components/admin/payments/class-request-students";
 import ClassRequestSummary, {
   type ClassRequestTotals,
 } from "@/components/admin/payments/class-request-summary";
@@ -52,7 +50,6 @@ export default function ClassRequestsTab({
 }: ClassRequestsTabProps) {
   const {
     cancelClassRequest,
-    getClassRequestStudents,
     approveClassRequestException,
     rejectClassRequestException,
   } = usePaymentRequestsStore();
@@ -69,18 +66,10 @@ export default function ClassRequestsTab({
   );
   const summary = useGet<ClassRequestTotals>("/payment-requests/class/summary", filter, version + changes);
 
-  const [studentsData, setStudentsData] = useState<ClassRequestStudentsData | null>(null);
+  const [viewing, setViewing] = useState<ClassPaymentRequest | null>(null);
   const [resumingCancelId, setResumingCancelId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<ClassPaymentRequest | null>(null);
   const [rejecting, setRejecting] = useState<ClassPaymentRequest | null>(null);
-
-  const handleViewStudents = async (requestId: string) => {
-    try {
-      setStudentsData(await getClassRequestStudents(requestId));
-    } catch (err) {
-      notify.error(messageOf(err));
-    }
-  };
 
   /** FIN-01: huỷ khoản thu kèm lý do; 409 (đã huỷ) thì tải lại danh sách. */
   const handleCancel = async (reason: string) => {
@@ -186,7 +175,7 @@ export default function ClassRequestsTab({
               request={request}
               isResuming={resumingCancelId === request._id}
               isResumeBusy={resumingCancelId !== null}
-              onView={() => handleViewStudents(request._id)}
+              onView={() => setViewing(request)}
               onCancel={() => setCancelling(request)}
               onResumeCancel={() => handleResumeCancel(request)}
               onApprove={() => handleApprove(request)}
@@ -213,7 +202,9 @@ export default function ClassRequestsTab({
           onClose={() => setCancelling(null)}
         />
       )}
-      {studentsData && <ClassRequestStudents data={studentsData} onClose={() => setStudentsData(null)} />}
+      {viewing && (
+        <ClassRequestStudents request={viewing} onChanged={reload} onClose={() => setViewing(null)} />
+      )}
     </>
   );
 }

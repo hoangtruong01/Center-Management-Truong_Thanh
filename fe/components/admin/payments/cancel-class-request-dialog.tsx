@@ -18,6 +18,7 @@ export interface CancelClassRequestTarget {
   amount: number;
   totalStudents: number;
   paidCount: number;
+  waivedCount?: number;
 }
 
 export const CANCEL_REASON_MIN = 5;
@@ -40,7 +41,9 @@ export default function CancelClassRequestDialog({
 
   const trimmed = reason.trim();
   const tooShort = trimmed.length < CANCEL_REASON_MIN;
-  const unpaid = Math.max(target.totalStudents - target.paidCount, 0);
+  // Em được miễn không phải đóng, huỷ khoản thu cũng không đổi.
+  const payers = target.totalStudents - (target.waivedCount ?? 0);
+  const unpaid = Math.max(payers - target.paidCount, 0);
 
   const handleClose = () => {
     if (!isSubmitting) onClose();
@@ -80,7 +83,7 @@ export default function CancelClassRequestDialog({
           </p>
           <p className="text-sm text-gray-700">
             Số tiền: <span className="font-semibold">{target.amount.toLocaleString("vi-VN")} đ</span>
-            {" · "}Đã thu {target.paidCount}/{target.totalStudents} học sinh
+            {" · "}Đã thu {target.paidCount}/{payers} học sinh
           </p>
         </div>
 
@@ -88,7 +91,7 @@ export default function CancelClassRequestDialog({
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <p>
-              Huỷ {unpaid} khoản chưa thanh toán. Khoản đã thu giữ nguyên.
+              Huỷ {unpaid} khoản chưa thanh toán. Khoản đã thu{target.waivedCount ? " và khoản được miễn" : ""} giữ nguyên.
             </p>
             <p>
               Các link thanh toán đang mở sẽ bị vô hiệu. Nếu phụ huynh đã chuyển tiền,

@@ -75,6 +75,8 @@ export interface ClassPaymentRequest {
   classSubject?: string;
   totalStudents: number;
   paidCount: number;
+  /** FIN-04: số em được miễn, không phải đóng. BE cũ chưa trả. */
+  waivedCount?: number;
   totalCollected: number;
   status: "active" | "cancelled" | "pending_exception";
   /** FIN-03: kỳ thu, vd. "2027-01" */
@@ -145,12 +147,6 @@ interface PaymentRequestsState {
     capExceedPolicy?: "block" | "request_exception";
     capExceedReason?: string;
   }, idempotencyKey?: string) => Promise<{ classRequest: ClassPaymentRequest; studentCount: number }>;
-  getClassRequestStudents: (classRequestId: string) => Promise<{
-    total: number;
-    paid: number;
-    pending: number;
-    students: StudentPaymentRequest[];
-  }>;
   /** FIN-01: lý do bắt buộc (5–500 ký tự). Ném PaymentRequestApiError (409 = đã huỷ). */
   cancelClassRequest: (id: string, reason: string) => Promise<void>;
   approveClassRequestException: (id: string) => Promise<void>;
@@ -213,19 +209,6 @@ export const usePaymentRequestsStore = create<PaymentRequestsState>((set) => ({
       const apiError = toApiError(error, "Lỗi tạo yêu cầu");
       set({ isLoading: false, error: apiError.message });
       throw apiError;
-    }
-  },
-
-  getClassRequestStudents: async (classRequestId: string) => {
-    try {
-      const response = await api.get(
-        `/payment-requests/class/${classRequestId}/students`,
-      );
-      return response.data;
-    } catch (error: unknown) {
-      throw new Error(
-        apiMessage(error) || "Lỗi tải danh sách",
-      );
     }
   },
 

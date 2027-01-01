@@ -22,6 +22,7 @@ interface ApiErrorShape {
     status?: number;
     data?: {
       message?: string;
+      code?: string;
     };
   };
 }
@@ -138,7 +139,7 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
       const message =
         (Array.isArray(raw) ? raw.join(", ") : raw) || "Lỗi tạo thanh toán";
       set({ isLoading: false, error: message });
-      throw new PaymentApiError(message, res?.status);
+      throw new PaymentApiError(message, res?.status, res?.data?.code);
     }
   },
 

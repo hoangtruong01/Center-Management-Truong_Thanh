@@ -9,6 +9,7 @@ import {
 } from "@/lib/stores/payment-requests-store";
 import { usePaymentsStore } from "@/lib/stores/payments-store";
 import { feeDate, isOverdue, isUnpaid } from "@/lib/payments/fees";
+import { closedAmong, closedMessage } from "@/lib/payments/closed-fees";
 import { LoadFailed, StatStrip } from "@/components/overview/overview-ui";
 import ClosedFeeNote from "@/components/payment/closed-fee-note";
 import { Card } from "@/components/ui/card";
@@ -36,6 +37,7 @@ import {
 
 interface ApiErrorShape {
   message?: string;
+  code?: string;
 }
 
 export default function PaymentPage() {
@@ -62,6 +64,8 @@ export default function PaymentPage() {
   const [error, setError] = useState<string | null>(null);
   const [selectedChildId, setSelectedChildId] = useState<string | null>(null);
   const [openedId, setOpenedId] = useState<string | null>(null);
+  // Khoản vừa bấm trả thì mới biết đã được miễn, bị huỷ hoặc đã đóng.
+  const [closedIds, setClosedIds] = useState<string[]>([]);
 
   const isLoading = authLoading || requestsLoading || paymentLoading;
 
@@ -150,6 +154,7 @@ export default function PaymentPage() {
 
     try {
       setError(null);
+      setClosedIds([]);
 
       // Nếu là parent, cần truyền studentId
       const studentId =
@@ -181,19 +186,36 @@ export default function PaymentPage() {
       const message =
         (err as ApiErrorShape).message ||
         "Thanh toán thất bại. Vui lòng thử lại.";
-      setError(message);
-      notify.error(message);
-      // 409 (còn tiền mặt chờ xác nhận) / 400 "đã được thanh toán": trạng thái khoản phí
-      // trên màn đã cũ, tải lại để không bấm thanh toán lần nữa.
-      if (needsRefreshAfterPaymentError(err)) {
-        if (user?.role === "student") {
-          fetchMyRequests();
-        } else {
-          fetchChildrenRequests();
-        }
-        fetchMyPayments();
-        setSelectedIds([]);
-        setStep("select");
+      if (!needsRefreshAfterPaymentError(err)) {
+        setError(message);
+        notify.error(message);
+        return;
+      }
+
+      // Trạng thái khoản phí trên màn đã cũ: tải lại để không bấm thanh toán lần nữa, rồi
+      // dựa vào danh sách mới mà nói đúng lý do (câu lỗi của BE gộp chung miễn, huỷ, đã đóng).
+      const askedIds = selectedRequests.map((r) => r._id);
+      setSelectedIds([]);
+      setStep("select");
+      fetchMyPayments();
+      await (user?.role === "student" ? fetchMyRequests() : fetchChildrenRequests());
+      const store = usePaymentRequestsStore.getState();
+      const fresh =
+        user?.role === "student"
+          ? store.myRequests
+          : store.childrenRequests.flatMap((c) => c.requests);
+      const closed = store.error ? [] : closedAmong(askedIds, fresh);
+      if (closed.length > 0) {
+        setClosedIds(closed.map((r) => r._id));
+        notify.warning(closedMessage(closed, askedIds.length));
+      } else {
+        // Chưa biết khoản nào đã đóng lại (tải lại hỏng, khoản chờ duyệt): không nói là đã thanh toán.
+        const text =
+          (err as ApiErrorShape).code === "CHARGE_NOT_PAYABLE"
+            ? "Chưa tạo thanh toán nào. Khoản vừa chọn có thay đổi, tải lại danh sách để xem."
+            : message;
+        setError(text);
+        notify.error(text);
       }
     }
   };
@@ -312,7 +334,11 @@ export default function PaymentPage() {
           <TabsContent value="pending" className="space-y-6">
             {step === "select" && (
               <>
-                <ClosedFeeNote fee={allRequests.find((r) => r._id === openedId)} />
+                {allRequests
+                  .filter((r) => r._id === openedId || closedIds.includes(r._id))
+                  .map((r) => (
+                    <ClosedFeeNote key={r._id} fee={r} />
+                  ))}
 
                 {/* Stats */}
                 <StatStrip

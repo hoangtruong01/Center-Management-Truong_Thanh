@@ -10,6 +10,7 @@ export class PaymentApiError extends Error {
   constructor(
     message: string,
     public readonly status?: number,
+    public readonly code?: string,
   ) {
     super(message);
     this.name = "PaymentApiError";
@@ -19,10 +20,11 @@ export class PaymentApiError extends Error {
 /**
  * Khoản phí không thể thanh toán tiếp từ màn hiện tại và cần tải lại danh sách:
  * - 409: còn yêu cầu tiền mặt chờ xác nhận;
+ * - 400 CHARGE_NOT_PAYABLE: khoản vừa đóng, bị huỷ hoặc được miễn;
  * - 400 "đã được thanh toán": PayOS báo khoản này đã trả xong.
  */
 export function needsRefreshAfterPaymentError(error: unknown): boolean {
   if (!(error instanceof PaymentApiError)) return false;
-  if (error.status === 409) return true;
+  if (error.status === 409 || error.code === "CHARGE_NOT_PAYABLE") return true;
   return error.status === 400 && /đã được thanh toán/i.test(error.message);
 }

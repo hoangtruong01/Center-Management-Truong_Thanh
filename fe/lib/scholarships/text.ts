@@ -118,10 +118,11 @@ export const historyText = ({ action, changes, reason }: HistoryEntry) =>
     .join(". ");
 
 /** Việc đã xảy ra với các khoản chưa đóng. */
-export function unpaidText({ updated, cancelledPayments }: UnpaidResult): string {
-  if (updated === 0) return "Không có khoản chưa đóng nào phải tính lại.";
+export function unpaidText({ updated, cancelledPayments, keptAdjusted = 0 }: UnpaidResult): string {
+  const kept = keptAdjusted > 0 ? ` Giữ nguyên ${keptAdjusted} khoản đã điều chỉnh số tiền.` : "";
+  if (updated === 0) return `Không có khoản chưa đóng nào phải tính lại.${kept}`;
   const closed = cancelledPayments > 0 ? ` ${cancelledPayments} giao dịch đang mở đã bị hủy.` : "";
-  return `Đã tính lại ${updated} khoản chưa đóng, gia đình nhận thông báo số tiền mới.${closed}`;
+  return `Đã tính lại ${updated} khoản chưa đóng, gia đình nhận thông báo số tiền mới.${closed}${kept}`;
 }
 
 export const capWarning = ({ capExceededClasses }: UnpaidResult) =>

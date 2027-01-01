@@ -86,7 +86,7 @@ export function ClassHealth({ items, filter, onFilter }: ClassHealthProps) {
                 </td>
               </tr>
             )}
-            {items.slice(0, 10).map(({ classRequestId, className, dueDate, paidCount, totalStudents, snapshot }) => (
+            {items.slice(0, 10).map(({ classRequestId, className, dueDate, paidCount, waivedCount = 0, totalStudents, snapshot }) => (
               <tr key={classRequestId} className="border-b border-gray-100 last:border-0">
                 <td className="min-w-40 px-2 py-2.5">
                   <p className="font-semibold text-gray-900">{className}</p>
@@ -96,7 +96,7 @@ export function ClassHealth({ items, filter, onFilter }: ClassHealthProps) {
                       ? `Đợt thu hạn ${new Date(dueDate).toLocaleDateString("vi-VN")}`
                       : "Đợt thu chưa có hạn nộp"}
                     {" · "}
-                    {paidCount}/{totalStudents} đã đóng
+                    {paidCount}/{totalStudents - waivedCount} đã đóng
                   </p>
                   {/* Điện thoại: cột Rủi ro bị khuất bên phải nên để nhãn ở đây */}
                   <p className="mt-1 sm:hidden">
