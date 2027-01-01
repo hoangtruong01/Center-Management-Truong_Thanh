@@ -1,42 +1,35 @@
 "use client";
 import AccountSecuritySection from "@/components/account/account-security-section";
 import { useMemo, useState, useEffect, useRef } from "react";
-import {
-  LineChart,
-  Line,
-  CartesianGrid,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import AppShell from "@/components/shell/app-shell";
 import { Section, useSection } from "@/components/shell/section";
-import ChatWindow from "@/components/chat-window";
-import IncidentReportModal from "@/components/pages/incident-report-modal";
+import ChatWindow, { type ChatRecipient } from "@/components/chat-window";
+import ContactRow from "@/components/contact-row";
+import IncidentReport from "@/components/pages/incident-report";
 import {
   useParentDashboardStore,
   type ChildInfo,
 } from "@/lib/stores/parent-dashboard-store";
+import ProgressPanel from "@/components/grades/progress-panel";
+import ChildDetailDialog from "@/components/parent/child-detail-dialog";
 import ChildPanel from "@/components/parent/child-panel";
 import ChildSwitcher from "@/components/parent/child-switcher";
 import FeesPanel from "@/components/parent/fees-panel";
+import { DayColumn, NoLessons } from "@/components/schedule/day-column";
+import { AttendanceChip, LessonChip } from "@/components/schedule/lesson-status";
+import { IconTile, InlineIcon } from "@/components/ui/icon";
 import NoChildCard from "@/components/parent/no-child-card";
 import UnlinkedNotice from "@/components/parent/unlinked-notice";
 import { totalOf, unpaidFees } from "@/lib/payments/fees";
 import { usePaymentRequestsStore } from "@/lib/stores/payment-requests-store";
-import {
-  Camera,
-} from "lucide-react";
+import { CalendarDays, Camera, MapPin, UserRound } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import api from "@/lib/api";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import { profileErrorMessage, saveMyProfile } from "@/lib/profile";
-import type { StudentGradeRecord } from "@/lib/services/student-grading.service";
 import {
-  WEEKDAY_LABELS,
   addDays,
   defaultWeekOfYear,
   formatWeekRange,
@@ -51,24 +44,13 @@ import {
   LESSON_PHASE_LABEL,
   lessonKindText,
 } from "@/lib/schedule/week-schedule";
-import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
 import { Bounce, toast } from "react-toastify";
 import { useChildGrades } from "@/lib/grades/use-child-grades";
 import FeeBanner from "@/components/overview/fee-banner";
 import ParentOverview from "@/components/overview/parent-overview";
 import FamilyToday from "@/components/overview/parent/family-today";
-import { decimal } from "@/lib/decimal";
-import {
-  averageBefore,
-  averageText,
-  bestRanking,
-  classAverageText,
-  classSummary,
-  type GradeSummary,
-} from "@/lib/grades/grade-summary";
 import { logError } from "@/lib/log";
 import { ALL_ITEMS } from "@/lib/navigation";
-import { useReducedMotion } from "@/lib/motion";
 import { dayAnchor, ScheduleDayLink } from "@/lib/schedule/day-link";
 import {
   LeaveActions,
@@ -252,7 +234,7 @@ function SettingsModal({
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center bg-linear-to-br from-blue-500 to-indigo-600 text-white text-4xl font-bold select-none">
+                <div className="w-full h-full flex items-center justify-center bg-blue-600 text-white text-4xl font-bold select-none">
                   {user.name.charAt(0).toUpperCase()}
                 </div>
               )}
@@ -435,217 +417,11 @@ function SettingsModal({
   );
 }
 
-function DetailModal({
-  onClose,
-  childInfo,
-  grades,
-  summary,
-}: {
-  onClose: () => void;
-  childInfo: ChildInfo & Record<string, unknown>;
-  grades: StudentGradeRecord[];
-  summary: GradeSummary | null;
-}) {
-  const animated = !useReducedMotion();
-  // Process grades into courses
-  const courses = useMemo(() => {
-    const groups = new Map<string | undefined, StudentGradeRecord[]>();
-    grades.forEach((g) => {
-      const key = g.classId?._id;
-      groups.set(key, [...(groups.get(key) ?? []), g]);
-    });
-
-    return [...groups].map(([classId, list]) => ({
-      classId,
-      subject: list[0].classId?.name || "Lớp học",
-      score: classAverageText(summary, classId),
-      total: list.length,
-      teacher: list[0].gradedBy?.name || "Giáo viên",
-    }));
-  }, [grades, summary]);
-
-  // Extract recent feedback
-  const feedbackList = useMemo(() => {
-    return grades
-      .filter((g) => g.feedback)
-      .sort(
-        (a, b) =>
-          new Date(b.gradedAt).getTime() - new Date(a.gradedAt).getTime(),
-      )
-      .slice(0, 5)
-      .map((g) => ({
-        teacher: g.gradedBy?.name || "Giáo viên",
-        subject: g.classId?.name || "Môn học",
-        note: g.feedback,
-        date: new Date(g.gradedAt).toLocaleDateString(),
-      }));
-  }, [grades]);
-
-  // Chart data
-  const chartData = useMemo(() => {
-    return grades
-      .sort(
-        (a, b) =>
-          new Date(a.gradedAt).getTime() - new Date(b.gradedAt).getTime(),
-      )
-      .map((g) => ({
-        week: new Date(g.gradedAt).toLocaleDateString("vi-VN"),
-        score: (g.score / g.maxScore) * 10,
-      }));
-  }, [grades]);
-
-  return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center px-3">
-      <Card className="w-full max-w-4xl max-h-[90vh] overflow-y-auto bg-white">
-        <div className="bg-linear-to-r from-blue-500 to-purple-500 text-white px-6 py-5 flex items-start justify-between">
-          <div>
-            <p className="text-xl font-bold">{childInfo.name}</p>
-            <p className="text-sm opacity-90">
-              {childInfo.studentCode || "Học viên"}
-            </p>
-          </div>
-          <button onClick={onClose} className="text-lg font-semibold">
-            ×
-          </button>
-        </div>
-
-        <div className="px-6 py-5 space-y-5">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Card className="p-3 bg-blue-50">
-              <p className="text-xs text-gray-600">Điểm TB (Hệ 10)</p>
-              <p className="text-xl font-bold text-blue-700">
-                {averageText(summary)}
-              </p>
-            </Card>
-            <Card className="p-3 bg-green-50">
-              <p className="text-xs text-gray-600">Khóa học</p>
-              <p className="text-xl font-bold text-green-700">
-                {courses.length}
-              </p>
-            </Card>
-            <Card className="p-3 bg-purple-50">
-              <p className="text-xs text-gray-600">Bài kiểm tra</p>
-              <p className="text-xl font-bold text-purple-700">
-                {grades.length}
-              </p>
-            </Card>
-            <Card className="p-3 bg-amber-50">
-              <p className="text-xs text-gray-600">Xếp loại</p>
-              <p className="text-xl font-bold text-amber-600">--</p>
-            </Card>
-          </div>
-
-          <Card className="p-4">
-            <p className="font-semibold text-gray-900 mb-3">Tiến độ điểm số</p>
-            <div className="h-64">
-              {chartData.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart
-                    data={chartData}
-                    margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-gray-200)" />
-                    <XAxis
-                      dataKey="week"
-                      tick={{ fontSize: 12, fill: "var(--color-gray-600)" }}
-                    />
-                    <YAxis
-                      domain={[0, 10]}
-                      tick={{ fontSize: 12, fill: "var(--color-gray-600)" }}
-                    />
-                    <Tooltip
-                      formatter={(value: number) => [decimal(value), "Điểm"]}
-                    />
-                    <Line
-                      isAnimationActive={animated}
-                      type="monotone"
-                      dataKey="score"
-                      stroke="var(--color-blue-600)"
-                      strokeWidth={3}
-                      dot={{ r: 4 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              ) : (
-                <p className="text-center text-gray-500">
-                  Chưa có dữ liệu biểu đồ
-                </p>
-              )}
-            </div>
-          </Card>
-
-          <Card className="p-4 space-y-3">
-            <p className="font-semibold text-gray-900">Các khóa học</p>
-            {courses.length > 0 ? (
-              courses.map((course) => (
-                <div
-                  key={course.classId ?? course.subject}
-                  className="rounded-lg border border-gray-200 p-3 space-y-2"
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="font-semibold text-gray-900">
-                      {course.subject}
-                    </p>
-                    <p className="text-blue-700 text-sm font-semibold">
-                      {course.score}
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs text-gray-600">
-                    <p>Bài kiểm tra: {course.total}</p>
-                    <p>Giáo viên: {course.teacher}</p>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <p className="text-gray-500">Chưa có dữ liệu khóa học</p>
-            )}
-          </Card>
-
-          <Card className="p-4 space-y-3">
-            <p className="font-semibold text-gray-900">
-              Nhận xét từ giáo viên (Mới nhất)
-            </p>
-            {feedbackList.length > 0 ? (
-              feedbackList.map((note, idx) => (
-                <Card key={idx} className="p-3 bg-blue-50">
-                  <div className="flex items-center justify-between">
-                    <p className="font-semibold text-gray-900">
-                      {note.teacher}
-                    </p>
-                    <p className="text-xs text-gray-600">{note.subject}</p>
-                  </div>
-                  <p className="text-sm text-gray-800 mt-2 leading-relaxed">
-                    {note.note}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">{note.date}</p>
-                </Card>
-              ))
-            ) : (
-              <p className="text-gray-500">Chưa có nhận xét nào.</p>
-            )}
-          </Card>
-
-          <Button
-            className="w-full bg-blue-600 hover:bg-blue-700"
-            onClick={onClose}
-          >
-            Đóng
-          </Button>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
 export default function ParentDashboard({
   user,
   onLogout,
 }: ParentDashboardProps) {
-  const animated = !useReducedMotion();
-  const [chatWith, setChatWith] = useState<{
-    name: string;
-    role: string;
-  } | null>(null);
+  const [chatWith, setChatWith] = useState<ChatRecipient | null>(null);
   const [showDetail, setShowDetail] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const section = useSection();
@@ -672,87 +448,6 @@ export default function ParentDashboard({
   const grades = useChildGrades(dashboardData?.child?._id);
   const childGrades = grades.grades;
   const gradeSummary = grades.summary;
-
-  // Tính progressData từ childGrades - biểu đồ điểm theo các bài kiểm tra
-  const progressData = useMemo(() => {
-    if (!childGrades.length) return [];
-
-    // Sắp xếp theo ngày chấm điểm
-    const sortedGrades = [...childGrades].sort(
-      (a, b) => new Date(a.gradedAt).getTime() - new Date(b.gradedAt).getTime(),
-    );
-
-    // Tạo data cho biểu đồ: mỗi bài kiểm tra là 1 điểm trên biểu đồ
-    return sortedGrades.map((grade, index) => {
-      const title =
-        grade.gradingSheetId?.title ||
-        grade.assignmentId?.title ||
-        `Bài ${index + 1}`;
-      const className = grade.classId?.name || "";
-      const scorePercent =
-        grade.maxScore > 0 ? (grade.score / grade.maxScore) * 10 : 0;
-
-      return {
-        name: title.length > 15 ? title.substring(0, 15) + "..." : title,
-        fullName: title,
-        score: parseFloat(scorePercent.toFixed(1)),
-        className,
-        category: grade.gradingSheetId?.category || grade.category || "khac",
-        date: new Date(grade.gradedAt).toLocaleDateString("vi-VN"),
-      };
-    });
-  }, [childGrades]);
-
-  const averageScore = gradeSummary?.average10 ?? null;
-  const lastWeekAverage = averageBefore(childGrades, 7);
-
-  // Tạo data theo từng môn
-  const progressBySubject = useMemo(() => {
-    if (!childGrades.length) return [];
-
-    // Nhóm theo classId (môn học)
-    const groups: Record<
-      string,
-      { name: string; classId: string; grades: typeof childGrades }
-    > = {};
-
-    childGrades.forEach((g) => {
-      const key = g.classId?._id || "unknown";
-      const name = g.classId?.name || "Lớp học";
-      if (!groups[key]) {
-        groups[key] = { name, classId: key, grades: [] };
-      }
-      groups[key].grades.push(g);
-    });
-
-    // Tạo series data cho mỗi môn
-    return Object.values(groups).map((group) => {
-      const sortedGrades = [...group.grades].sort(
-        (a, b) =>
-          new Date(a.gradedAt).getTime() - new Date(b.gradedAt).getTime(),
-      );
-
-      // Lấy thông tin xếp hạng của lớp này
-      const rankInfo = classSummary(gradeSummary, group.classId);
-
-      return {
-        name: group.name,
-        classId: group.classId,
-        rank: rankInfo?.rank || null,
-        totalStudents: rankInfo?.classSize || 0,
-        data: sortedGrades.map((g, i) => ({
-          label: g.gradingSheetId?.title || `Bài ${i + 1}`,
-          score:
-            g.maxScore > 0
-              ? parseFloat(((g.score / g.maxScore) * 10).toFixed(1))
-              : 0,
-          date: new Date(g.gradedAt).toLocaleDateString("vi-VN"),
-        })),
-      };
-    });
-  }, [childGrades, gradeSummary]);
-
-  const overallRanking = bestRanking(gradeSummary);
 
   const pendingPayments = unpaidFees(childrenRequests);
   const totalPendingAmount = totalOf(pendingPayments);
@@ -845,16 +540,16 @@ export default function ParentDashboard({
   // Giáo viên các lớp của con (không trùng), cho tab Liên hệ.
   const teacherContacts = Array.from(
     new Map(
-      (dashboardData?.classes ?? [])
-        .filter((c) => c.teacherName)
-        .map((c) => [
-          c.teacherId || c.teacherName,
-          {
-            key: c.teacherId || c.teacherName,
-            name: c.teacherName,
-            subject: c.subject ? `Dạy môn ${c.subject}` : c.name,
-          },
-        ]),
+      (dashboardData?.classes ?? []).flatMap(({ teacherId, teacherName, subject, name }) =>
+        teacherId && teacherName
+          ? [
+              [
+                teacherId,
+                { _id: teacherId, name: teacherName, subject: subject ? `Dạy môn ${subject}` : name },
+              ] as const,
+            ]
+          : [],
+      ),
     ).values(),
   );
 
@@ -949,7 +644,7 @@ export default function ParentDashboard({
                   aria-label="Chọn năm"
                   value={selectedYear}
                   onChange={(e) => handleYearChange(Number(e.target.value))}
-                  className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white hover:border-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent cursor-pointer"
+                  className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white hover:border-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent cursor-pointer"
                 >
                   {availableYears.map((year) => (
                     <option key={year} value={year}>
@@ -969,7 +664,7 @@ export default function ParentDashboard({
                     )?.value || ""
                   }
                   onChange={(e) => handleWeekChange(e.target.value)}
-                  className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white hover:border-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent cursor-pointer min-w-35"
+                  className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white hover:border-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent cursor-pointer min-w-35"
                 >
                   {weeksInSelectedYear.map((week) => (
                     <option key={week.value} value={week.value}>
@@ -995,103 +690,55 @@ export default function ParentDashboard({
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
                 {weekSchedule.map((day, dayIndex) => {
                   return (
-                    <div
+                    <DayColumn
                       key={day.date.toISOString()}
-                      {...dayAnchor(day.date)}
-                      className={`outline-none focus:ring-2 focus:ring-blue-500 rounded-2xl border-2 bg-white shadow-sm overflow-hidden flex flex-col transition-all duration-300 hover:shadow-md ${day.isToday
-                          ? "border-amber-400 ring-2 ring-amber-100"
-                          : day.isPast
-                            ? "border-gray-200"
-                            : "border-gray-100"
-                        }`}
+                      index={dayIndex}
+                      date={day.date}
+                      isToday={day.isToday}
+                      isPast={day.isPast}
                     >
-                      <div
-                        className={`px-3 py-3 text-center text-white ${day.isToday
-                            ? "bg-linear-to-r from-orange-600 to-orange-700"
-                            : day.isPast
-                              ? "bg-linear-to-r from-gray-500 to-gray-600"
-                              : "bg-linear-to-r from-gray-700 to-gray-800"
-                          }`}
-                      >
-                        <p className="text-xs font-bold leading-tight">
-                          {WEEKDAY_LABELS[dayIndex]}
-                        </p>
-                        <p className="text-lg font-bold leading-tight">
-                          {day.date.getDate()}
-                        </p>
-                        {day.isToday && (
-                          <p className="text-[10px] mt-0.5">Hôm nay</p>
-                        )}
-                        {day.isPast && (
-                          <p className="text-[10px] mt-0.5">Đã qua</p>
-                        )}
-                      </div>
-
                       {day.lessons.length === 0 ? (
-                        <div className="flex-1 flex flex-col items-center justify-center text-gray-500 py-8">
-                          <span className="text-xs">Không có lịch</span>
-                        </div>
+                        <NoLessons />
                       ) : (
                         <div className="flex-1 p-2 space-y-2">
                           {day.lessons.map((lesson) => (
                             <div
                               key={lesson.key}
-                              className="rounded-lg bg-linear-to-br from-amber-50 to-orange-50 border border-amber-100 p-2 space-y-1 hover:shadow-md transition-shadow"
+                              className="rounded-lg border border-gray-200 p-2 space-y-1"
                             >
-                              <div className="text-xs font-bold text-amber-800 truncate">
+                              <div className="text-xs font-bold text-blue-700 wrap-break-word">
                                 {lesson.className}
                               </div>
                               {lesson.kind !== "regular" && (
-                                <div className="text-[10px] font-semibold text-purple-700">
+                                <div className="text-xs font-semibold text-purple-700">
                                   {lessonKindText(lesson)}
                                 </div>
                               )}
-                              <div className="text-[10px] font-medium text-gray-800">
-                                ⏰ {lesson.startTime} - {lesson.endTime}
+                              <div className="text-xs font-bold text-gray-900">
+                                {lesson.startTime} - {lesson.endTime}
                               </div>
-                              <div className="text-[10px] text-gray-600">
-                                📍 {lesson.room || "Chưa xếp phòng"}
+                              <div className="text-xs text-gray-600">
+                                <InlineIcon icon={MapPin} />
+                                {lesson.room || "Chưa xếp phòng"}
                               </div>
                               {lesson.teacherName && (
-                                <div className="text-[10px] text-amber-800 truncate">
-                                  👨‍🏫 {lesson.teacherName}
+                                <div className="text-xs text-gray-600 wrap-break-word">
+                                  <InlineIcon icon={UserRound} />
+                                  {lesson.teacherName}
                                 </div>
                               )}
                               {/* Attendance / Session Status */}
                               {lesson.attendance === "cancelled" ? (
-                                <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-gray-100 text-gray-700 border border-gray-200">
-                                  🚫 {cancelledSlotLabel(lesson.cancelReason)}
-                                </div>
+                                <AttendanceChip lesson={lesson} />
                               ) : lesson.phase === "in-progress" ? (
                                 <LessonLeaveBadge lesson={lesson} date={day.date}>
-                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-green-100 text-green-800 border border-green-200">
-                                    🟢 Đang học
-                                  </div>
+                                  <LessonChip tone="green">{LESSON_PHASE_LABEL[lesson.phase]}</LessonChip>
                                 </LessonLeaveBadge>
                               ) : lesson.attendance ? (
-                                <div
-                                  className={`w-full text-[10px] rounded-md py-1 px-1 font-medium text-center ${lesson.attendance === "present"
-                                      ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                                      : lesson.attendance === "absent"
-                                        ? "bg-red-100 text-red-800 border border-red-200"
-                                        : lesson.attendance === "late"
-                                          ? "bg-amber-100 text-amber-800 border border-amber-200"
-                                          : "bg-blue-100 text-blue-800 border border-blue-200"
-                                    }`}
-                                >
-                                  {lesson.attendance === "present" &&
-                                    "✅ Có mặt"}
-                                  {lesson.attendance === "absent" && "❌ Vắng"}
-                                  {lesson.attendance === "late" &&
-                                    "⏰ Đi muộn"}
-                                  {lesson.attendance === "excused" &&
-                                    "📝 Có phép"}
-                                </div>
+                                <AttendanceChip lesson={lesson} />
                               ) : (
                                 <LessonLeaveBadge lesson={lesson} date={day.date}>
-                                  <div className="w-full text-[10px] rounded-md py-1 px-1 font-medium text-center bg-gray-100 text-gray-700 border border-gray-200">
-                                    {LESSON_PHASE_LABEL[lesson.phase]}
-                                  </div>
+                                  <LessonChip>{LESSON_PHASE_LABEL[lesson.phase]}</LessonChip>
                                 </LessonLeaveBadge>
                               )}
                               <LessonLeaveButtons lesson={lesson} date={day.date} />
@@ -1099,13 +746,13 @@ export default function ParentDashboard({
                           ))}
                         </div>
                       )}
-                    </div>
+                    </DayColumn>
                   );
                 })}
               </div>
             ) : (
               <div className="text-center py-12 text-gray-500">
-                <p className="text-4xl mb-4">📅</p>
+                <IconTile icon={CalendarDays} className="mx-auto mb-3" />
                 <p className="font-medium">Chưa có lịch học</p>
                 <p className="text-sm mt-2">
                   Con chưa được xếp lịch học vào lớp nào
@@ -1119,193 +766,7 @@ export default function ParentDashboard({
 
       <Section name="progress">
         <ChildPanel>
-          <div className="grid gap-6 lg:grid-cols-3">
-            <Card className="lg:col-span-2 p-6">
-              <div className="flex items-center gap-3 mb-6">
-                <span className="text-2xl">📈</span>
-                <div>
-                  <p className="font-bold text-gray-900 text-lg">
-                    Tiến độ học tập con
-                  </p>
-                  <p className="text-xs text-gray-500">
-                    Điểm số qua các bài kiểm tra
-                  </p>
-                </div>
-              </div>
-              {progressData.length === 0 ? (
-                <div className="h-72 flex items-center justify-center">
-                  <div className="text-center text-gray-500">
-                    <span className="text-4xl mb-3 block">📊</span>
-                    <p className="font-medium">Chưa có dữ liệu điểm</p>
-                    <p className="text-sm">
-                      Điểm số sẽ hiển thị sau khi giáo viên chấm bài
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="h-72">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart
-                      data={progressData}
-                      margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
-                    >
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--color-gray-200)" />
-                      <XAxis
-                        dataKey="name"
-                        tick={{ fontSize: 10, fill: "var(--color-gray-600)" }}
-                        angle={-20}
-                        textAnchor="end"
-                        height={60}
-                      />
-                      <YAxis
-                        domain={[0, 10]}
-                        tick={{ fontSize: 12, fill: "var(--color-gray-600)" }}
-                      />
-                      <Tooltip
-                        contentStyle={{
-                          borderRadius: "12px",
-                          border: "none",
-                          boxShadow: "0 4px 20px rgba(0,0,0,0.1)",
-                        }}
-                        formatter={(value: number) => [
-                          `${decimal(value)} điểm`,
-                          "Điểm",
-                        ]}
-                        labelFormatter={(label, payload) => {
-                          if (payload && payload[0]) {
-                            const data = payload[0].payload;
-                            return `${data.fullName || label} (${data.className}) - ${data.date}`;
-                          }
-                          return label;
-                        }}
-                      />
-                      <Line
-                        isAnimationActive={animated}
-                        type="monotone"
-                        dataKey="score"
-                        stroke="var(--color-blue-600)"
-                        strokeWidth={3}
-                        dot={{
-                          r: 6,
-                          fill: "var(--color-blue-600)",
-                          stroke: "#fff",
-                          strokeWidth: 2,
-                        }}
-                      />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              )}
-            </Card>
-
-            <Card className="p-6">
-              <p className="font-bold text-gray-900 text-lg mb-4">
-                📊 Thống kê nhanh
-              </p>
-              <div className="space-y-4">
-                <div className="p-4 rounded-xl bg-linear-to-r from-blue-50 to-indigo-50 border border-blue-100">
-                  <p className="text-xs text-blue-600 font-medium">
-                    Điểm trung bình
-                  </p>
-                  <p className="text-2xl font-bold text-blue-700">
-                    {averageText(gradeSummary)}
-                  </p>
-                  {averageScore !== null && lastWeekAverage !== null && (
-                    <p
-                      className={`text-xs mt-1 ${averageScore >= lastWeekAverage ? "text-green-600" : "text-red-600"}`}
-                    >
-                      {averageScore >= lastWeekAverage ? "↑" : "↓"}{" "}
-                      {decimal(Math.abs(averageScore - lastWeekAverage))} so
-                      với trước
-                    </p>
-                  )}
-                </div>
-                <div className="p-4 rounded-xl bg-linear-to-r from-emerald-50 to-green-50 border border-emerald-100">
-                  <p className="text-xs text-emerald-600 font-medium">
-                    Số bài đã chấm
-                  </p>
-                  <p className="text-2xl font-bold text-emerald-700">
-                    {childGrades.length}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {progressBySubject.length} môn học
-                  </p>
-                </div>
-                <div className="p-4 rounded-xl bg-linear-to-r from-amber-50 to-orange-50 border border-amber-100">
-                  <p className="text-xs text-amber-800 font-medium">
-                    Xếp hạng trong lớp
-                  </p>
-                  <p className="text-2xl font-bold text-amber-700">
-                    {overallRanking
-                      ? `#${overallRanking.bestRank}/${overallRanking.totalStudents}`
-                      : "—"}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {overallRanking
-                      ? `Dựa trên điểm TB (${overallRanking.classCount} lớp)`
-                      : "Chưa có xếp hạng"}
-                  </p>
-                </div>
-              </div>
-            </Card>
-          </div>
-
-          {/* Chi tiết điểm theo từng môn */}
-          {progressBySubject.length > 0 && (
-            <Card className="mt-6 p-6">
-              <p className="font-bold text-gray-900 text-lg mb-4">
-                📚 Chi tiết điểm theo môn học
-              </p>
-              <div className="space-y-4">
-                {progressBySubject.map((subject, idx) => (
-                  <div
-                    key={idx}
-                    className="border border-gray-100 rounded-xl p-4"
-                  >
-                    <div className="flex items-center justify-between mb-3">
-                      <div>
-                        <p className="font-semibold text-gray-900">
-                          {subject.name}
-                        </p>
-                        {subject.rank && (
-                          <p className="text-xs text-amber-800 font-medium">
-                            🏆 Xếp hạng: #{subject.rank}/
-                            {subject.totalStudents}
-                          </p>
-                        )}
-                      </div>
-                      <span className="text-sm text-gray-500">
-                        {subject.data.length} bài kiểm tra
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-3">
-                      {subject.data.map((item, i) => (
-                        <div
-                          key={i}
-                          className={`px-3 py-2 rounded-lg text-sm ${item.score >= 8
-                              ? "bg-green-100 text-green-700"
-                              : item.score >= 6.5
-                                ? "bg-blue-100 text-blue-700"
-                                : item.score >= 5
-                                  ? "bg-yellow-100 text-yellow-700"
-                                  : "bg-red-100 text-red-700"
-                            }`}
-                          title={`${item.label} - ${item.date}`}
-                        >
-                          <span className="font-bold">{decimal(item.score)}</span>
-                          <span className="text-xs ml-1">
-                            {item.label.length > 10
-                              ? item.label.substring(0, 10) + "..."
-                              : item.label}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          )}
+          <ProgressPanel title="Tiến độ học tập của con" grades={childGrades} summary={gradeSummary} />
         </ChildPanel>
       </Section>
 
@@ -1315,60 +776,40 @@ export default function ParentDashboard({
 
       <Section name="contacts">
         <ChildPanel>
-          <Card className="p-5 space-y-3">
+          <Card className="overflow-hidden">
             {teacherContacts.length === 0 && (
-              <p className="text-sm text-gray-500">
+              <p className="p-5 text-sm text-gray-600">
                 Chưa có giáo viên nào (con chưa được xếp lớp).
               </p>
             )}
-            {teacherContacts.map((c) => (
-              <div
-                key={c.key}
-                className="flex items-center justify-between rounded-lg border border-gray-200 px-4 py-3"
-              >
-                <div>
-                  <p className="font-semibold text-gray-900">{c.name}</p>
-                  <p className="text-xs text-gray-500">{c.subject}</p>
-                </div>
-                <Button
-                  className="bg-blue-600 hover:bg-blue-700"
-                  onClick={() =>
-                    setChatWith({ name: c.name, role: "teacher" })
-                  }
-                >
-                  Chat
-                </Button>
-              </div>
-            ))}
+            <ul>
+              {teacherContacts.map(({ _id, name, subject }) => (
+                <ContactRow
+                  key={_id}
+                  name={name}
+                  detail={subject}
+                  onChat={() => setChatWith({ _id, name, role: "teacher" })}
+                />
+              ))}
+            </ul>
           </Card>
         </ChildPanel>
       </Section>
 
       <Section name="incidents">
-        <IncidentReportModal
-          isOpen={true}
-          onClose={() => { }}
-          userName={user.name}
-          userEmail={user.email}
-          userRole={user.role}
-          isEmbedded={true}
-        />
+        <IncidentReport userName={user.name} userEmail={user.email} userRole={user.role} />
       </Section>
 
       {chatWith && (
-        <ChatWindow
-          recipientName={chatWith.name}
-          recipientRole={chatWith.role}
-          currentUserName={user.name}
-          onClose={() => setChatWith(null)}
-        />
+        <ChatWindow recipient={chatWith} onClose={() => setChatWith(null)} />
       )}
       {showDetail && childData && (
-        <DetailModal
-          onClose={() => setShowDetail(false)}
-          childInfo={childData as ChildInfo & Record<string, unknown>}
+        <ChildDetailDialog
+          name={childData.name}
+          studentCode={childData.studentCode}
           grades={childGrades}
           summary={gradeSummary}
+          onClose={() => setShowDetail(false)}
         />
       )}
       {showSettings && (

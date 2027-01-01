@@ -28,6 +28,8 @@ import {
   CRITERIA_LABELS,
 } from "@/lib/services/feedback.service";
 import { logError } from "@/lib/log";
+import { OverviewLoading } from "@/components/overview/overview-ui";
+import { IconTile } from "@/components/ui/icon";
 import { decimal } from "@/lib/decimal";
 
 interface ActivePeriod {
@@ -179,9 +181,9 @@ export default function StudentEvaluationTab({ userId }: { userId?: string }) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-      </div>
+      <Card className="overflow-hidden">
+        <OverviewLoading>Đang tải đánh giá...</OverviewLoading>
+      </Card>
     );
   }
 
@@ -189,13 +191,13 @@ export default function StudentEvaluationTab({ userId }: { userId?: string }) {
     <div className="space-y-6">
       {/* Active Period Banner */}
       {activePeriods.length > 0 && (
-        <Card className="bg-linear-to-r from-blue-500 to-blue-600 text-white">
+        <Card>
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
-              <Clock className="w-6 h-6" />
+              <IconTile icon={Clock} flat />
               <div>
                 <h3 className="font-semibold">{activePeriods[0].name}</h3>
-                <p className="text-sm text-blue-100">
+                <p className="text-sm text-gray-600">
                   Hạn đánh giá:{" "}
                   {new Date(activePeriods[0].endDate).toLocaleDateString(
                     "vi-VN",
@@ -309,7 +311,7 @@ export default function StudentEvaluationTab({ userId }: { userId?: string }) {
 
             {/* Average Rating Display */}
             {isFormValid() && (
-              <div className="p-4 bg-linear-to-r from-yellow-50 to-orange-50 rounded-lg">
+              <div className="p-4 bg-amber-50 rounded-lg">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium text-gray-700">
                     Điểm trung bình:

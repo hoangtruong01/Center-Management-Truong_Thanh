@@ -817,10 +817,20 @@ export class PaymentsService {
     discountTotal: number;
     capExceededClasses: string[];
   }> {
-    const { repriced, capExceededClasses } =
+    const { repriced, checkedIds, capExceededClasses } =
       await this.paymentRequestsService.repriceUnpaid(studentId, affects);
+    // So theo số tiền, không theo danh sách vừa đổi: lần trước có thể dừng ngay trước bước này.
+    const stale: PaymentDocument[] = [];
+    for (const open of await this.findOpenPayments(checkedIds)) {
+      const { requestIds, amount } = open;
+      if (
+        await this.paymentRequestsService.isPaymentStale(requestIds, amount)
+      ) {
+        stale.push(open);
+      }
+    }
     const cancelledPayments = await this.closeOpenPayments(
-      await this.findOpenPayments(repriced.map((r) => r.id)),
+      stale,
       { studentId, adminId, reason: 'Học phí vừa được tính lại' },
     );
     await this.notifyRepriced(studentId, repriced, cancelledPayments > 0);

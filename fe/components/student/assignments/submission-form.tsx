@@ -8,6 +8,8 @@
  * - Nút Nộp khoá khi còn file đang tải hoặc lỗi, hoặc chưa có nội dung lẫn file.
  */
 import { useEffect, useRef, useState } from "react";
+import { TriangleAlert } from "lucide-react";
+import { InlineIcon } from "@/components/ui/icon";
 import { notify } from "@/lib/notify";
 import { formatFileSize } from "@/lib/services/submission-files";
 import type { SubmissionFileInfo } from "@/lib/services/submission-files";
@@ -261,7 +263,8 @@ export default function SubmissionForm({ studentId, assignmentId, dueDate, onSub
 
       {isLate && (
         <div className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          ⚠ Đã quá hạn. Bài sẽ bị đánh dấu nộp muộn.
+          <InlineIcon icon={TriangleAlert} />
+          Đã quá hạn. Bài sẽ bị đánh dấu nộp muộn.
         </div>
       )}
 

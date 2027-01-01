@@ -7,6 +7,8 @@
  * - Loại khác: tải về máy.
  */
 import { useEffect, useState } from "react";
+import { FileImage, FileText, Paperclip } from "lucide-react";
+import { InlineIcon } from "@/components/ui/icon";
 import { notify } from "@/lib/notify";
 import {
   formatFileSize,
@@ -32,7 +34,7 @@ export default function FileItem({ url, fileName, size, mimeType }: Props) {
   useEffect(() => () => preview?.revoke(), [preview]);
 
   const sizeLabel = formatFileSize(size);
-  const icon = kind === "image" ? "🖼" : kind === "pdf" ? "📄" : "📎";
+  const icon = kind === "image" ? FileImage : kind === "pdf" ? FileText : Paperclip;
 
   const handleAction = async () => {
     if (kind === "image") {
@@ -65,7 +67,8 @@ export default function FileItem({ url, fileName, size, mimeType }: Props) {
     <div className="rounded-lg bg-gray-50 px-3 py-2">
       <div className="flex items-center justify-between gap-3">
         <span className="min-w-0 truncate text-sm text-gray-800" title={fileName}>
-          {icon} {fileName}
+          <InlineIcon icon={icon} />
+          {fileName}
           {sizeLabel && <span className="text-gray-500"> · {sizeLabel}</span>}
         </span>
         <button

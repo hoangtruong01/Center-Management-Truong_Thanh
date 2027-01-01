@@ -830,12 +830,61 @@ describe('Học bổng (e2e)', () => {
       expect(
         await found('&hasScholarship=true&scholarshipType=teacher_child'),
       ).toEqual([soon]);
+      // Theo id loại: cả loại tự đặt lẫn học bổng kiểu cũ chưa chuyển.
+      expect(await found(`&scholarshipTypeId=${POOR}`)).toEqual(
+        [old, fresh].sort(),
+      );
+      expect(await found(`&scholarshipTypeId=${customType}`)).toEqual([custom]);
+      expect(await found(`&scholarshipTypeId=${TEACHER_CHILD}`)).toEqual([
+        soon,
+      ]);
+      expect(
+        await found(`&scholarshipTypeId=${POOR}&hasScholarship=false`),
+      ).toEqual([]);
+      expect(await found(`&scholarshipTypeId=${'f'.repeat(24)}`)).toEqual([]);
       const listed = (await get('/users?role=student')) as unknown as Json[];
       expect(listed.find((u) => u._id === stopped)?.hasScholarship).toBe(false);
       expect(listed.find((u) => u._id === fresh)).toMatchObject({
         hasScholarship: true,
         scholarshipType: 'poor_family',
       });
+    });
+
+    it('lọc theo id loại: bỏ học bổng hết hạn, hồ sơ 0%; chia trang đúng; chỉ admin', async () => {
+      const name = 'Lọc loại';
+      const tag = encodeURIComponent('loc loai');
+      const url = `/users?page=1&q=${tag}&scholarshipTypeId=${customType}`;
+      const expired = await student({ name });
+      await grant(expired, {
+        typeId: customType,
+        fromPeriod: addMonths(NOW, -3),
+        toPeriod: addMonths(NOW, -1),
+      });
+      await student({
+        name,
+        hasScholarship: true,
+        scholarshipPercent: 0,
+        scholarshipType: 'poor_family' as User['scholarshipType'],
+      });
+      expect((await get(url)).total).toBe(0);
+      expect(
+        (await get(`/users?page=1&q=${tag}&scholarshipTypeId=${POOR}`)).total,
+      ).toBe(0);
+
+      const granted = [await student({ name }), await student({ name })];
+      for (const id of granted) await grant(id, { typeId: customType });
+      const pages = [
+        await get(`${url}&limit=1`),
+        await get(`${url.replace('page=1', 'page=2')}&limit=1`),
+      ];
+      expect(pages.map((p) => p.total)).toEqual([2, 2]);
+      expect(
+        pages.flatMap((p) => p.items.map((u: Json) => u._id)).sort(),
+      ).toEqual(granted.sort());
+      await call('get', '/users?page=1&scholarshipTypeId=x').expect(400);
+      for (const who of ['teacher', 'parent']) {
+        await call('get', url, undefined, who).expect(403);
+      }
     });
   });
 });

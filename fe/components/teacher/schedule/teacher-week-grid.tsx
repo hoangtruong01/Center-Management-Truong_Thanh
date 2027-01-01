@@ -1,7 +1,9 @@
 "use client";
 
 /** Lịch dạy một tuần của giáo viên. Bấm vào buổi, kể cả buổi dạy thay, để mở điểm danh. */
+import { CircleCheck, MapPin, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { InlineIcon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { cancelledSlotLabel, localDateKey } from "@/lib/schedule/cancelled-slots";
 import { dayAnchor } from "@/lib/schedule/day-link";
@@ -116,7 +118,7 @@ function LessonCard({
       onClick={() => onOpen({ lesson, classData, date })}
       className={cn(
         "block w-full space-y-2 rounded-lg border border-gray-200 p-3 text-center shadow-sm transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
-        isCancelled ? "bg-gray-50" : "bg-linear-to-br from-blue-50 to-indigo-50",
+        isCancelled ? "bg-gray-50" : "bg-blue-50",
         isOpenable ? "cursor-pointer hover:shadow-md" : "cursor-default",
         isNow && "ring-2 ring-green-400",
       )}
@@ -144,17 +146,18 @@ function LessonCard({
       {substitute === "other" && (
         <span className="block text-xs text-amber-800">{lesson.teacherName} dạy thay</span>
       )}
-      {lesson.room && <span className="block text-xs text-gray-600">📍 {lesson.room}</span>}
+      {lesson.room && <span className="block text-xs text-gray-600"><InlineIcon icon={MapPin} />{lesson.room}</span>}
       <span className="block text-xs text-gray-800 font-medium bg-white rounded-md py-1 px-2">
-        🕐 {lesson.startTime} - {lesson.endTime}
+        {lesson.startTime} - {lesson.endTime}
       </span>
       {classData && (
         <span className="block text-xs text-gray-600">
-          👥 {classData.studentIds?.length || 0} học sinh
+          <InlineIcon icon={Users} />
+          {classData.studentIds?.length || 0} học sinh
         </span>
       )}
       {isNow && (
-        <span className="block text-xs text-green-700 font-medium">✅ Đang trong giờ học</span>
+        <span className="block text-xs text-green-700 font-medium"><InlineIcon icon={CircleCheck} />Đang trong giờ học</span>
       )}
     </button>
   );

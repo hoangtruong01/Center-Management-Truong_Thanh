@@ -20,6 +20,7 @@ import { router } from "expo-router";
 import { useAuthStore, useBranchesStore } from "@/lib/stores";
 import { Ionicons } from "@expo/vector-icons";
 import { formatRetryWait, loginInput } from "@/lib/auth/login-input";
+import { vnYear } from "@/lib/finance/years";
 
 const { width } = Dimensions.get("window");
 
@@ -600,7 +601,7 @@ export default function LoginScreen() {
 
           {/* Footer */}
           <View style={styles.footer}>
-            <Text style={styles.footerText}>© 2026 Giáo dục Trường Thành</Text>
+            <Text style={styles.footerText}>© {vnYear()} Giáo dục Trường Thành</Text>
             <Text style={styles.footerVersion}>Phiên bản 1.0.0</Text>
           </View>
         </ScrollView>

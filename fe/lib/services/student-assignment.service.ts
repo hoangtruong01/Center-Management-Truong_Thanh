@@ -71,10 +71,10 @@ export interface StudentAssignmentsView {
   items: StudentAssignmentItem[];
 }
 
-/** Nhóm hiển thị trên web: Cần làm / Đã nộp / Đã chấm. */
 /** Bài vừa nộp, server trả về cùng dạng với `submission` ở danh sách. */
 export type SentWork = NonNullable<StudentAssignmentItem["submission"]>;
 
+/** Nhóm hiển thị trên web: Cần làm / Đã nộp / Đã chấm. */
 export type AssignmentGroup = "todo" | "submitted" | "graded";
 
 export function groupOf(item: StudentAssignmentItem): AssignmentGroup {

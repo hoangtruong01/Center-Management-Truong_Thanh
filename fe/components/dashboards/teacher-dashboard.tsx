@@ -10,18 +10,17 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
-  LineChart,
-  Line,
 } from "recharts";
-import { Camera, FileSpreadsheet } from "lucide-react";
+import { Banknote, Camera, TriangleAlert } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import AppShell from "@/components/shell/app-shell";
 import { Section } from "@/components/shell/section";
-import ChatWindow from "@/components/chat-window";
-import IncidentReportModal from "@/components/pages/incident-report-modal";
-import { useClassesStore, Class } from "@/lib/stores/classes-store";
+import ChatWindow, { type ChatRecipient } from "@/components/chat-window";
+import ContactRow from "@/components/contact-row";
+import IncidentReport from "@/components/pages/incident-report";
+import { useClassesStore } from "@/lib/stores/classes-store";
 import { useScheduleStore } from "@/lib/stores/schedule-store";
 import { useDocumentsStore } from "@/lib/stores/documents-store";
 import { useAuthStore } from "@/lib/stores/auth-store";
@@ -32,28 +31,22 @@ import TeacherWeekGrid, {
   type OpenLesson,
 } from "@/components/teacher/schedule/teacher-week-grid";
 import { useTeacherWeek } from "@/lib/schedule/use-teacher-week";
-import {
-  documentErrorMessage,
-  openDocumentFile,
-  type DownloadableDocument,
-} from "@/lib/services/document-files";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import { TeacherLeaveDetail, TeacherLeavesButton } from "@/components/leave/teacher-leaves";
 import LessonAttendanceDialog from "@/components/teacher/attendance/lesson-attendance-dialog";
-import UploadDocumentDialog from "@/components/teacher/documents/upload-document-dialog";
+import ClassesPanel from "@/components/teacher/classes-panel";
+import DocumentsPanel from "@/components/teacher/documents/documents-panel";
+import LeaderboardCard from "@/components/leaderboard/leaderboard-card";
+import LeaderboardStats from "@/components/leaderboard/leaderboard-stats";
+import { Icon, IconTile } from "@/components/ui/icon";
 import TeacherOverview from "@/components/overview/teacher-overview";
-import { OverviewCard, OverviewPageLoading } from "@/components/overview/overview-ui";
+import { OverviewCard, OverviewLoading, OverviewPageLoading } from "@/components/overview/overview-ui";
 import PageHeading from "@/components/shell/page-heading";
 import { lessonGreeting } from "@/lib/overview/today";
 import { ScheduleDayLink } from "@/lib/schedule/day-link";
 import TeacherGradingTab from "@/components/teacher-grading-tab";
 import TeacherAssignments from "@/components/teacher/assignments/teacher-assignments";
-import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
 import TeacherRatingsTab from "@/components/teacher-ratings-tab";
-import {
-  teacherGradingService,
-  GRADE_CATEGORY_LABELS,
-} from "@/lib/services/teacher-grading.service";
 import {
   WEEKDAY_LABELS,
   defaultWeekOfYear,
@@ -64,54 +57,13 @@ import {
   isSameWeek,
 } from "@/lib/schedule/week";
 import { logError } from "@/lib/log";
-import { formatAttendanceRate } from "@/lib/attendance-rate";
-import { decimal } from "@/lib/decimal";
-import { averageText, type GradeSummary } from "@/lib/grades/grade-summary";
-import { studentGradingService } from "@/lib/services/student-grading.service";
 import { useReducedMotion } from "@/lib/motion";
-
-// Leaderboard types
-// Grade item returned from API
-interface GradeItem {
-  _id: string;
-  score: number;
-  maxScore: number;
-  gradedAt: string;
-  feedback?: string;
-  gradingSheetId?: {
-    _id: string;
-    title: string;
-    category: string;
-  };
-}
 
 /**
  * Tạm ẩn tab "Tiền lương": bảng lương phía admin đang tắt (PAYROLL_TAB_ENABLED trong
  * admin-dashboard), giáo viên mở ra chỉ thấy trống. Bật lại cùng lúc với admin.
  */
 const PAYROLL_TAB_ENABLED = false;
-
-type RankingCategory = "score" | "attendance";
-
-const leaderboardOptions: Record<
-  RankingCategory,
-  { label: string; desc: string }
-> = {
-  score: { label: "Top điểm", desc: "Điểm trung bình cao" },
-  attendance: { label: "Chuyên cần", desc: "Đi học đầy đủ" },
-};
-
-const leaderboardTabIcons: Record<RankingCategory, string> = {
-  score: "🏆",
-  attendance: "👥",
-};
-
-// Helper function to get file type from filename
-const getFileType = (filename?: string): string => {
-  if (!filename) return "FILE";
-  const ext = filename.split(".").pop()?.toUpperCase();
-  return ext || "FILE";
-};
 
 interface TeacherDashboardProps {
   user: {
@@ -131,229 +83,6 @@ interface StudentItem {
   _id: string;
   name: string;
   email: string;
-}
-
-function StudentDetailModal({
-  student,
-  onClose,
-}: {
-  student: StudentItem;
-  onClose: () => void;
-}) {
-  const animated = !useReducedMotion();
-  const [grades, setGrades] = useState<GradeItem[]>([]);
-  const [summary, setSummary] = useState<GradeSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  // Điểm trung bình do server tính, chỉ gồm các lớp giáo viên này dạy
-  useEffect(() => {
-    let cancelled = false;
-    studentGradingService
-      .getSummary(student._id)
-      .then((data) => {
-        if (!cancelled) setSummary(data);
-      })
-      .catch((err: unknown) => logError("Failed to fetch grade summary", err));
-    return () => {
-      cancelled = true;
-    };
-  }, [student._id]);
-
-  useEffect(() => {
-    const fetchGrades = async () => {
-      try {
-        setLoading(true);
-        const data = await teacherGradingService.getStudentGrades(student._id);
-        setGrades(data);
-      } catch (error) {
-        logError("Failed to fetch grades:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchGrades();
-  }, [student._id]);
-
-  // Calculate statistics
-  const stats = useMemo(() => {
-    const midterm = grades.find(
-      (g) => g.gradingSheetId?.category === "giua_ky",
-    );
-    const final = grades.find((g) => g.gradingSheetId?.category === "cuoi_ky");
-
-    return {
-      midterm: midterm ? midterm.score.toLocaleString("vi-VN") : "—",
-      final: final ? final.score.toLocaleString("vi-VN") : "—",
-    };
-  }, [grades]);
-
-  // Chart data (scores over time)
-  const chartData = useMemo(() => {
-    return grades
-      .sort(
-        (a, b) =>
-          new Date(a.gradedAt).getTime() - new Date(b.gradedAt).getTime(),
-      )
-      .map((g) => ({
-        week: new Date(g.gradedAt).toLocaleDateString("vi-VN"),
-        score: (g.score / g.maxScore) * 10 || 0, // Normalize to 10
-        name: g.gradingSheetId?.title || "Bài kiểm tra",
-      }));
-  }, [grades]);
-
-  return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center px-3">
-      <Card className="w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6 bg-white">
-        <div className="flex justify-between items-start mb-4">
-          <div>
-            <h2 className="text-xl font-bold text-gray-900">
-              Chi tiết học sinh
-            </h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-700 text-lg"
-          >
-            ×
-          </button>
-        </div>
-
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <Card className="p-4 bg-blue-50">
-              <p className="text-xs text-gray-600">Tên học sinh</p>
-              <p className="font-semibold text-gray-900">{student.name}</p>
-              <p className="text-xs text-gray-600 mt-2">Mã HS</p>
-              <p className="font-semibold text-gray-900">
-                {student._id.substring(0, 8)}...
-              </p>
-              <p className="text-xs text-gray-600 mt-2">Email</p>
-              <p className="text-sm text-gray-800">{student.email}</p>
-            </Card>
-            <Card className="p-4 bg-purple-50">
-              <p className="text-xs text-gray-600">Số bài kiểm tra</p>
-              <p className="text-gray-900 font-bold text-lg">{grades.length}</p>
-              <p className="text-xs text-gray-600 mt-2">Cập nhật gần nhất</p>
-              <p className="text-sm text-gray-900">
-                {grades.length > 0
-                  ? new Date(grades[0].gradedAt).toLocaleDateString("vi-VN")
-                  : "—"}
-              </p>
-            </Card>
-          </div>
-
-          <Card className="p-4 bg-green-50">
-            <p className="font-semibold text-gray-900 mb-2">
-              Biểu đồ điểm số (Thang 10)
-            </p>
-            <div className="h-64">
-              {loading ? (
-                <div className="flex items-center justify-center h-full">
-                  Đang tải...
-                </div>
-              ) : chartData.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart
-                    data={chartData}
-                    margin={{ top: 10, right: 20, left: 0, bottom: 10 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-green-200)" />
-                    <XAxis
-                      dataKey="week"
-                      tick={{ fontSize: 12, fill: "var(--color-green-700)" }}
-                    />
-                    <YAxis
-                      domain={[0, 10]}
-                      tick={{ fontSize: 12, fill: "var(--color-green-700)" }}
-                    />
-                    <Tooltip formatter={(value: number) => decimal(value)} />
-                    <Line
-                      isAnimationActive={animated}
-                      type="monotone"
-                      dataKey="score"
-                      stroke="var(--color-green-600)"
-                      strokeWidth={3}
-                      dot={{ r: 4 }}
-                      name="Điểm số"
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              ) : (
-                <div className="flex items-center justify-center h-full text-gray-500">
-                  Chưa có dữ liệu điểm
-                </div>
-              )}
-            </div>
-          </Card>
-
-          <Card className="p-4 bg-amber-50">
-            <p className="font-semibold text-gray-900 mb-2">Điểm chi tiết</p>
-            <div className="grid grid-cols-3 gap-3 text-sm">
-              <div>
-                <p className="text-gray-600">Điểm giữa kỳ:</p>
-                <p className="font-bold text-gray-900">{stats.midterm}</p>
-              </div>
-              <div>
-                <p className="text-gray-600">Điểm cuối kỳ:</p>
-                <p className="font-bold text-gray-900">{stats.final}</p>
-              </div>
-              <div>
-                <p className="text-gray-600">Điểm trung bình (hệ 10):</p>
-                <p className="font-bold text-green-700">{averageText(summary)}</p>
-              </div>
-            </div>
-
-            {/* List of recent grades */}
-            <div className="mt-4 border-t border-amber-200 pt-3">
-              <p className="text-xs font-semibold text-gray-700 mb-2">
-                Danh sách điểm gần đây:
-              </p>
-              <div className="max-h-40 overflow-y-auto space-y-2">
-                {grades.map((grade) => (
-                  <div
-                    key={grade._id}
-                    className="flex justify-between items-center bg-white/50 p-2 rounded"
-                  >
-                    <div>
-                      <p className="font-medium text-xs text-gray-900">
-                        {grade.gradingSheetId?.title || "Bài kiểm tra"}
-                      </p>
-                      <p className="text-[10px] text-gray-500">
-                        {
-                          GRADE_CATEGORY_LABELS[
-                          grade.gradingSheetId
-                            ?.category as keyof typeof GRADE_CATEGORY_LABELS
-                          ]
-                        }{" "}
-                        • {new Date(grade.gradedAt).toLocaleDateString()}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <span className="font-bold text-sm">
-                        {grade.score.toLocaleString("vi-VN")}/{grade.maxScore.toLocaleString("vi-VN")}
-                      </span>
-                      {grade.feedback && (
-                        <p className="text-[10px] text-gray-600 italic truncate max-w-25">
-                          {grade.feedback}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </Card>
-
-          <Button
-            className="w-full bg-blue-600 hover:bg-blue-700"
-            onClick={onClose}
-          >
-            Đóng
-          </Button>
-        </div>
-      </Card>
-    </div>
-  );
 }
 
 function SettingsModal({
@@ -521,7 +250,7 @@ function SettingsModal({
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center bg-linear-to-br from-blue-500 to-indigo-600 text-white text-4xl font-bold select-none">
+                <div className="w-full h-full flex items-center justify-center bg-blue-600 text-white text-4xl font-bold select-none">
                   {user.name.charAt(0).toUpperCase()}
                 </div>
               )}
@@ -718,57 +447,6 @@ function SettingsModal({
   );
 }
 
-function FileIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-    >
-      <path
-        fillRule="evenodd"
-        d="M5.625 1.5c-1.036 0-1.875.84-1.875 1.875v17.25c0 1.035.84 1.875 1.875 1.875h12.75c1.035 0 1.875-.84 1.875-1.875V7.875L14.25 1.5H5.625zM14.25 3.75v3.375c0 .621.504 1.125 1.125 1.125h3.375L14.25 3.75zM9 11.25a.75.75 0 000 1.5h6a.75.75 0 000-1.5H9zm-.75 3.75a.75.75 0 01.75-.75h6a.75.75 0 010 1.5H9a.75.75 0 01-.75-.75zm.75 2.25a.75.75 0 000 1.5h3a.75.75 0 000-1.5H9z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
-
-function UploadIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-    >
-      <path
-        fillRule="evenodd"
-        d="M11.47 2.47a.75.75 0 011.06 0l4.5 4.5a.75.75 0 01-1.06 1.06l-3.22-3.22V16.5a.75.75 0 01-1.5 0V4.81L8.03 8.03a.75.75 0 01-1.06-1.06l4.5-4.5zM3 15.75a.75.75 0 01.75.75v2.25a1.5 1.5 0 001.5 1.5h13.5a1.5 1.5 0 001.5-1.5V16.5a.75.75 0 011.5 0v2.25a3 3 0 01-3 3H5.25a3 3 0 01-3-3V16.5a.75.75 0 01.75-.75z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
-
-function DownloadIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-    >
-      <path
-        fillRule="evenodd"
-        d="M12 2.25a.75.75 0 01.75.75v11.69l3.22-3.22a.75.75 0 111.06 1.06l-4.5 4.5a.75.75 0 01-1.06 0l-4.5-4.5a.75.75 0 111.06-1.06l3.22 3.22V3a.75.75 0 01.75-.75zm-9 13.5a.75.75 0 01.75.75v2.25a1.5 1.5 0 001.5 1.5h13.5a1.5 1.5 0 001.5-1.5V16.5a.75.75 0 011.5 0v2.25a3 3 0 01-3 3H5.25a3 3 0 01-3-3V16.5a.75.75 0 01.75-.75z"
-        clipRule="evenodd"
-      />
-    </svg>
-  );
-}
-
 // Helper function to get week date range
 function getWeekRange() {
   const now = new Date();
@@ -785,37 +463,17 @@ function getWeekRange() {
   return { startDate: monday.toISOString(), endDate: sunday.toISOString() };
 }
 
-// Helper to format day of week
-const dayNames = [
-  "CHỦ NHẬT",
-  "THỨ HAI",
-  "THỨ BA",
-  "THỨ TƯ",
-  "THỨ NĂM",
-  "THỨ SÁU",
-  "THỨ BẢY",
-];
-
 export default function TeacherDashboard({
   user,
   onLogout,
 }: TeacherDashboardProps) {
   const animated = !useReducedMotion();
-  const [chatWith, setChatWith] = useState<{
-    name: string;
-    role: string;
-  } | null>(null);
-  const [selectedClass, setSelectedClass] = useState<Class | null>(null);
-  const [exportAttendanceClass, setExportAttendanceClass] = useState<Class | null>(null);
-  const [selectedStudent, setSelectedStudent] = useState<StudentItem | null>(
-    null,
-  );
+  const [chatWith, setChatWith] = useState<ChatRecipient | null>(null);
   const [timetableAttendance, setTimetableAttendance] =
     useState<OpenLesson | null>(null);
   /** Đổi số này để "Buổi dạy hôm nay" ở Tổng quan tải lại. */
   const [scheduleVersion, setScheduleVersion] = useState(0);
   const [showSettings, setShowSettings] = useState(false);
-  const [showUploadModal, setShowUploadModal] = useState(false);
 
   // Week navigation state
   const [selectedWeekStart, setSelectedWeekStart] = useState<Date>(
@@ -863,49 +521,7 @@ export default function TeacherDashboard({
     error: classesError,
   } = useClassesStore();
   const { fetchTeacherSchedule } = useScheduleStore();
-  const {
-    documents: teachingDocuments,
-    fetchMyDocuments,
-    uploadDocument,
-    deleteDocument,
-    shareToCommunity,
-    restrictToClass,
-    markDownloaded,
-    isLoading: documentsLoading,
-  } = useDocumentsStore();
-
-  // Tải tài liệu kèm header đăng nhập (không gắn token lên URL); server tự đếm lượt tải.
-  const [downloadingDocId, setDownloadingDocId] = useState<string | null>(null);
-  const handleDownloadDocument = async (doc: DownloadableDocument) => {
-    if (downloadingDocId) return;
-    setDownloadingDocId(doc._id);
-    try {
-      await openDocumentFile(doc);
-      markDownloaded(doc._id);
-    } catch (error) {
-      toast.error((error as Error).message);
-    } finally {
-      setDownloadingDocId(null);
-    }
-  };
-
-  // Chia sẻ, giới hạn, xoá: chờ server trả lời rồi mới báo thành công.
-  const runDocumentAction = async (
-    action: () => Promise<unknown>,
-    successText: string,
-  ) => {
-    try {
-      await action();
-      toast.success(successText);
-    } catch (error) {
-      toast.error(
-        await documentErrorMessage(error, "Không thực hiện được, vui lòng thử lại", {
-          forbidden: "Bạn không có quyền với tài liệu này",
-          notFound: "Không tìm thấy tài liệu, hoặc bạn không có quyền sửa",
-        }),
-      );
-    }
-  };
+  const { fetchMyDocuments } = useDocumentsStore();
   const {
     leaderboard,
     loading: leaderboardLoading,
@@ -921,7 +537,6 @@ export default function TeacherDashboard({
   } = useFinanceStore();
   const confirm = useConfirm();
 
-  const [rankingView, setRankingView] = useState<RankingCategory>("score");
 
   // Week navigation logic
   const accountStartDate = useMemo(() => {
@@ -1004,15 +619,6 @@ export default function TeacherDashboard({
     fetchTeacherLeaderboard,
     fetchMyPayouts,
   ]);
-
-  // Set first class as selected when classes load
-  const defaultClass = classes.length > 0 ? classes[0] : null;
-  useEffect(() => {
-    if (defaultClass && !selectedClass) {
-      setSelectedClass(defaultClass);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultClass]);
 
   const handleLogout = () => {
     toast.info("Đang đăng xuất...", {
@@ -1131,131 +737,7 @@ export default function TeacherDashboard({
       </Section>
 
       <Section name="classes" className="space-y-3">
-        {classesLoading ? (
-          <div className="text-center py-8 text-gray-500">Đang tải...</div>
-        ) : classes.length === 0 ? (
-          <Card className="p-8 text-center text-gray-500">
-            Bạn chưa được phân công lớp nào
-          </Card>
-        ) : (
-          <>
-            <div className="flex flex-wrap gap-2">
-              {classes.map((c) => (
-                <Button
-                  key={c._id}
-                  variant={
-                    selectedClass?._id === c._id ? "solid" : "outline"
-                  }
-                  className={
-                    selectedClass?._id === c._id
-                      ? "bg-blue-600 hover:bg-blue-700"
-                      : ""
-                  }
-                  onClick={() => setSelectedClass(c)}
-                >
-                  {c.name}
-                </Button>
-              ))}
-            </div>
-
-            {selectedClass && (
-              <Card className="p-4 space-y-3">
-                <div className="rounded-lg bg-blue-50 border border-blue-100 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <p className="font-semibold text-gray-900">
-                      {selectedClass.name}
-                    </p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setExportAttendanceClass(selectedClass)}
-                      className="shrink-0 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                    >
-                      <FileSpreadsheet className="w-4 h-4 mr-1.5" />
-                      Xuất điểm danh
-                    </Button>
-                  </div>
-                  <p className="text-xs text-gray-600">
-                    Môn: {selectedClass.subject || "Chưa xác định"} | Khối:{" "}
-                    {selectedClass.grade || "Chưa xác định"} | Số học sinh:{" "}
-                    {selectedClass.studentIds?.length || 0}/
-                    {selectedClass.maxStudents}
-                  </p>
-                  {selectedClass.description && (
-                    <p className="text-sm text-gray-600 mt-2">
-                      {selectedClass.description}
-                    </p>
-                  )}
-                </div>
-
-                {/* Schedule info */}
-                {selectedClass.schedule &&
-                  selectedClass.schedule.length > 0 && (
-                    <div className="rounded-lg bg-green-50 border border-green-100 p-4">
-                      <p className="font-semibold text-gray-900 mb-2">
-                        Lịch học
-                      </p>
-                      <div className="space-y-1">
-                        {selectedClass.schedule.map((s, idx) => (
-                          <p key={idx} className="text-sm text-gray-600">
-                            {dayNames[s.dayOfWeek]}: {s.startTime} -{" "}
-                            {s.endTime}
-                            {s.room && ` (${s.room})`}
-                          </p>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                {/* Students list */}
-                <div className="space-y-3">
-                  <p className="font-semibold text-gray-900">
-                    Danh sách học sinh (
-                    {selectedClass.students?.length || 0})
-                  </p>
-                  {!selectedClass.students ||
-                    selectedClass.students.length === 0 ? (
-                    <p className="text-sm text-gray-500">
-                      Lớp chưa có học sinh nào
-                    </p>
-                  ) : (
-                    <div className="grid gap-3 grid-cols-1 sm:grid-cols-2">
-                      {selectedClass.students.map((s) => (
-                        <div
-                          key={s._id}
-                          className="flex items-center justify-between rounded-lg border border-gray-200 px-4 py-3"
-                        >
-                          <div>
-                            <p className="font-semibold text-gray-900">
-                              {s.name}
-                            </p>
-                            <p className="text-xs text-gray-500">
-                              {s.email}
-                            </p>
-                          </div>
-                          <Button
-                            variant="outline"
-                            onClick={() => setSelectedStudent(s)}
-                          >
-                            Chi tiết
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </Card>
-            )}
-          </>
-        )}
-        {exportAttendanceClass && (
-          <ExportAttendanceDialog
-            classes={[
-              { _id: exportAttendanceClass._id, name: exportAttendanceClass.name },
-            ]}
-            onClose={() => setExportAttendanceClass(null)}
-          />
-        )}
+        <ClassesPanel classes={classes} loading={classesLoading} />
       </Section>
 
       <Section name="schedule">
@@ -1339,228 +821,7 @@ export default function TeacherDashboard({
       </Section>
 
       <Section name="documents" className="space-y-4">
-        <Card className="p-5 space-y-4">
-          <div className="flex justify-end">
-            <Button
-              className="bg-blue-600 hover:bg-blue-700 flex items-center gap-2"
-              onClick={() => setShowUploadModal(true)}
-            >
-              <UploadIcon className="h-4 w-4" />
-              Tải lên tài liệu mới
-            </Button>
-          </div>
-
-          <div className="grid gap-4">
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <Card className="p-4 bg-blue-50">
-                <p className="text-sm text-gray-600">Tổng tài liệu</p>
-                <p className="text-2xl font-bold text-blue-600">
-                  {teachingDocuments.length}
-                </p>
-              </Card>
-              <Card className="p-4 bg-green-50">
-                <p className="text-sm text-gray-600">Lượt tải xuống</p>
-                <p className="text-2xl font-bold text-green-600">
-                  {teachingDocuments.reduce(
-                    (sum, doc) => sum + doc.downloadCount,
-                    0,
-                  )}
-                </p>
-              </Card>
-              <Card className="p-4 bg-orange-50">
-                <p className="text-sm text-gray-600">Lớp được chia sẻ</p>
-                <p className="text-2xl font-bold text-orange-600">
-                  {
-                    new Set(
-                      teachingDocuments.flatMap((d) =>
-                        d.classIds.map((c) => c._id),
-                      ),
-                    ).size
-                  }
-                </p>
-              </Card>
-              <Card className="p-4 bg-purple-50">
-                <p className="text-sm text-gray-600">Chia sẻ cộng đồng</p>
-                <p className="text-2xl font-bold text-purple-600">
-                  {
-                    teachingDocuments.filter(
-                      (d) => d.visibility === "community",
-                    ).length
-                  }
-                </p>
-              </Card>
-            </div>
-
-            {documentsLoading ? (
-              <div className="text-center py-8 text-gray-500">
-                Đang tải tài liệu...
-              </div>
-            ) : teachingDocuments.length === 0 ? (
-              <div className="text-center py-8 text-gray-500">
-                Chưa có tài liệu nào. Hãy tải lên tài liệu đầu tiên!
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {teachingDocuments.map((doc) => {
-                  const fileType = getFileType(doc.originalFileName);
-                  return (
-                    <div
-                      key={doc._id}
-                      className="flex items-center justify-between rounded-lg border border-gray-200 bg-white px-4 py-3 shadow-sm hover:shadow-md transition-shadow"
-                    >
-                      <div className="flex items-center gap-4">
-                        <div
-                          className={`h-12 w-12 rounded-lg flex items-center justify-center ${fileType === "PDF"
-                            ? "bg-red-100"
-                            : fileType === "DOCX"
-                              ? "bg-blue-100"
-                              : fileType === "PPTX"
-                                ? "bg-orange-100"
-                                : fileType === "XLSX"
-                                  ? "bg-green-100"
-                                  : "bg-gray-100"
-                            }`}
-                        >
-                          <FileIcon
-                            className={`h-6 w-6 ${fileType === "PDF"
-                              ? "text-red-600"
-                              : fileType === "DOCX"
-                                ? "text-blue-600"
-                                : fileType === "PPTX"
-                                  ? "text-orange-600"
-                                  : fileType === "XLSX"
-                                    ? "text-green-600"
-                                    : "text-gray-600"
-                              }`}
-                          />
-                        </div>
-                        <div>
-                          <p className="font-semibold text-gray-900">
-                            {doc.title}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-                            <span className="px-2 py-0.5 bg-gray-100 text-gray-600 rounded">
-                              {fileType}
-                            </span>
-                            <span>•</span>
-                            <span>
-                              {doc.classIds.map((c) => c.name).join(", ") ||
-                                "Tất cả lớp"}
-                            </span>
-                            <span>•</span>
-                            <span>
-                              {new Date(doc.createdAt).toLocaleDateString(
-                                "vi-VN",
-                              )}
-                            </span>
-                            {doc.visibility === "community" && (
-                              <span className="px-2 py-0.5 bg-purple-100 text-purple-700 rounded">
-                                🌐 Cộng đồng
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="text-right hidden sm:block">
-                          <p className="text-sm font-semibold text-gray-900">
-                            {doc.downloadCount} lượt tải
-                          </p>
-                        </div>
-                        <div className="flex gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="flex items-center gap-1"
-                            aria-label={`${downloadingDocId === doc._id ? "Đang tải" : "Tải"} ${doc.title}`}
-                            disabled={downloadingDocId === doc._id}
-                            onClick={() => handleDownloadDocument(doc)}
-                          >
-                            <DownloadIcon className="h-4 w-4" />
-                            <span className="hidden sm:inline">
-                              {downloadingDocId === doc._id
-                                ? "Đang tải..."
-                                : "Tải"}
-                            </span>
-                          </Button>
-                          {doc.visibility === "class" ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="text-purple-600 hover:bg-purple-50"
-                              onClick={() =>
-                                runDocumentAction(
-                                  () => shareToCommunity(doc._id),
-                                  "Đã chia sẻ ra cộng đồng!",
-                                )
-                              }
-                            >
-                              🌐 Chia sẻ
-                            </Button>
-                          ) : (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="text-blue-600 hover:bg-blue-50"
-                              onClick={() =>
-                                runDocumentAction(
-                                  () => restrictToClass(doc._id),
-                                  "Đã giới hạn chỉ lớp học!",
-                                )
-                              }
-                            >
-                              🔒 Giới hạn
-                            </Button>
-                          )}
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-red-600 hover:bg-red-50"
-                            onClick={async () => {
-                              const confirmed = await confirm({
-                                title: `Xóa tài liệu "${doc.title}"?`,
-                                description:
-                                  "Học sinh sẽ không xem và tải được tài liệu này nữa. Xóa rồi không khôi phục được.",
-                                confirmLabel: "Xóa tài liệu",
-                                danger: true,
-                              });
-                              if (!confirmed) return;
-                              runDocumentAction(
-                                () => deleteDocument(doc._id),
-                                "Đã xoá tài liệu!",
-                              );
-                            }}
-                          >
-                            Xoá
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <button
-              type="button"
-              className="w-full rounded-xl shadow-sm p-4 border-dashed border-2 border-gray-300 bg-gray-50 cursor-pointer hover:bg-gray-100 transition-colors"
-              onClick={() => setShowUploadModal(true)}
-            >
-              <span className="block text-center py-8">
-                <UploadIcon className="h-12 w-12 text-gray-500 mx-auto mb-3" />
-                <span className="block text-gray-600 font-medium">
-                  Kéo thả tài liệu vào đây
-                </span>
-                <span className="block text-sm text-gray-500">
-                  hoặc click để chọn file từ máy tính
-                </span>
-                <span className="block text-xs text-gray-500 mt-2">
-                  Hỗ trợ: PDF, DOCX, PPTX, XLSX (tối đa 50MB)
-                </span>
-              </span>
-            </button>
-          </div>
-        </Card>
+        <DocumentsPanel classes={classes} />
       </Section>
 
       <Section name="ratings">
@@ -1568,35 +829,25 @@ export default function TeacherDashboard({
       </Section>
 
       <Section name="contacts">
-        <Card className="p-4 space-y-3">
-          <p className="font-semibold text-gray-900">
+        <Card className="overflow-hidden">
+          <h2 className="px-4 pb-1.5 pt-3.5 text-[17px] font-extrabold text-gray-900">
             Liên hệ với học sinh
-          </p>
-          {allStudents.length === 0 ? (
-            <p className="text-sm text-gray-500">
+          </h2>
+          {allStudents.length === 0 && (
+            <p className="p-4 text-sm text-gray-600">
               Chưa có học sinh nào trong các lớp của bạn
             </p>
-          ) : (
-            allStudents.map((s) => (
-              <div
-                key={s._id}
-                className="flex items-center justify-between rounded-lg border border-gray-200 px-4 py-3"
-              >
-                <div>
-                  <p className="font-semibold text-gray-900">{s.name}</p>
-                  <p className="text-xs text-gray-500">{s.className}</p>
-                </div>
-                <Button
-                  className="bg-blue-600 hover:bg-blue-700"
-                  onClick={() =>
-                    setChatWith({ name: s.name, role: "student" })
-                  }
-                >
-                  Chat
-                </Button>
-              </div>
-            ))
           )}
+          <ul>
+            {allStudents.map((s) => (
+              <ContactRow
+                key={s._id}
+                name={s.name}
+                detail={s.className}
+                onChat={() => setChatWith({ _id: s._id, name: s.name, role: "student" })}
+              />
+            ))}
+          </ul>
         </Card>
       </Section>
 
@@ -1606,201 +857,12 @@ export default function TeacherDashboard({
       </Section>
 
       <Section name="incidents">
-        <IncidentReportModal
-          isOpen={true}
-          onClose={() => { }}
-          userName={user.name}
-          userEmail={user.email}
-          userRole={user.role}
-          isEmbedded={true}
-        />
+        <IncidentReport userName={user.name} userEmail={user.email} userRole={user.role} />
       </Section>
 
-      <Section name="leaderboard">
-        <Card className="p-6 space-y-5">
-          {/* Ranking Category Tabs */}
-          <div className="grid grid-cols-2 gap-2 rounded-xl bg-gray-100 p-1">
-            {Object.entries(leaderboardOptions).map(([key, opt]) => (
-              <button
-                key={key}
-                onClick={() => setRankingView(key as RankingCategory)}
-                className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${rankingView === key
-                  ? "bg-white text-blue-700 shadow-sm"
-                  : "text-gray-600 hover:bg-white/50"
-                  }`}
-              >
-                <span className="text-base leading-none">
-                  {leaderboardTabIcons[key as RankingCategory]}
-                </span>
-                <span>{opt.label}</span>
-              </button>
-            ))}
-          </div>
-
-          {/* Loading State */}
-          {leaderboardLoading && (
-            <div className="text-center py-8">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-              <p className="text-gray-500 mt-4">
-                Đang tải bảng xếp hạng...
-              </p>
-            </div>
-          )}
-
-          {/* Leaderboard List */}
-          {!leaderboardLoading && (
-            <div className="space-y-3">
-              {rankingView === "score" &&
-                leaderboard?.score?.map((row) => (
-                  <div
-                    key={`score-${row.rank}-${row.studentId}`}
-                    className={`flex items-center justify-between rounded-2xl border-2 px-5 py-4 transition-all duration-300 ${row.rank === 1
-                      ? "border-amber-200 bg-linear-to-r from-amber-50 to-yellow-50 shadow-md"
-                      : row.rank === 2
-                        ? "border-gray-200 bg-linear-to-r from-gray-50 to-slate-50"
-                        : row.rank === 3
-                          ? "border-orange-200 bg-linear-to-r from-orange-50 to-amber-50"
-                          : "border-gray-100 bg-white hover:border-blue-200"
-                      }`}
-                  >
-                    <div className="flex items-center gap-4">
-                      <div
-                        className={`w-12 h-12 rounded-full flex items-center justify-center text-xl ${row.rank === 1
-                          ? "bg-linear-to-br from-amber-400 to-yellow-500 text-white shadow-lg"
-                          : row.rank === 2
-                            ? "bg-linear-to-br from-gray-300 to-gray-400 text-white shadow-md"
-                            : row.rank === 3
-                              ? "bg-linear-to-br from-orange-400 to-amber-500 text-white shadow-md"
-                              : "bg-gray-100 text-gray-600"
-                          }`}
-                      >
-                        {row.rank === 1 && "🏆"}
-                        {row.rank === 2 && "🥈"}
-                        {row.rank === 3 && "🥉"}
-                        {row.rank > 3 && (
-                          <span className="text-sm font-bold">
-                            {row.rank}
-                          </span>
-                        )}
-                      </div>
-                      <div>
-                        <p className="font-bold text-gray-900">
-                          {row.studentName}
-                        </p>
-                        <p className="text-xs text-gray-500">
-                          {row.className ||
-                            `${row.totalGrades} bài kiểm tra`}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-xl font-bold text-blue-600">
-                        {decimal(row.averageScore)}
-                      </p>
-                      <p className="text-xs text-gray-500">Điểm TB</p>
-                    </div>
-                  </div>
-                ))}
-
-              {rankingView === "attendance" &&
-                leaderboard?.attendance?.map((row) => (
-                  <div
-                    key={`attendance-${row.rank}-${row.studentId}`}
-                    className={`flex items-center justify-between rounded-2xl border-2 px-5 py-4 transition-all duration-300 ${row.rank === 1
-                      ? "border-amber-200 bg-linear-to-r from-amber-50 to-yellow-50 shadow-md"
-                      : row.rank === 2
-                        ? "border-gray-200 bg-linear-to-r from-gray-50 to-slate-50"
-                        : row.rank === 3
-                          ? "border-orange-200 bg-linear-to-r from-orange-50 to-amber-50"
-                          : "border-gray-100 bg-white hover:border-blue-200"
-                      }`}
-                  >
-                    <div className="flex items-center gap-4">
-                      <div
-                        className={`w-12 h-12 rounded-full flex items-center justify-center text-xl ${row.rank === 1
-                          ? "bg-linear-to-br from-amber-400 to-yellow-500 text-white shadow-lg"
-                          : row.rank === 2
-                            ? "bg-linear-to-br from-gray-300 to-gray-400 text-white shadow-md"
-                            : row.rank === 3
-                              ? "bg-linear-to-br from-orange-400 to-amber-500 text-white shadow-md"
-                              : "bg-gray-100 text-gray-600"
-                          }`}
-                      >
-                        {row.rank === 1 && "🏆"}
-                        {row.rank === 2 && "🥈"}
-                        {row.rank === 3 && "🥉"}
-                        {row.rank > 3 && (
-                          <span className="text-sm font-bold">
-                            {row.rank}
-                          </span>
-                        )}
-                      </div>
-                      <div>
-                        <p className="font-bold text-gray-900">
-                          {row.studentName}
-                        </p>
-                        <p className="text-xs text-gray-500">
-                          Đã theo học {row.daysEnrolled} ngày
-                        </p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-xl font-bold text-emerald-600">
-                        {formatAttendanceRate(row.attendanceRate)}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        {row.presentCount}/{row.totalSessions} buổi
-                      </p>
-                    </div>
-                  </div>
-                ))}
-
-              {/* Lỗi (404 lớp không do mình dạy, mạng...) */}
-              {leaderboardError && (
-                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                  {leaderboardError}
-                </div>
-              )}
-
-              {/* Empty State */}
-              {!leaderboardLoading &&
-                !leaderboardError &&
-                ((rankingView === "score" &&
-                  (!leaderboard?.score ||
-                    leaderboard.score.length === 0)) ||
-                  (rankingView === "attendance" &&
-                    (!leaderboard?.attendance ||
-                      leaderboard.attendance.length === 0))) && (
-                  <div className="text-center py-8 text-gray-500">
-                    <p className="text-4xl mb-2">📊</p>
-                    <p>Chưa có dữ liệu xếp hạng</p>
-                  </div>
-                )}
-            </div>
-          )}
-
-          {/* Summary */}
-          <div className="grid grid-cols-3 gap-4 pt-4 border-t border-gray-100">
-            <div className="text-center p-4 rounded-xl bg-linear-to-br from-blue-50 to-indigo-50">
-              <p className="text-2xl font-bold text-blue-600">
-                {leaderboard?.summary?.totalStudents || 0}
-              </p>
-              <p className="text-xs text-gray-500">Tổng học sinh</p>
-            </div>
-            <div className="text-center p-4 rounded-xl bg-linear-to-br from-emerald-50 to-green-50">
-              <p className="text-2xl font-bold text-emerald-600">
-                {decimal(leaderboard?.summary?.averageScore ?? 0)}
-              </p>
-              <p className="text-xs text-gray-500">Điểm TB</p>
-            </div>
-            <div className="text-center p-4 rounded-xl bg-linear-to-br from-amber-50 to-orange-50">
-              <p className="text-2xl font-bold text-amber-600">
-                {formatAttendanceRate(leaderboard?.summary?.averageAttendanceRate || null)}
-              </p>
-              <p className="text-xs text-gray-500">Tỷ lệ chuyên cần</p>
-            </div>
-          </div>
-        </Card>
+      <Section name="leaderboard" className="space-y-4">
+        <LeaderboardCard leaderboard={leaderboard} loading={leaderboardLoading} error={leaderboardError} />
+        <LeaderboardStats leaderboard={leaderboard} />
       </Section>
 
       {PAYROLL_TAB_ENABLED && (
@@ -1822,13 +884,10 @@ export default function TeacherDashboard({
           </div>
 
           {financeLoading && myPayouts.length === 0 ? (
-            <div className="text-center py-12">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600 mx-auto mb-4"></div>
-              <p className="text-gray-500">Đang tải lịch sử nhận lương...</p>
-            </div>
+            <OverviewLoading>Đang tải lịch sử nhận lương...</OverviewLoading>
           ) : myPayouts.length === 0 ? (
             <div className="text-center py-12 bg-gray-50 rounded-xl border-2 border-dashed border-gray-200">
-              <span className="text-4xl mb-3 block">💸</span>
+              <IconTile icon={Banknote} className="mx-auto mb-3" />
               <p className="text-gray-500">Thầy/cô chưa có thông báo nhận lương nào.</p>
             </div>
           ) : (
@@ -1844,9 +903,9 @@ export default function TeacherDashboard({
                         </div>
                       </div>
                       <div className="flex items-center gap-4 text-xs text-gray-500">
-                        <span>📅 Ngày phát: {new Date(payout.paymentDate).toLocaleDateString("vi-VN")}</span>
+                        <span>Ngày phát: {new Date(payout.paymentDate).toLocaleDateString("vi-VN")}</span>
                         {payout.status === "confirmed" && (
-                          <span className="text-emerald-600 font-medium">✓ Đã xác nhận: {new Date(payout.confirmationDate!).toLocaleDateString("vi-VN")}</span>
+                          <span className="text-emerald-600 font-medium">Đã xác nhận: {new Date(payout.confirmationDate!).toLocaleDateString("vi-VN")}</span>
                         )}
                       </div>
                     </div>
@@ -1880,7 +939,7 @@ export default function TeacherDashboard({
         </Card>
 
         <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-amber-800 flex items-start gap-3">
-          <span className="text-lg">⚠️</span>
+          <Icon icon={TriangleAlert} />
           <p className="text-xs">
             Thầy/cô vui lòng chỉ bấm <b>&quot;Xác nhận đã nhận tiền&quot;</b> khi đã thực tế nhận đủ số tiền mặt từ Admin để đảm bảo tính minh bạch.
           </p>
@@ -1889,18 +948,7 @@ export default function TeacherDashboard({
       )}
 
       {chatWith && (
-        <ChatWindow
-          recipientName={chatWith.name}
-          recipientRole={chatWith.role}
-          currentUserName={user.name}
-          onClose={() => setChatWith(null)}
-        />
-      )}
-      {selectedStudent && (
-        <StudentDetailModal
-          student={selectedStudent}
-          onClose={() => setSelectedStudent(null)}
-        />
+        <ChatWindow recipient={chatWith} onClose={() => setChatWith(null)} />
       )}
       {timetableAttendance && (
         <LessonAttendanceDialog
@@ -1929,23 +977,6 @@ export default function TeacherDashboard({
             }) || user
           }
           onClose={() => setShowSettings(false)}
-        />
-      )}
-      {showUploadModal && (
-        <UploadDocumentDialog
-          classes={classes}
-          onClose={() => setShowUploadModal(false)}
-          onUpload={async (file, data) => {
-            try {
-              await uploadDocument(file, data);
-              toast.success("Tải lên tài liệu thành công!");
-              setShowUploadModal(false);
-            } catch (error: unknown) {
-              toast.error(
-                await documentErrorMessage(error, "Lỗi khi tải lên tài liệu"),
-              );
-            }
-          }}
         />
       )}
     </AppShell>

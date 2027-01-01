@@ -889,12 +889,17 @@ export class PaymentRequestsService {
    * Tính lại các khoản chưa đóng của một học sinh ở những kỳ mà học bổng vừa đổi. Khoản đã đóng
    * không bao giờ bị sửa. Ghi có điều kiện: khoản vừa được trả thì bỏ qua. Khoản đã gửi gia đình
    * không bị rút lại chờ duyệt dù lớp vượt trần, chỉ trả tên lớp để cảnh báo.
+   * Chạy lại được: `checkedIds` và số liệu lớp gồm cả khoản mà lần trước đã đổi rồi dừng giữa chừng.
    */
   async repriceUnpaid(
     studentId: string,
     affects: (period: string) => boolean,
-  ): Promise<{ repriced: RepricedRequest[]; capExceededClasses: string[] }> {
-    const nothing = { repriced: [], capExceededClasses: [] };
+  ): Promise<{
+    repriced: RepricedRequest[];
+    checkedIds: string[];
+    capExceededClasses: string[];
+  }> {
+    const nothing = { repriced: [], checkedIds: [], capExceededClasses: [] };
     const student = await this.userModel.findById(studentId).lean();
     if (!student) return nothing;
     const unpaid = await this.studentRequestModel.find({
@@ -911,11 +916,12 @@ export class PaymentRequestsService {
     const discountOf = await this.discounts.forStudents([student]);
 
     const repriced: RepricedRequest[] = [];
-    const touched: Types.ObjectId[] = [];
+    const checked: StudentPaymentRequestDocument[] = [];
     for (const request of unpaid) {
       const cls = classById.get(String(request.classPaymentRequestId));
       const period = cls && scholarshipPeriodOf(cls);
       if (!cls || !period || !affects(period)) continue;
+      checked.push(request);
       const { status, paidAt, ...pricing } = pricingOf(
         request.baseAmount,
         discountOf(studentId, period, request.baseAmount),
@@ -940,7 +946,6 @@ export class PaymentRequestsService {
       );
       if (updated.matchedCount === 0) continue;
       if (pricing.finalAmount === request.finalAmount) continue;
-      touched.push(request._id);
       repriced.push({
         id: String(request._id),
         className: request.className,
@@ -951,21 +956,23 @@ export class PaymentRequestsService {
         visibleToFamily: cls.status === ClassPaymentRequestStatus.ACTIVE,
       });
     }
-    if (touched.length === 0) return nothing;
+    if (checked.length === 0) return nothing;
 
-    await this.recomputeClassTotals(touched);
+    await this.recomputeClassTotals(checked.map((r) => r._id));
     const exceeded: string[] = await this.classRequestModel.distinct(
       'className',
       {
         _id: {
-          $in: unpaid
-            .filter((r) => touched.includes(r._id))
-            .map((r) => r.classPaymentRequestId),
+          $in: checked.map((r) => r.classPaymentRequestId),
         },
         'financialSnapshot.isCapExceeded': true,
       },
     );
-    return { repriced, capExceededClasses: exceeded };
+    return {
+      repriced,
+      checkedIds: checked.map((r) => String(r._id)),
+      capExceededClasses: exceeded,
+    };
   }
 
   // ==================== STUDENT METHODS ====================

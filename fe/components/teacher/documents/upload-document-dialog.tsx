@@ -1,6 +1,9 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { FolderUp, Globe, Lock, X, type LucideIcon } from "lucide-react";
+import { FileTile } from "@/components/documents/file-tile";
+import { IconTile, InlineIcon } from "@/components/ui/icon";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,26 +17,13 @@ const LABEL = "mb-1 block text-sm font-medium text-gray-700";
 const FIELD =
   "w-full border rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-blue-500";
 
-const SCOPES: { value: DocumentVisibility; label: string }[] = [
-  { value: "class", label: "🔒 Chỉ lớp học" },
-  { value: "community", label: "🌐 Cộng đồng (tất cả)" },
+const SCOPES: { value: DocumentVisibility; label: string; icon: LucideIcon }[] = [
+  { value: "class", label: "Chỉ lớp học", icon: Lock },
+  { value: "community", label: "Cộng đồng (tất cả)", icon: Globe },
 ];
 
-const FILE_ICONS: [string, string[]][] = [
-  ["📄", ["pdf"]],
-  ["📝", ["doc", "docx"]],
-  ["📊", ["xls", "xlsx"]],
-  ["📽️", ["ppt", "pptx"]],
-  ["🖼️", ["jpg", "jpeg", "png", "gif", "webp"]],
-  ["🎬", ["mp4", "webm", "avi"]],
-  ["🎵", ["mp3", "wav"]],
-  ["📦", ["zip", "rar"]],
-];
-
-function fileIcon(fileName: string) {
-  const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
-  return FILE_ICONS.find(([, extensions]) => extensions.includes(ext))?.[0] ?? "📎";
-}
+/** Cùng mức với BE. */
+const MAX_MB = 50;
 
 function fileSize(bytes: number) {
   if (bytes === 0) return "0 Bytes";
@@ -42,8 +32,15 @@ function fileSize(bytes: number) {
   return `${(bytes / 1024 ** i).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} ${units[i]}`;
 }
 
+const isTooBig = (file: File) => file.size > MAX_MB * 1024 * 1024;
+
+/** Tiêu đề gợi ý: tên tệp bỏ phần đuôi. */
+const titleOf = (file: File) => file.name.replace(/\.[^/.]+$/, "");
+
 interface UploadDocumentDialogProps {
   classes: Class[];
+  /** Tệp thả thẳng vào màn Tài liệu. */
+  initialFile?: File;
   onClose: () => void;
   /** Tự báo kết quả và tự đóng hộp khi xong; lỗi thì hộp giữ nguyên để thử lại. */
   onUpload: (file: File, data: UploadDocumentDto) => Promise<void>;
@@ -52,12 +49,15 @@ interface UploadDocumentDialogProps {
 /** Giáo viên tải tài liệu lên: kéo thả hoặc chọn tệp. */
 export default function UploadDocumentDialog({
   classes,
+  initialFile,
   onClose,
   onUpload,
 }: UploadDocumentDialogProps) {
-  const [title, setTitle] = useState("");
+  const firstFile = initialFile && isTooBig(initialFile) ? undefined : initialFile;
+  const [title, setTitle] = useState(firstFile ? titleOf(firstFile) : "");
   const [description, setDescription] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<File | null>(firstFile ?? null);
+  const [tooBig, setTooBig] = useState(initialFile && !firstFile ? initialFile.name : "");
   const [classIds, setClassIds] = useState<string[]>([]);
   const [visibility, setVisibility] = useState<DocumentVisibility>("class");
   const [isUploading, setIsUploading] = useState(false);
@@ -85,9 +85,13 @@ export default function UploadDocumentDialog({
 
   const pickFile = (picked: File | undefined) => {
     if (!picked) return;
+    if (isTooBig(picked)) {
+      setTooBig(picked.name);
+      return;
+    }
+    setTooBig("");
     setFile(picked);
-    // Chưa có tiêu đề thì lấy tên tệp, bỏ phần đuôi.
-    if (!title) setTitle(picked.name.replace(/\.[^/.]+$/, ""));
+    if (!title) setTitle(titleOf(picked));
   };
 
   const toggleClass = (classId: string) =>
@@ -160,9 +164,7 @@ export default function UploadDocumentDialog({
             />
             {file ? (
               <div className="flex items-center justify-center gap-3">
-                <span className="text-3xl" aria-hidden>
-                  {fileIcon(file.name)}
-                </span>
+                <FileTile ext={file.name.split(".").pop()?.toLowerCase() ?? ""} />
                 <div id={`${id}-file`} className="min-w-0 text-left">
                   <p className="font-medium text-gray-900 truncate max-w-62.5">{file.name}</p>
                   <p className="text-sm text-gray-500">{fileSize(file.size)}</p>
@@ -177,25 +179,29 @@ export default function UploadDocumentDialog({
                   }}
                   className="ml-2 p-1 hover:bg-red-100 rounded text-red-700"
                 >
-                  ✕
+                  <X aria-hidden className="h-4 w-4" />
                 </button>
               </div>
             ) : (
               <>
-                <div className="text-4xl mb-2" aria-hidden>
-                  📁
-                </div>
+                <IconTile icon={FolderUp} className="mx-auto mb-2" />
                 <div id={`${id}-file`}>
                   <p className="text-gray-600 font-medium">
                     Kéo thả file vào đây hoặc click để chọn
                   </p>
                   <p className="text-sm text-gray-500 mt-1">
-                    Hỗ trợ: PDF, Word, Excel, PowerPoint, Ảnh, Video, Audio, ZIP (tối đa 50MB)
+                    Hỗ trợ: PDF, Word, Excel, PowerPoint, Ảnh, Video, Audio, ZIP (tối đa {MAX_MB} MB)
                   </p>
                 </div>
               </>
             )}
           </div>
+
+          {tooBig && (
+            <p role="alert" className="text-sm text-red-700">
+              {tooBig} lớn hơn {MAX_MB} MB, hãy chọn tệp nhỏ hơn.
+            </p>
+          )}
 
           <div>
             <label htmlFor={`${id}-title`} className={LABEL}>
@@ -267,8 +273,8 @@ export default function UploadDocumentDialog({
             <p id={`${id}-scope`} className={cn(LABEL, "mb-2")}>
               Phạm vi chia sẻ
             </p>
-            <div className="flex gap-4">
-              {SCOPES.map(({ value, label }) => (
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {SCOPES.map(({ value, label, icon }) => (
                 <label key={value} className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="radio"
@@ -277,7 +283,10 @@ export default function UploadDocumentDialog({
                     onChange={() => setVisibility(value)}
                     className="w-4 h-4"
                   />
-                  <span className="text-sm">{label}</span>
+                  <span className="text-sm">
+                    <InlineIcon icon={icon} />
+                    {label}
+                  </span>
                 </label>
               ))}
             </div>
@@ -291,7 +300,7 @@ export default function UploadDocumentDialog({
               onClick={close}
               disabled={isUploading}
             >
-              Huỷ
+              Hủy
             </Button>
             <Button
               type="button"

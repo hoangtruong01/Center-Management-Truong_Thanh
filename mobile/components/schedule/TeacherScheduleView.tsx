@@ -23,6 +23,7 @@ import {
 import { getSubjectStyle } from "@/lib/constants/subjects";
 import { colors, tones } from "@/lib/theme/colors";
 import { isSlotOver, subjectLine } from "@/lib/schedule/week-marks";
+import { weekDaysText } from "@/lib/schedule/week-title";
 import type { Class } from "@/lib/stores/classes-store";
 
 /**
@@ -112,18 +113,7 @@ export default function TeacherScheduleView({
             <Ionicons name="chevron-back" size={18} color={colors.muted} />
           </TouchableOpacity>
           <Text style={styles.weekNavText}>
-            Tuần{" "}
-            {weekStart.toLocaleDateString("vi-VN", {
-              day: "2-digit",
-              month: "2-digit",
-            })}{" "}
-            -{" "}
-            {new Date(
-              weekStart.getTime() + 6 * 24 * 60 * 60 * 1000,
-            ).toLocaleDateString("vi-VN", {
-              day: "2-digit",
-              month: "2-digit",
-            })}
+            Tuần {weekDaysText(weekStart)}
           </Text>
           <TouchableOpacity
             style={styles.weekNavBtnSmall}

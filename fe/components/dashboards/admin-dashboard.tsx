@@ -60,7 +60,16 @@ import ClassesTab from "@/components/admin/tabs/ClassesTab";
 import FinanceTab from "@/components/admin/tabs/FinanceTab";
 import PayrollTab from "@/components/admin/tabs/PayrollTab";
 import { useRequestCount } from "@/lib/approvals/use-request-count";
+import {
+  grantToNewStudent,
+  newScholarshipError,
+  type NewScholarship,
+} from "@/lib/scholarships/new-account";
+import { useOverCapBadge } from "@/lib/scholarships/over-cap";
+import NewScholarshipFields from "@/components/admin/users/new-scholarship-fields";
+import StudentScholarship from "@/components/admin/users/student-scholarship";
 import { HOME, pathOf } from "@/lib/navigation";
+import { currentYear } from "@/lib/date";
 import { logError, logWarn } from "@/lib/log";
 import { notify } from "@/lib/notify";
 
@@ -169,9 +178,6 @@ interface UserDetail {
   parentPhone?: string;
   childEmail?: string;
   // Thông tin học bổng (cho học sinh)
-  hasScholarship?: boolean;
-  scholarshipType?: "teacher_child" | "poor_family" | "orphan";
-  scholarshipPercent?: number;
 }
 
 function UserDetailModal({
@@ -327,62 +333,7 @@ function UserDetailModal({
             </div>
           )}
 
-          {/* Thông tin học bổng (cho học sinh) */}
-          {user.role === "student" && (
-            <div
-              className={`rounded-xl p-4 space-y-3 ${user.hasScholarship ? "bg-amber-50" : "bg-gray-50"}`}
-            >
-              <h4
-                className={`font-semibold flex items-center gap-2 ${user.hasScholarship ? "text-amber-800" : "text-gray-600"}`}
-              >
-                <span>🎓</span> Học bổng
-              </h4>
-              {user.hasScholarship ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                  <div>
-                    <p className="text-gray-500">Loại học bổng</p>
-                    <p className="font-medium text-gray-900">
-                      {user.scholarshipType === "teacher_child"
-                        ? "👨‍🏫 Con giáo viên"
-                        : user.scholarshipType === "poor_family"
-                          ? "🏠 Hộ nghèo"
-                          : user.scholarshipType === "orphan"
-                            ? "💙 Con mồ côi"
-                            : "Không xác định"}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-gray-500">Phần trăm giảm</p>
-                    <p className="font-medium text-amber-600 text-lg">
-                      🏷️ {user.scholarshipPercent || 0}%
-                    </p>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <div className="bg-amber-100 rounded-lg p-2">
-                      <p className="text-sm text-amber-800">
-                        💡 Học sinh được giảm{" "}
-                        <strong>{user.scholarshipPercent || 0}%</strong> học phí
-                        do thuộc diện{" "}
-                        <strong>
-                          {user.scholarshipType === "teacher_child"
-                            ? "Con giáo viên"
-                            : user.scholarshipType === "poor_family"
-                              ? "Hộ nghèo"
-                              : user.scholarshipType === "orphan"
-                                ? "Con mồ côi"
-                                : ""}
-                        </strong>
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-sm text-gray-500 italic">
-                  Học sinh không có học bổng
-                </p>
-              )}
-            </div>
-          )}
+          {user.role === "student" && <StudentScholarship student={user} onLeave={onClose} />}
 
           {/* Thông tin giáo viên */}
           {user.role === "teacher" && (
@@ -537,9 +488,6 @@ function EditUserModal({
     // Student fields
     parentName: user.parentName || "",
     parentPhone: user.parentPhone || "",
-    hasScholarship: user.hasScholarship || false,
-    scholarshipType: user.scholarshipType || "",
-    scholarshipPercent: user.scholarshipPercent || 0,
     // Teacher fields
     subjects: user.subjects || [],
     qualification: user.qualification || "",
@@ -608,14 +556,6 @@ function EditUserModal({
     if (isStudent) {
       updateData.parentName = formData.parentName.trim() || undefined;
       updateData.parentPhone = formData.parentPhone.trim() || undefined;
-      updateData.hasScholarship = formData.hasScholarship;
-      if (formData.hasScholarship) {
-        updateData.scholarshipType = formData.scholarshipType || undefined;
-        updateData.scholarshipPercent = formData.scholarshipPercent;
-      } else {
-        updateData.scholarshipType = undefined;
-        updateData.scholarshipPercent = 0;
-      }
     }
 
     if (isTeacher) {
@@ -842,97 +782,7 @@ function EditUserModal({
                 </div>
               </div>
 
-              {/* Học bổng */}
-              <div className="border rounded-xl p-3 space-y-3 bg-amber-50">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-semibold text-amber-800">
-                    🎓 Học bổng
-                  </h4>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={formData.hasScholarship}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          hasScholarship: e.target.checked,
-                        })
-                      }
-                      className="sr-only peer"
-                    />
-                    <div className="w-11 h-6 bg-gray-200 peer-focus:ring-4 peer-focus:ring-amber-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
-                  </label>
-                </div>
-                {formData.hasScholarship && (
-                  <div className="space-y-3 pt-2 border-t border-amber-200">
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-gray-600">
-                        Loại học bổng <span className="text-red-500">*</span>
-                      </label>
-                      <select
-                        aria-label="Loại học bổng"
-                        value={formData.scholarshipType}
-                        onChange={(e) =>
-                          setFormData({
-                            ...formData,
-                            scholarshipType: e.target.value as
-                              | "teacher_child"
-                              | "poor_family"
-                              | "orphan",
-                          })
-                        }
-                        className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
-                      >
-                        <option value="">-- Chọn loại --</option>
-                        <option value="teacher_child">Con giáo viên</option>
-                        <option value="poor_family">Hộ nghèo</option>
-                        <option value="orphan">Con mồ côi</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-gray-600">
-                        Phần trăm (%)
-                      </label>
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="range"
-                          min="0"
-                          max="100"
-                          step="5"
-                          value={formData.scholarshipPercent}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              scholarshipPercent: parseInt(e.target.value),
-                            })
-                          }
-                          className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-amber-500"
-                        />
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={formData.scholarshipPercent}
-                          onChange={(e) => {
-                            const val = Math.min(
-                              100,
-                              Math.max(0, parseInt(e.target.value) || 0),
-                            );
-                            setFormData({
-                              ...formData,
-                              scholarshipPercent: val,
-                            });
-                          }}
-                          className="w-16 rounded-lg border border-gray-200 px-2 py-1.5 text-sm text-center"
-                        />
-                        <span className="text-sm font-semibold text-amber-600">
-                          %
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <StudentScholarship student={user} onLeave={onClose} />
             </>
           )}
 
@@ -1144,7 +994,7 @@ function AddModal({
   fields: string[];
   branches: BranchOption[];
   onClose: () => void;
-  onSubmit: (data: Record<string, string>) => void;
+  onSubmit: (data: Record<string, string>, scholarship: NewScholarship | null) => void;
   isLoading?: boolean;
   error?: AccountFormError | null;
 }) {
@@ -1154,10 +1004,7 @@ function AddModal({
   const [showSubjectPicker, setShowSubjectPicker] = useState(false);
   const [selectedGender, setSelectedGender] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
-  // State học bổng (dành cho học sinh)
-  const [hasScholarship, setHasScholarship] = useState(false);
-  const [scholarshipType, setScholarshipType] = useState("");
-  const [scholarshipPercent, setScholarshipPercent] = useState(0);
+  const [scholarship, setScholarship] = useState<NewScholarship | null>(null);
 
   // Check if this is teacher/student/parent form
   const isTeacherForm = title.includes("giáo viên");
@@ -1199,15 +1046,12 @@ function AddModal({
     if (!isParentForm && dateOfBirth) {
       submitData["Ngày sinh"] = dateOfBirth;
     }
-    // Thêm thông tin học bổng (chỉ cho học sinh)
-    if (isStudentForm) {
-      submitData["hasScholarship"] = hasScholarship ? "true" : "false";
-      if (hasScholarship && scholarshipType) {
-        submitData["scholarshipType"] = scholarshipType;
-        submitData["scholarshipPercent"] = scholarshipPercent.toString();
-      }
+    const wrong = scholarship && newScholarshipError(scholarship);
+    if (wrong) {
+      toast.warning(wrong);
+      return;
     }
-    onSubmit(submitData);
+    onSubmit(submitData, scholarship);
   };
 
   // Filter out "Môn dạy" from fields for teacher form (we'll handle it separately)
@@ -1300,92 +1144,7 @@ function AddModal({
             </div>
           )}
 
-          {/* Học bổng (chỉ áp dụng cho học sinh) */}
-          {isStudentForm && (
-            <div className="border rounded-xl p-3 space-y-3 bg-gray-50">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-medium text-gray-700">
-                  🎓 Học bổng
-                </label>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={hasScholarship}
-                    onChange={(e) => {
-                      setHasScholarship(e.target.checked);
-                      if (!e.target.checked) {
-                        setScholarshipType("");
-                        setScholarshipPercent(0);
-                      }
-                    }}
-                    className="sr-only peer"
-                  />
-                  <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
-                </label>
-              </div>
-
-              {hasScholarship && (
-                <div className="space-y-3 pt-2 border-t border-gray-200">
-                  <div className="space-y-1">
-                    <label className="text-sm font-medium text-gray-700">
-                      Loại học bổng <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      aria-label="Loại học bổng"
-                      value={scholarshipType}
-                      onChange={(e) => setScholarshipType(e.target.value)}
-                      className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      required
-                    >
-                      <option value="">-- Chọn loại học bổng --</option>
-                      <option value="teacher_child">Con giáo viên</option>
-                      <option value="poor_family">Hộ nghèo</option>
-                      <option value="orphan">Con mồ côi</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-sm font-medium text-gray-700">
-                      Phần trăm học bổng (%)
-                    </label>
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="range"
-                        min="0"
-                        max="100"
-                        step="5"
-                        value={scholarshipPercent}
-                        onChange={(e) =>
-                          setScholarshipPercent(parseInt(e.target.value))
-                        }
-                        className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
-                      />
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={scholarshipPercent}
-                        onChange={(e) => {
-                          const val = Math.min(
-                            100,
-                            Math.max(0, parseInt(e.target.value) || 0),
-                          );
-                          setScholarshipPercent(val);
-                        }}
-                        className="w-16 rounded-lg border border-gray-200 px-2 py-1.5 text-sm text-center"
-                      />
-                      <span className="text-sm font-semibold text-blue-600">
-                        %
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-500 italic">
-                      Học sinh được giảm {scholarshipPercent}% học phí
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+          {isStudentForm && <NewScholarshipFields value={scholarship} onChange={setScholarship} />}
 
           {/* Subject Picker for Teachers */}
           {isTeacherForm && (
@@ -2004,6 +1763,7 @@ export default function AdminDashboard({
   const router = useRouter();
   const section = useSection();
   const requestCount = useRequestCount();
+  const overCapCount = useOverCapBadge();
   const confirm = useConfirm();
   const [showModal, setShowModal] = useState<null | {
     title: string;
@@ -2147,9 +1907,7 @@ export default function AdminDashboard({
 
   // Finance state
   const [selectedBranch, setSelectedBranch] = useState<string>("ALL");
-  const [selectedYear, setSelectedYear] = useState<number>(
-    new Date().getFullYear(),
-  );
+  const [selectedYear, setSelectedYear] = useState(currentYear);
   const [classHealthRiskFilter, setClassHealthRiskFilter] = useState<
     "all" | "green" | "yellow" | "red"
   >("all");
@@ -2385,7 +2143,10 @@ export default function AdminDashboard({
   };
 
   // Handler để thêm user từ AddModal
-  const handleAddUser = async (data: Record<string, string>) => {
+  const handleAddUser = async (
+    data: Record<string, string>,
+    scholarship: NewScholarship | null,
+  ) => {
     setAddUserError(null);
     setAddUserLoading(true);
 
@@ -2446,13 +2207,6 @@ export default function AdminDashboard({
         if (parentName) apiData.parentName = parentName.trim();
         if (parentPhone) apiData.parentPhone = parentPhone.trim();
 
-        // Thêm thông tin học bổng
-        apiData.hasScholarship = data["hasScholarship"] === "true";
-        if (apiData.hasScholarship && data["scholarshipType"]) {
-          apiData.scholarshipType = data["scholarshipType"];
-          apiData.scholarshipPercent =
-            parseInt(data["scholarshipPercent"]) || 0;
-        }
       }
 
       // Add teacher specific fields
@@ -2472,6 +2226,9 @@ export default function AdminDashboard({
       const created = await createUser(
         apiData as unknown as Parameters<typeof createUser>[0],
       );
+      const notGranted = scholarship && (await grantToNewStudent(created._id, scholarship));
+      if (scholarship && !notGranted) useUsersStore.getState().markChanged();
+      if (notGranted) toast.error(notGranted, { autoClose: 10000 });
 
       // Close modal
       setShowModal(null);
@@ -2497,7 +2254,7 @@ export default function AdminDashboard({
       role="admin"
       user={user}
       avatarUrl={avatarPreview}
-      badges={{ requests: requestCount, transfers: transferPendingCount }}
+      badges={{ requests: requestCount, transfers: transferPendingCount, scholarships: overCapCount }}
       onOpenProfile={() => setShowSettings(true)}
       onLogout={handleLogout}
     >

@@ -77,6 +77,14 @@ export default function TeacherLessonsCard({
             const tag = lessonTag(lesson);
             const substitute = substituteOf(lesson, teacherId);
             const isKnown = !lesson.sessionId || !!marked.data || marked.failed;
+            const isMarked = !!lesson.sessionId && !!marked.data?.has(lesson.sessionId);
+            const canAttend = canOpenAttendance(lesson);
+            // Nhãn nằm dưới tên lớp: đặt ở mép phải thì trên điện thoại bị nút chat che
+            const status = !canAttend ? null : !hasStarted(lesson) ? (
+              <Tag tone="gray">Sắp tới</Tag>
+            ) : isMarked ? (
+              <Tag tone="green">Đã điểm danh</Tag>
+            ) : null;
             return (
               <OverviewRow
                 key={lesson.key}
@@ -90,20 +98,21 @@ export default function TeacherLessonsCard({
                 ]
                   .filter(Boolean)
                   .join(", ")}
-              >
-                {tag && <Tag tone={tag.tone}>{tag.text}</Tag>}
-                {!canOpenAttendance(lesson) ? null : !hasStarted(lesson) ? (
-                  <Tag tone="gray">Sắp tới</Tag>
-                ) : lesson.sessionId && marked.data?.has(lesson.sessionId) ? (
-                  <Tag tone="green">Đã điểm danh</Tag>
-                ) : (
-                  isKnown && (
-                    <ActionButton
-                      label="Điểm danh"
-                      target={`${lesson.className} ${lesson.startTime}`}
-                      onClick={() => onAttend({ lesson, classData, date })}
-                    />
+                tag={
+                  (tag || status) && (
+                    <span className="flex flex-wrap gap-1.5">
+                      {tag && <Tag tone={tag.tone}>{tag.text}</Tag>}
+                      {status}
+                    </span>
                   )
+                }
+              >
+                {canAttend && !status && isKnown && (
+                  <ActionButton
+                    label="Điểm danh"
+                    target={`${lesson.className} ${lesson.startTime}`}
+                    onClick={() => onAttend({ lesson, classData, date })}
+                  />
                 )}
               </OverviewRow>
             );

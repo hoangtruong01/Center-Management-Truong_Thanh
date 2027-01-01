@@ -1,13 +1,13 @@
 "use client";
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { OverviewLoading, StatStrip } from "@/components/overview/overview-ui";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import {
   Star,
   MessageSquare,
   TrendingUp,
-  Award,
   BookOpen,
   Users,
   Clock,
@@ -90,9 +90,9 @@ export default function TeacherRatingsTab() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-      </div>
+      <Card className="overflow-hidden">
+        <OverviewLoading>Đang tải đánh giá...</OverviewLoading>
+      </Card>
     );
   }
 
@@ -139,7 +139,7 @@ export default function TeacherRatingsTab() {
   return (
     <div className="space-y-6">
       {/* Overview Card */}
-      <Card className="border border-blue-200 bg-linear-to-br from-blue-50 to-indigo-50">
+      <Card>
         <CardContent className="p-6">
           <div className="flex flex-col md:flex-row items-center md:items-start gap-6">
             {/* Average Rating */}
@@ -318,44 +318,14 @@ export default function TeacherRatingsTab() {
       </Card>
 
       {/* Quick Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-4 text-center">
-            <Award className="w-8 h-8 text-yellow-500 mx-auto mb-2" />
-            <div className="text-2xl font-bold text-gray-800">
-              {formatCount(totalFeedbacks)}
-            </div>
-            <p className="text-sm text-gray-500">Tổng đánh giá</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 text-center">
-            <Star className="w-8 h-8 text-yellow-500 mx-auto mb-2" />
-            <div className="text-2xl font-bold text-gray-800">
-              {formatCount(data.goodRatings)}
-            </div>
-            <p className="text-sm text-gray-500">Đánh giá tốt</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 text-center">
-            <MessageSquare className="w-8 h-8 text-blue-500 mx-auto mb-2" />
-            <div className="text-2xl font-bold text-gray-800">
-              {anyCommentsVisible ? visibleComments : "—"}
-            </div>
-            <p className="text-sm text-gray-500">Có nhận xét</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 text-center">
-            <TrendingUp className="w-8 h-8 text-green-500 mx-auto mb-2" />
-            <div className="text-2xl font-bold text-gray-800">
-              {formatScore(bestCriteria)}
-            </div>
-            <p className="text-sm text-gray-500">Điểm cao nhất</p>
-          </CardContent>
-        </Card>
-      </div>
+      <StatStrip
+        stats={[
+          { label: "Tổng đánh giá", value: formatCount(totalFeedbacks) },
+          { label: "Đánh giá tốt", value: formatCount(data.goodRatings) },
+          { label: "Có nhận xét", value: anyCommentsVisible ? visibleComments : "—" },
+          { label: "Điểm cao nhất", value: formatScore(bestCriteria) },
+        ]}
+      />
     </div>
   );
 }

@@ -13,23 +13,26 @@ import {
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { prefersReducedMotion } from "@/lib/motion";
 
+export interface ChatRecipient {
+  _id: string;
+  name: string;
+  role: string;
+}
+
 interface ChatWindowProps {
-  recipient?: {
-    _id: string;
-    name: string;
-    role: string;
-  };
-  // Legacy props for backward compatibility
-  recipientName?: string;
-  recipientRole?: string;
-  currentUserName?: string;
+  recipient: ChatRecipient;
   onClose: () => void;
 }
 
+const ROLE_LABEL: Record<string, string> = {
+  admin: "Quản trị",
+  teacher: "Giáo viên",
+  student: "Học sinh",
+  parent: "Phụ huynh",
+};
+
 export default function ChatWindow({
   recipient,
-  recipientName,
-  recipientRole,
   onClose,
 }: ChatWindowProps) {
   const [text, setText] = useState("");
@@ -64,21 +67,18 @@ export default function ChatWindow({
   } = useChatStore();
   const [sendError, setSendError] = useState<string | null>(null);
 
-  // Support both new recipient object and legacy props
-  const recipientId = recipient?._id;
-  const displayName = recipient?.name || recipientName || "Unknown";
-  const displayRole = recipient?.role || recipientRole || "user";
+  const { _id: recipientId, name: displayName } = recipient;
 
   const conversationMessages = useMemo(
-    () => (recipientId ? messages[recipientId] || [] : []),
+    () => messages[recipientId] || [],
     [messages, recipientId],
   );
   const { loaded, cursor, loading, error: loadError } =
-    older[recipientId ?? ""] ?? NOT_LOADED;
+    older[recipientId] ?? NOT_LOADED;
   /** Còn tin cũ hơn chưa tải về. */
   const hasOlder = !loaded || cursor !== null;
   const loadOlder = useCallback(() => {
-    if (recipientId) void loadOlderMessages(recipientId);
+    void loadOlderMessages(recipientId);
   }, [recipientId, loadOlderMessages]);
 
   const lastMessage = conversationMessages[conversationMessages.length - 1];
@@ -89,17 +89,12 @@ export default function ChatWindow({
   };
   const lastMessageId = lastMessage?._id ?? "";
 
-  const isRecipientOnline = recipientId
-    ? onlineUsers.includes(recipientId)
-    : false;
-  const isRecipientTyping = recipientId ? typingUsers[recipientId] : false;
+  const isRecipientOnline = onlineUsers.includes(recipientId);
+  const isRecipientTyping = typingUsers[recipientId];
 
   useEffect(() => {
-    // Set current conversation and fetch messages only if we have a valid recipient ID
-    if (recipientId) {
-      setCurrentConversation(recipientId);
-      fetchMessages(recipientId);
-    }
+    setCurrentConversation(recipientId);
+    fetchMessages(recipientId);
 
     return () => {
       setCurrentConversation(null);
@@ -108,7 +103,6 @@ export default function ChatWindow({
 
   // Thẻ trình duyệt đang ẩn thì chưa tính là đã đọc, quay lại mới tính.
   useEffect(() => {
-    if (!recipientId) return;
     const markSeen = () => {
       if (document.visibilityState === "visible") markAsRead(recipientId);
     };
@@ -139,7 +133,7 @@ export default function ChatWindow({
     }
     const first = list.querySelector<HTMLElement>("[data-message]");
     view.current = {
-      recipientId: recipientId ?? "",
+      recipientId,
       lastMessageId,
       first,
       firstTop: first?.offsetTop ?? 0,
@@ -167,7 +161,7 @@ export default function ChatWindow({
   };
 
   const handleSend = async () => {
-    if (!text.trim() || isSending || !recipientId) return;
+    if (!text.trim() || isSending) return;
 
     setIsSending(true);
     setSendError(null);
@@ -230,7 +224,7 @@ export default function ChatWindow({
         <div className="flex items-center justify-between mb-4 pb-3 border-b">
           <div className="flex items-center gap-3">
             <div className="relative">
-              <div className="w-10 h-10 rounded-full bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white shrink-0">
+              <div className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white shrink-0">
                 <User className="w-6 h-6" />
               </div>
               {isRecipientOnline && (
@@ -239,10 +233,10 @@ export default function ChatWindow({
             </div>
             <div>
               <p className="font-semibold text-gray-900">{displayName}</p>
-              <p className="text-xs text-gray-500 capitalize flex items-center gap-2">
-                {displayRole}
+              <p className="text-xs text-gray-500 flex items-center gap-2">
+                {ROLE_LABEL[recipient.role] ?? recipient.role}
                 {isRecipientOnline && (
-                  <span className="text-green-500">● Online</span>
+                  <span className="text-green-600">Đang hoạt động</span>
                 )}
               </p>
             </div>
@@ -265,7 +259,7 @@ export default function ChatWindow({
           aria-label={`Tin nhắn với ${displayName}`}
           className="min-h-64 max-h-96 sm:flex-1 sm:max-h-none relative overflow-y-auto [overflow-anchor:none] mb-4 space-y-3"
         >
-          {recipientId && hasOlder && (
+          {hasOlder && (
             <LoadMore
               scrollRef={listRef}
               loading={loading}
@@ -273,14 +267,7 @@ export default function ChatWindow({
               onLoad={loadOlder}
             />
           )}
-          {!recipientId ? (
-            <div className="text-center py-8 text-gray-500">
-              <p className="font-medium">Không thể trò chuyện</p>
-              <p className="text-sm">
-                Vui lòng chọn người nhận từ danh sách chat
-              </p>
-            </div>
-          ) : conversationMessages.length === 0 && !hasOlder ? (
+          {conversationMessages.length === 0 && !hasOlder ? (
             <div className="text-center py-8 text-gray-500">
               <p className="font-medium">Chưa có tin nhắn nào</p>
               <p className="text-sm">Bắt đầu trò chuyện nhé!</p>
@@ -300,8 +287,8 @@ export default function ChatWindow({
                   <div
                     className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${
                       isMe
-                        ? "bg-linear-to-br from-green-500 to-emerald-600 text-white"
-                        : "bg-linear-to-br from-blue-500 to-indigo-600 text-white"
+                        ? "bg-blue-600 text-white"
+                        : "bg-gray-600 text-white"
                     }`}
                   >
                     {(isMe ? currentUser?.name : displayName)
@@ -318,7 +305,7 @@ export default function ChatWindow({
                     <div
                       className={`px-4 py-2 rounded-2xl ${
                         isMe
-                          ? "bg-green-500 text-white rounded-br-none"
+                          ? "bg-blue-600 text-white rounded-br-none"
                           : "bg-gray-100 text-gray-900 rounded-bl-none"
                       }`}
                     >
@@ -338,7 +325,7 @@ export default function ChatWindow({
           {/* Typing indicator */}
           {isRecipientTyping && (
             <div className="flex items-end gap-2">
-              <div className="w-8 h-8 rounded-full bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-xs font-semibold text-white">
+              <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-xs font-semibold text-white">
                 {displayName.charAt(0).toUpperCase()}
               </div>
               <div className="bg-gray-100 rounded-2xl rounded-bl-none px-4 py-2">

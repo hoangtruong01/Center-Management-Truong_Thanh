@@ -9,6 +9,7 @@ import {
     GradeCategory,
     GRADE_CATEGORY_LABELS,
 } from '@/lib/services/teacher-grading.service';
+import { OverviewLoading } from '@/components/overview/overview-ui';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { parseScore, scoreError } from '@/lib/validation';
@@ -88,24 +89,21 @@ export default function TeacherGradingTab() {
 
     if (loading && gradingSheets.length === 0) {
         return (
-            <div className="flex items-center justify-center py-12">
-                <div className="text-center">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-                    <p className="mt-4 text-gray-600">Đang tải...</p>
-                </div>
-            </div>
+            <Card className="overflow-hidden">
+                <OverviewLoading>Đang tải...</OverviewLoading>
+            </Card>
         );
     }
 
     return (
         <div className="space-y-6">
             {/* Header */}
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h2 className="text-2xl font-bold text-gray-900">Quản lý Chấm Bài</h2>
                     <p className="text-gray-600 mt-1">Tạo bài kiểm tra và chấm điểm cho học sinh</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                     <Button
                         variant="outline"
                         onClick={openExportGrades}

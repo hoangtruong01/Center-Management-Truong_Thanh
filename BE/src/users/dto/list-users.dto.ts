@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEnum, IsIn, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsIn, IsMongoId, IsOptional, IsString } from 'class-validator';
 import { UserRole } from '../../common/enums/role.enum';
 import { UserStatus } from '../../common/enums/user-status.enum';
 import { PageQueryDto, sortKeys } from '../../common/pagination/page-query';
@@ -38,6 +38,12 @@ export class ListUsersDto extends PageQueryDto {
   @Transform(emptyToUndefined)
   @IsEnum(ScholarshipType)
   scholarshipType?: ScholarshipType;
+
+  /** Id loại học bổng, dùng được cả loại trung tâm tự đặt. Chỉ tính học bổng đang hoặc sắp áp dụng. */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsMongoId({ message: 'Loại học bổng không hợp lệ' })
+  scholarshipTypeId?: string;
 
   @IsOptional()
   @IsString()

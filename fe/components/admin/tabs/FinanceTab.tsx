@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import ExpenseModal from "@/components/modals/expense-modal";
 import RevenueByMethod, { vnYearRange } from "@/components/admin/finance/revenue-by-method";
+import { reportYears } from "@/lib/date";
 import { decimal } from "@/lib/decimal";
 import SubjectDonut from "@/components/ui/subject-donut";
 import { useReducedMotion } from "@/lib/motion";
@@ -116,9 +117,11 @@ export default function FinanceTab({
             onChange={(e) => setSelectedYear(Number(e.target.value))}
             className="nice-select w-full rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
-            <option value={2026}>2026</option>
-            <option value={2025}>2025</option>
-            <option value={2024}>2024</option>
+            {reportYears().map((year) => (
+              <option key={year} value={year}>
+                {year}
+              </option>
+            ))}
           </select>
         </div>
       </div>

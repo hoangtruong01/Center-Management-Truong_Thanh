@@ -12,6 +12,19 @@ export function toLocalDateString(date: Date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** Năm hiện tại theo giờ Việt Nam, kể cả khi máy đặt múi giờ khác. */
+export function currentYear(): number {
+  return new Date(Date.now() + 7 * 3_600_000).getUTCFullYear();
+}
+
+/** Năm đầu trung tâm có số liệu trên hệ thống. */
+const FIRST_YEAR = 2024;
+
+/** Các năm cho ô chọn năm của báo cáo, mới nhất trước: [2027, 2026, 2025, 2024]. */
+export function reportYears(): number[] {
+  return Array.from({ length: currentYear() - FIRST_YEAR + 1 }, (_, i) => currentYear() - i);
+}
+
 /** "YYYY-MM-DD" của một ngày có thật; dùng cho giá trị lấy từ đường dẫn. */
 export function isDateKey(value: string): value is string {
   const date = new Date(`${value}T00:00:00Z`);

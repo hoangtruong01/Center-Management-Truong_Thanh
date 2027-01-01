@@ -9,13 +9,14 @@ import {
 } from "@/lib/stores/payment-requests-store";
 import { usePaymentsStore } from "@/lib/stores/payments-store";
 import { isOverdue, isUnpaid } from "@/lib/payments/fees";
+import { StatStrip } from "@/components/overview/overview-ui";
 import { Card } from "@/components/ui/card";
+import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import {
   ArrowLeft,
-  Loader2,
   CreditCard,
   Banknote,
   CheckCircle,
@@ -219,20 +220,21 @@ export default function PaymentPage() {
   // Hiển thị loading khi đang kiểm tra auth hoặc chưa có user
   if (authLoading || !user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <Card className="p-8 text-center">
-          <Loader2 className="w-12 h-12 mx-auto animate-spin text-blue-600" />
-          <p className="mt-4 text-gray-600">Đang tải...</p>
-        </Card>
-      </div>
+      <SkeletonRegion label="Đang tải..." className="min-h-screen bg-gray-50">
+        <div className="mx-auto max-w-4xl space-y-6 px-4 py-6">
+          <Skeleton className="h-8 w-60" />
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-60 w-full" />
+        </div>
+      </SkeletonRegion>
     );
   }
 
   // Tên hiển thị cho loại role
   const pageTitle =
     user.role === "parent"
-      ? "💳 Thanh toán học phí cho con"
-      : "💳 Thanh toán học phí";
+      ? "Thanh toán học phí cho con"
+      : "Thanh toán học phí";
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -248,7 +250,7 @@ export default function PaymentPage() {
       </header>
 
       {/* Content */}
-      <main className="max-w-4xl mx-auto px-4 py-6 space-y-6">
+      <main className="max-w-4xl mx-auto px-4 pt-6 pb-36 space-y-6 lg:pb-24">
         {/* Error */}
         {error && (
           <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
@@ -306,30 +308,19 @@ export default function PaymentPage() {
             {step === "select" && (
               <>
                 {/* Stats */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                  <Card className="p-4 bg-linear-to-br from-yellow-500 to-orange-500 text-white">
-                    <p className="text-sm opacity-90">Chờ thanh toán</p>
-                    <p className="text-2xl font-bold">
-                      {pendingRequests.length}
-                    </p>
-                  </Card>
-                  <Card className="p-4 bg-linear-to-br from-blue-500 to-indigo-600 text-white">
-                    <p className="text-sm opacity-90">Đã chọn</p>
-                    <p className="text-2xl font-bold">{selectedRequests.length}</p>
-                  </Card>
-                  <Card className="p-4 bg-linear-to-br from-green-500 to-emerald-600 text-white col-span-2 sm:col-span-1">
-                    <p className="text-sm opacity-90">Tổng thanh toán</p>
-                    <p className="text-2xl font-bold">
-                      {totalFinal.toLocaleString("vi-VN")} đ
-                    </p>
-                  </Card>
-                </div>
+                <StatStrip
+                  stats={[
+                    { label: "Chờ thanh toán", value: pendingRequests.length },
+                    { label: "Đã chọn", value: selectedRequests.length },
+                    { label: "Tổng thanh toán", value: fmtMoney(totalFinal) },
+                  ]}
+                />
 
                 {/* Requests List */}
                 <Card className="p-5">
                   <div className="flex items-center justify-between mb-4">
                     <h2 className="font-semibold text-gray-800">
-                      📋 Yêu cầu đóng tiền
+                      Yêu cầu đóng tiền
                     </h2>
                     {pendingRequests.length > 0 && (
                       <div className="flex gap-2 text-sm">
@@ -351,9 +342,10 @@ export default function PaymentPage() {
                   </div>
 
                   {requestsLoading ? (
-                    <div className="text-center py-12">
-                      <Loader2 className="w-8 h-8 mx-auto animate-spin text-blue-600" />
-                    </div>
+                    <SkeletonRegion label="Đang tải yêu cầu đóng tiền..." className="space-y-3">
+                      <Skeleton className="h-28 w-full" />
+                      <Skeleton className="h-28 w-full" />
+                    </SkeletonRegion>
                   ) : pendingRequests.length === 0 ? (
                     <div className="text-center py-12 text-gray-500">
                       <CheckCircle className="w-12 h-12 mx-auto mb-3 text-green-500" />
@@ -417,11 +409,11 @@ export default function PaymentPage() {
                                 <span className="text-gray-500">Học phí:</span>
                                 <span>{fmtMoney(req.baseAmount)}</span>
                               </div>
-                              {req.scholarshipPercent > 0 && (
+                              {req.discountAmount > 0 && (
                                 <div className="flex justify-between text-green-600">
                                   <span className="flex items-center gap-1">
                                     <Gift className="w-3 h-3" />
-                                    Học bổng ({req.scholarshipPercent}%):
+                                    Học bổng{req.scholarshipPercent > 0 && ` (${req.scholarshipPercent}%)`}:
                                   </span>
                                   <span>-{fmtMoney(req.discountAmount)}</span>
                                 </div>
@@ -573,8 +565,7 @@ export default function PaymentPage() {
 
                 {isLoading && (
                   <div className="text-center py-4">
-                    <Loader2 className="w-8 h-8 mx-auto animate-spin text-blue-600" />
-                    <p className="mt-2 text-gray-500">Đang xử lý...</p>
+                    <p role="status" className="text-gray-600">Đang xử lý...</p>
                   </div>
                 )}
               </Card>
@@ -585,7 +576,7 @@ export default function PaymentPage() {
           <TabsContent value="history">
             <Card className="p-5">
               <h2 className="font-semibold text-gray-800 mb-4">
-                📜 Lịch sử giao dịch
+                Lịch sử giao dịch
               </h2>
 
               {payments.length === 0 ? (

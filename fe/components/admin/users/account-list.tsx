@@ -71,7 +71,7 @@ function UserRow({
           </p>
           {role === "student" && user.hasScholarship && (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-medium mt-1">
-              🎓 {user.scholarshipPercent}%
+              Học bổng{user.scholarshipPercent ? ` ${user.scholarshipPercent}%` : ""}
             </span>
           )}
           <p className="text-[10px] text-blue-600 font-medium mt-1">🏢 {getBranchName(user.branchId)}</p>

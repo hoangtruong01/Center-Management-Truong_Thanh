@@ -145,7 +145,7 @@ export default function PendingSessionsPanel({
     load();
   }, [load]);
 
-  /** Người khác đã xử lý: dòng đang đứng sắp biến mất: đưa bàn phím về đầu bảng, không để rơi ra đầu trang. */
+  /** Người khác đã xử lý, dòng đang đứng sắp biến mất: đưa bàn phím về đầu bảng, không để rơi ra đầu trang. */
   const focusPanel = () => toggleRef.current?.focus({ preventScroll: true });
 
   const decide = async (

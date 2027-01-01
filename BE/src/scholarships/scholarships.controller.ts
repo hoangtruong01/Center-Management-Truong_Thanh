@@ -117,7 +117,10 @@ export class ScholarshipsController {
     );
   }
 
-  /** Trả kèm `current`: học bổng còn hiệu lực sau khi dừng, null là em không còn học bổng nào. */
+  /**
+   * Lỗi lúc tính lại khoản chưa đóng thì học bổng đã dừng, gửi lại y nguyên để tính tiếp.
+   * Trả kèm `current`: học bổng còn hiệu lực sau khi dừng, null là em không còn học bổng nào.
+   */
   @Post(':id/stop')
   @HttpCode(200)
   async stop(
@@ -130,6 +133,10 @@ export class ScholarshipsController {
       dto,
       admin,
     );
+    if (dto.applyToUnpaid) {
+      await this.scholarships.finishStop(id);
+      result.scholarship.unpaidPending = false;
+    }
     const { current } = await this.scholarships.ofStudent(
       result.scholarship.student._id,
     );

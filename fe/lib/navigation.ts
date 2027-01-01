@@ -4,6 +4,7 @@
  */
 import {
   ArrowLeftRight,
+  Award,
   Banknote,
   BookOpen,
   Building2,
@@ -81,6 +82,7 @@ export const NAV: Record<NavRole, RoleNav> = {
         title: "Tài chính",
         items: [
           { section: "payments", label: "Thu học phí", shortLabel: "Học phí", icon: Banknote },
+          { section: "scholarships", label: "Học bổng", icon: Award },
           { section: "finance", label: "Báo cáo tài chính", icon: ChartColumn },
         ],
       },
