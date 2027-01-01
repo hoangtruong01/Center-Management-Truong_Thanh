@@ -408,6 +408,122 @@ describe('Học bổng trong khoản thu (e2e)', () => {
       expect((await chargeOf(next, hs)).finalAmount).toBe(FEE);
     });
 
+    describe('máy chủ lỗi lúc tính lại sau lệnh dừng', () => {
+      const STOP = { reason: 'Hết điều kiện', applyToUnpaid: true };
+      const setup = async () => {
+        const hs = await person();
+        const { scholarship } = await grant(hs);
+        const req = await bill((await classOf([hs]))._id);
+        const stop = (body: Json = STOP) =>
+          call('post', `/scholarships/${scholarship._id}/stop`, body);
+        const detail = () => get(`/scholarships/${scholarship._id}`);
+        return { hs, req, stop, detail };
+      };
+
+      it('lỗi trước khi đổi khoản nào: gửi lại thì tính tiếp, lần sau nữa là 409', async () => {
+        const { hs, req, stop, detail } = await setup();
+        const spy = jest
+          .spyOn(app.get(PaymentsService), 'repriceUnpaid')
+          .mockRejectedValueOnce(new Error('mất kết nối'));
+        await stop().expect(500);
+        spy.mockRestore();
+        expect(await detail()).toMatchObject({
+          status: 'stopped',
+          unpaidPending: true,
+        });
+        expect((await chargeOf(req, hs)).finalAmount).toBe(FEE / 2);
+        // Không chọn tính lại thì vẫn là dừng hai lần.
+        await stop({ reason: 'Hết điều kiện' }).expect(409);
+
+        const { body } = await stop().expect(200);
+        expect(body).toMatchObject({
+          current: null,
+          scholarship: { status: 'stopped', unpaidPending: false },
+          unpaid: { updated: 1, discountTotal: 0 },
+        });
+        expect((await chargeOf(req, hs)).finalAmount).toBe(FEE);
+        expect((await stop().expect(409)).body.code).toBe(
+          'SCHOLARSHIP_STOPPED',
+        );
+        const { history, unpaidPending } = await detail();
+        expect(unpaidPending).toBe(false);
+        expect(history.map((h: Json) => h.action)).toEqual(['grant', 'stop']);
+      });
+
+      it('lỗi sau khi đã đổi khoản, trước khi huỷ link: gửi lại thì huỷ nốt link, không tính hai lần', async () => {
+        const { hs, req, stop } = await setup();
+        const charge = await chargeOf(req, hs);
+        const open = await openPayment(hs, charge._id, FEE / 2);
+        cancelLink.mockRejectedValueOnce(new Error('mất kết nối'));
+        await stop().expect(500);
+        expect((await chargeOf(req, hs)).finalAmount).toBe(FEE);
+
+        const { body } = await stop().expect(200);
+        expect(body.unpaid).toMatchObject({ updated: 0, cancelledPayments: 1 });
+        expect((await payments.findById(open._id).lean())!.status).toBe(
+          'cancelled',
+        );
+        expect((await chargeOf(req, hs)).finalAmount).toBe(FEE);
+        expect(
+          (await classReqs.findById(req._id).lean())!.financialSnapshot,
+        ).toMatchObject({ scholarshipDiscountTotal: 0 });
+      });
+
+      it('khoản đã đóng và khoản 0đ giữ nguyên khi chạy lại', async () => {
+        const hs = await person();
+        const { scholarship } = await grant(hs, { value: 100 });
+        const free = await bill((await classOf([hs]))._id);
+        const half = await person();
+        const other = await grant(half);
+        const paid = await bill((await classOf([half]))._id);
+        await charges.updateOne(
+          { _id: (await chargeOf(paid, half))._id },
+          { status: 'paid', paidAt: new Date() },
+        );
+        for (const id of [scholarship._id, other.scholarship._id]) {
+          const stop = () => call('post', `/scholarships/${id}/stop`, STOP);
+          const spy = jest
+            .spyOn(app.get(PaymentsService), 'repriceUnpaid')
+            .mockRejectedValueOnce(new Error('mất kết nối'));
+          await stop().expect(500);
+          spy.mockRestore();
+          expect((await stop().expect(200)).body.unpaid.updated).toBe(0);
+        }
+        expect(await chargeOf(free, hs)).toMatchObject({
+          status: 'paid',
+          finalAmount: 0,
+        });
+        expect(await chargeOf(paid, half)).toMatchObject({
+          status: 'paid',
+          finalAmount: FEE / 2,
+        });
+      });
+
+      it('hai admin cùng gửi lại: khoản đổi một lần, gia đình nhận một thông báo', async () => {
+        const { hs, req, stop } = await setup();
+        const spy = jest
+          .spyOn(app.get(PaymentsService), 'repriceUnpaid')
+          .mockRejectedValueOnce(new Error('mất kết nối'));
+        await stop().expect(500);
+        spy.mockRestore();
+        const results = await Promise.all([stop(), stop(), stop()]);
+        for (const r of results) expect([200, 409]).toContain(r.status);
+        expect(
+          results.reduce((n, r) => n + (r.body.unpaid?.updated ?? 0), 0),
+        ).toBe(1);
+        expect((await chargeOf(req, hs)).finalAmount).toBe(FEE);
+        const told = (await notesOf(hs)).filter((t) => t.includes('tính lại'));
+        expect(told).toHaveLength(1);
+      });
+
+      it('lệnh dừng trước không chọn tính lại: không mở lại được để tính', async () => {
+        const { hs, req, stop } = await setup();
+        await stop({ reason: 'Hết điều kiện' }).expect(200);
+        await stop().expect(409);
+        expect((await chargeOf(req, hs)).finalAmount).toBe(FEE / 2);
+      });
+    });
+
     it('lớp vượt trần sau khi tính lại: cảnh báo tên lớp, khoản vẫn hiện với gia đình', async () => {
       const hs = await person();
       const cls = await classOf([hs], 0);

@@ -81,6 +81,8 @@ export interface ScholarshipView {
   createdBy: Person | null;
   stoppedAt: Date | null;
   stopReason: string | null;
+  /** Đã dừng nhưng chưa tính lại xong khoản chưa đóng: gửi lại lệnh dừng để tính tiếp. */
+  unpaidPending: boolean;
 }
 
 export type ScholarshipDetail = ScholarshipView & {
@@ -495,17 +497,49 @@ export class ScholarshipsService {
     const item = this.itemIn(loaded.items, id);
     const status = statusOf(item);
     if (status === 'stopped' || status === 'expired') {
+      if (item.unpaidPending && dto.applyToUnpaid) {
+        return this.resumeStop(loaded, item);
+      }
       throw scholarshipConflict('SCHOLARSHIP_STOPPED');
     }
     const now = new Date();
     item.stoppedFrom = vnMonthKey(now);
     item.stoppedAt = now;
     item.stopReason = dto.reason;
+    if (dto.applyToUnpaid) item.unpaidPending = true;
     this.log(item, 'stop', dto.reason, new Types.ObjectId(adminId), now);
     return this.saveAndView(loaded, item, await this.settings.get());
   }
 
+  /** Đã tính xong khoản chưa đóng của lệnh dừng. */
+  async finishStop(id: string): Promise<void> {
+    await this.model
+      .updateOne(
+        { 'items._id': new Types.ObjectId(id) },
+        { $unset: { 'items.$.unpaidPending': 1 } },
+      )
+      .exec();
+  }
+
   // ==================== NỘI BỘ ====================
+
+  /** Lệnh dừng đã ghi nhưng chưa tính lại xong: trả đúng các kỳ nó làm đổi, không ghi gì thêm. */
+  private async resumeStop(
+    { studentId, items }: Loaded,
+    item: ScholarshipItem,
+  ): Promise<ScholarshipWriteResult> {
+    const [scholarship] = await this.toViews(
+      [{ studentId: String(studentId), item, legacy: false }],
+      await this.settings.get(),
+    );
+    const beforeStop = items.map((i) =>
+      i === item ? { ...i, stoppedFrom: null } : i,
+    );
+    return {
+      scholarship,
+      affects: (period) => differsIn(beforeStop, items, period),
+    };
+  }
 
   /** Mọi học bổng của học sinh chưa lưu trữ, kể cả học bổng còn nằm trên hồ sơ. */
   private async allEntries(): Promise<Array<Entry & { student: StudentRow }>> {
@@ -703,6 +737,7 @@ export class ScholarshipsService {
         createdBy: creators.get(String(item.createdBy)) ?? null,
         stoppedAt: item.stoppedAt ?? null,
         stopReason: item.stopReason ?? null,
+        unpaidPending: !!item.unpaidPending,
       };
     });
   }

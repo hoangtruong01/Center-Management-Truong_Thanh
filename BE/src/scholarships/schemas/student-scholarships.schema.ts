@@ -60,6 +60,13 @@ export class ScholarshipItem implements ScholarshipTerm {
   @Prop({ type: String, default: null })
   stopReason?: string | null;
 
+  /**
+   * Lệnh dừng có chọn tính lại khoản chưa đóng mà chưa tính xong. Ghi cùng lúc với lệnh dừng, gỡ khi
+   * tính xong; còn cờ này thì gửi lại lệnh dừng là tính tiếp.
+   */
+  @Prop({ type: Boolean })
+  unpaidPending?: boolean;
+
   @Prop({ type: String, required: true })
   reason: string;
 
