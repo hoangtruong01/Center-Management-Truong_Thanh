@@ -59,6 +59,8 @@ interface Props {
   onMarkRemainingPresent: () => void;
   onSave: () => void;
   saving: boolean;
+  /** "21:30": when the server marks the students left out absent; null when it does not. */
+  autoAbsentAt?: string | null;
   /** The leave requests of the lesson could not be loaded. */
   leavesFailed?: boolean;
   /** Opens a waiting request to answer it. */
@@ -77,6 +79,7 @@ export default function AttendanceModal({
   onMarkRemainingPresent,
   onSave,
   saving,
+  autoAbsentAt,
   leavesFailed,
   onOpenLeave,
 }: Props) {
@@ -147,6 +150,7 @@ export default function AttendanceModal({
 
   const unmarkedCount = records.filter(canFill).length;
   const kinds = markedKinds(records);
+  const leftOut = records.filter((r) => !r.status).length;
 
   return (
     <Modal
@@ -176,7 +180,7 @@ export default function AttendanceModal({
             <Text style={styles.attendanceClassName}>{item.className}</Text>
             <Text style={styles.attendanceDateTime}>
               {fullDaysOfWeek[date.getDay()]},{" "}
-              {date.toLocaleDateString("vi-VN")} • {item.startTime} -{" "}
+              {date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" })} • {item.startTime} -{" "}
               {item.endTime}
             </Text>
           </View>
@@ -202,6 +206,16 @@ export default function AttendanceModal({
               <Ionicons name="checkmark-done" size={16} color={colors.green} />
               <Text style={styles.attendanceBulkBtnText}>Tất cả có mặt</Text>
             </TouchableOpacity>
+          </View>
+        )}
+
+        {!!autoAbsentAt && leftOut > 0 && (
+          <View style={styles.autoNote}>
+            <Ionicons name="time-outline" size={18} color={colors.amber} />
+            <Text style={styles.autoNoteText}>
+              <Text style={styles.autoNoteTitle}>Còn {leftOut} em chưa điểm danh. </Text>
+              Sau {autoAbsentAt} hệ thống tự ghi vắng các em này. Trước giờ đó chưa em nào bị tính là vắng.
+            </Text>
           </View>
         )}
 
@@ -443,6 +457,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
     color: colors.brandDark,
+  },
+  autoNote: {
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: colors.amberSoft,
+  },
+  autoNoteText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.amber,
+  },
+  autoNoteTitle: {
+    fontWeight: "700",
   },
   leavesFailed: {
     paddingHorizontal: 16,

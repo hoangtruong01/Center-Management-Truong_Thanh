@@ -40,6 +40,9 @@ import LeaveReason from "@/components/schedule/LeaveReason";
 import LessonDot from "@/components/schedule/LessonDot";
 import PendingAttendanceBanner from "@/components/PendingAttendanceBanner";
 import { showDone } from "@/lib/stores/done-store";
+import { autoAbsentTime, DEFAULT_EDIT_DAYS, markingTime } from "@/lib/attendance/marking-time";
+import { findLesson, useLessonLink } from "@/lib/attendance/use-lesson-link";
+import { useAttendanceRules } from "@/lib/attendance/use-rules";
 import AttendanceModal from "@/components/schedule/AttendanceModal";
 import { styles } from "@/components/schedule/styles";
 import StudentScheduleView from "@/components/schedule/StudentScheduleView";
@@ -76,6 +79,7 @@ import {
 } from "@/lib/schedule/constants";
 import {
   cancelledCacheKey,
+  localDateKey,
   loadCancelledSessions,
 } from "@/lib/schedule/cancelled-slots";
 import {
@@ -121,6 +125,11 @@ export default function ScheduleScreen() {
     setSelectedDate(day);
     setWeekOffset(weeksApart(new Date(), day));
   }, [askedDay, askedAt]);
+
+  // Opened from a reminder: the lesson to mark
+  const { asked, wanted, done: lessonOpened } = useLessonLink();
+  const weekKey = `${weekOffset}|${asked}`;
+  const [loadedWeek, setLoadedWeek] = useState("");
 
   // Admin filters
   const [selectedBranch, setSelectedBranch] = useState("");
@@ -195,6 +204,7 @@ export default function ScheduleScreen() {
 
   const isAdmin = user?.role === "admin";
   const isTeacher = user?.role === "teacher";
+  const rules = useAttendanceRules(isTeacher);
   const isLoading = sessionsLoading || classesLoading;
 
   // Calculate current week based on offset
@@ -225,7 +235,7 @@ export default function ScheduleScreen() {
 
   useEffect(() => {
     loadSchedule();
-  }, [user, weekOffset, selectedChild?._id]);
+  }, [user, weekOffset, selectedChild?._id, asked]);
 
   // Back from the make-up screens after a request was sent, moved or withdrawn
   useFocusEffect(
@@ -269,6 +279,7 @@ export default function ScheduleScreen() {
         // Keep the list already shown: clearing it would hide the substitute
         // lessons and show a lesson that is off as a normal one
       }
+      if (seq === weekLoad.current) setLoadedWeek(weekKey);
     } else if (user.role === "student") {
       // Fetch classes to get schedule for student
       await fetchClasses();
@@ -832,41 +843,8 @@ export default function ScheduleScreen() {
     setShowClassDetailModal(true);
   };
 
-  // Helper function to check if current time is within class schedule time
-  const isWithinClassTime = (
-    scheduleDate: Date,
-    startTime: string,
-    endTime: string,
-  ): boolean => {
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const schedDay = new Date(
-      scheduleDate.getFullYear(),
-      scheduleDate.getMonth(),
-      scheduleDate.getDate(),
-    );
-
-    // Check if same day
-    if (today.getTime() !== schedDay.getTime()) {
-      return false;
-    }
-
-    // Parse times
-    const [startHour, startMin] = startTime.split(":").map(Number);
-    const [endHour, endMin] = endTime.split(":").map(Number);
-
-    const currentHour = now.getHours();
-    const currentMin = now.getMinutes();
-
-    const currentMinutes = currentHour * 60 + currentMin;
-    const startMinutes = startHour * 60 + startMin;
-    const endMinutes = endHour * 60 + endMin;
-
-    // Allow 15 minutes before and after class time
-    return (
-      currentMinutes >= startMinutes - 15 && currentMinutes <= endMinutes + 15
-    );
-  };
+  const markingTimeOf = (date: Date, item: TimetableItem) =>
+    markingTime(date, item, new Date(), rules?.editDays);
 
   // Handle attendance for teacher
   // State to track which date is being used for attendance
@@ -893,16 +871,15 @@ export default function ScheduleScreen() {
     // Use scheduleDate if provided (from week view), otherwise use selectedDate
     const dateForAttendance = scheduleDate || selectedDate;
 
-    // Check if within class time
-    const canAttend = isWithinClassTime(
-      dateForAttendance,
-      item.startTime,
-      item.endTime,
-    );
-    if (!canAttend) {
+    const time = markingTimeOf(dateForAttendance, item);
+    if (time === "early") {
+      Alert.alert("Chưa đến giờ", `Buổi học bắt đầu lúc ${item.startTime}. Bạn điểm danh được từ 15 phút trước giờ học.`);
+      return;
+    }
+    if (time === "locked") {
       Alert.alert(
-        "Thông báo",
-        `Chỉ có thể điểm danh trong khoảng thời gian học (${item.startTime} - ${item.endTime}). Vui lòng quay lại đúng giờ học.`,
+        "Điểm danh buổi này đã khoá sửa",
+        `Buổi học đã quá ${rules?.editDays ?? DEFAULT_EDIT_DAYS} ngày. Liên hệ admin để sửa.`,
       );
       return;
     }
@@ -957,6 +934,24 @@ export default function ScheduleScreen() {
 
     setShowAttendanceModal(true);
   };
+
+  // Once the week of the reminder is there. A sheet already open is left alone:
+  // the other lesson opens when it is closed.
+  useEffect(() => {
+    if (!wanted || loadedWeek !== weekKey || localDateKey(selectedDate) !== wanted.date) return;
+    const lesson = isTeacher ? findLesson(teacherTimetable, wanted) : null;
+    if (showAttendanceModal) {
+      if (lesson && localDateKey(attendanceDate) === wanted.date && selectedScheduleItem?.classId === lesson.classId && selectedScheduleItem.startTime === lesson.startTime)
+        lessonOpened();
+      return;
+    }
+    lessonOpened();
+    if (!isTeacher) return;
+    if (!lesson) Alert.alert("Không thấy buổi này", "Buổi học không còn trong lịch dạy của bạn.");
+    else if (lesson.isCancelledSlot || lesson.sessionStatus === "cancelled")
+      Alert.alert("Buổi này đã nghỉ", "Bạn không cần điểm danh.");
+    else void handleOpenAttendance(lesson);
+  }, [wanted, loadedWeek, weekKey, selectedDate, teacherTimetable, showAttendanceModal]);
 
   // Update attendance status for a student
   const updateAttendanceStatus = (
@@ -1794,7 +1789,7 @@ export default function ScheduleScreen() {
         timetable={teacherTimetable}
         hasLessonOn={(date) => hasStaffLessonOn(teacherClasses, extraWeekSessions, date)}
         classes={classes}
-        isWithinClassTime={isWithinClassTime}
+        markingTimeOf={markingTimeOf}
         onOpenAttendance={handleOpenAttendance}
         refreshing={isLoading}
         onRefresh={onRefresh}
@@ -1813,6 +1808,7 @@ export default function ScheduleScreen() {
           onSave={handleSaveAttendance}
           saving={isSavingAttendance}
           leavesFailed={sheetLeaves.failed}
+          autoAbsentAt={selectedScheduleItem && autoAbsentTime(attendanceDate, selectedScheduleItem, new Date(), rules)}
           onOpenLeave={sheetLeaves.openLeave}
         />
       </TeacherScheduleView>
