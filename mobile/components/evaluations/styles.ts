@@ -70,6 +70,7 @@ export const styles = StyleSheet.create({
     backgroundColor: dark.card,
   },
   teacherInfo: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
   },
@@ -82,6 +83,7 @@ export const styles = StyleSheet.create({
     justifyContent: "center",
   },
   teacherDetails: {
+    flex: 1,
     marginLeft: 12,
   },
   teacherName: {
