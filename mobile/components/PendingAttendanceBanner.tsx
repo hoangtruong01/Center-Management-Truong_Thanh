@@ -50,7 +50,10 @@ export default function PendingAttendanceBanner({
     const { sent, remaining } = await flush();
     if (sent > 0 && remaining === 0) {
       Alert.alert("Đã đồng bộ", "Tất cả điểm danh đã được gửi lên hệ thống.");
-    } else if (sent === 0 && waiting.length > 0) {
+    } else if (remaining === 0) {
+      // Refused, not a matter of network: show the reason at once
+      setExpanded(true);
+    } else if (sent === 0) {
       Alert.alert(
         "Chưa gửi được",
         "Vẫn chưa kết nối được máy chủ. Ứng dụng sẽ tự thử lại khi có mạng.",

@@ -195,7 +195,7 @@ test("week dots: empty type is a regular lesson", () => {
 test("screen: attendance is sent with the time on the row, sheet filtered by session", () => {
   const src = fs.readFileSync(path.join(ROOT, "app/(tabs)/schedule.tsx"), "utf8");
   assert.ok(src.includes("startTime: selectedScheduleItem.startTime,"));
-  assert.ok(src.includes("item, dateForAttendance, teacherTimetable)"));
+  assert.ok(src.includes("item, date, teacherTimetable, mustLoad)"));
   assert.ok(fs.readFileSync(path.join(ROOT, "lib/attendance/sheet-rows.ts"), "utf8").includes("recordsOfRow(data || [], row, dayRows)"));
   assert.ok(src.includes("hidePending: true,"));
 });

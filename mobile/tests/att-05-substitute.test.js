@@ -38,7 +38,10 @@ const R = load("lib/attendance/sheet-rows.ts", {
   "@/lib/date": load("lib/date.ts"),
   "@/lib/errors": load("lib/errors.ts"),
   "@/lib/schedule/match-slots": M,
+  "./sheet-lock": { readLock: () => null },
 });
+
+const sheetRows = async (id) => (await R.sessionSheet(id)).rows;
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -100,7 +103,7 @@ test("students of the lesson: name and code, saved status, automatic absence lab
     { _id: "b", name: "Bình", studentCode: null, status: "late", source: "manual" },
     { _id: "c", name: "Chi", studentCode: "HS0003", status: "absent", source: "auto" },
   ] } });
-  assert.deepEqual(await R.sessionSheetRows("s1"), [
+  assert.deepEqual(await sheetRows("s1"), [
     { studentId: "a", name: "An", email: "", code: "HS0001", status: null, auto: false },
     { studentId: "b", name: "Bình", email: "", code: undefined, status: "late", auto: false },
     { studentId: "c", name: "Chi", email: "", code: "HS0003", status: "absent", auto: true },
@@ -113,7 +116,7 @@ test("substitute teacher: a student with an approved leave request starts as exc
     { _id: "b", name: "Bình", status: "present", source: "manual", leave: { requestId: null, status: "approved", reason: null } },
     { _id: "c", name: "Chi", status: null, leave: null },
   ] } });
-  const list = await R.sessionSheetRows("s1");
+  const list = await sheetRows("s1");
   assert.deepEqual(list.map((r) => r.status), ["excused", "present", null]);
   assert.equal(LA.leaveLabel(list[0].leave), "Có phép");
   assert.equal(list[0].leave.requestId, null);
@@ -122,15 +125,15 @@ test("list loaded ahead is used without network; a refusal is not hidden; logout
   answer = async () => ({ data: { students: [{ _id: "a", name: "An", status: null }] } });
   await R.keepSheets(["s7"]);
   answer = async () => { throw {}; };
-  assert.equal((await R.sessionSheetRows("s7"))[0].name, "An");
+  assert.equal((await sheetRows("s7"))[0].name, "An");
   const refused = { response: { status: 404 } };
   answer = async () => { throw refused; };
-  await assert.rejects(R.sessionSheetRows("s7"), (e) => e === refused);
+  await assert.rejects(sheetRows("s7"), (e) => e === refused);
   assert.match(R.sheetErrorMessage(refused), /không còn được gán cho bạn/);
   answer = async () => { throw {}; };
-  await assert.rejects(R.sessionSheetRows("s8"));
+  await assert.rejects(sheetRows("s8"));
   R.clearKeptSheets();
-  await assert.rejects(R.sessionSheetRows("s7"));
+  await assert.rejects(sheetRows("s7"));
   await R.keepSheets(["s9"]); // never throws
   assert.ok(read("lib/stores/session-reset.ts").includes("clearKeptSheets();"));
 });

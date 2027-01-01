@@ -225,6 +225,7 @@ export default function TeacherScheduleView({
               const time = markingTimeOf(selectedDate, item);
               const canAttend = !isOff && time === "live";
               const canMark = canAttend || (!isOff && time === "over");
+              const isLocked = !isOff && time === "locked";
               const isOver = !canAttend && isSlotOver(selectedDate, item.endTime);
               const tone = canAttend ? tones.brand : tones.gray;
 
@@ -327,28 +328,28 @@ export default function TeacherScheduleView({
                       style={[
                         styles.attendanceButton,
                         !canMark && styles.attendanceButtonDisabled,
-                        canMark && !canAttend && markLater.button,
+                        (isLocked || (canMark && !canAttend)) && markLater.button,
                       ]}
                       onPress={() => {
                         if (!isOff) onOpenAttendance(item);
                       }}
                       disabled={isOff}
-                      accessibilityState={{ disabled: !canMark }}
+                      accessibilityState={{ disabled: !canMark && !isLocked }}
                       activeOpacity={0.7}
                     >
                       <Ionicons
-                        name="checkmark-done-circle"
+                        name={isLocked ? "lock-closed" : "checkmark-done-circle"}
                         size={16}
-                        color={canAttend ? colors.white : canMark ? colors.brandDark : colors.muted}
+                        color={canAttend ? colors.white : canMark || isLocked ? colors.brandDark : colors.muted}
                       />
                       <Text
                         style={[
                           styles.attendanceButtonText,
                           !canMark && styles.attendanceButtonTextDisabled,
-                          canMark && !canAttend && markLater.text,
+                          (isLocked || (canMark && !canAttend)) && markLater.text,
                         ]}
                       >
-                        {isOff ? "Nghỉ" : canMark ? "Điểm danh" : time === "locked" ? "Đã khoá sửa" : "Chưa đến giờ"}
+                        {isOff ? "Nghỉ" : canMark ? "Điểm danh" : isLocked ? "Xem điểm danh" : "Chưa đến giờ"}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -366,7 +367,7 @@ export default function TeacherScheduleView({
 
 const substituteText = { color: colors.amber, fontWeight: "700" } as const;
 
-/** The lesson is over, its attendance is still open. */
+/** The lesson is over: its attendance is still open, or only shown. */
 const markLater = StyleSheet.create({
   button: { backgroundColor: colors.brandSoft },
   text: { color: colors.brandDark },

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api, { isMustChangePassword, isNetworkError } from "@/lib/api";
 import { postWithCompat } from "@/lib/api-compat";
-import { firstServerText } from "@/lib/errors";
+import { errorCode, firstServerText } from "@/lib/errors";
 
 /**
  * Offline queue for teacher attendance (POST /attendance/timetable).
@@ -74,6 +74,20 @@ export const isWaiting = (i: PendingAttendance) => !i.failedMessage && !i.sentNo
 
 export const skippedMessage = (count: number) =>
   `${count} học sinh không thuộc lớp nên không được ghi điểm danh.`;
+
+/** The teacher's time to change the lesson is over. 403 */
+export const ATTENDANCE_LOCKED = "ATTENDANCE_LOCKED";
+/** "Có phép" for a student without an approved request. 400 */
+export const EXCUSED_BY_LEAVE_ONLY = "ATTENDANCE_EXCUSED_BY_LEAVE_ONLY";
+
+/** Shown beside a save kept on the phone: opening the lesson shows its choices again. */
+const KEPT_MESSAGES: Record<string, string> = {
+  [ATTENDANCE_LOCKED]:
+    "Buổi này đã khoá sửa nên chưa lưu được. Mở lại buổi học để xem lựa chọn của bạn, rồi báo admin sửa.",
+  [EXCUSED_BY_LEAVE_ONLY]:
+    'Có em được chọn "Có phép" nhưng không có đơn đã duyệt, nên cả buổi chưa lưu được. Mở lại buổi học, chọn lại cho em đó rồi lưu.',
+};
+const keptMessage = (error: any): string => KEPT_MESSAGES[errorCode(error) ?? ""] ?? attendanceErrorMessage(error);
 
 /** Message for an attendance save the server refused. */
 export const attendanceErrorMessage = (error: any): string =>
@@ -344,7 +358,7 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
               await updateQueueOf(owner, (items) =>
                 items.map((i) =>
                   isSameVersion(i, item)
-                    ? { ...i, failedMessage: attendanceErrorMessage(error) }
+                    ? { ...i, failedMessage: keptMessage(error) }
                     : i,
                 ),
               );
