@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import api from "@/lib/api";
+import api, { isMissingRoute } from "@/lib/api";
 import { errorText } from "@/lib/approvals/requests";
 import { logWarn } from "@/lib/log";
 
@@ -12,6 +12,8 @@ interface Answer<T> {
   error: string | null;
   /** Server trả 404: thử lại cũng không có. */
   missing?: boolean;
+  /** Máy chủ bản cũ, chưa có đường dẫn này. */
+  noRoute?: boolean;
 }
 
 const MSG_LOAD = "Chưa tải được danh sách. Vui lòng thử lại.";
@@ -37,7 +39,7 @@ export function useGet<T>(path: string, query: Query, version = 0, accept: (data
         if (request.signal.aborted) return;
         logWarn(`Không tải được ${path}:`, error);
         const missing = (error as { response?: { status?: number } }).response?.status === 404;
-        setAnswer((old) => ({ key, data: old.data, error: errorText(error, MSG_LOAD), missing }));
+        setAnswer((old) => ({ key, data: old.data, error: errorText(error, MSG_LOAD), missing, noRoute: isMissingRoute(error) }));
       },
     );
     return () => request.abort();
@@ -53,6 +55,7 @@ export function useGet<T>(path: string, query: Query, version = 0, accept: (data
     data: answer.data,
     error: loading ? null : answer.error,
     missing: !loading && !!answer.missing,
+    noRoute: !loading && !!answer.noRoute,
     loading,
     retry,
   };

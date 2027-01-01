@@ -69,6 +69,8 @@ import {
 } from "@/lib/scholarships/new-account";
 import { useOverCapBadge } from "@/lib/scholarships/over-cap";
 import NewScholarshipFields from "@/components/admin/users/new-scholarship-fields";
+import StudentLearning from "@/components/admin/learning/student-learning";
+import type { LearningState } from "@/lib/learning/api";
 import StudentScholarship from "@/components/admin/users/student-scholarship";
 import { HOME, pathOf } from "@/lib/navigation";
 import { currentYear, formatDate } from "@/lib/date";
@@ -143,7 +145,7 @@ const findUserStatus = (status?: string) =>
   USER_STATUS_OPTIONS.find((option) => option.value === status);
 
 // Modal chi tiết tài khoản
-interface UserDetail {
+interface UserDetail extends LearningState {
   _id: string;
   name: string;
   email: string;
@@ -321,6 +323,8 @@ function UserDetailModal({
               </div>
             </div>
           )}
+
+          {user.role === "student" && <StudentLearning student={user} />}
 
           {user.role === "student" && <StudentScholarship student={user} onLeave={onClose} />}
 

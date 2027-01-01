@@ -13,6 +13,9 @@ import {
   type ClassSchedule,
 } from "@/lib/stores/classes-store";
 import { AllPausedNote, BranchOptions, type BranchChoice } from "@/components/admin/branch-choices";
+import RadioList from "@/components/admin/learning/radio-list";
+import type { MidTermFeePolicy } from "@/lib/learning/api";
+import { POLICIES } from "@/lib/learning/text";
 import { SUBJECT_LIST } from "@/lib/constants/subjects";
 
 interface ClassFormModalProps {
@@ -72,6 +75,9 @@ export default function ClassFormModal({
 
   /** Cơ sở đã lưu của lớp đang sửa. */
   const [savedBranchId, setSavedBranchId] = useState("");
+  /** Trống khi chưa chọn lại: giữ cài đặt của lớp, lớp mới là "Thu đủ". */
+  const [feePolicy, setFeePolicy] = useState<MidTermFeePolicy | "">("");
+  const savedPolicy = classData?.midTermFeePolicy ?? "full";
   const [schedules, setSchedules] = useState<ClassSchedule[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -246,6 +252,8 @@ export default function ClassFormModal({
         startDate: formData.startDate || undefined,
         endDate: formData.endDate || undefined,
         ...(isEditing && { status: formData.status }),
+        // Chỉ gửi khi đổi: máy chủ cũ từ chối trường lạ.
+        ...(feePolicy && feePolicy !== savedPolicy && { midTermFeePolicy: feePolicy }),
       };
 
       if (isEditing && classData) {
@@ -256,7 +264,12 @@ export default function ClassFormModal({
 
       onClose();
     } catch (err: any) {
-      setError(err.message || "Có lỗi xảy ra");
+      const message: string = err.message || "Có lỗi xảy ra";
+      setError(
+        message.includes("midTermFeePolicy")
+          ? `Máy chủ chưa lưu được cách thu khi vào lớp giữa kỳ. Chọn lại "${POLICIES.find(({ value }) => value === savedPolicy)?.label}" để lưu các phần khác.`
+          : message,
+      );
     }
   };
 
@@ -516,6 +529,19 @@ export default function ClassFormModal({
                   className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
                 />
               </div>
+            </div>
+
+            <div className="border-t pt-5">
+              <RadioList
+                label="Khi học sinh vào lớp giữa kỳ"
+                options={POLICIES}
+                value={feePolicy || savedPolicy}
+                disabled={isLoading}
+                onChange={setFeePolicy}
+              />
+              <p className="mt-2 text-sm text-gray-600">
+                Chỉ áp dụng cho em vào lớp từ bây giờ. Khoản thu đã có không đổi.
+              </p>
             </div>
 
             {/* Schedule Section */}

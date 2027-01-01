@@ -370,6 +370,12 @@ export class ApiRequestError extends Error {
   }
 }
 
+/** Máy chủ bản cũ chưa có đường dẫn này (404 của Nest), khác với 404 vì không thấy bản ghi. */
+export function isMissingRoute(error: unknown): boolean {
+  const response = (error as AxiosError<{ message?: unknown }>)?.response;
+  return response?.status === 404 && /^Cannot (GET|POST|PATCH) /.test(String(response.data?.message));
+}
+
 /** Mã lỗi BE (vd. "ASSIGNMENT_DUE_IN_PAST") của lỗi bất kỳ, nếu có. */
 export function apiErrorCode(error: unknown): string | undefined {
   if (error instanceof ApiRequestError) return error.code;

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import api from "@/lib/api";
 import { parseArchiveError, removeRecord, type RemoveResult } from "@/lib/services/archive.service";
+import type { MidTermFeePolicy } from "@/lib/learning/api";
 import { cachedLoad, markListsStale } from "./cached-load";
 
 export interface Class {
@@ -20,6 +21,8 @@ export interface Class {
   status: "active" | "inactive" | "completed";
   startDate?: string;
   endDate?: string;
+  /** Học phí tháng đang học khi em vào lớp giữa kỳ. Chỉ admin nhận; không có thì coi là `full`. */
+  midTermFeePolicy?: MidTermFeePolicy;
   createdAt?: string;
   updatedAt?: string;
   // Populated fields (aliases when populated)
@@ -109,7 +112,8 @@ interface ClassesActions {
   createClass: (data: CreateClassData) => Promise<Class>;
   updateClass: (id: string, data: UpdateClassData) => Promise<Class>;
   deleteClass: (id: string) => Promise<RemoveResult>;
-  addStudentToClass: (classId: string, studentId: string) => Promise<void>;
+  /** Gọi sau khi thêm hoặc cho em rời lớp: hộp và danh sách đang mở theo dữ liệu mới. */
+  reloadClass: (classId: string) => Promise<void>;
   checkStudentScheduleConflicts: (
     classId: string,
     studentId: string,
@@ -148,7 +152,6 @@ interface ClassesActions {
     failed: number;
     failures: Array<{ requestId: string; error: string }>;
   }>;
-  removeStudentFromClass: (classId: string, studentId: string) => Promise<void>;
   setSelectedClass: (classData: Class | null) => void;
   clearError: () => void;
 }
@@ -164,6 +167,7 @@ interface CreateClassData {
   maxStudents?: number;
   startDate?: string;
   endDate?: string;
+  midTermFeePolicy?: MidTermFeePolicy;
 }
 
 interface UpdateClassData {
@@ -178,6 +182,7 @@ interface UpdateClassData {
   status?: "active" | "inactive" | "completed";
   startDate?: string;
   endDate?: string;
+  midTermFeePolicy?: MidTermFeePolicy;
 }
 
 // Helper function to normalize class data from API
@@ -324,32 +329,14 @@ export const useClassesStore = create<ClassesState & ClassesActions>(
       }
     },
 
-    addStudentToClass: async (classId: string, studentId: string) => {
-      set({ isLoading: true, error: null });
-      try {
-        await api.post(`/classes/${classId}/students`, { studentId });
-        get().markChanged();
-
-        // Refetch the class to get updated student list
-        const response = await api.get(`/classes/${classId}`);
-        const updatedClass = normalizeClass(response.data);
-
-        set((state) => ({
-          classes: state.classes.map((c) =>
-            c._id === classId ? updatedClass : c,
-          ),
-          selectedClass:
-            state.selectedClass?._id === classId
-              ? updatedClass
-              : state.selectedClass,
-          isLoading: false,
-        }));
-      } catch (error: any) {
-        const message =
-          error.response?.data?.message || "Lỗi khi thêm học sinh vào lớp";
-        set({ isLoading: false, error: message });
-        throw new Error(message);
-      }
+    reloadClass: async (classId: string) => {
+      get().markChanged();
+      const response = await api.get(`/classes/${classId}`);
+      const updatedClass = normalizeClass(response.data);
+      set((state) => ({
+        classes: state.classes.map((c) => (c._id === classId ? updatedClass : c)),
+        selectedClass: state.selectedClass?._id === classId ? updatedClass : state.selectedClass,
+      }));
     },
 
     checkStudentScheduleConflicts: async (
@@ -467,34 +454,6 @@ export const useClassesStore = create<ClassesState & ClassesActions>(
         const message =
           error.response?.data?.message ||
           "Lỗi khi từ chối hàng loạt yêu cầu chuyển lớp";
-        set({ isLoading: false, error: message });
-        throw new Error(message);
-      }
-    },
-
-    removeStudentFromClass: async (classId: string, studentId: string) => {
-      set({ isLoading: true, error: null });
-      try {
-        await api.delete(`/classes/${classId}/students/${studentId}`);
-        get().markChanged();
-
-        // Refetch the class to get updated student list
-        const response = await api.get(`/classes/${classId}`);
-        const updatedClass = normalizeClass(response.data);
-
-        set((state) => ({
-          classes: state.classes.map((c) =>
-            c._id === classId ? updatedClass : c,
-          ),
-          selectedClass:
-            state.selectedClass?._id === classId
-              ? updatedClass
-              : state.selectedClass,
-          isLoading: false,
-        }));
-      } catch (error: any) {
-        const message =
-          error.response?.data?.message || "Lỗi khi xóa học sinh khỏi lớp";
         set({ isLoading: false, error: message });
         throw new Error(message);
       }
