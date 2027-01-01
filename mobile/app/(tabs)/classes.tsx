@@ -225,6 +225,8 @@ export default function ClassesScreen() {
           style={styles.fab}
           onPress={create.open}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Tạo lớp học mới"
         >
           <View style={[styles.fabGradient, { backgroundColor: colors.brand }]}>
             <Ionicons name="add" size={28} color={colors.white} />

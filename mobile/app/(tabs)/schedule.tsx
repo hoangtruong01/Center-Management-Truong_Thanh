@@ -1766,6 +1766,8 @@ export default function ScheduleScreen() {
             setShowCreateSessionModal(true);
           }}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Thêm buổi học bất thường"
         >
           <LinearGradient
             colors={[colors.brand, colors.brandDark]}

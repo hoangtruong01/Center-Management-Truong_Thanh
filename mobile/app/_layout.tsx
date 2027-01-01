@@ -54,6 +54,8 @@ export default function RootLayout() {
           <Stack.Screen name="makeup/index" options={{ headerShown: false }} />
           <Stack.Screen name="makeup/form" options={{ headerShown: false }} />
           <Stack.Screen name="makeup/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="guide/index" options={{ headerShown: false }} />
+          <Stack.Screen name="guide/[id]" options={{ headerShown: false }} />
           <Stack.Screen name="leave/index" options={{ headerShown: false }} />
           <Stack.Screen name="leave/form" options={{ headerShown: false }} />
           <Stack.Screen name="leave/[id]" options={{ headerShown: false }} />
