@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
+import { LockKeyhole } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { IconTile } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { useAuthStore } from "@/lib/stores/auth-store";
 
@@ -66,9 +68,7 @@ export default function ChangePasswordModal({
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center px-4">
       <Card className="w-full max-w-md p-6 bg-white shadow-2xl border-0 rounded-2xl">
         <div className="text-center mb-6">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-linear-to-br from-amber-400 to-orange-500 flex items-center justify-center text-3xl shadow-lg">
-            🔐
-          </div>
+          <IconTile icon={LockKeyhole} className="mx-auto mb-4 h-12 w-12" />
           <h2 className="text-xl font-bold text-gray-900">
             Đổi mật khẩu để tiếp tục
           </h2>
@@ -80,10 +80,12 @@ export default function ChangePasswordModal({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-700">
+            <label htmlFor="mat-khau-moi" className="text-sm font-medium text-gray-700">
               Mật khẩu mới <span className="text-red-500">*</span>
             </label>
             <Input
+              id="mat-khau-moi"
+              autoComplete="new-password"
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
@@ -95,10 +97,12 @@ export default function ChangePasswordModal({
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium text-gray-700">
+            <label htmlFor="xac-nhan-mat-khau" className="text-sm font-medium text-gray-700">
               Xác nhận mật khẩu <span className="text-red-500">*</span>
             </label>
             <Input
+              id="xac-nhan-mat-khau"
+              autoComplete="new-password"
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
@@ -109,13 +113,13 @@ export default function ChangePasswordModal({
           </div>
 
           {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
-              ⚠️ {error}
+            <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-sm">
+              {error}
             </div>
           )}
 
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm text-amber-700">
-            <p className="font-semibold mb-1">💡 Lưu ý:</p>
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-sm text-amber-800">
+            <p className="font-semibold mb-1">Lưu ý:</p>
             <ul className="list-disc list-inside space-y-0.5 text-xs">
               <li>Mật khẩu phải có ít nhất 8 ký tự</li>
               <li>Không dùng lại mật khẩu được cấp</li>
@@ -127,23 +131,16 @@ export default function ChangePasswordModal({
           <Button
             type="submit"
             disabled={isSubmitting}
-            className="w-full bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-lg shadow-blue-200 py-3"
+            className="min-h-11 w-full"
           >
-            {isSubmitting ? (
-              <>
-                <span className="animate-spin mr-2">⏳</span>
-                Đang xử lý...
-              </>
-            ) : (
-              <>🔑 Đổi mật khẩu</>
-            )}
+            {isSubmitting ? "Đang xử lý..." : "Đổi mật khẩu"}
           </Button>
 
           {onLogout && (
             <button
               type="button"
               onClick={onLogout}
-              className="w-full text-sm text-gray-500 hover:text-gray-700 underline-offset-2 hover:underline"
+              className="min-h-10 w-full text-sm text-gray-600 hover:text-gray-900 underline-offset-2 hover:underline"
             >
               Đăng xuất
             </button>

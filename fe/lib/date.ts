@@ -45,3 +45,12 @@ export function toLocalDateTimeInput(value: string | Date | undefined | null): s
   if (Number.isNaN(date.getTime())) return "";
   return `${toLocalDateString(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+
+const VN_DATE = { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" } as const;
+
+/** "04/01/2027" theo giờ Việt Nam, luôn đủ hai chữ số. */
+export const formatDate = (value: string | number | Date) => new Date(value).toLocaleDateString("vi-VN", VN_DATE);
+
+/** "08:05 04/01/2027" theo giờ Việt Nam. */
+export const formatDateTime = (value: string | number | Date) =>
+  new Date(value).toLocaleString("vi-VN", { ...VN_DATE, hour: "2-digit", minute: "2-digit" });

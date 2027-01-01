@@ -206,7 +206,7 @@ export default function UsersTab({
             {resetError && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{resetError}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={closeReset} disabled={resetting}>
-                Huỷ
+                Hủy
               </Button>
               <Button type="button" className="bg-blue-600 hover:bg-blue-700" onClick={confirmReset} disabled={resetting}>
                 {resetting ? "Đang cấp..." : justReset ? "Vẫn cấp lại" : "Cấp lại"}

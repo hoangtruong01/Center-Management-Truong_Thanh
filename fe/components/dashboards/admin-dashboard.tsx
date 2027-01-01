@@ -21,7 +21,9 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
-import { Camera } from "lucide-react";
+import { IconTile, Icon } from "@/components/ui/icon";
+import { ModalHeader } from "@/components/ui/modal-header";
+import { Building2, Camera, GraduationCap, Pencil, Plus, ShieldCheck, Trash2, UserRound, UsersRound, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import AppShell from "@/components/shell/app-shell";
 import { Section, useSection } from "@/components/shell/section";
@@ -69,7 +71,7 @@ import { useOverCapBadge } from "@/lib/scholarships/over-cap";
 import NewScholarshipFields from "@/components/admin/users/new-scholarship-fields";
 import StudentScholarship from "@/components/admin/users/student-scholarship";
 import { HOME, pathOf } from "@/lib/navigation";
-import { currentYear } from "@/lib/date";
+import { currentYear, formatDate } from "@/lib/date";
 import { logError, logWarn } from "@/lib/log";
 import { notify } from "@/lib/notify";
 
@@ -184,29 +186,29 @@ function UserDetailModal({
       case "student":
         return {
           label: "Học sinh",
-          icon: "👨‍🎓",
+          icon: GraduationCap,
           color: "bg-blue-100 text-blue-700",
         };
       case "parent":
         return {
           label: "Phụ huynh",
-          icon: "👨‍👩‍👧",
+          icon: UsersRound,
           color: "bg-emerald-100 text-emerald-700",
         };
       case "teacher":
         return {
           label: "Giáo viên",
-          icon: "👨‍🏫",
+          icon: UserRound,
           color: "bg-purple-100 text-purple-700",
         };
       case "admin":
         return {
           label: "Quản trị",
-          icon: "👑",
+          icon: ShieldCheck,
           color: "bg-amber-100 text-amber-700",
         };
       default:
-        return { label: role, icon: "👤", color: "bg-gray-100 text-gray-700" };
+        return { label: role, icon: UserRound, color: "bg-gray-100 text-gray-700" };
     }
   };
 
@@ -225,9 +227,7 @@ function UserDetailModal({
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-3xl shadow-lg">
-              {roleInfo.icon}
-            </div>
+            <IconTile icon={roleInfo.icon} className="h-12 w-12" />
             <div>
               <h3 className="text-xl font-bold text-gray-900">{user.name}</h3>
               <div className="flex items-center gap-2 mt-1">
@@ -246,9 +246,10 @@ function UserDetailModal({
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 transition-colors"
+            aria-label="Đóng"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
           >
-            ✕
+            <X className="h-5 w-5" aria-hidden />
           </button>
         </div>
 
@@ -256,7 +257,7 @@ function UserDetailModal({
         <div className="space-y-4">
           <div className="bg-gray-50 rounded-xl p-4 space-y-3">
             <h4 className="font-semibold text-gray-800 flex items-center gap-2">
-              <span>📋</span> Thông tin cơ bản
+              Thông tin cơ bản
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <div>
@@ -273,7 +274,7 @@ function UserDetailModal({
                 <p className="text-gray-500">Ngày sinh</p>
                 <p className="font-medium text-gray-900">
                   {user.dateOfBirth
-                    ? new Date(user.dateOfBirth).toLocaleDateString("vi-VN")
+                    ? formatDate(user.dateOfBirth)
                     : "Chưa cập nhật"}
                 </p>
               </div>
@@ -291,16 +292,16 @@ function UserDetailModal({
               </div>
               <div>
                 <p className="text-gray-500">Cơ sở</p>
-                <p className="font-medium text-gray-900">🏢 {branchName}</p>
+                <p className="font-medium text-gray-900">{branchName}</p>
               </div>
             </div>
           </div>
 
           {/* Thông tin phụ huynh (cho học sinh) */}
           {user.role === "student" && (user.parentName || user.parentPhone) && (
-            <div className="bg-emerald-50 rounded-xl p-4 space-y-3">
-              <h4 className="font-semibold text-emerald-800 flex items-center gap-2">
-                <span>👨‍👩‍👧</span> Thông tin phụ huynh
+            <div className="bg-gray-50 rounded-xl p-4 space-y-3">
+              <h4 className="font-semibold text-gray-800 flex items-center gap-2">
+                Thông tin phụ huynh
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 <div>
@@ -323,9 +324,9 @@ function UserDetailModal({
 
           {/* Thông tin giáo viên */}
           {user.role === "teacher" && (
-            <div className="bg-purple-50 rounded-xl p-4 space-y-3">
-              <h4 className="font-semibold text-purple-800 flex items-center gap-2">
-                <span>📚</span> Thông tin giảng dạy
+            <div className="bg-gray-50 rounded-xl p-4 space-y-3">
+              <h4 className="font-semibold text-gray-800 flex items-center gap-2">
+                Thông tin giảng dạy
               </h4>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                 <div>
@@ -357,9 +358,9 @@ function UserDetailModal({
           {user.role === "parent" && <ParentChildren parent={user} />}
 
           {/* Thông tin hệ thống */}
-          <div className="bg-blue-50 rounded-xl p-4 space-y-3">
-            <h4 className="font-semibold text-blue-800 flex items-center gap-2">
-              <span>🔧</span> Thông tin hệ thống
+          <div className="bg-gray-50 rounded-xl p-4 space-y-3">
+            <h4 className="font-semibold text-gray-800 flex items-center gap-2">
+              Thông tin hệ thống
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <div>
@@ -415,22 +416,22 @@ function UserDetailModal({
         </div>
 
         {/* Actions */}
-        <div className="flex gap-3 mt-6">
+        <div className="mt-6 flex flex-wrap gap-3">
           {onEdit && (
             <Button
-              className="flex-1 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-lg"
+              className="min-h-10 flex-1"
               onClick={onEdit}
             >
-              ✏️ Chỉnh sửa
+              <Icon icon={Pencil} /> Chỉnh sửa
             </Button>
           )}
           {onDelete && (
             <Button
               variant="outline"
-              className="flex-1 rounded-xl border-red-200 text-red-600 hover:bg-red-50"
+              className="min-h-10 flex-auto whitespace-nowrap border-red-200 text-red-600 hover:bg-red-50"
               onClick={onDelete}
             >
-              🗑️ Xóa tài khoản
+              <Icon icon={Trash2} /> Xóa tài khoản
             </Button>
           )}
           <Button
@@ -558,37 +559,14 @@ function EditUserModal({
     await onSave(updateData);
   };
 
-  const getRoleLabel = (role: string) => {
-    switch (role) {
-      case "student":
-        return { label: "Học sinh", icon: "👨‍🎓" };
-      case "parent":
-        return { label: "Phụ huynh", icon: "👨‍👩‍👧" };
-      case "teacher":
-        return { label: "Giáo viên", icon: "👨‍🏫" };
-      default:
-        return { label: role, icon: "👤" };
-    }
-  };
-
-  const roleInfo = getRoleLabel(user.role);
+  const roleLabel = { student: "học sinh", parent: "phụ huynh", teacher: "giáo viên" }[user.role] ?? user.role;
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center px-3">
       <Card className="w-full max-w-lg p-6 bg-white shadow-2xl border-0 max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center gap-3 mb-5">
-          <div className="w-10 h-10 rounded-xl bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-lg">
-            ✏️
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-gray-900">
-              Chỉnh sửa {roleInfo.label.toLowerCase()}
-            </h3>
-            <p className="text-sm text-gray-500">
-              {roleInfo.icon} {user.name}
-            </p>
-          </div>
+        <div className="mb-5">
+          <ModalHeader icon={Pencil} title={`Chỉnh sửa ${roleLabel}`} detail={user.name} />
         </div>
 
         <div className="space-y-4">
@@ -618,6 +596,7 @@ function EditUserModal({
               Họ tên <span className="text-red-500">*</span>
             </label>
             <Input
+              aria-label="Họ tên"
               value={formData.name}
               onChange={(e) =>
                 setFormData({ ...formData, name: e.target.value })
@@ -630,6 +609,7 @@ function EditUserModal({
           <div className="space-y-1">
             <label className="text-sm font-medium text-gray-700">Email</label>
             <Input
+              aria-label="Email"
               value={formData.email}
               disabled
               className="rounded-xl border-gray-200 bg-gray-100 cursor-not-allowed"
@@ -667,6 +647,7 @@ function EditUserModal({
                   Ngày sinh
                 </label>
                 <Input
+                  aria-label="Ngày sinh"
                   type="date"
                   value={formData.dateOfBirth}
                   onChange={(e) =>
@@ -726,9 +707,9 @@ function EditUserModal({
           {isStudent && (
             <>
               {/* Thông tin phụ huynh */}
-              <div className="border rounded-xl p-3 space-y-3 bg-emerald-50">
-                <h4 className="text-sm font-semibold text-emerald-800">
-                  👨‍👩‍👧 Thông tin phụ huynh
+              <div className="space-y-3 rounded-xl bg-gray-50 p-3">
+                <h4 className="text-sm font-semibold text-gray-800">
+                  Thông tin phụ huynh
                 </h4>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
@@ -736,6 +717,7 @@ function EditUserModal({
                       Tên phụ huynh
                     </label>
                     <Input
+                      aria-label="Tên phụ huynh"
                       value={formData.parentName}
                       onChange={(e) =>
                         setFormData({ ...formData, parentName: e.target.value })
@@ -749,6 +731,7 @@ function EditUserModal({
                       SĐT phụ huynh
                     </label>
                     <Input
+                      aria-label="SĐT phụ huynh"
                       value={formData.parentPhone}
                       onChange={(e) =>
                         setFormData({
@@ -776,20 +759,20 @@ function EditUserModal({
           {isTeacher && (
             <>
               {/* Môn dạy */}
-              <div className="border rounded-xl p-3 space-y-3 bg-purple-50">
-                <h4 className="text-sm font-semibold text-purple-800">
-                  📚 Môn dạy
+              <div className="space-y-3 rounded-xl bg-gray-50 p-3">
+                <h4 className="text-sm font-semibold text-gray-800">
+                  Môn dạy
                 </h4>
                 <div
                   onClick={() => setShowSubjectPicker(!showSubjectPicker)}
-                  className="w-full min-h-10.5 rounded-xl border border-gray-200 px-3 py-2 text-sm cursor-pointer bg-white hover:border-purple-400"
+                  className="w-full min-h-10.5 rounded-xl border border-gray-200 px-3 py-2 text-sm cursor-pointer bg-white hover:border-blue-400"
                 >
                   {formData.subjects.length > 0 ? (
                     <div className="flex flex-wrap gap-1.5">
                       {formData.subjects.map((subject) => (
                         <span
                           key={subject}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 bg-purple-100 text-purple-700 rounded-full text-xs font-medium"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full text-xs font-medium"
                         >
                           #{subject}
                           <button
@@ -798,7 +781,7 @@ function EditUserModal({
                               e.stopPropagation();
                               toggleSubject(subject);
                             }}
-                            className="hover:text-purple-900"
+                            className="hover:text-blue-900"
                           >
                             ×
                           </button>
@@ -823,7 +806,7 @@ function EditUserModal({
                               cat.subjects.every((s) =>
                                 formData.subjects.includes(s),
                               )
-                                ? "bg-purple-600 text-white"
+                                ? "bg-blue-600 text-white"
                                 : "bg-gray-200 text-gray-700 hover:bg-gray-300"
                             }`}
                           >
@@ -838,8 +821,8 @@ function EditUserModal({
                               onClick={() => toggleSubject(subject)}
                               className={`px-2 py-0.5 rounded-full text-xs font-medium transition-all ${
                                 formData.subjects.includes(subject)
-                                  ? "bg-purple-500 text-white"
-                                  : "bg-white text-gray-600 border border-gray-200 hover:border-purple-400"
+                                  ? "bg-blue-600 text-white"
+                                  : "bg-white text-gray-600 border border-gray-200 hover:border-blue-400"
                               }`}
                             >
                               #{subject}
@@ -882,6 +865,7 @@ function EditUserModal({
                     Ghi chú
                   </label>
                   <textarea
+                    aria-label="Ghi chú"
                     value={formData.teacherNote}
                     onChange={(e) =>
                       setFormData({ ...formData, teacherNote: e.target.value })
@@ -897,9 +881,9 @@ function EditUserModal({
 
           {/* === PARENT SPECIFIC === */}
           {isParent && (
-            <div className="border rounded-xl p-3 space-y-3 bg-indigo-50">
-              <h4 className="text-sm font-semibold text-indigo-800">
-                👧 Email con (học sinh)
+            <div className="space-y-3 rounded-xl bg-gray-50 p-3">
+              <h4 className="text-sm font-semibold text-gray-800">
+                Email con (học sinh)
               </h4>
               <Input
                 type="email"
@@ -927,11 +911,11 @@ function EditUserModal({
         {/* Actions */}
         <div className="flex gap-3 mt-6">
           <Button
-            className="flex-1 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-lg"
+            className="min-h-10 flex-1"
             onClick={handleSubmit}
             disabled={isLoading}
           >
-            {isLoading ? "Đang lưu..." : "💾 Lưu thay đổi"}
+            {isLoading ? "Đang lưu..." : "Lưu thay đổi"}
           </Button>
           <Button
             variant="outline"
@@ -1051,11 +1035,8 @@ function AddModal({
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center px-3">
       <Card className="w-full max-w-md p-6 bg-white shadow-2xl border-0 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center gap-3 mb-5">
-          <div className="w-10 h-10 rounded-xl bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-lg">
-            ➕
-          </div>
-          <h3 className="text-lg font-bold text-gray-900">{title}</h3>
+        <div className="mb-5">
+          <ModalHeader icon={Plus} title={title} />
         </div>
         <div className="space-y-3 mb-5">
           {/* Dropdown chọn cơ sở */}
@@ -1102,6 +1083,7 @@ function AddModal({
                 Ngày sinh
               </label>
               <Input
+                aria-label="Ngày sinh"
                 type="date"
                 className="rounded-xl border-gray-200"
                 value={dateOfBirth}
@@ -1206,7 +1188,7 @@ function AddModal({
                             onClick={() => toggleSubject(subject)}
                             className={`px-2.5 py-1 rounded-full text-xs font-medium transition-all ${
                               selectedSubjects.includes(subject)
-                                ? "bg-blue-500 text-white shadow-sm"
+                                ? "bg-blue-600 text-white"
                                 : "bg-white text-gray-600 border border-gray-200 hover:border-blue-400 hover:text-blue-600"
                             }`}
                           >
@@ -1221,7 +1203,7 @@ function AddModal({
                     onClick={() => setShowSubjectPicker(false)}
                     className="w-full mt-2 text-xs text-blue-600 hover:text-blue-800 font-medium"
                   >
-                    ✓ Xong
+                    Xong
                   </button>
                 </div>
               )}
@@ -1241,7 +1223,7 @@ function AddModal({
         )}
         <div className="flex gap-3">
           <Button
-            className="flex-1 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-lg shadow-blue-200"
+            className="min-h-10 flex-1"
             onClick={handleSubmit}
             disabled={isLoading}
           >
@@ -1491,6 +1473,7 @@ function SettingsModal({
           <div className="space-y-2">
             <label className="text-gray-700 font-medium">Họ và tên</label>
             <input
+              aria-label="Họ và tên"
               className={`w-full rounded-lg border px-3 py-2.5 transition-all ${
                 isEditing
                   ? "border-blue-300 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
@@ -1505,6 +1488,7 @@ function SettingsModal({
           <div className="space-y-2">
             <label className="text-gray-700 font-medium">Email</label>
             <input
+              aria-label="Email"
               className="w-full rounded-lg border border-gray-300 px-3 py-2.5 bg-gray-50 text-gray-500 cursor-not-allowed"
               defaultValue={user.email}
               readOnly
@@ -1670,13 +1654,8 @@ function BranchModal({
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center px-3">
       <Card className="w-full max-w-md p-6 bg-white shadow-2xl border-0">
-        <div className="flex items-center gap-3 mb-5">
-          <div className="w-10 h-10 rounded-xl bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-lg">
-            🏢
-          </div>
-          <h3 className="text-lg font-bold text-gray-900">
-            {branch ? "Sửa cơ sở" : "Thêm cơ sở mới"}
-          </h3>
+        <div className="mb-5">
+          <ModalHeader icon={Building2} title={branch ? "Sửa cơ sở" : "Thêm cơ sở mới"} />
         </div>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
@@ -1684,6 +1663,7 @@ function BranchModal({
               Tên cơ sở <span className="text-red-500">*</span>
             </label>
             <Input
+              aria-label="Tên cơ sở"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="VD: Cơ sở Quận 1"
@@ -1696,6 +1676,7 @@ function BranchModal({
               Địa chỉ <span className="text-red-500">*</span>
             </label>
             <Input
+              aria-label="Địa chỉ"
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               placeholder="VD: 123 Nguyễn Huệ, Quận 1, TPHCM"
@@ -1708,6 +1689,7 @@ function BranchModal({
               Số điện thoại
             </label>
             <Input
+              aria-label="Số điện thoại"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="VD: 0123 456 789"
@@ -1722,9 +1704,9 @@ function BranchModal({
           <div className="flex gap-3 pt-2">
             <Button
               type="submit"
-              className="flex-1 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-lg shadow-blue-200"
+              className="min-h-10 flex-1"
             >
-              {isSaving ? "Đang lưu..." : branch ? "💾 Lưu thay đổi" : "➕ Thêm cơ sở"}
+              {isSaving ? "Đang lưu..." : branch ? "Lưu thay đổi" : "Thêm cơ sở"}
             </Button>
             <Button
               type="button"

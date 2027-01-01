@@ -3,7 +3,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   describeAlert,
   fetchAttendanceAlerts,
@@ -15,11 +14,12 @@ import {
 import { useClassesStore, type Class } from "@/lib/stores/classes-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import api from "@/lib/api";
-import { AlertCircle, Phone, CheckCircle2, XCircle, Clock, UserCheck, CircleDashed, FileSpreadsheet, TriangleAlert } from "lucide-react";
-import { toLocalDateString } from "@/lib/date";
+import { ClipboardCheck, Phone, CheckCircle2, XCircle, Clock, UserCheck, CircleDashed, FileSpreadsheet, TriangleAlert } from "lucide-react";
+import { toLocalDateString, formatDate } from "@/lib/date";
 import { BranchFilter, FILTER_SELECT, SearchBox } from "@/components/admin/filters";
-import { ProgressBar, StatStrip, Tag } from "@/components/overview/overview-ui";
+import { OverviewLoading, ProgressBar, StatStrip, Tag } from "@/components/overview/overview-ui";
 import { Icon, IconTile, SubjectTile } from "@/components/ui/icon";
+import { ModalHeader } from "@/components/ui/modal-header";
 import { fetchDayLeaves, leaveLabel, type DayLeave } from "@/lib/leave/attendance";
 import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
 import { ATTENDANCE_RATE_HINT, formatAttendanceRate } from "@/lib/attendance-rate";
@@ -58,11 +58,11 @@ const STATUS_VIEW: Record<
   AttendanceStatus | "unmarked",
   { label: string; icon: React.ReactNode; iconBox: string; pill: string }
 > = {
-  present: { label: "Có mặt", icon: <CheckCircle2 />, iconBox: "bg-emerald-100 text-emerald-600", pill: "bg-emerald-500 text-white" },
-  absent: { label: "Vắng học", icon: <XCircle />, iconBox: "bg-red-100 text-red-600", pill: "bg-red-500 text-white" },
-  late: { label: "Đi muộn", icon: <Clock />, iconBox: "bg-amber-100 text-amber-600", pill: "bg-amber-500 text-white" },
-  excused: { label: "Có phép", icon: <Clock />, iconBox: "bg-sky-100 text-sky-600", pill: "bg-sky-500 text-white" },
-  unmarked: { label: "Chưa điểm danh", icon: <CircleDashed />, iconBox: "bg-gray-100 text-gray-500", pill: "bg-gray-200 text-gray-600" },
+  present: { label: "Có mặt", icon: <CheckCircle2 />, iconBox: "bg-emerald-100 text-emerald-600", pill: "bg-green-100 text-green-700" },
+  absent: { label: "Vắng học", icon: <XCircle />, iconBox: "bg-red-100 text-red-600", pill: "bg-red-100 text-red-700" },
+  late: { label: "Đi muộn", icon: <Clock />, iconBox: "bg-amber-100 text-amber-600", pill: "bg-amber-100 text-amber-800" },
+  excused: { label: "Có phép", icon: <Clock />, iconBox: "bg-sky-100 text-sky-600", pill: "bg-sky-100 text-sky-800" },
+  unmarked: { label: "Chưa điểm danh", icon: <CircleDashed />, iconBox: "bg-gray-100 text-gray-500", pill: "bg-gray-100 text-gray-700" },
 };
 
 const ATTENDANCE_STATUSES: readonly string[] = ["present", "absent", "late", "excused"];
@@ -143,35 +143,25 @@ function AttendanceDetailModal({
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
-      <Card className="bg-white rounded-3xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in zoom-in-95 duration-200">
-        <div className="bg-linear-to-r from-emerald-600 to-teal-600 px-8 py-6 text-white">
-          <div className="flex justify-between items-center">
-            <div>
-              <h2 className="text-2xl font-bold">Chi tiết điểm danh</h2>
-              <p className="opacity-90">{classData.name} • {new Date(date).toLocaleDateString("vi-VN")}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={onExport}
-                className="flex items-center gap-2 px-3 py-2 rounded-full bg-white/15 hover:bg-white/25 text-sm font-semibold transition-colors"
-              >
-                <FileSpreadsheet size={18} /> Xuất tháng này
-              </button>
-              <button onClick={onClose} aria-label="Đóng" className="p-2 hover:bg-white/20 rounded-full transition-colors">
-                <XCircle size={28} />
-              </button>
-            </div>
-          </div>
+      <Card className="bg-white shadow-2xl w-full max-w-3xl overflow-hidden animate-in zoom-in-95 duration-200">
+        <div className="border-b border-gray-200 px-4 py-4 sm:px-6">
+          <ModalHeader
+            icon={ClipboardCheck}
+            title="Chi tiết điểm danh"
+            detail={`${classData.name} • ${formatDate(date)}`}
+            onClose={onClose}
+          >
+            <Button variant="outline" size="sm" className="min-h-10" onClick={onExport}>
+              <FileSpreadsheet className="h-4 w-4" aria-hidden /> Xuất tháng này
+            </Button>
+          </ModalHeader>
         </div>
 
-        <div className="p-8 overflow-y-auto max-h-[70vh]">
+        <div className="max-h-[70vh] overflow-y-auto p-4 sm:p-6">
           {isLoading ? (
-            <div className="flex flex-col items-center py-20 gap-4">
-              <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
-              <p className="text-gray-500 font-medium">Đang tải dữ liệu học sinh...</p>
-            </div>
+            <OverviewLoading>Đang tải dữ liệu học sinh...</OverviewLoading>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {attendanceData.map((student) => {
                 const absenceRate =
                   student.totalSessions && student.totalAbsences !== null
@@ -181,11 +171,11 @@ function AttendanceDetailModal({
                 const view = STATUS_VIEW[student.status ?? "unmarked"];
 
                 return (
-                  <div key={student.studentId} className={`group relative flex flex-col md:flex-row md:items-center justify-between p-5 rounded-2xl border-2 transition-all ${
-                    student.status === "absent" ? "bg-red-50 border-red-100" : "bg-white border-gray-100 hover:border-emerald-200 shadow-xs"
+                  <div key={student.studentId} className={`flex flex-col justify-between rounded-2xl border px-4 py-3 md:flex-row md:items-center ${
+                    student.status === "absent" ? "bg-red-50 border-red-100" : "bg-white border-gray-200"
                   }`}>
                     <div className="flex items-center gap-4 flex-1">
-                      <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl shadow-sm ${view.iconBox}`}>
+                      <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${view.iconBox}`}>
                         {view.icon}
                       </div>
                       <div>
@@ -216,11 +206,11 @@ function AttendanceDetailModal({
                         </Tag>
                       )}
                       {isHighRisk && (
-                        <Button size="sm" variant="destructive" className="rounded-xl flex items-center gap-2 h-9">
+                        <Button size="sm" variant="destructive" className="h-10">
                           <Phone size={14} /> Gọi ngay
                         </Button>
                       )}
-                      <div className={`px-4 py-1.5 rounded-xl text-sm font-bold shadow-xs ${view.pill}`}>
+                      <div className={`rounded-lg px-3 py-1 text-sm font-bold ${view.pill}`}>
                         {student.autoAbsent ? "Vắng (tự động)" : view.label}
                       </div>
                     </div>
@@ -231,8 +221,8 @@ function AttendanceDetailModal({
           )}
         </div>
 
-        <div className="p-6 bg-gray-50 border-t flex justify-end">
-          <Button onClick={onClose} className="rounded-xl px-8 h-11 bg-gray-900 hover:bg-black text-white">Đóng</Button>
+        <div className="flex justify-end border-t border-gray-200 px-4 py-3 sm:px-6">
+          <Button variant="outline" className="min-h-10" onClick={onClose}>Đóng</Button>
         </div>
       </Card>
     </div>

@@ -1,6 +1,18 @@
 "use client";
 import { useState, useRef } from "react";
 import { Card } from "@/components/ui/card";
+import {
+  CircleCheck,
+  Download,
+  FileUp,
+  FolderOpen,
+  GraduationCap,
+  UserRound,
+  UsersRound,
+  type LucideIcon,
+} from "lucide-react";
+import { Icon } from "@/components/ui/icon";
+import { ModalHeader } from "@/components/ui/modal-header";
 import { Button } from "@/components/ui/button";
 import {
   IMPORT_FILE_PASSWORD_WARNING,
@@ -9,6 +21,12 @@ import {
 import { decimal } from "@/lib/decimal";
 
 type UserRole = "student" | "teacher" | "parent";
+
+const ROLE_ICON: Record<UserRole, LucideIcon> = {
+  student: GraduationCap,
+  teacher: UserRound,
+  parent: UsersRound,
+};
 
 interface ImportResult {
   success: boolean;
@@ -170,16 +188,8 @@ export default function ImportUsersModal({
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <Card className="w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
-        <div className="flex justify-between items-center mb-6">
-          <h2 className="text-xl font-bold text-gray-900">
-            📤 Import người dùng từ Excel
-          </h2>
-          <button
-            onClick={handleClose}
-            className="text-gray-500 hover:text-gray-700 text-2xl"
-          >
-            ×
-          </button>
+        <div className="mb-6">
+          <ModalHeader icon={FileUp} title="Import người dùng từ Excel" onClose={handleClose} />
         </div>
 
         {!importResult ? (
@@ -196,15 +206,14 @@ export default function ImportUsersModal({
                       <button
                         key={role}
                         onClick={() => setSelectedRole(role)}
-                        className={`flex-1 py-2 px-4 rounded-lg border-2 transition-all ${
+                        aria-pressed={selectedRole === role}
+                        className={`flex min-h-10 flex-1 flex-col items-center justify-center gap-x-2 rounded-lg border-2 px-2 py-2 text-sm font-semibold transition-colors sm:flex-row ${
                           selectedRole === role
                             ? "border-blue-500 bg-blue-50 text-blue-700"
                             : "border-gray-200 hover:border-gray-300"
                         }`}
                       >
-                        {role === "student" && "👨‍🎓 "}
-                        {role === "teacher" && "👩‍🏫 "}
-                        {role === "parent" && "👨‍👩‍👧 "}
+                        <Icon icon={ROLE_ICON[role]} />
                         {roleLabels[role]}
                       </button>
                     )
@@ -242,7 +251,7 @@ export default function ImportUsersModal({
                   onClick={() => onDownloadTemplate(selectedRole)}
                   className="w-full"
                 >
-                  📥 Tải template {roleLabels[selectedRole]}
+                  <Download className="h-4 w-4" aria-hidden /> Tải template {roleLabels[selectedRole]}
                 </Button>
                 <p className="text-xs text-gray-500 mt-1">
                   Tải file mẫu, điền thông tin và upload lại
@@ -270,8 +279,8 @@ export default function ImportUsersModal({
                     className="hidden"
                   />
                   {selectedFile ? (
-                    <div className="text-green-600">
-                      <span className="text-3xl">✅</span>
+                    <div className="text-green-700">
+                      <CircleCheck className="mx-auto h-8 w-8" aria-hidden />
                       <p className="font-medium mt-2">{selectedFile.name}</p>
                       <p className="text-sm text-gray-500">
                         {decimal(selectedFile.size / 1024)} KB
@@ -279,7 +288,7 @@ export default function ImportUsersModal({
                     </div>
                   ) : (
                     <div className="text-gray-500">
-                      <span className="text-3xl">📁</span>
+                      <FolderOpen className="mx-auto h-8 w-8" aria-hidden />
                       <p className="mt-2">
                         Click để chọn file hoặc kéo thả vào đây
                       </p>
@@ -295,7 +304,7 @@ export default function ImportUsersModal({
             {/* Error message */}
             {error && (
               <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
-                ⚠️ {error}
+                {error}
               </div>
             )}
 
@@ -313,14 +322,7 @@ export default function ImportUsersModal({
                 onClick={handleImport}
                 disabled={!selectedFile || !selectedBranch || isLoading}
               >
-                {isLoading ? (
-                  <>
-                    <span className="animate-spin mr-2">⏳</span>
-                    Đang import...
-                  </>
-                ) : (
-                  <>📤 Import</>
-                )}
+                {isLoading ? "Đang import..." : "Import"}
               </Button>
             </div>
           </>
@@ -351,7 +353,7 @@ export default function ImportUsersModal({
 
             {/* Results table */}
             <div className="border rounded-lg overflow-hidden">
-              <div className="max-h-64 overflow-y-auto">
+              <div className="max-h-64 overflow-auto" tabIndex={0} role="region" aria-label="Kết quả từng dòng">
                 <table className="w-full text-sm">
                   <thead className="bg-gray-50 sticky top-0">
                     <tr>
@@ -373,9 +375,9 @@ export default function ImportUsersModal({
                         <td className="px-3 py-2">{result.email}</td>
                         <td className="px-3 py-2">
                           {result.success ? (
-                            <span className="text-green-600">✅ OK</span>
+                            <span className="font-semibold text-green-700">OK</span>
                           ) : (
-                            <span className="text-red-600">❌ Lỗi</span>
+                            <span className="font-semibold text-red-700">Lỗi</span>
                           )}
                         </td>
                         <td className="px-3 py-2 text-xs">
@@ -412,7 +414,7 @@ export default function ImportUsersModal({
                 className="flex-1"
                 onClick={handleDownloadResults}
               >
-                📥 Tải kết quả (CSV)
+                <Download className="h-4 w-4" aria-hidden /> Tải kết quả (CSV)
               </Button>
               <Button
                 className="flex-1 bg-blue-600 hover:bg-blue-700"

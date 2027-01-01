@@ -1,11 +1,12 @@
 "use client";
 import { useCallback, useState, useEffect, useMemo } from "react";
-import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, List, Plus, X } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, List, Plus, X } from "lucide-react";
 import { FILTER_SELECT } from "@/components/admin/filters";
 import { OverviewLoading, StatStrip } from "@/components/overview/overview-ui";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InlineIcon } from "@/components/ui/icon";
+import { ModalHeader } from "@/components/ui/modal-header";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -49,6 +50,7 @@ import { sessionHoursErrors } from "@/lib/schedule/session-hours";
 import { logError } from "@/lib/log";
 import { decimal } from "@/lib/decimal";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/date";
 
 interface ScheduleManagerProps {
   userRole?: string;
@@ -1497,30 +1499,22 @@ export default function ScheduleManager({
       {showMakeupModal && selectedSessionForMakeup && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
           <Card className="w-full max-w-3xl p-5 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-3 mb-4">
-              <div>
-                <h3 className="text-lg font-bold text-gray-900">
-                  Hủy buổi và xếp lịch học bù
-                </h3>
-                <p className="text-sm text-gray-600 mt-1">
-                  Buổi gốc:{" "}
-                  <span className="font-medium">
-                    {getSessionClassName(selectedSessionForMakeup)}
-                  </span>{" "}
-                  - {formatSessionTime(selectedSessionForMakeup)}
-                </p>
-              </div>
-              <Button variant="outline" size="sm" onClick={closeMakeupModal}>
-                Đóng
-              </Button>
+            <div className="mb-4">
+              <ModalHeader
+                icon={CalendarClock}
+                title="Hủy buổi và xếp lịch học bù"
+                detail={`Buổi gốc: ${getSessionClassName(selectedSessionForMakeup)} - ${formatSessionTime(selectedSessionForMakeup)}`}
+                onClose={closeMakeupModal}
+              />
             </div>
 
             <div className="grid md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor="bu-bat-dau" className="block text-sm font-medium text-gray-700 mb-1">
                   Thời gian học bù bắt đầu
                 </label>
                 <input
+                  id="bu-bat-dau"
                   type="datetime-local"
                   value={makeupStart}
                   onChange={(e) => {
@@ -1532,10 +1526,11 @@ export default function ScheduleManager({
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor="bu-ket-thuc" className="block text-sm font-medium text-gray-700 mb-1">
                   Thời gian học bù kết thúc
                 </label>
                 <input
+                  id="bu-ket-thuc"
                   type="datetime-local"
                   value={makeupEnd}
                   onChange={(e) => {
@@ -1549,10 +1544,11 @@ export default function ScheduleManager({
             </div>
 
             <div className="mt-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="bu-ly-do" className="block text-sm font-medium text-gray-700 mb-1">
                 Lý do hủy buổi cũ
               </label>
               <textarea
+                id="bu-ly-do"
                 value={makeupReason}
                 onChange={(e) => {
                   setMakeupReason(e.target.value);
@@ -1596,10 +1592,11 @@ export default function ScheduleManager({
 
               {makeupPolicy === MakeupConflictPolicy.AllowWithThreshold && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                  <label htmlFor="bu-nguong" className="block text-sm font-medium text-gray-700 mb-1">
                     Ngưỡng tối đa học sinh trùng (%)
                   </label>
                   <input
+                    id="bu-nguong"
                     type="number"
                     min={0}
                     max={100}
@@ -1648,7 +1645,7 @@ export default function ScheduleManager({
                       onClick={() => applySuggestedSlot(slot)}
                     >
                       <div className="text-sm font-semibold text-gray-900">
-                        {new Date(slot.startTime).toLocaleDateString("vi-VN")}
+                        {formatDate(slot.startTime)}
                       </div>
                       <div className="text-xs text-gray-600 mt-1">
                         {new Date(slot.startTime).toLocaleTimeString("vi-VN", {
@@ -1756,7 +1753,6 @@ export default function ScheduleManager({
                   (previewResult !== null &&
                     !previewResult.report.policyDecision.canCreate)
                 }
-                className="bg-linear-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700"
               >
                 {isSubmittingMakeup
                   ? "Đang xử lý..."
