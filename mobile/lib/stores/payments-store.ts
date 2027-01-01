@@ -25,6 +25,8 @@ interface PaymentsState {
     requestIds: string[];
     method: PaymentMethod;
     studentId?: string;
+    /** Total the family sees while paying. */
+    expectedAmount?: number;
   }) => Promise<CreatePaymentResult>;
 
   confirmFakePayment: (
@@ -39,7 +41,7 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
   isLoading: false,
   error: null,
 
-  createPayment: async ({ requestIds, method, studentId }) => {
+  createPayment: async ({ requestIds, method, studentId, expectedAmount }) => {
     set({ isLoading: true, error: null });
     try {
       // platform=mobile makes PayOS send the user back to the app
@@ -48,7 +50,7 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
       // studentId is sent only when paying for a child (parent).
       const response = await postWithCompat(
         "/payments/create",
-        createPaymentBody({ requestIds, method, studentId }),
+        createPaymentBody({ requestIds, method, studentId, expectedAmount }),
         (url, body) => api.post(url, body),
       );
       set({ isLoading: false });
@@ -61,6 +63,7 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
       const gone = error?.response?.status === 404;
       throw Object.assign(new Error(gone ? FEE_GONE_TEXT : message), {
         code: gone ? "PAYMENT_REQUEST_GONE" : errorCode(error),
+        currentAmount: error?.response?.data?.currentAmount,
       });
     }
   },

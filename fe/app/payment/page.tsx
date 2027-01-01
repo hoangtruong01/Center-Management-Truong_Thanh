@@ -9,6 +9,8 @@ import {
 } from "@/lib/stores/payment-requests-store";
 import { usePaymentsStore } from "@/lib/stores/payments-store";
 import { feeDate, isOverdue, isUnpaid } from "@/lib/payments/fees";
+import { amountChangedText, changedAmounts, changesText } from "@/lib/payments/changed-amounts";
+import { closedAmong, closedMessage } from "@/lib/payments/closed-fees";
 import { LoadFailed, StatStrip } from "@/components/overview/overview-ui";
 import ClosedFeeNote from "@/components/payment/closed-fee-note";
 import { Card } from "@/components/ui/card";
@@ -36,6 +38,8 @@ import {
 
 interface ApiErrorShape {
   message?: string;
+  code?: string;
+  currentAmount?: number;
 }
 
 export default function PaymentPage() {
@@ -62,6 +66,8 @@ export default function PaymentPage() {
   const [error, setError] = useState<string | null>(null);
   const [selectedChildId, setSelectedChildId] = useState<string | null>(null);
   const [openedId, setOpenedId] = useState<string | null>(null);
+  // Khoản vừa bấm trả thì mới biết đã được miễn, bị huỷ hoặc đã đóng.
+  const [closedIds, setClosedIds] = useState<string[]>([]);
 
   const isLoading = authLoading || requestsLoading || paymentLoading;
 
@@ -150,6 +156,7 @@ export default function PaymentPage() {
 
     try {
       setError(null);
+      setClosedIds([]);
 
       // Nếu là parent, cần truyền studentId
       const studentId =
@@ -159,6 +166,7 @@ export default function PaymentPage() {
         requestIds: selectedRequests.map((r) => r._id),
         method,
         studentId,
+        expectedAmount: totalFinal,
       });
 
       if (method === "PAYOS" && result.paymentUrl) {
@@ -181,19 +189,52 @@ export default function PaymentPage() {
       const message =
         (err as ApiErrorShape).message ||
         "Thanh toán thất bại. Vui lòng thử lại.";
-      setError(message);
-      notify.error(message);
-      // 409 (còn tiền mặt chờ xác nhận) / 400 "đã được thanh toán": trạng thái khoản phí
-      // trên màn đã cũ, tải lại để không bấm thanh toán lần nữa.
-      if (needsRefreshAfterPaymentError(err)) {
-        if (user?.role === "student") {
-          fetchMyRequests();
-        } else {
-          fetchChildrenRequests();
-        }
-        fetchMyPayments();
-        setSelectedIds([]);
-        setStep("select");
+      if (!needsRefreshAfterPaymentError(err)) {
+        setError(message);
+        notify.error(message);
+        return;
+      }
+
+      // Trạng thái khoản phí trên màn đã cũ: tải lại để không bấm thanh toán lần nữa, rồi
+      // dựa vào danh sách mới mà nói đúng lý do (câu lỗi của BE gộp chung miễn, huỷ, đã đóng).
+      const { code, currentAmount } = err as ApiErrorShape;
+      const asked = selectedRequests;
+      const askedIds = asked.map((r) => r._id);
+      setSelectedIds([]);
+      setStep("select");
+      // Giữ đúng con đang xem: con này có thể vừa hết khoản phải đóng.
+      if (currentChild) setSelectedChildId(currentChild.studentId);
+      fetchMyPayments();
+      await (user?.role === "student" ? fetchMyRequests() : fetchChildrenRequests());
+      const store = usePaymentRequestsStore.getState();
+      const fresh =
+        user?.role === "student"
+          ? store.myRequests
+          : store.childrenRequests.flatMap((c) => c.requests);
+      const closed = store.error ? [] : closedAmong(askedIds, fresh);
+      const changes = store.error ? [] : changedAmounts(asked, fresh);
+      if (closed.length > 0) {
+        setClosedIds(closed.map((r) => r._id));
+        if (changes.length > 0) setError(`Số tiền vừa thay đổi: ${changesText(changes)}`);
+        notify.warning(closedMessage(closed, askedIds.length));
+      } else if (
+        code === "CHARGE_AMOUNT_CHANGED" ||
+        (code === "PAYMENT_REQUEST_NOT_PAYABLE" && changes.length > 0)
+      ) {
+        // Không tự gửi lại: giữ các khoản đang chọn, để gia đình xem số mới rồi tự bấm.
+        // Tải lại hỏng thì bỏ chọn, nếu không tổng tiền trên màn vẫn là số cũ.
+        if (!store.error) setSelectedIds(askedIds);
+        setError(amountChangedText(changes, currentAmount));
+        notify.warning("Số tiền phải đóng vừa thay đổi. Xem lại trước khi thanh toán.");
+        window.scrollTo({ top: 0 });
+      } else {
+        // Chưa biết khoản nào đã đóng lại (tải lại hỏng, khoản chờ duyệt): không nói là đã thanh toán.
+        const text =
+          code === "CHARGE_NOT_PAYABLE"
+            ? "Chưa tạo thanh toán nào. Khoản vừa chọn có thay đổi, tải lại danh sách để xem."
+            : message;
+        setError(text);
+        notify.error(text);
       }
     }
   };
@@ -312,7 +353,11 @@ export default function PaymentPage() {
           <TabsContent value="pending" className="space-y-6">
             {step === "select" && (
               <>
-                <ClosedFeeNote fee={allRequests.find((r) => r._id === openedId)} />
+                {allRequests
+                  .filter((r) => r._id === openedId || closedIds.includes(r._id))
+                  .map((r) => (
+                    <ClosedFeeNote key={r._id} fee={r} />
+                  ))}
 
                 {/* Stats */}
                 <StatStrip
@@ -403,7 +448,7 @@ export default function PaymentPage() {
                               {req.className}
                               {req.classSubject && ` • ${req.classSubject}`}
                               {user.role === "parent" && (
-                                <span className="text-blue-600 ml-2">
+                                <span className="text-blue-700 ml-2">
                                   (HS: {req.studentName})
                                 </span>
                               )}
@@ -432,7 +477,7 @@ export default function PaymentPage() {
                               )}
                               <div className="flex justify-between font-semibold pt-1 border-t">
                                 <span>Thành tiền:</span>
-                                <span className="text-blue-600">
+                                <span className="text-blue-700">
                                   {fmtMoney(req.finalAmount)}
                                 </span>
                               </div>

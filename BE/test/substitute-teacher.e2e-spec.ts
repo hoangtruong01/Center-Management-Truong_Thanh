@@ -187,6 +187,8 @@ describe('GV dạy thay (e2e)', () => {
       async (who) => {
         expect(await roster(who, 'sThay')).toEqual({
           sessionId: ids.sThay,
+          locked: false,
+          lockedAt: expect.any(String),
           autoAbsentAt: expect.any(String),
           students: [
             {

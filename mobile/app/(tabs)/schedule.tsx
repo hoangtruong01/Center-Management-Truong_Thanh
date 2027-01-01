@@ -1,4 +1,5 @@
 import { toLocalDateString, toLocalNoonISO } from "@/lib/date";
+import { toDate } from "@/lib/format/date";
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import {
   View,
@@ -33,7 +34,8 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import { Platform } from "react-native";
 import { getSubjectLabel, getSubjectStyle } from "@/lib/constants/subjects";
-import { classSheetRows, keepSheets, sessionSheetRows, sheetErrorMessage, type SheetRow } from "@/lib/attendance/sheet-rows";
+import { classSheetRows, keepSheets, sessionSheet, sheetErrorMessage, type SheetRow } from "@/lib/attendance/sheet-rows";
+import { excusedRefusedText, lastEditDay, sessionLock, withChoices, withUnsaved, type SheetLock } from "@/lib/attendance/sheet-lock";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
 import LeaveReason from "@/components/schedule/LeaveReason";
@@ -66,6 +68,8 @@ import { sessionErrorMessage } from "@/lib/schedule/session-errors";
 import { takeScheduleChanged } from "@/lib/schedule/changed";
 import {
   useOfflineAttendanceStore,
+  ATTENDANCE_LOCKED,
+  EXCUSED_BY_LEAVE_ONLY,
   attendanceErrorMessage,
   skippedMessage,
 } from "@/lib/offline/attendance-queue";
@@ -150,6 +154,7 @@ export default function ScheduleScreen() {
     null,
   );
   const [attendanceRecords, setAttendanceRecords] = useState<SheetRow[]>([]);
+  const [sheetLock, setSheetLock] = useState<(SheetLock & { refused: boolean }) | null>(null);
   // Tapping another lesson while one is loading: only the last one opens
   const openingSheet = useRef(0);
   const [attendanceNote, setAttendanceNote] = useState("");
@@ -858,6 +863,24 @@ export default function ScheduleScreen() {
     },
   });
 
+  /** Students with what is saved; throws when that cannot be read and `mustLoad`. */
+  const loadSheet = async (item: TimetableItem, date: Date, mustLoad: boolean) => {
+    if (item.isSubstitute && item.sessionId) {
+      // Requests and lock come with the students
+      const sheet = await sessionSheet(item.sessionId);
+      sheetLeaves.setFailed(false);
+      return { ...sheet, sure: true };
+    }
+    const students = classes.find((c) => c._id === item.classId)?.students || [];
+    const [marked, leaves, lock] = await Promise.all([
+      classSheetRows(students, item, date, teacherTimetable, mustLoad),
+      sheetLeaves.loadLeaves(item.classId, date),
+      // While the lesson is on there is nothing to ask
+      item.sessionId && markingTimeOf(date, item) !== "live" ? sessionLock(item.sessionId) : null,
+    ]);
+    return { rows: withLeaves(marked, leaves ?? [], item), lock, sure: !!leaves };
+  };
+
   const handleOpenAttendance = async (
     item: TimetableItem,
     scheduleDate?: Date,
@@ -876,28 +899,12 @@ export default function ScheduleScreen() {
       Alert.alert("Chưa đến giờ", `Buổi học bắt đầu lúc ${item.startTime}. Bạn điểm danh được từ 15 phút trước giờ học.`);
       return;
     }
-    if (time === "locked") {
-      Alert.alert(
-        "Điểm danh buổi này đã khoá sửa",
-        `Buổi học đã quá ${rules?.editDays ?? DEFAULT_EDIT_DAYS} ngày. Liên hệ admin để sửa.`,
-      );
-      return;
-    }
-
     const opening = ++openingSheet.current;
     let rows: SheetRow[];
+    let lock: SheetLock | null;
+    let sure: boolean;
     try {
-      if (item.isSubstitute && item.sessionId) {
-        // Requests come with the students
-        rows = await sessionSheetRows(item.sessionId);
-        sheetLeaves.setFailed(false);
-      } else {
-        const [marked, leaves] = await Promise.all([
-          classSheetRows(classData?.students || [], item, dateForAttendance, teacherTimetable),
-          sheetLeaves.loadLeaves(item.classId, dateForAttendance),
-        ]);
-        rows = withLeaves(marked, leaves ?? [], item);
-      }
+      ({ rows, lock, sure } = await loadSheet(item, dateForAttendance, time === "locked"));
     } catch (error) {
       if (opening === openingSheet.current)
         Alert.alert("Chưa mở được điểm danh", sheetErrorMessage(error));
@@ -912,25 +919,19 @@ export default function ScheduleScreen() {
     setAttendanceDate(dateForAttendance);
     setAttendanceClassId(item.classId);
     setSelectedScheduleItem(item);
-    setAttendanceRecords(rows);
     setAttendanceNote("");
+    // The server decides; the app's own count of days is for one that does not say
+    const locked = lock?.locked ?? time === "locked";
+    setSheetLock({ locked, lockedAt: lock?.lockedAt ?? null, refused: false });
 
     // Attendance saved on the phone but not yet synced is newer than what the
     // server returned: show it so the teacher doesn't redo or overwrite it.
     const pending = useOfflineAttendanceStore
       .getState()
       .findPending(item.classId, dateForAttendance, item.startTime);
-    if (pending) {
-      setAttendanceRecords((prevRows) =>
-        prevRows.map((row) => {
-          const queued = pending.records.find(
-            (r) => r.studentId === row.studentId,
-          );
-          return queued ? { ...row, status: statusWith(queued.status, row.leave), auto: false } : row;
-        }),
-      );
-      if (pending.note) setAttendanceNote(pending.note);
-    }
+    const choices = pending?.records ?? [];
+    setAttendanceRecords(locked ? withUnsaved(rows, choices) : withChoices(rows, choices, sure));
+    if (pending?.note) setAttendanceNote(pending.note);
 
     setShowAttendanceModal(true);
   };
@@ -1049,9 +1050,16 @@ export default function ScheduleScreen() {
       }
       setShowAttendanceModal(false);
     } catch (error: any) {
+      const code = errorCode(error);
+      if (code === ATTENDANCE_LOCKED && (await showLocked(selectedScheduleItem, error))) return;
+      if (code === EXCUSED_BY_LEAVE_ONLY) {
+        const text = await askAgain(selectedScheduleItem, records);
+        Alert.alert("Chưa lưu được điểm danh", text ?? attendanceErrorMessage(error));
+        return;
+      }
       console.error("Error saving attendance:", error);
       // Cancelled meanwhile: nothing to mark any more, and the schedule on screen is out of date
-      const isCancelled = errorCode(error) === "SESSION_CANCELLED";
+      const isCancelled = code === "SESSION_CANCELLED";
       const closeAndReload = () => {
         setShowAttendanceModal(false);
         void loadSchedule(true);
@@ -1065,6 +1073,24 @@ export default function ScheduleScreen() {
     } finally {
       setIsSavingAttendance(false);
     }
+  };
+
+  /** The lesson was closed meanwhile: what is saved, with the teacher's choices beside it. */
+  const showLocked = async (item: TimetableItem, error: any) => {
+    const sheet = await loadSheet(item, attendanceDate, true).catch(() => null);
+    if (!sheet) return false;
+    setAttendanceRecords((chosen) => withUnsaved(sheet.rows, chosen));
+    setSheetLock({ locked: true, lockedAt: sheet.lock?.lockedAt ?? toDate(error?.response?.data?.lockedAt), refused: true });
+    return true;
+  };
+
+  /** "Có phép" refused: the students to mark again, the other choices kept. */
+  const askAgain = async (item: TimetableItem, chosen: SheetRow[]) => {
+    const sheet = await loadSheet(item, attendanceDate, true).catch(() => null);
+    if (!sheet?.sure) return null;
+    const next = withChoices(sheet.rows, chosen);
+    setAttendanceRecords(next);
+    return excusedRefusedText(chosen, next);
   };
 
   // Render admin class card (list view)
@@ -1810,6 +1836,12 @@ export default function ScheduleScreen() {
           leavesFailed={sheetLeaves.failed}
           autoAbsentAt={selectedScheduleItem && autoAbsentTime(attendanceDate, selectedScheduleItem, new Date(), rules)}
           onOpenLeave={sheetLeaves.openLeave}
+          locked={sheetLock?.locked ? { days: rules?.editDays ?? DEFAULT_EDIT_DAYS, refused: sheetLock.refused } : null}
+          editUntil={
+            selectedScheduleItem && markingTimeOf(attendanceDate, selectedScheduleItem) !== "live"
+              ? lastEditDay(attendanceDate, sheetLock, rules?.editDays)
+              : null
+          }
         />
       </TeacherScheduleView>
     );

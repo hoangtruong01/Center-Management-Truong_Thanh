@@ -1,6 +1,9 @@
 "use client";
 import { useState, useRef } from "react";
 import { Card } from "@/components/ui/card";
+import { Download, FileUp, Folder } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
+import { ModalHeader } from "@/components/ui/modal-header";
 import { Button } from "@/components/ui/button";
 import { Class } from "@/lib/stores/classes-store";
 import { Branch } from "@/lib/stores/branches-store";
@@ -168,18 +171,12 @@ export default function ImportStudentsModal({
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <Card className="w-full max-w-2xl p-6 bg-white shadow-2xl border-0 max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-linear-to-br from-green-500 to-emerald-600 flex items-center justify-center text-white text-lg">
-            📥
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-gray-900">
-              Import học sinh vào lớp
-            </h3>
-            <p className="text-sm text-gray-500">
-              Upload file Excel danh sách học sinh và chọn lớp
-            </p>
-          </div>
+        <div className="mb-6">
+          <ModalHeader
+            icon={FileUp}
+            title="Import học sinh vào lớp"
+            detail="Upload file Excel danh sách học sinh và chọn lớp"
+          />
         </div>
 
         {/* Error */}
@@ -235,8 +232,8 @@ export default function ImportStudentsModal({
               <div className="mt-3">
                 <h5 className="text-sm font-medium text-green-700 mb-1">
                   {notAllEnrolled
-                    ? "✅ Tài khoản đã tạo:"
-                    : `✅ Đã thêm ${result.enrolled ?? result.successful} học sinh vào lớp ${className}:`}
+                    ? "Tài khoản đã tạo:"
+                    : `Đã thêm ${result.enrolled ?? result.successful} học sinh vào lớp ${className}:`}
                 </h5>
                 <div className="max-h-32 overflow-y-auto bg-green-50 rounded p-2">
                   {result.results
@@ -257,7 +254,7 @@ export default function ImportStudentsModal({
             {result.results.filter((r) => !r.success).length > 0 && (
               <div className="mt-3">
                 <h5 className="text-sm font-medium text-red-700 mb-1">
-                  ❌ Lỗi:
+                  Lỗi:
                 </h5>
                 <div className="max-h-32 overflow-y-auto bg-red-50 rounded p-2">
                   {result.results
@@ -288,7 +285,7 @@ export default function ImportStudentsModal({
                   setSelectedBranchId(e.target.value);
                   setSelectedClassId(""); // Reset class when branch changes
                 }}
-                className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">-- Chọn cơ sở --</option>
                 {branches.map((b) => (
@@ -309,7 +306,7 @@ export default function ImportStudentsModal({
                 value={selectedClassId}
                 onChange={(e) => setSelectedClassId(e.target.value)}
                 disabled={!selectedBranchId}
-                className={`w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500 ${
+                className={`w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                   !selectedBranchId ? "bg-gray-100" : ""
                 }`}
               >
@@ -320,7 +317,7 @@ export default function ImportStudentsModal({
                 </option>
                 {filteredClasses.map((c) => (
                   <option key={c._id} value={c._id}>
-                    📚 {c.name} ({c.studentIds?.length || 0} học sinh)
+                    {c.name} ({c.studentIds?.length || 0} học sinh)
                   </option>
                 ))}
               </select>
@@ -351,15 +348,16 @@ export default function ImportStudentsModal({
                   onClick={() => fileInputRef.current?.click()}
                   className="flex-1 rounded-xl"
                 >
-                  📁 {file ? file.name : "Chọn file..."}
+                  <Icon icon={Folder} />
+                  {file ? file.name : "Chọn file..."}
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
                   onClick={handleDownloadTemplate}
-                  className="rounded-xl text-blue-600 border-blue-200 hover:bg-blue-50"
+                  className="min-h-10"
                 >
-                  📥 Template
+                  <Download className="h-4 w-4" aria-hidden /> Template
                 </Button>
               </div>
               <p className="text-xs text-gray-500 mt-1">
@@ -370,7 +368,7 @@ export default function ImportStudentsModal({
             {/* Instructions */}
             <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
               <h4 className="text-sm font-medium text-blue-800 mb-1">
-                📌 Hướng dẫn:
+                Hướng dẫn:
               </h4>
               <ol className="text-xs text-blue-700 list-decimal list-inside space-y-1">
                 <li>Tải template Excel bằng nút &ldquo;Template&rdquo;</li>
@@ -393,16 +391,9 @@ export default function ImportStudentsModal({
               <Button
                 onClick={handleImport}
                 disabled={isLoading || !file || !selectedClassId}
-                className="flex-1 bg-linear-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 rounded-xl"
+                className="min-h-10 flex-1"
               >
-                {isLoading ? (
-                  <>
-                    <span className="animate-spin mr-2">⏳</span>
-                    Đang import...
-                  </>
-                ) : (
-                  "📥 Import học sinh"
-                )}
+                {isLoading ? "Đang import..." : "Import học sinh"}
               </Button>
               <Button
                 type="button"

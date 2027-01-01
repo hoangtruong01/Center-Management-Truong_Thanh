@@ -174,6 +174,23 @@ const test = async (name, fn) => {
     assert.equal(/numberOfLines/.test(banner), false);
   });
 
+  await test("closed or excused refused while waiting: kept with its choices, says what to do, not resent", async () => {
+    for (const [status, code, says] of [[403, Q.ATTENDANCE_LOCKED, /đã khoá sửa.*báo admin/], [400, Q.EXCUSED_BY_LEAVE_ONLY, /chọn lại cho em đó/]]) {
+      nextResponse = () => { throw new Error("Network Error"); };
+      await store.getState().submit(payload("lk"));
+      nextResponse = () => { throw err(status, "Máy chủ nói", code); };
+      assert.deepEqual(await store.getState().flush(), { sent: 0, remaining: 0 });
+      const [left] = store.getState().items.filter((i) => i.classId === "lk");
+      assert.match(left.failedMessage, says);
+      assert.equal(left.records.length, 2);
+      posts.length = 0;
+      await store.getState().flush();
+      assert.equal(posts.length, 0);
+      assert.equal(store.getState().findPending("lk", left.date, left.startTime), left, "shown again when the lesson is opened");
+      await store.getState().remove(left.key);
+    }
+  });
+
   await test("session moved while the save was waiting: sent to that session's new day and time", async () => {
     const queue = async () => {
       nextResponse = () => { throw new Error("network"); };

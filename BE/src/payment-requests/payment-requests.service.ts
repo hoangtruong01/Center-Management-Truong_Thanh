@@ -224,6 +224,16 @@ function withOverdue(request: StudentPaymentRequestDocument) {
   };
 }
 
+/** Khoản vừa đóng, huỷ, miễn hoặc chưa được duyệt. App đang dò theo câu chữ nên giữ nguyên `message`. */
+function chargeNotPayable(message: string): BadRequestException {
+  return new BadRequestException({
+    statusCode: 400,
+    error: 'Bad Request',
+    code: 'CHARGE_NOT_PAYABLE',
+    message,
+  });
+}
+
 /** Khoản học sinh trả cho admin, kèm lịch sử sửa. Cần đọc ra với `+adjustments`. */
 function toAdminView(request: StudentPaymentRequestDocument) {
   return { ...withOverdue(request), adjustments: request.adjustments ?? [] };
@@ -1361,7 +1371,8 @@ export class PaymentRequestsService {
    *
    * `receivedAmount`: số tiền thật nhận được. Học bổng có thể vừa đổi số phải trả khi link cũ đang
    * được trả (FIN-13): thiếu tiền thì không ghi khoản nào là đã đóng; thừa thì ghi đã đóng và trả
-   * `overpaid`. Cả hai để PaymentsService gắn cờ đối soát.
+   * `overpaid`. Cả hai để PaymentsService gắn cờ đối soát. Khoản bị đổi số tiền đúng lúc đang ghi thì
+   * chưa ghi đã đóng, tính vào `unsettled`.
    */
   async markAsPaid(
     requestIds: string[],
@@ -1372,16 +1383,25 @@ export class PaymentRequestsService {
     }: { paidAt?: Date; receivedAmount?: number } = {},
   ): Promise<{ settled: number; unsettled: number; overpaid?: number }> {
     const objectIds = requestIds.map((id) => new Types.ObjectId(id));
+    let payable: FilterQuery<StudentPaymentRequestDocument> = {
+      _id: { $in: objectIds },
+    };
 
     if (receivedAmount !== undefined) {
       const due = await this.findDueRequests(objectIds);
+      // Chỉ ghi khoản còn đúng số tiền vừa đối chiếu với tiền nhận được.
+      if (due.length > 0) {
+        payable = {
+          $or: due.map(({ _id, finalAmount }) => ({ _id, finalAmount })),
+        };
+      }
       if (due.reduce((sum, r) => sum + r.finalAmount, 0) > receivedAmount) {
         return { settled: 0, unsettled: requestIds.length };
       }
     }
 
     await this.studentRequestModel.updateMany(
-      { _id: { $in: objectIds }, status: { $in: CANCELLABLE_STUDENT_STATUSES } },
+      { ...payable, status: { $in: CANCELLABLE_STUDENT_STATUSES } },
       {
         $set: {
           status: StudentPaymentRequestStatus.PAID,
@@ -1588,7 +1608,7 @@ export class PaymentRequestsService {
     });
 
     if (requests.length !== requestIds.length) {
-      throw new BadRequestException(
+      throw chargeNotPayable(
         'Một số yêu cầu không hợp lệ hoặc đã được thanh toán',
       );
     }
@@ -1605,7 +1625,7 @@ export class PaymentRequestsService {
       classRequests.length !== classRequestIds.length ||
       classRequests.some((r) => r.status !== ClassPaymentRequestStatus.ACTIVE);
     if (hasBlockedClassRequest) {
-      throw new BadRequestException(
+      throw chargeNotPayable(
         'Yêu cầu học phí đang chờ duyệt ngoại lệ hoặc đã bị hủy, chưa thể thanh toán',
       );
     }

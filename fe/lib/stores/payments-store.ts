@@ -22,6 +22,8 @@ interface ApiErrorShape {
     status?: number;
     data?: {
       message?: string;
+      code?: string;
+      currentAmount?: number;
     };
   };
 }
@@ -96,6 +98,8 @@ interface PaymentsState {
     requestIds: string[];
     method: "PAYOS" | "CASH" | "FAKE";
     studentId?: string;
+    /** Tổng tiền đang hiện trên màn; BE từ chối nếu số này đã cũ. */
+    expectedAmount?: number;
   }) => Promise<{
     paymentId: string;
     paymentUrl?: string;
@@ -118,6 +122,18 @@ interface PaymentsState {
   clearError: () => void;
 }
 
+/** BE cũ từ chối trường `expectedAmount`: gửi lại đúng một lần không kèm trường này. */
+async function postPayment({ expectedAmount, ...data }: Parameters<PaymentsState["createPayment"]>[0]) {
+  if (expectedAmount === undefined) return api.post("/payments/create", data);
+  try {
+    return await api.post("/payments/create", { ...data, expectedAmount });
+  } catch (error: unknown) {
+    const res = (error as ApiErrorShape).response;
+    if (res?.status !== 400 || res.data?.code !== "VALIDATION_FAILED") throw error;
+    return api.post("/payments/create", data);
+  }
+}
+
 export const usePaymentsStore = create<PaymentsState>((set) => ({
   payments: [],
   pendingCashPayments: [],
@@ -128,7 +144,7 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
   createPayment: async (data) => {
     set({ isLoading: true, error: null });
     try {
-      const response = await api.post("/payments/create", data);
+      const response = await postPayment(data);
       set({ isLoading: false });
       return response.data;
     } catch (error: unknown) {
@@ -138,7 +154,7 @@ export const usePaymentsStore = create<PaymentsState>((set) => ({
       const message =
         (Array.isArray(raw) ? raw.join(", ") : raw) || "Lỗi tạo thanh toán";
       set({ isLoading: false, error: message });
-      throw new PaymentApiError(message, res?.status);
+      throw new PaymentApiError(message, res?.status, res?.data?.code, res?.data?.currentAmount);
     }
   },
 

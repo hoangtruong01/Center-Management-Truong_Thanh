@@ -82,6 +82,8 @@ export interface UnpaidResult {
   cancelledPayments: number;
   discountTotal: number;
   capExceededClasses: string[];
+  /** FIN-04: số khoản giữ nguyên vì admin đã sửa số tiền. BE cũ chưa trả. */
+  keptAdjusted?: number;
 }
 
 export interface WriteResult {

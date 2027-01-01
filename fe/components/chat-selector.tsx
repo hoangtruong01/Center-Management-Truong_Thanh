@@ -144,7 +144,7 @@ export default function ChatSelector({
                     className="flex w-full items-center gap-3 p-3 rounded-lg text-left hover:bg-gray-50 cursor-pointer"
                   >
                     <span className="relative">
-                      <span className="w-10 h-10 rounded-full bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white">
+                      <span className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center text-blue-700">
                         <User className="w-5 h-5" />
                       </span>
                       {onlineUsers.includes(conversation.otherUser._id) && (
@@ -190,7 +190,7 @@ export default function ChatSelector({
                     className="flex w-full items-center gap-3 p-3 rounded-lg text-left hover:bg-gray-50 cursor-pointer"
                   >
                     <span className="relative">
-                      <span className="w-10 h-10 rounded-full bg-linear-to-br from-green-500 to-emerald-600 flex items-center justify-center text-white">
+                      <span className="w-10 h-10 rounded-full bg-green-50 flex items-center justify-center text-green-700">
                         <User className="w-5 h-5" />
                       </span>
                       {onlineUsers.includes(user._id) && (

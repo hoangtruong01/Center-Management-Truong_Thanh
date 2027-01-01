@@ -10,6 +10,7 @@ import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { AnyBulkWriteOperation, Connection, Model, Types } from 'mongoose';
 import {
   Attendance,
+  AttendanceChange,
   AttendanceDocument,
   AttendanceSource,
   AUTO_ABSENT_NOTES,
@@ -97,9 +98,20 @@ import {
   CONSECUTIVE_ABSENT_ALERT,
   MIN_ABSENCES_FOR_RATE_ALERT,
 } from './attendance-thresholds';
-import { attendanceRules, autoAbsentAt } from './attendance-rules';
+import {
+  attendanceLockedAt,
+  attendanceRules,
+  autoAbsentAt,
+} from './attendance-rules';
 
 type MarkInput = { studentId: string; status: AttendanceStatus };
+/** Một em trong lượt điểm danh: trạng thái đang có (kể cả vắng đang tính tạm) và trạng thái mới. */
+type PlannedMark = {
+  studentId: string;
+  from?: AttendanceStatus;
+  to: AttendanceStatus;
+};
+type MarkText = { note?: string; reason?: string };
 /** Tuỳ chọn khi ghi điểm danh thủ công. */
 export type MarkOptions = {
   /** ?notify=1: gửi cảnh báo vắng/muộn cho HS và PH, bất kể ATTENDANCE_NOTIFY_ON_MARK. */
@@ -120,6 +132,12 @@ export const ATTENDANCE_ERROR = {
   PER_STUDENT_NEEDS_CLASS: 'ATTENDANCE_PER_STUDENT_NEEDS_CLASS',
   /** Điểm danh đúng giờ của buổi đã nghỉ. 409 */
   SESSION_CANCELLED: 'SESSION_CANCELLED',
+  /** Quá hạn sửa với giáo viên. 403 */
+  LOCKED: 'ATTENDANCE_LOCKED',
+  /** Admin đổi trạng thái đã có mà không ghi lý do. 400 */
+  REASON_REQUIRED: 'ATTENDANCE_REASON_REQUIRED',
+  /** "Có phép" mà không có đơn đã duyệt. 400 */
+  EXCUSED_BY_LEAVE_ONLY: 'ATTENDANCE_EXCUSED_BY_LEAVE_ONLY',
 } as const;
 
 /** Khoảng ngày tối đa khi lọc điểm danh theo from/to. */
@@ -130,6 +148,32 @@ type SessionLike = {
   classId?: Types.ObjectId | null;
   startTime: Date;
 };
+
+/** Buổi đang được điểm danh tay. */
+type MarkedSession = SessionLike &
+  Pick<Session, 'endTime' | 'status'> & {
+    /** Buổi do chính lượt điểm danh này tạo: trước đó chưa nơi nào tính em nào là vắng. */
+    justOpened?: boolean;
+  };
+
+const markedSession = (
+  session: SessionDocument,
+  startTime: Date = session.startTime,
+): MarkedSession => ({
+  _id: session._id,
+  classId: session.classId,
+  startTime,
+  endTime: session.endTime,
+  status: session.status,
+});
+
+const excusedByLeaveOnly = () =>
+  new BadRequestException({
+    statusCode: 400,
+    code: ATTENDANCE_ERROR.EXCUSED_BY_LEAVE_ONLY,
+    message:
+      '"Có phép" chỉ dùng cho em có đơn xin nghỉ đã duyệt. Hãy duyệt đơn của em trước.',
+  });
 
 type ClassLike = FixedScheduleClass & {
   _id: Types.ObjectId;
@@ -360,9 +404,9 @@ export class AttendanceService {
 
     const [record] = await this.applyManualMarks(
       actor,
-      session,
+      markedSession(session),
       [{ studentId: dto.studentId, status: dto.status }],
-      dto.note,
+      dto,
       opts.notify,
     );
     return record;
@@ -380,18 +424,48 @@ export class AttendanceService {
     // Chỉ cho sửa trạng thái/ghi chú. Đổi sessionId/studentId của bản ghi có sẵn
     // sẽ phá ràng buộc 1 học sinh - 1 bản ghi mỗi buổi.
     if (dto.status === undefined) {
-      if (dto.note === undefined) return existing;
+      if (dto.note === undefined || dto.note === existing.note) return existing;
+      this.assertNotLocked(actor, session.startTime);
       existing.note = dto.note;
       return existing.save();
     }
 
     const [record] = await this.applyManualMarks(
       actor,
-      session,
+      markedSession(session),
       [{ studentId: existing.studentId.toString(), status: dto.status }],
-      dto.note,
+      dto,
     );
     return record;
+  }
+
+  /** Giáo viên chỉ ghi được tới hết số ngày cho phép sau ngày học. Admin không bị khoá. */
+  private assertNotLocked(actor: Actor, startTime: Date): void {
+    const lockedAt = attendanceLockedAt(startTime);
+    if (this.authz.isAdmin(actor) || new Date() < lockedAt) return;
+    throw new ForbiddenException({
+      statusCode: 403,
+      code: ATTENDANCE_ERROR.LOCKED,
+      message: `Đã quá hạn sửa điểm danh buổi ngày ${formatVnDate(startTime)}. Cần sửa thì báo admin.`,
+      lockedAt,
+    });
+  }
+
+  /** Lịch sử sửa của một em ở một buổi. `by` null là hệ thống. */
+  async getHistory(sessionId: string, studentId: string) {
+    if (!isObjectIdString(sessionId) || !isObjectIdString(studentId)) {
+      this.notFound();
+    }
+    const record = await this.model
+      .findOne({
+        sessionId: new Types.ObjectId(sessionId),
+        studentId: new Types.ObjectId(studentId),
+      })
+      .select('+history')
+      .populate('history.by', 'name')
+      .lean()
+      .exec();
+    return record?.history ?? [];
   }
 
   /**
@@ -405,6 +479,7 @@ export class AttendanceService {
     dto: TimetableAttendanceDto,
     opts: MarkOptions = {},
   ) {
+    const startedAt = new Date();
     if (!isObjectIdString(dto.classId)) this.notFound();
     const classDoc = await this.classModel
       .findById(dto.classId)
@@ -446,6 +521,8 @@ export class AttendanceService {
       requestedSlot,
       actor,
       !teachesClass,
+      (startTime) =>
+        this.assertCanOpenLesson(actor, classDoc._id, startTime, accepted),
     );
     await this.assertCanMarkSession(actor, resolved.session);
 
@@ -469,9 +546,12 @@ export class AttendanceService {
     const startTime = resolved.approvedStart ?? session.startTime;
     const attendanceRecords = await this.applyManualMarks(
       actor,
-      { _id: session._id, classId: session.classId, startTime },
+      {
+        ...markedSession(session, startTime),
+        justOpened: (session.get('createdAt') as Date) >= startedAt,
+      },
       accepted,
-      dto.note,
+      dto,
       opts.notify,
     );
 
@@ -484,6 +564,35 @@ export class AttendanceService {
       needsReview: resolved.needsReview,
       skippedStudentIds,
     };
+  }
+
+  /**
+   * Kiểm trước khi tạo bản ghi buổi cho ô lịch chưa có. Từ chối sau khi đã tạo thì buổi trống còn
+   * lại và hệ thống sẽ ghi vắng cả lớp.
+   */
+  private async assertCanOpenLesson(
+    actor: Actor,
+    classId: Types.ObjectId,
+    startTime: Date,
+    records: MarkInput[],
+  ): Promise<void> {
+    this.assertNotLocked(actor, startTime);
+    const excused = records.filter(
+      (r) => r.status === AttendanceStatus.Excused,
+    );
+    if (excused.length === 0) return;
+    const onLeave = new Set(
+      (await this.leaves.onDay(String(classId), vnDateKey(startTime)))
+        .filter(
+          ({ leave, lesson }) =>
+            leave.status === LeaveStatus.Approved &&
+            +lesson.startTime === +startTime,
+        )
+        .map(({ leave }) => String(leave.studentId)),
+    );
+    if (excused.some((r) => !onLeave.has(r.studentId))) {
+      throw excusedByLeaveOnly();
+    }
   }
 
   /**
@@ -505,6 +614,7 @@ export class AttendanceService {
     requestedSlot: string | null,
     actor: Actor,
     assignedOnly: boolean,
+    beforeCreate: (startTime: Date) => Promise<void>,
   ): Promise<{
     session: SessionDocument;
     matchedBy: TimetableMatchedBy;
@@ -615,6 +725,7 @@ export class AttendanceService {
             dateKey,
             fixedSlot,
             actor,
+            beforeCreate,
           ),
           matchedBy: 'exact',
           needsReview: false,
@@ -677,6 +788,7 @@ export class AttendanceService {
       dateKey,
       slot,
       actor,
+      beforeCreate,
     );
 
     if (requestedSlot) {
@@ -763,6 +875,7 @@ export class AttendanceService {
     dateKey: string,
     slot: ScheduleSlot,
     actor: Actor,
+    beforeCreate: (startTime: Date) => Promise<void>,
   ): Promise<SessionDocument> {
     const startTime = vnDateTime(dateKey, slot.startTime);
     const endTime =
@@ -778,6 +891,10 @@ export class AttendanceService {
       type: SessionType.Regular,
       isActive: true,
     };
+
+    const opened = await this.sessionModel.findOne(filter).exec();
+    if (opened) return opened;
+    await beforeCreate(startTime);
 
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -812,57 +929,63 @@ export class AttendanceService {
   /**
    * Ghi điểm danh thủ công (upsert theo sessionId + studentId), rồi gửi thông báo
    * cho các học sinh có trạng thái thực sự thay đổi. Em có đơn đã duyệt mà bị ghi vắng thì
-   * thành có phép.
+   * thành có phép. Một em không hợp lệ thì từ chối cả lượt, chưa ghi gì.
    */
   private async applyManualMarks(
     actor: Actor,
-    session: SessionLike,
+    session: MarkedSession,
     records: MarkInput[],
-    note?: string,
+    { note, reason }: MarkText,
     /** Client yêu cầu BE gửi cảnh báo vắng/muộn (?notify=1), bất kể cờ env. */
     notify = false,
   ): Promise<AttendanceDocument[]> {
-    // Nếu payload có 1 học sinh xuất hiện 2 lần, lấy lần sau cùng.
-    const byStudent = new Map<string, AttendanceStatus>();
-    for (const r of records) byStudent.set(r.studentId, r.status);
-    if (byStudent.size === 0) return [];
+    const now = new Date();
+    const plans = await this.planMarks(session, records, now);
+    if (plans.length === 0) return [];
+    const studentIds = plans.map((p) => new Types.ObjectId(p.studentId));
+    const readAll = () =>
+      this.model
+        .find({ sessionId: session._id, studentId: { $in: studentIds } })
+        .exec();
 
-    const studentIds = [...byStudent.keys()].map(
-      (id) => new Types.ObjectId(id),
+    const edits = plans.filter((p) => p.from !== p.to);
+    const lockedForActor =
+      !this.authz.isAdmin(actor) &&
+      now >= attendanceLockedAt(session.startTime);
+    if (lockedForActor) {
+      // App gửi lại lượt đã lưu từ trước khi khoá: không có gì đổi nên không báo lỗi, không ghi.
+      if (edits.length > 0) this.assertNotLocked(actor, session.startTime);
+      return readAll();
+    }
+    if (
+      this.authz.isAdmin(actor) &&
+      !reason &&
+      edits.some((p) => p.from !== undefined)
+    ) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: ATTENDANCE_ERROR.REASON_REQUIRED,
+        message: 'Vui lòng ghi lý do khi sửa điểm danh đã có',
+      });
+    }
+
+    await this.bulkWriteWithRetry(
+      plans.map((plan) =>
+        this.manualMarkOp(session._id, plan, {
+          at: now,
+          by: new Types.ObjectId(actor.id),
+          note,
+          reason,
+        }),
+      ),
+    );
+    await this.excuseByLeave(
+      [session],
+      plans.map((p) => p.studentId),
     );
 
-    const before = await this.model
-      .find({ sessionId: session._id, studentId: { $in: studentIds } })
-      .select('studentId status')
-      .lean()
-      .exec();
-    const previous = new Map(
-      before.map((r) => [r.studentId.toString(), r.status as AttendanceStatus]),
-    );
-
-    const ops: AnyBulkWriteOperation<Attendance>[] = studentIds.map(
-      (studentId) => ({
-        updateOne: {
-          filter: { sessionId: session._id, studentId },
-          update: {
-            $set: {
-              status: byStudent.get(studentId.toString())!,
-              markedBy: new Types.ObjectId(actor.id),
-              source: AttendanceSource.Manual,
-              ...(note !== undefined ? { note } : {}),
-            },
-            $unset: { leaveRequestId: 1, leaveReason: 1 },
-          },
-          upsert: true,
-        },
-      }),
-    );
-    await this.bulkWriteWithRetry(ops);
-    await this.excuseByLeave([session], [...byStudent.keys()]);
-
-    const results = await this.model
-      .find({ sessionId: session._id, studentId: { $in: studentIds } })
-      .exec();
+    const results = await readAll();
+    const previous = new Map(plans.map((p) => [p.studentId, p.recorded]));
 
     const changes = results
       .map((r) => ({
@@ -881,6 +1004,121 @@ export class AttendanceService {
     }
 
     return results;
+  }
+
+  /**
+   * Trạng thái đang có và trạng thái sẽ ghi của từng em. Em đang bị tính vắng tạm (buổi đã hết
+   * khoảng chờ, chưa ai điểm danh) thì coi như đã có trạng thái vắng, trừ buổi vừa được tạo bởi
+   * chính lượt điểm danh này. `recorded` là trạng thái trong database, dùng cho thông báo.
+   */
+  private async planMarks(
+    session: MarkedSession,
+    records: MarkInput[],
+    now: Date,
+  ): Promise<Array<PlannedMark & { recorded?: AttendanceStatus }>> {
+    // Nếu payload có 1 học sinh xuất hiện 2 lần, lấy lần sau cùng.
+    const wanted = new Map(records.map((r) => [r.studentId, r.status]));
+    if (wanted.size === 0) return [];
+    const studentIds = [...wanted.keys()];
+    const [existing, gaps, leaves] = await Promise.all([
+      this.model
+        .find({
+          sessionId: session._id,
+          studentId: { $in: studentIds.map((id) => new Types.ObjectId(id)) },
+        })
+        .select('studentId status')
+        .lean()
+        .exec(),
+      session.justOpened
+        ? Promise.resolve<AutoAbsentGap[]>([])
+        : this.findAutoAbsentGaps([session], now),
+      this.leaves.forSessions([session], {
+        statuses: [LeaveStatus.Approved],
+        studentIds,
+      }),
+    ]);
+    const recorded = new Map(
+      existing.map((r) => [
+        r.studentId.toString(),
+        r.status as AttendanceStatus,
+      ]),
+    );
+    const assumed = new Map(gaps.map((g) => [g.studentId, g.status]));
+    return studentIds.map((studentId) => {
+      const status = wanted.get(studentId)!;
+      const onLeave = leaves.has(leaveKey(session._id, studentId));
+      const from = recorded.get(studentId) ?? assumed.get(studentId);
+      if (
+        status === AttendanceStatus.Excused &&
+        from !== AttendanceStatus.Excused &&
+        !onLeave
+      ) {
+        throw excusedByLeaveOnly();
+      }
+      return {
+        studentId,
+        from,
+        recorded: recorded.get(studentId),
+        to:
+          status === AttendanceStatus.Absent && onLeave
+            ? AttendanceStatus.Excused
+            : status,
+      };
+    });
+  }
+
+  /**
+   * Ghi một em. Dòng lịch sử lấy trạng thái cũ ngay trong lệnh ghi, nên hai người sửa cùng lúc thì
+   * cả hai lần đều có dòng đúng.
+   */
+  private manualMarkOp(
+    sessionId: Types.ObjectId,
+    { studentId, from, to }: PlannedMark,
+    { at, by, note, reason }: MarkText & { at: Date; by: Types.ObjectId },
+  ): AnyBulkWriteOperation<Attendance> {
+    const old = { $ifNull: ['$status', from ?? null] };
+    return {
+      updateOne: {
+        filter: { sessionId, studentId: new Types.ObjectId(studentId) },
+        update: [
+          {
+            $set: {
+              history: {
+                $cond: [
+                  { $in: [old, [null, to]] },
+                  { $ifNull: ['$history', '$$REMOVE'] },
+                  {
+                    $concatArrays: [
+                      { $ifNull: ['$history', []] },
+                      [
+                        {
+                          from: old,
+                          to,
+                          at,
+                          by,
+                          reason: { $literal: reason ?? null },
+                          source: 'manual',
+                        },
+                      ],
+                    ],
+                  },
+                ],
+              },
+              status: to,
+              markedBy: by,
+              source: AttendanceSource.Manual,
+              ...(note !== undefined ? { note: { $literal: note } } : {}),
+              createdAt: { $ifNull: ['$createdAt', at] },
+              updatedAt: at,
+              __v: { $ifNull: ['$__v', 0] },
+            },
+          },
+          { $unset: ['leaveRequestId', 'leaveReason'] },
+        ],
+        upsert: true,
+        timestamps: false,
+      },
+    };
   }
 
   /**
@@ -940,6 +1178,9 @@ export class AttendanceService {
                 ? { note: LEAVE_NOTE }
                 : {}),
             },
+            ...((r.status as AttendanceStatus) === AttendanceStatus.Absent
+              ? { $push: { history: this.leaveChange() } }
+              : {}),
           },
         )
         .exec();
@@ -954,6 +1195,17 @@ export class AttendanceService {
       }
     }
     return changed;
+  }
+
+  private leaveChange(): AttendanceChange {
+    return {
+      from: AttendanceStatus.Absent,
+      to: AttendanceStatus.Excused,
+      at: new Date(),
+      by: null,
+      reason: null,
+      source: 'leave',
+    };
   }
 
   /**
@@ -1321,6 +1573,7 @@ export class AttendanceService {
    * dạy thay. GV dạy thay không quản lý lớp nên chỉ có tên và mã HS, không có thông tin liên hệ.
    * status null: chưa điểm danh. source 'auto': hệ thống tự ghi.
    * leave: đơn xin nghỉ chờ hoặc đã duyệt của em cho buổi này.
+   * locked: người gọi không sửa được buổi này nữa; lockedAt: lúc giáo viên bắt đầu không sửa được.
    * autoAbsentAt: lúc em chưa được điểm danh bắt đầu tính là vắng; null khi buổi không tự ghi vắng.
    */
   async listStudentsForActor(actor: Actor, sessionId: string) {
@@ -1372,8 +1625,11 @@ export class AttendanceService {
       ),
     ]);
 
+    const lockedAt = attendanceLockedAt(session.startTime);
     return {
       sessionId: session._id.toString(),
+      locked: !this.authz.isAdmin(actor) && new Date() >= lockedAt,
+      lockedAt,
       autoAbsentAt:
         session.status === SessionStatus.Approved
           ? autoAbsentAt(session.endTime)
@@ -1478,14 +1734,24 @@ export class AttendanceService {
     const sessionIds = sessions.map((s) => s._id);
     const now = new Date();
     const hideLeave = !!filter.teacherId;
-    const [records, gaps] = await Promise.all([
+    const isAdmin = this.authz.isAdmin(actor);
+    const [found, gaps] = await Promise.all([
       this.model
         .find({ sessionId: { $in: sessionIds } })
-        .select(hideLeave ? {} : LEAVE_FIELDS)
+        .select(
+          hideLeave ? {} : isAdmin ? `${LEAVE_FIELDS} +history` : LEAVE_FIELDS,
+        )
         .populate('studentId', 'name email')
         .exec(),
       this.findAutoAbsentGaps(sessions, now),
     ]);
+    // Admin chỉ nhận số lần sửa; nội dung ở GET /attendance/history.
+    const records = isAdmin
+      ? found.map((r) => {
+          const { history, ...record } = r.toObject();
+          return { ...record, editCount: history?.length ?? 0 };
+        })
+      : found;
     if (gaps.length === 0) return records;
 
     const students = await this.usersById(
@@ -1498,7 +1764,10 @@ export class AttendanceService {
         this.virtualAbsent(
           g,
           now,
-          { studentId: students.get(g.studentId) ?? null },
+          {
+            studentId: students.get(g.studentId) ?? null,
+            ...(isAdmin ? { editCount: 0 } : {}),
+          },
           hideLeave,
         ),
       ),
@@ -1703,7 +1972,11 @@ export class AttendanceService {
   private virtualAbsent(
     gap: AutoAbsentGap,
     now: Date,
-    populated: { sessionId?: unknown; studentId?: unknown },
+    populated: {
+      sessionId?: unknown;
+      studentId?: unknown;
+      editCount?: number;
+    },
     hideLeave = false,
   ) {
     return {

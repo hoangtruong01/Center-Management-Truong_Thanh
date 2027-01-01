@@ -59,6 +59,28 @@ test("waived or cancelled while the sheet is open: not called paid", () => {
   assert.match(src, /includes\("không hợp lệ hoặc"\)[\s\S]{0,160}vừa được đóng, huỷ hoặc miễn/);
 });
 
+test("CHARGE_NOT_PAYABLE: read before the words, which stay for an older server", async () => {
+  for (const message of ["Một số yêu cầu không hợp lệ hoặc đã được thanh toán", "Yêu cầu học phí đang chờ duyệt ngoại lệ hoặc đã bị hủy, chưa thể thanh toán"]) {
+    failure = { isAxiosError: true, response: { status: 400, data: { code: "CHARGE_NOT_PAYABLE", message } } };
+    await assert.rejects(pay(), (e) => e.code === "CHARGE_NOT_PAYABLE");
+  }
+  const src = read("components/PaymentModal.tsx");
+  const code = src.indexOf('err?.code === "CHARGE_NOT_PAYABLE"');
+  const words = src.indexOf('includes("đã được thanh toán")');
+  assert.ok(code > -1 && code < words);
+  assert.match(src.slice(code, words), /đóng, huỷ, miễn hoặc đang chờ trung tâm duyệt[\s\S]*handleClose\(\);\s*onSuccess\(\);/);
+});
+
+test("CHARGE_AMOUNT_CHANGED: the new amount reaches the modal, which reloads and does not pay again", async () => {
+  failure = { isAxiosError: true, response: { status: 409, data: { code: "CHARGE_AMOUNT_CHANGED", message: MESSAGE, currentAmount: 550000 } } };
+  await assert.rejects(pay(), (e) => e.code === "CHARGE_AMOUNT_CHANGED" && e.currentAmount === 550000);
+  const src = read("components/PaymentModal.tsx");
+  assert.ok(src.includes("expectedAmount: request.finalAmount"));
+  const part = src.slice(src.indexOf('=== "CHARGE_AMOUNT_CHANGED"'), src.indexOf('=== "CHARGE_NOT_PAYABLE"'));
+  assert.match(part, /handleClose\(\);\s*onSuccess\(\);/);
+  assert.ok(!/createPayment|handlePay/.test(part));
+});
+
 test("PaymentModal closes and refreshes the list on that code", () => {
   const src = read("components/PaymentModal.tsx");
   const i = src.indexOf('err?.code === "PAYMENT_REQUEST_NOT_PAYABLE"');

@@ -1,5 +1,7 @@
 import { Eye, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { formatDateTime } from "@/lib/date";
+import { feeDate } from "@/lib/payments/fees";
 import type { ClassPaymentRequest } from "@/lib/stores/payment-requests-store";
 
 const STATUS: Record<ClassPaymentRequest["status"], { label: string; look: string }> = {
@@ -33,7 +35,9 @@ export default function ClassRequestRow({
   onReject,
 }: ClassRequestRowProps) {
   const status = STATUS[req.status];
-  const paidPercent = req.totalStudents > 0 ? (req.paidCount / req.totalStudents) * 100 : 0;
+  // Em được miễn không tính vào số phải đóng.
+  const payers = req.totalStudents - (req.waivedCount ?? 0);
+  const paidPercent = payers > 0 ? (req.paidCount / payers) * 100 : req.waivedCount ? 100 : 0;
 
   return (
     <div className="p-4 border rounded-xl bg-white">
@@ -48,14 +52,14 @@ export default function ClassRequestRow({
             <p className="text-xs text-gray-500 mt-1">
               {req.periodKey && <>Kỳ thu: {req.periodKey}</>}
               {req.periodKey && req.dueDate && " · "}
-              {req.dueDate && <>Hạn: {new Date(req.dueDate).toLocaleDateString("vi-VN")}</>}
+              {req.dueDate && <>Hạn: {feeDate(req.dueDate)}</>}
             </p>
           )}
           {req.status === "cancelled" && (
             <p className="text-xs text-gray-600 mt-1">
               Đã huỷ
               {typeof req.cancelledBy === "object" && req.cancelledBy?.name && ` bởi ${req.cancelledBy.name}`}
-              {req.cancelledAt && ` lúc ${new Date(req.cancelledAt).toLocaleString("vi-VN")}`}
+              {req.cancelledAt && ` lúc ${formatDateTime(req.cancelledAt)}`}
               {req.cancelReason && <> · Lý do: {req.cancelReason}</>}
             </p>
           )}
@@ -73,7 +77,7 @@ export default function ClassRequestRow({
               <div className="h-full bg-green-500" style={{ width: `${paidPercent}%` }} />
             </div>
             <span className="text-sm text-gray-500">
-              {req.paidCount}/{req.totalStudents}
+              {req.paidCount}/{payers} đã đóng
             </span>
           </div>
         </div>

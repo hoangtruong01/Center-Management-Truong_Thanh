@@ -9,6 +9,7 @@ import { isAutoRecord } from "@/lib/attendance/auto";
 import { toLocalNoonISO } from "@/lib/date";
 import { friendlyError } from "@/lib/errors";
 import { withLeave, type RowLeave } from "@/lib/leave/attendance";
+import { readLock, type SheetLock } from "./sheet-lock";
 import { recordsOfRow } from "@/lib/schedule/match-slots";
 
 export interface SheetRow {
@@ -22,6 +23,8 @@ export interface SheetRow {
   auto?: boolean;
   /** Leave request for this lesson, waiting or approved. */
   leave?: RowLeave;
+  /** Chosen by the teacher but not saved: the lesson was closed first. */
+  unsaved?: "present" | "absent" | "late" | "excused";
 }
 
 interface Row {
@@ -30,12 +33,16 @@ interface Row {
   sessionStatus?: string;
 }
 
-/** `dayRows`: the teacher's lessons of that day, to keep only this lesson's records. */
+/**
+ * `dayRows`: the teacher's lessons of that day, to keep only this lesson's records.
+ * `mustLoad`: fail instead of showing a blank list when the records cannot be read.
+ */
 export async function classSheetRows(
   students: { _id: string; name?: string; fullName?: string; email: string }[],
   row: Row,
   date: Date,
   dayRows: Row[],
+  mustLoad = false,
 ): Promise<SheetRow[]> {
   const rows: SheetRow[] = students.map((s) => ({
     studentId: s._id,
@@ -54,7 +61,8 @@ export async function classSheetRows(
       // Absence filled in by the server: labelled so the teacher can check it
       return record ? { ...r, status: record.status, auto: isAutoRecord(record) } : r;
     });
-  } catch {
+  } catch (error) {
+    if (mustLoad) throw error;
     // No saved attendance yet, or no network: start from the blank list
     return rows;
   }
@@ -64,7 +72,7 @@ export async function classSheetRows(
 const kept = new Map<string, SheetRow[]>();
 export const clearKeptSheets = () => kept.clear();
 
-export async function sessionSheetRows(sessionId: string): Promise<SheetRow[]> {
+export async function sessionSheet(sessionId: string): Promise<{ rows: SheetRow[]; lock: SheetLock | null }> {
   try {
     const { data } = await api.get(`/attendance/session/${sessionId}/students`);
     const rows: SheetRow[] = (data?.students ?? []).map((s: any) =>
@@ -81,17 +89,17 @@ export async function sessionSheetRows(sessionId: string): Promise<SheetRow[]> {
       ),
     );
     kept.set(sessionId, rows);
-    return rows;
+    return { rows, lock: readLock(data) };
   } catch (error) {
     const saved = isNetworkError(error) ? kept.get(sessionId) : undefined;
-    if (saved) return saved;
+    if (saved) return { rows: saved, lock: null };
     throw error;
   }
 }
 
 /** Ahead of the lesson, in the background; what fails is asked again when the sheet opens. */
 export const keepSheets = (sessionIds: string[]) =>
-  Promise.allSettled(sessionIds.map((id) => sessionSheetRows(id)));
+  Promise.allSettled(sessionIds.map((id) => sessionSheet(id)));
 
 export const sheetErrorMessage = (error: any): string =>
   error?.response?.status === 404

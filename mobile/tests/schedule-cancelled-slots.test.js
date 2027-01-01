@@ -117,6 +117,8 @@ const atest = async (name, fn) => {
         setShowAttendanceModal: (v) => log.push(`sheet ${v}`),
         loadSchedule: async (force) => log.push(`reload ${force}`),
         Alert: { alert: (...args) => alerts.push(args) },
+        ATTENDANCE_LOCKED: "ATTENDANCE_LOCKED", EXCUSED_BY_LEAVE_ONLY: "ATTENDANCE_EXCUSED_BY_LEAVE_ONLY",
+        showLocked: async () => (log.push("locked"), true), askAgain: async () => "Chọn lại cho An",
         attendanceErrorMessage: E.firstServerText, errorCode: E.errorCode, console: { error() {} },
       };
       const js = ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
@@ -131,6 +133,12 @@ const atest = async (name, fn) => {
     assert.deepEqual(buttons.map((b) => b.text), ["Tải lại lịch"]);
     buttons[0].onPress();
     assert.deepEqual(off.log.slice(2), ["sheet false", "reload true"]);
+
+    // Closed while saving: the sheet stays, read-only, with no second message
+    const locked = await save(403, "ATTENDANCE_LOCKED");
+    assert.deepEqual([locked.log, locked.alerts], [["saving true", "locked", "saving false"], []]);
+    const excused = await save(400, "ATTENDANCE_EXCUSED_BY_LEAVE_ONLY");
+    assert.deepEqual([excused.log, excused.alerts], [["saving true", "saving false"], [["Chưa lưu được điểm danh", "Chọn lại cho An"]]]);
 
     // Any other refusal keeps the sheet and what was marked
     for (const [status, code] of [[400, undefined], [404, "NOT_FOUND"], [409, "OTHER"]]) {

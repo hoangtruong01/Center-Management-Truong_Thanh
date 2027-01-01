@@ -1,6 +1,9 @@
 "use client";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { Card } from "@/components/ui/card";
+import { CalendarDays, Trash2 } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
+import { ModalHeader } from "@/components/ui/modal-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import ArchiveDialog from "@/components/admin/archive-dialog";
@@ -309,7 +312,7 @@ export default function SessionFormModal({
 
         setConflictWarning(
           result.hasConflict
-            ? `⚠️ Giáo viên đã có ${result.conflicts.length} buổi học trùng thời gian này!`
+            ? `Giáo viên đã có ${result.conflicts.length} buổi học trùng thời gian này!`
             : null,
         );
         setStudentConflicts(result.studentConflicts ?? null);
@@ -520,35 +523,18 @@ export default function SessionFormModal({
     >
       <Card className="w-full max-w-lg p-6 bg-white shadow-2xl border-0 max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-linear-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-lg">
-            📅
-          </div>
-          <div className="flex-1">
-            <h3 className="text-lg font-bold text-gray-900">
-              {session ? "Chỉnh sửa buổi học" : "Thêm buổi học bất thường"}
-            </h3>
-            <p className="text-sm text-gray-500">
-              {session
-                ? "Cập nhật thông tin buổi học"
-                : "Tạo buổi học bù hoặc kiểm tra"}
-            </p>
-          </div>
-          {/* Close button */}
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
-            title="Đóng"
-          >
-            <span className="text-lg">✕</span>
-          </button>
+        <div className="mb-6">
+          <ModalHeader
+            icon={CalendarDays}
+            title={session ? "Chỉnh sửa buổi học" : "Thêm buổi học bất thường"}
+            detail={session ? "Cập nhật thông tin buổi học" : "Tạo buổi học bù hoặc kiểm tra"}
+            onClose={onClose}
+          />
         </div>
 
         {/* Loading indicator */}
         {isLoadingData && (
-          <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-blue-800 text-sm flex items-center gap-2">
-            <span className="animate-spin">⏳</span>
+          <div role="status" className="mb-4 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
             Đang tải dữ liệu mới nhất...
           </div>
         )}
@@ -586,11 +572,11 @@ export default function SessionFormModal({
               } ${session || isLoadingData ? "bg-gray-100" : ""}`}
             >
               <option value="">
-                {isLoadingData ? "⏳ Đang tải..." : "-- Chọn cơ sở --"}
+                {isLoadingData ? "Đang tải..." : "-- Chọn cơ sở --"}
               </option>
               {branches.map((b) => (
                 <option key={b._id} value={b._id}>
-                  🏫 {b.name}
+                  {b.name}
                 </option>
               ))}
             </select>
@@ -621,7 +607,7 @@ export default function SessionFormModal({
               </option>
               {SUBJECT_LIST.map((subject) => (
                 <option key={subject} value={subject}>
-                  📖 {subject}
+                  {subject}
                 </option>
               ))}
             </select>
@@ -653,7 +639,7 @@ export default function SessionFormModal({
               <option value="">-- Tất cả khối --</option>
               {["6", "7", "8", "9", "10", "11", "12"].map((g) => (
                 <option key={g} value={g}>
-                  🎓 Khối {g}
+                  Khối {g}
                 </option>
               ))}
             </select>
@@ -689,7 +675,7 @@ export default function SessionFormModal({
                   "Chưa có GV";
                 return (
                   <option key={c._id} value={c._id}>
-                    📚 {c.name} - GV: {teacherName}
+                    {c.name} - GV: {teacherName}
                   </option>
                 );
               })}
@@ -700,8 +686,8 @@ export default function SessionFormModal({
             {formData.subject &&
               filteredClasses.length === 0 &&
               !isLoadingData && (
-                <p className="text-amber-600 text-xs mt-1">
-                  ⚠️ Không có lớp nào dạy môn {formData.subject} tại cơ sở này.
+                <p className="text-amber-700 text-xs mt-1">
+                  Không có lớp nào dạy môn {formData.subject} tại cơ sở này.
                 </p>
               )}
           </div>
@@ -719,8 +705,8 @@ export default function SessionFormModal({
                   "Chưa phân công"}
               </p>
               {!formData.teacherId && (
-                <p className="text-xs text-amber-600 mt-1">
-                  ⚠️ Lớp này chưa có giáo viên, vui lòng phân công trong phần
+                <p className="text-xs text-amber-700 mt-1">
+                  Lớp này chưa có giáo viên, vui lòng phân công trong phần
                   quản lý lớp trước khi tạo buổi học.
                 </p>
               )}
@@ -733,6 +719,7 @@ export default function SessionFormModal({
               Tiêu đề buổi học {!isRegular && <span className="text-red-500">*</span>}
             </label>
             <Input
+              aria-label="Tiêu đề buổi học"
               type="text"
               name="title"
               value={formData.title}
@@ -751,6 +738,7 @@ export default function SessionFormModal({
               Phòng học
             </label>
             <Input
+              aria-label="Phòng học"
               type="text"
               name="room"
               value={formData.room}
@@ -766,6 +754,7 @@ export default function SessionFormModal({
               Ngày <span className="text-red-500">*</span>
             </label>
             <Input
+              aria-label="Ngày"
               type="date"
               name="date"
               value={formData.date}
@@ -784,6 +773,7 @@ export default function SessionFormModal({
                 Giờ bắt đầu <span className="text-red-500">*</span>
               </label>
               <Input
+                aria-label="Giờ bắt đầu"
                 type="time"
                 name="startTime"
                 value={formData.startTime}
@@ -801,6 +791,7 @@ export default function SessionFormModal({
                 Giờ kết thúc <span className="text-red-500">*</span>
               </label>
               <Input
+                aria-label="Giờ kết thúc"
                 type="time"
                 name="endTime"
                 value={formData.endTime}
@@ -829,8 +820,8 @@ export default function SessionFormModal({
               className="nice-select w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100"
             >
               {isRegular && <option value={SessionType.Regular}>Buổi thường</option>}
-              <option value={SessionType.Makeup}>🔄 Học bù</option>
-              <option value={SessionType.Exam}>📝 Kiểm tra</option>
+              <option value={SessionType.Makeup}>Học bù</option>
+              <option value={SessionType.Exam}>Kiểm tra</option>
             </select>
             <p className="text-xs text-gray-500 mt-1">
               {isRegular
@@ -845,6 +836,7 @@ export default function SessionFormModal({
               Ghi chú
             </label>
             <textarea
+              aria-label="Ghi chú"
               name="note"
               value={formData.note}
               onChange={handleChange}
@@ -855,22 +847,13 @@ export default function SessionFormModal({
           </div>
 
           {/* Actions */}
-          <div className="flex gap-3 pt-4">
+          <div className="flex flex-wrap gap-3 pt-4">
             <Button
               type="submit"
               disabled={isLoading}
-              className="flex-1 bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-lg shadow-blue-200"
+              className="min-h-10 flex-1"
             >
-              {isLoading ? (
-                <>
-                  <span className="animate-spin mr-2">⏳</span>
-                  Đang xử lý...
-                </>
-              ) : session ? (
-                "💾 Lưu thay đổi"
-              ) : (
-                "➕ Tạo buổi học bất thường"
-              )}
+              {isLoading ? "Đang xử lý..." : session ? "Lưu thay đổi" : "Tạo buổi học bất thường"}
             </Button>
             {session && session.type !== "regular" && (
               <Button
@@ -880,7 +863,7 @@ export default function SessionFormModal({
                 onClick={() => setShowRemoveDialog(true)}
                 className="rounded-xl border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
               >
-                🗑️ Xóa
+                <Icon icon={Trash2} /> Xóa
               </Button>
             )}
             <Button

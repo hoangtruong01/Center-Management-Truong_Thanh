@@ -331,6 +331,7 @@ export default function PaymentModal({
         requestIds: [request._id],
         method: selectedMethod,
         studentId: payer.studentId,
+        expectedAmount: request.finalAmount,
       });
 
       if (selectedMethod === "PAYOS") {
@@ -364,8 +365,41 @@ export default function PaymentModal({
       }
     } catch (err: any) {
       const message = friendlyError(err, "Có lỗi xảy ra khi tạo giao dịch");
-      if (message.toLowerCase().includes("đã được thanh toán")) {
-        // Paid meanwhile (other device / other parent): refresh the list. The server
+      if (err?.code === "CHARGE_AMOUNT_CHANGED") {
+        // Never sent again by the app: the family looks at the new amount and decides.
+        const now = err.currentAmount;
+        Alert.alert(
+          "Số tiền vừa thay đổi",
+          Number.isFinite(now)
+            ? `Khoản này hiện là ${formatCurrency(now)}, trước đó là ${formatCurrency(request.finalAmount)}. Giao dịch chưa được tạo. Bạn xem lại số mới rồi bấm thanh toán.`
+            : message,
+          [
+            {
+              text: "Xem số mới",
+              onPress: () => {
+                handleClose();
+                onSuccess();
+              },
+            },
+          ],
+        );
+      } else if (err?.code === "CHARGE_NOT_PAYABLE") {
+        // One code for a fee paid, cancelled, waived or waiting for approval again: say no more than that.
+        Alert.alert(
+          "Chưa thanh toán được",
+          "Khoản này vừa được đóng, huỷ, miễn hoặc đang chờ trung tâm duyệt. Danh sách sẽ được cập nhật.",
+          [
+            {
+              text: "Đóng",
+              onPress: () => {
+                handleClose();
+                onSuccess();
+              },
+            },
+          ],
+        );
+      } else if (message.toLowerCase().includes("đã được thanh toán")) {
+        // A server without that code. Paid meanwhile (other device / other parent): refresh the list. It
         // says "không hợp lệ hoặc đã được thanh toán" for a cancelled or waived fee too.
         const [title, text] = message.includes("không hợp lệ hoặc")
           ? ["Khoản này không còn phải đóng", "Khoản này vừa được đóng, huỷ hoặc miễn. Danh sách sẽ được cập nhật."]

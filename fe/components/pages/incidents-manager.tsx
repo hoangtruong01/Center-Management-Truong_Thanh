@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Clock, Eye, Mail, RefreshCw, Trash2, UserRound } from "lucide-react";
+import { Clock, Eye, Mail, RefreshCw, Trash2, TriangleAlert, UserRound } from "lucide-react";
 import { FILTER_SELECT, SearchBox } from "@/components/admin/filters";
 import { StatStrip } from "@/components/overview/overview-ui";
 import PagedList from "@/components/paged-list";
@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Icon, InlineIcon } from "@/components/ui/icon";
+import { ModalHeader } from "@/components/ui/modal-header";
 import {
   useIncidentsStore,
   INCIDENT_TYPE_LABELS,
@@ -28,6 +29,7 @@ import {
   useUrlSearch,
 } from "@/lib/paging/url-query";
 import { usePagedList } from "@/lib/paging/use-paged-list";
+import { formatDateTime, formatDate } from "@/lib/date";
 
 interface IncidentDetailModalProps {
   incident: Incident;
@@ -76,38 +78,14 @@ function IncidentDetailModal({
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden">
         {/* Header */}
-        <div className="bg-linear-to-r from-orange-500 to-red-500 px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-white text-lg">
-                🐛
-              </div>
-              <div>
-                <h2 className="text-xl font-bold text-white">Chi tiết sự cố</h2>
-                <p className="text-orange-100 text-sm">
-                  ID: {incident._id.slice(-8)}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              className="text-white/80 hover:text-white transition-colors"
-            >
-              <svg
-                className="w-6 h-6"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-            </button>
-          </div>
+        <div className="border-b border-gray-200 px-4 py-4 sm:px-6">
+          <ModalHeader
+            icon={TriangleAlert}
+            tone="amber"
+            title="Chi tiết sự cố"
+            detail={`ID: ${incident._id.slice(-8)}`}
+            onClose={onClose}
+          />
         </div>
 
         {/* Content */}
@@ -117,7 +95,7 @@ function IncidentDetailModal({
             <h4 className="font-medium text-gray-700 text-sm mb-2">
               Thông tin người báo cáo
             </h4>
-            <div className="grid grid-cols-2 gap-2 text-sm">
+            <div className="grid grid-cols-1 gap-2 text-sm wrap-anywhere sm:grid-cols-2">
               <div>
                 <span className="text-gray-500">Họ tên:</span>{" "}
                 <span className="font-medium">{incident.reporterName}</span>
@@ -168,7 +146,7 @@ function IncidentDetailModal({
               <div className="flex items-center gap-2">
                 <span className="text-gray-500">Ngày gửi:</span>
                 <span className="font-medium">
-                  {new Date(incident.createdAt).toLocaleString("vi-VN")}
+                  {formatDateTime(incident.createdAt)}
                 </span>
               </div>
             </div>
@@ -193,7 +171,7 @@ function IncidentDetailModal({
               aria-label="Trạng thái"
               value={status}
               onChange={(e) => setStatus(e.target.value as IncidentStatus)}
-              className="nice-select w-full rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+              className="nice-select w-full rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="pending">Chờ xử lý</option>
               <option value="in_progress">Đang xử lý</option>
@@ -208,11 +186,12 @@ function IncidentDetailModal({
               Ghi chú Admin
             </label>
             <textarea
+              aria-label="Ghi chú Admin"
               value={adminNote}
               onChange={(e) => setAdminNote(e.target.value)}
               placeholder="Ghi chú phản hồi cho người báo cáo..."
               rows={3}
-              className="w-full rounded-xl border border-gray-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-orange-500 resize-none"
+              className="w-full rounded-xl border border-gray-200 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
             />
           </div>
 
@@ -220,24 +199,24 @@ function IncidentDetailModal({
           {incident.resolvedAt && incident.resolvedBy && (
             <div className="bg-green-50 rounded-xl p-3 text-sm">
               <span className="text-green-700">
-                ✅ Đã giải quyết bởi{" "}
+                Đã giải quyết bởi{" "}
                 {typeof incident.resolvedBy === "object"
                   ? incident.resolvedBy.name
                   : "Admin"}{" "}
-                vào {new Date(incident.resolvedAt).toLocaleString("vi-VN")}
+                vào {formatDateTime(incident.resolvedAt)}
               </span>
             </div>
           )}
 
           {/* Messages */}
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm">
-              ❌ {error}
+            <div role="alert" className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm">
+              {error}
             </div>
           )}
           {success && (
-            <div className="p-3 bg-green-50 border border-green-200 text-green-700 rounded-xl text-sm">
-              ✅ {success}
+            <div role="status" className="p-3 bg-green-50 border border-green-200 text-green-700 rounded-xl text-sm">
+              {success}
             </div>
           )}
         </div>
@@ -247,14 +226,14 @@ function IncidentDetailModal({
           <Button
             onClick={handleUpdate}
             disabled={isLoading}
-            className="flex-1 bg-linear-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 rounded-xl"
+            className="min-h-10 flex-1"
           >
-            {isLoading ? "Đang cập nhật..." : "💾 Lưu thay đổi"}
+            {isLoading ? "Đang cập nhật..." : "Lưu thay đổi"}
           </Button>
           <Button
             variant="outline"
             onClick={onClose}
-            className="flex-1 rounded-xl"
+            className="min-h-10 flex-1"
           >
             Đóng
           </Button>
@@ -402,9 +381,7 @@ export default function IncidentsManager() {
                     </span>
                     <span>
                       <InlineIcon icon={Clock} />
-                      {new Date(incident.createdAt).toLocaleDateString(
-                        "vi-VN",
-                      )}
+                      {formatDate(incident.createdAt)}
                     </span>
                   </div>
                 </div>

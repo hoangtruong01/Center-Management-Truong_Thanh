@@ -230,6 +230,8 @@ export class PaymentsService {
     if (totalAmount <= 0) {
       throw new BadRequestException('Tổng số tiền phải lớn hơn 0');
     }
+    // So trước bước 2b: lệch tiền thì không được huỷ giao dịch đang mở.
+    this.assertExpectedAmount(dto.expectedAmount, totalAmount);
 
     // 2b. Mỗi khoản phí chỉ có tối đa 1 giao dịch đang mở
     await this.supersedeOpenPayments(dto.requestIds);
@@ -325,7 +327,7 @@ export class PaymentsService {
         { ...result, amount: totalAmount, requestIds: dto.requestIds },
         `Created ${dto.method} payment`,
       );
-      await this.assertStillPayable(payment, orderCode);
+      await this.assertStillPayable(payment, dto.expectedAmount, orderCode);
 
       return {
         paymentId: (payment._id as Types.ObjectId).toString(),
@@ -352,7 +354,7 @@ export class PaymentsService {
         { ...result, amount: totalAmount, requestIds: dto.requestIds },
         `Created ${dto.method} payment`,
       );
-      await this.assertStillPayable(payment);
+      await this.assertStillPayable(payment, dto.expectedAmount);
 
       return {
         paymentId: (payment._id as Types.ObjectId).toString(),
@@ -368,7 +370,7 @@ export class PaymentsService {
         { amount: totalAmount, requestIds: dto.requestIds },
         'Created cash payment request',
       );
-      await this.assertStillPayable(payment);
+      await this.assertStillPayable(payment, dto.expectedAmount);
 
       return {
         paymentId: (payment._id as Types.ObjectId).toString(),
@@ -385,6 +387,7 @@ export class PaymentsService {
    */
   private async assertStillPayable(
     payment: PaymentDocument,
+    expectedAmount?: number,
     orderCode?: number,
   ): Promise<void> {
     const stillOpen = await this.paymentModel.exists({
@@ -411,11 +414,34 @@ export class PaymentsService {
       'Khoản thu bị huỷ, đổi số tiền hoặc giao dịch đã được thay thế khi đang tạo',
       TransactionType.SYSTEM,
     );
+    // Khoản bị sửa đúng lúc đang tạo: báo đúng lý do như khi kiểm ở đầu createPayment.
+    if (expectedAmount != null) {
+      const { totalAmount } =
+        await this.paymentRequestsService.validateRequestsForPayment(
+          payment.requestIds.map(String),
+          String(payment.studentId),
+        );
+      this.assertExpectedAmount(expectedAmount, totalAmount);
+    }
     throw new ConflictException({
       statusCode: 409,
       code: 'PAYMENT_REQUEST_NOT_PAYABLE',
       message:
         'Khoản thu vừa thay đổi hoặc vừa có giao dịch khác. Vui lòng tải lại danh sách.',
+    });
+  }
+
+  /** FIN-04: số tiền gia đình đang thấy phải bằng số sẽ thu. */
+  private assertExpectedAmount(
+    expectedAmount: number | null | undefined,
+    currentAmount: number,
+  ): void {
+    if (expectedAmount == null || expectedAmount === currentAmount) return;
+    throw new ConflictException({
+      statusCode: 409,
+      code: 'CHARGE_AMOUNT_CHANGED',
+      message: `Số tiền phải đóng vừa thay đổi, hiện là ${formatVnd(currentAmount)}. Vui lòng xem lại trước khi thanh toán.`,
+      currentAmount,
     });
   }
 
@@ -1148,12 +1174,15 @@ export class PaymentsService {
       );
       return `Tiền còn giữ không đủ nên các khoản sau vẫn còn nợ: ${names}`;
     }
-    await this.paymentRequestsService.markAsPaid(
+    const { settled, unsettled } = await this.paymentRequestsService.markAsPaid(
       due.map((r) => r._id.toString()),
       payment._id as Types.ObjectId,
-      { paidAt: payment.paidAt },
+      { paidAt: payment.paidAt, receivedAmount: held },
     );
-    return `${due.length} khoản còn nợ đã được ghi nhận là đã đóng`;
+    const done = `${settled} khoản còn nợ đã được ghi nhận là đã đóng`;
+    return unsettled > 0
+      ? `${done}; ${unsettled} khoản vừa thay đổi nên chưa ghi nhận, hãy kiểm tra lại`
+      : done;
   }
 
   /** Đóng giao dịch đang chờ (chỉ khi nó vẫn còn ở trạng thái mở). */

@@ -55,7 +55,7 @@ import {
   EvaluationCriteria,
 } from "@/lib/services/feedback.service";
 import api from "@/lib/api";
-import { toLocalDateString } from "@/lib/date";
+import { toLocalDateString, formatDate } from "@/lib/date";
 import { logError } from "@/lib/log";
 import { decimalFixed } from "@/lib/decimal";
 
@@ -438,13 +438,9 @@ export default function AdminEvaluationManager() {
                           </span>
                           <span className="flex items-center gap-1">
                             <Calendar className="w-4 h-4" />
-                            {new Date(period.startDate).toLocaleDateString(
-                              "vi-VN",
-                            )}{" "}
+                            {formatDate(period.startDate)}{" "}
                             -{" "}
-                            {new Date(period.endDate).toLocaleDateString(
-                              "vi-VN",
-                            )}
+                            {formatDate(period.endDate)}
                           </span>
                           <span className="flex items-center gap-1">
                             <BookOpen className="w-4 h-4" />
@@ -594,9 +590,7 @@ export default function AdminEvaluationManager() {
                                   {renderStars(fb.rating)}
                                 </div>
                                 <span className="text-xs text-gray-500">
-                                  {new Date(fb.createdAt).toLocaleDateString(
-                                    "vi-VN",
-                                  )}
+                                  {formatDate(fb.createdAt)}
                                 </span>
                               </div>
                               {fb.criteria && (
@@ -931,9 +925,7 @@ export default function AdminEvaluationManager() {
                               </div>
                             </div>
                             <span className="text-xs text-gray-500">
-                              {new Date(fb.createdAt).toLocaleDateString(
-                                "vi-VN",
-                              )}
+                              {formatDate(fb.createdAt)}
                             </span>
                           </div>
                           {fb.comment && (

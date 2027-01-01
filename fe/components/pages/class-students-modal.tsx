@@ -2,7 +2,10 @@
 
 import { useState, useEffect, useMemo } from "react";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { Card } from "@/components/ui/card";
+import { ArrowLeftRight, GraduationCap, Plus, Search, Trash2, UsersRound, X } from "lucide-react";
+import { OverviewLoading } from "@/components/overview/overview-ui";
+import { Icon, IconTile } from "@/components/ui/icon";
+import { ModalHeader } from "@/components/ui/modal-header";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -221,7 +224,7 @@ export default function ClassStudentsModal({
           .join("; ");
 
         setConflictWarning(
-          `⚠️ Học sinh đang trùng lịch với lớp khác: ${detailText}. Vui lòng xem lại trước khi chuyển lớp.`,
+          `Học sinh đang trùng lịch với lớp khác: ${detailText}. Vui lòng xem lại trước khi chuyển lớp.`,
         );
       })
       .catch(() => {
@@ -412,7 +415,7 @@ export default function ClassStudentsModal({
           .join("; ");
 
         setTransferConflictWarning(
-          `⚠️ Trùng lịch realtime: ${detailText}. Không thể gửi yêu cầu với lớp đích này.`,
+          `Trùng lịch realtime: ${detailText}. Không thể gửi yêu cầu với lớp đích này.`,
         );
       })
       .catch(() => {
@@ -457,41 +460,13 @@ export default function ClassStudentsModal({
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden">
         {/* Header */}
-        <div className="bg-linear-to-r from-blue-600 to-indigo-600 px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-white text-lg">
-                👥
-              </div>
-              <div>
-                <h2 className="text-xl font-bold text-white">
-                  Danh sách học sinh
-                </h2>
-                <p className="text-blue-100 text-sm">
-                  {classData.name} • {currentStudentIds.length}/
-                  {classData.maxStudents || 30} học sinh
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              className="text-white/80 hover:text-white transition-colors"
-            >
-              <svg
-                className="w-6 h-6"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-            </button>
-          </div>
+        <div className="border-b border-gray-200 px-4 py-4 sm:px-6">
+          <ModalHeader
+            icon={UsersRound}
+            title="Danh sách học sinh"
+            detail={`${classData.name} • ${currentStudentIds.length}/${classData.maxStudents || 30} học sinh`}
+            onClose={onClose}
+          />
         </div>
 
         {/* Content */}
@@ -504,19 +479,18 @@ export default function ClassStudentsModal({
           )}
           {successMessage && (
             <div className="mb-4 p-3 bg-green-50 border border-green-200 text-green-700 rounded-xl text-sm">
-              ✅ {successMessage}
+              {successMessage}
             </div>
           )}
 
           {/* Actions Bar */}
           <div className="flex flex-col sm:flex-row gap-3 mb-4">
             <div className="flex-1 relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">
-                🔍
-              </span>
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" aria-hidden />
               <Input
                 type="text"
                 placeholder="Tìm kiếm học sinh..."
+                aria-label="Tìm kiếm học sinh"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9 rounded-xl"
@@ -524,9 +498,9 @@ export default function ClassStudentsModal({
             </div>
             <Button
               onClick={() => setShowAddStudent(!showAddStudent)}
-              className="bg-linear-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 rounded-xl"
+              className="min-h-10"
             >
-              ➕ Thêm học sinh
+              <Plus className="h-4 w-4" aria-hidden /> Thêm học sinh
             </Button>
           </div>
 
@@ -537,21 +511,20 @@ export default function ClassStudentsModal({
                 Thêm học sinh vào lớp
               </h4>
               {isLoadingStudents ? (
-                <div className="text-center py-4 text-gray-500">
-                  <span className="animate-spin inline-block mr-2">⏳</span>
-                  Đang tải danh sách học sinh...
-                </div>
+                <OverviewLoading>Đang tải danh sách học sinh...</OverviewLoading>
               ) : (
                 <>
                   {/* Search Input for Adding Students */}
                   <div className="mb-3">
                     <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">
-                        🔍
-                      </span>
+                      <Search
+                        className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
+                        aria-hidden
+                      />
                       <Input
                         type="text"
                         placeholder="Tìm theo email, SĐT, mã học sinh, hoặc tên..."
+                        aria-label="Tìm học sinh để thêm"
                         value={addSearchQuery}
                         onChange={(e) => {
                           setAddSearchQuery(e.target.value);
@@ -561,7 +534,7 @@ export default function ClassStudentsModal({
                       />
                     </div>
                     <p className="text-xs text-gray-500 mt-1">
-                      💡 Nhập email, số điện thoại, mã học sinh (VD: HS0001)
+                      Nhập email, số điện thoại, mã học sinh (VD: HS0001)
                       hoặc tên để tìm nhanh
                     </p>
                   </div>
@@ -653,9 +626,7 @@ export default function ClassStudentsModal({
                                 }
                                 className="flex items-center gap-3 flex-1 min-w-0 text-left"
                               >
-                                <div className="w-8 h-8 rounded-full bg-linear-to-br from-blue-100 to-indigo-100 flex items-center justify-center text-sm shrink-0">
-                                  👨‍🎓
-                                </div>
+                                <IconTile icon={GraduationCap} className="h-8 w-8" />
                                 <div className="flex-1 min-w-0">
                                   <p className="font-medium text-sm text-gray-900 truncate">
                                     {(
@@ -750,9 +721,9 @@ export default function ClassStudentsModal({
                                   }
                                 }}
                                 disabled={isLoading}
-                                className="rounded-lg bg-green-600 hover:bg-green-700 text-white px-3 py-1 text-xs shrink-0"
+                                className="min-h-10 shrink-0"
                               >
-                                ➕ Thêm
+                                <Plus className="h-4 w-4" aria-hidden /> Thêm
                               </Button>
                             </div>
                           ))}
@@ -761,8 +732,8 @@ export default function ClassStudentsModal({
                     )}
 
                   {availableStudents.length === 0 && (
-                    <p className="text-sm text-amber-600 mt-2">
-                      ⚠️ Không còn học sinh nào có thể thêm vào lớp này. Hãy tạo
+                    <p className="text-sm text-amber-700 mt-2">
+                      Không còn học sinh nào có thể thêm vào lớp này. Hãy tạo
                       thêm tài khoản học sinh trong tab Tài khoản.
                     </p>
                   )}
@@ -770,8 +741,8 @@ export default function ClassStudentsModal({
                   {addSearchQuery &&
                     filteredAvailableStudents.length === 0 &&
                     availableStudents.length > 0 && (
-                      <p className="text-sm text-amber-600 mt-2">
-                        ⚠️ Không tìm thấy học sinh phù hợp với &ldquo;
+                      <p className="text-sm text-amber-700 mt-2">
+                        Không tìm thấy học sinh phù hợp với &ldquo;
                         {addSearchQuery}
                         &rdquo;. Thử tìm kiếm với từ khóa khác.
                       </p>
@@ -785,7 +756,6 @@ export default function ClassStudentsModal({
           <div className="space-y-2">
             {filteredCurrentStudents.length === 0 ? (
               <div className="text-center py-12 text-gray-500">
-                <span className="text-5xl mb-4 block">👥</span>
                 <p className="font-medium">
                   {currentStudents.length === 0
                     ? "Chưa có học sinh trong lớp"
@@ -801,12 +771,10 @@ export default function ClassStudentsModal({
               filteredCurrentStudents.map((student) => (
                 <div
                   key={student._id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 px-4 py-3 hover:border-blue-200 hover:shadow-sm transition-all bg-white"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 px-4 py-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-full bg-linear-to-br from-blue-100 to-indigo-100 flex items-center justify-center text-lg">
-                      👨‍🎓
-                    </div>
+                    <IconTile icon={GraduationCap} />
                     <div className="min-w-0">
                       <p className="font-medium text-gray-900 truncate">
                         {(student as unknown as Record<string, string>)
@@ -834,24 +802,24 @@ export default function ClassStudentsModal({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="rounded-lg text-blue-600 border-blue-200 hover:bg-blue-50"
+                      className="min-h-10"
                       onClick={() =>
                         openTransferPopup(student._id, student.name)
                       }
                       disabled={isLoading}
                     >
-                      🔄 Chuyển lớp
+                      <ArrowLeftRight className="h-4 w-4" aria-hidden /> Chuyển lớp
                     </Button>
                     <Button
                       variant="outline"
                       size="sm"
-                      className="rounded-lg text-red-600 border-red-200 hover:bg-red-50"
+                      className="min-h-10 border-red-200 text-red-700 hover:bg-red-50"
                       onClick={() =>
                         handleRemoveStudent(student._id, student.name)
                       }
                       disabled={isLoading}
                     >
-                      🗑️ Xóa
+                      <Icon icon={Trash2} /> Xóa
                     </Button>
                   </div>
                 </div>
@@ -875,10 +843,12 @@ export default function ClassStudentsModal({
                     </p>
                   </div>
                   <button
+                    type="button"
+                    aria-label="Đóng"
                     onClick={closeTransferPopup}
-                    className="text-gray-500 hover:text-gray-700"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900"
                   >
-                    ✕
+                    <X className="h-5 w-5" aria-hidden />
                   </button>
                 </div>
 
@@ -957,7 +927,7 @@ export default function ClassStudentsModal({
                   />
                 </div>
 
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                   <Button variant="outline" onClick={closeTransferPopup}>
                     Hủy
                   </Button>
@@ -969,7 +939,7 @@ export default function ClassStudentsModal({
                       Boolean(transferConflictWarning) ||
                       isLoading
                     }
-                    className="border-indigo-300 text-indigo-700 hover:bg-indigo-50"
+                    className="min-h-10"
                   >
                     {isLoading ? "Đang gửi..." : "Gửi & mở tab Chuyển lớp"}
                   </Button>

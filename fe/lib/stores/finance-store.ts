@@ -52,6 +52,8 @@ export interface ClassFinancialHealthItem {
   dueDate?: string;
   totalStudents: number;
   paidCount: number;
+  /** FIN-04: số em được miễn. BE cũ chưa trả. */
+  waivedCount?: number;
   paidRate: number;
   snapshot: {
     listedRevenue: number;

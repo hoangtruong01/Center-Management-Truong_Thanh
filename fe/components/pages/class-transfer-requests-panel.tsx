@@ -15,6 +15,7 @@ import {
   useClassesStore,
   type ClassTransferRequest,
 } from "@/lib/stores/classes-store";
+import { formatDateTime } from "@/lib/date";
 
 interface ClassTransferRequestsPanelProps {
   onAfterDecision?: () => Promise<void> | void;
@@ -518,7 +519,7 @@ export default function ClassTransferRequestsPanel({
                           key={`${request._id}-${idx}`}
                           className="text-xs text-gray-600"
                         >
-                          • {new Date(log.at).toLocaleString("vi-VN")}:{" "}
+                          • {formatDateTime(log.at)}:{" "}
                           {log.action}
                           {log.note ? ` - ${log.note}` : ""}
                         </p>

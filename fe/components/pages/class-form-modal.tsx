@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { BookOpen, Plus, Trash2 } from "lucide-react";
+import { Icon } from "@/components/ui/icon";
+import { ModalHeader } from "@/components/ui/modal-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import ArchiveDialog from "@/components/admin/archive-dialog";
@@ -256,42 +259,13 @@ export default function ClassFormModal({
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden">
         {/* Header */}
-        <div className="bg-linear-to-r from-blue-600 to-indigo-600 px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center text-white text-lg">
-                {isEditing ? "✏️" : "➕"}
-              </div>
-              <div>
-                <h2 className="text-xl font-bold text-white">
-                  {isEditing ? "Sửa khóa học" : "Thêm khóa học mới"}
-                </h2>
-                <p className="text-blue-100 text-sm">
-                  {isEditing
-                    ? "Cập nhật thông tin khóa học"
-                    : "Điền thông tin để tạo khóa học"}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              className="text-white/80 hover:text-white transition-colors"
-            >
-              <svg
-                className="w-6 h-6"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-            </button>
-          </div>
+        <div className="border-b border-gray-200 px-4 py-4 sm:px-6">
+          <ModalHeader
+            icon={BookOpen}
+            title={isEditing ? "Sửa khóa học" : "Thêm khóa học mới"}
+            detail={isEditing ? "Cập nhật thông tin khóa học" : "Điền thông tin để tạo khóa học"}
+            onClose={onClose}
+          />
         </div>
 
         {/* Form Content */}
@@ -318,6 +292,7 @@ export default function ClassFormModal({
                   Tiêu đề <span className="text-red-500">*</span>
                 </label>
                 <Input
+                  aria-label="Tiêu đề"
                   value={formData.name}
                   onChange={(e) =>
                     setFormData({ ...formData, name: e.target.value })
@@ -436,8 +411,8 @@ export default function ClassFormModal({
                 {formData.branchId &&
                   formData.subject &&
                   filteredTeachers.length === 0 && (
-                    <p className="text-xs text-amber-600 mt-1">
-                      ⚠️ Không tìm thấy giáo viên dạy môn "{formData.subject}"
+                    <p className="text-xs text-amber-700 mt-1">
+                      Không tìm thấy giáo viên dạy môn "{formData.subject}"
                       tại chi nhánh này
                     </p>
                   )}
@@ -449,6 +424,7 @@ export default function ClassFormModal({
                   Số học sinh tối đa
                 </label>
                 <Input
+                  aria-label="Số học sinh tối đa"
                   type="number"
                   min={1}
                   max={100}
@@ -496,6 +472,7 @@ export default function ClassFormModal({
                   Ngày bắt đầu
                 </label>
                 <Input
+                  aria-label="Ngày bắt đầu"
                   type="date"
                   value={formData.startDate}
                   onChange={(e) =>
@@ -511,6 +488,7 @@ export default function ClassFormModal({
                   Ngày kết thúc
                 </label>
                 <Input
+                  aria-label="Ngày kết thúc"
                   type="date"
                   value={formData.endDate}
                   onChange={(e) =>
@@ -526,6 +504,7 @@ export default function ClassFormModal({
                   Mô tả
                 </label>
                 <textarea
+                  aria-label="Mô tả"
                   value={formData.description}
                   onChange={(e) =>
                     setFormData({ ...formData, description: e.target.value })
@@ -553,7 +532,7 @@ export default function ClassFormModal({
                   size="sm"
                   className="rounded-xl"
                 >
-                  ➕ Thêm buổi học
+                  <Plus className="h-4 w-4" aria-hidden /> Thêm buổi học
                 </Button>
               </div>
 
@@ -594,6 +573,7 @@ export default function ClassFormModal({
                       <div className="flex items-center gap-1">
                         <span className="text-xs text-gray-500">Từ</span>
                         <Input
+                          aria-label={`Giờ bắt đầu buổi ${index + 1}`}
                           type="time"
                           value={schedule.startTime}
                           onChange={(e) =>
@@ -611,6 +591,7 @@ export default function ClassFormModal({
                       <div className="flex items-center gap-1">
                         <span className="text-xs text-gray-500">Đến</span>
                         <Input
+                          aria-label={`Giờ kết thúc buổi ${index + 1}`}
                           type="time"
                           value={schedule.endTime}
                           onChange={(e) =>
@@ -628,6 +609,7 @@ export default function ClassFormModal({
                       <div className="flex items-center gap-1 flex-1">
                         <span className="text-xs text-gray-500">Phòng</span>
                         <Input
+                          aria-label={`Phòng của buổi ${index + 1}`}
                           value={schedule.room || ""}
                           onChange={(e) =>
                             handleScheduleChange(index, "room", e.target.value)
@@ -643,9 +625,10 @@ export default function ClassFormModal({
                         onClick={() => handleRemoveSchedule(index)}
                         variant="ghost"
                         size="sm"
-                        className="text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg"
+                        aria-label={`Xóa buổi học thứ ${index + 1}`}
+                        className="min-h-10 text-red-700 hover:bg-red-50"
                       >
-                        🗑️
+                        <Icon icon={Trash2} />
                       </Button>
                     </div>
                   ))}
@@ -655,7 +638,7 @@ export default function ClassFormModal({
           </div>
 
           {/* Footer */}
-          <div className="flex justify-between gap-3 mt-6 pt-5 border-t">
+          <div className="mt-6 flex flex-wrap justify-between gap-3 border-t pt-5">
             <div>
               {isEditing && (
                 <Button
@@ -665,7 +648,7 @@ export default function ClassFormModal({
                   className="rounded-xl text-red-600 border-red-200 hover:bg-red-50"
                   disabled={isLoading}
                 >
-                  🗑️ Xóa khóa học
+                  <Icon icon={Trash2} /> Xóa khóa học
                 </Button>
               )}
             </div>
@@ -682,36 +665,9 @@ export default function ClassFormModal({
               <Button
                 type="submit"
                 disabled={isLoading}
-                className="bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl"
+                className="min-h-10"
               >
-                {isLoading ? (
-                  <span className="flex items-center gap-2">
-                    <svg
-                      className="animate-spin h-4 w-4"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      />
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                      />
-                    </svg>
-                    Đang xử lý...
-                  </span>
-                ) : isEditing ? (
-                  "Cập nhật"
-                ) : (
-                  "Tạo khóa học"
-                )}
+                {isLoading ? "Đang xử lý..." : isEditing ? "Cập nhật" : "Tạo khóa học"}
               </Button>
             </div>
           </div>

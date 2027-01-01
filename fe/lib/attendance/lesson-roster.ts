@@ -18,6 +18,10 @@ export interface SessionRoster {
   students: RosterStudent[];
   /** Lúc hệ thống ghi vắng em chưa điểm danh; null khi buổi không tự ghi vắng hoặc BE cũ. */
   autoAbsentAt: string | null;
+  /** Người đang xem không sửa được buổi này nữa. */
+  locked: boolean;
+  /** 0 giờ của ngày đầu tiên giáo viên không sửa được; null khi BE cũ. */
+  lockedAt: string | null;
 }
 
 interface SessionStudent {
@@ -44,7 +48,7 @@ export async function fetchSessionRoster(
   sessionId: string,
   classData: Class | undefined,
 ): Promise<SessionRoster> {
-  const { data } = await api.get<{ students?: SessionStudent[]; autoAbsentAt?: string | null }>(
+  const { data } = await api.get<{ students?: SessionStudent[] } & Partial<Omit<SessionRoster, "students">>>(
     `/attendance/session/${sessionId}/students`,
   );
   const emails = new Map(classData?.students?.map((s) => [s._id, s.email]));
@@ -55,5 +59,10 @@ export async function fetchSessionRoster(
     status: s.status,
     auto: s.status === "absent" && s.source === "auto",
   }));
-  return { students, autoAbsentAt: data.autoAbsentAt ?? null };
+  return {
+    students,
+    autoAbsentAt: data.autoAbsentAt ?? null,
+    locked: data.locked ?? false,
+    lockedAt: data.lockedAt ?? null,
+  };
 }

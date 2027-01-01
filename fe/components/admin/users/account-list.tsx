@@ -8,6 +8,7 @@ import { IconTile, InlineIcon, type IconTone } from "@/components/ui/icon";
 import { usePagedList } from "@/lib/paging/use-paged-list";
 import type { User } from "@/lib/stores/auth-store";
 import { useUsersStore } from "@/lib/stores/users-store";
+import { formatDate } from "@/lib/date";
 
 export type AccountRole = "student" | "parent" | "teacher";
 
@@ -84,7 +85,7 @@ function UserRow({
         </div>
       </div>
       <div className="flex items-center justify-between gap-3 sm:block sm:text-right">
-        <p className="text-xs text-gray-600">{user.createdAt ? new Date(user.createdAt).toLocaleDateString("vi-VN") : ""}</p>
+        <p className="text-xs text-gray-600">{user.createdAt ? formatDate(user.createdAt) : ""}</p>
         <div className="flex justify-end gap-2 sm:mt-2">
           {canResetPassword(user) && (
             <Button variant="outline" size="sm" className="h-10 whitespace-nowrap sm:h-9" onClick={() => onResetPassword(user)}>

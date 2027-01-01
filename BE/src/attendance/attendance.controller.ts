@@ -144,6 +144,16 @@ export class AttendanceController {
     return attendanceRules();
   }
 
+  /** Lịch sử sửa của một em ở một buổi, cũ trước. Em chưa có bản ghi thì là mảng rỗng. */
+  @Get('history')
+  @Roles(UserRole.Admin)
+  getHistory(
+    @Query('sessionId') sessionId: string,
+    @Query('studentId') studentId: string,
+  ) {
+    return this.attendanceService.getHistory(sessionId, studentId);
+  }
+
   /** HS vắng kéo dài (>= 3 buổi liên tiếp hoặc >= 20% trong 30 ngày), theo lớp. */
   @Get('alerts')
   @Roles(UserRole.Admin, UserRole.Teacher)

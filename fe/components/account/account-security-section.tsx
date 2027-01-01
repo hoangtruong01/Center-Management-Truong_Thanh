@@ -107,7 +107,7 @@ export default function AccountSecuritySection() {
 
   return (
     <div className="mt-6 border-t border-gray-100 pt-5">
-      <h3 className="text-sm font-semibold text-gray-900 mb-3">🔒 Bảo mật</h3>
+      <h3 className="text-sm font-semibold text-gray-900 mb-3">Bảo mật</h3>
 
       {!showForm ? (
         <div className="flex flex-col gap-2">
@@ -171,12 +171,12 @@ export default function AccountSecuritySection() {
           ))}
           {formError && (
             <p role="alert" className="text-sm text-red-600">
-              ⚠ {formError}
+              {formError}
             </p>
           )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={closeForm} disabled={isSaving}>
-              Huỷ
+              Hủy
             </Button>
             <Button
               type="submit"
@@ -205,7 +205,7 @@ export default function AccountSecuritySection() {
           </DialogHeader>
           {logoutAllError && (
             <p role="alert" className="mt-3 text-sm text-red-600">
-              ⚠ {logoutAllError}
+              {logoutAllError}
             </p>
           )}
           <DialogFooter>
@@ -215,7 +215,7 @@ export default function AccountSecuritySection() {
               onClick={() => setConfirmLogoutAll(false)}
               disabled={isLoggingOutAll}
             >
-              Huỷ
+              Hủy
             </Button>
             <Button
               type="button"

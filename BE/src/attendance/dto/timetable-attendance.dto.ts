@@ -5,11 +5,12 @@ import {
   IsDateString,
   IsArray,
   ArrayMaxSize,
+  Length,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
-import { AttendanceStatus } from './create-attendance.dto';
+import { Transform, Type } from 'class-transformer';
+import { AttendanceStatus, trimmedOrUndefined } from './create-attendance.dto';
 
 export class StudentAttendanceRecord {
   @IsString()
@@ -36,6 +37,13 @@ export class TimetableAttendanceDto {
   @IsString()
   @MaxLength(2000)
   note?: string;
+
+  /** ATT-02: lý do sửa. Admin đổi trạng thái đã có thì bắt buộc. Chỉ admin xem lại được. */
+  @Transform(trimmedOrUndefined)
+  @IsOptional()
+  @IsString()
+  @Length(5, 500, { message: 'Lý do cần từ 5 đến 500 ký tự' })
+  reason?: string;
 
   /**
    * Giờ bắt đầu buổi "HH:mm" theo giờ VN (tuỳ chọn), để phân biệt khi 1 ngày có nhiều buổi.

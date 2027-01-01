@@ -1,6 +1,7 @@
 /**
- * TEMPORARY BRIDGE — delete this file once SEC-01 (payments `platform`) and
- * BE-08a (attendance `startTime`) are live on the PRODUCTION API.
+ * TEMPORARY BRIDGE — delete this file once SEC-01 (payments `platform`), FIN-04
+ * part 2 (payments `expectedAmount`) and BE-08a (attendance `startTime`) are live
+ * on the PRODUCTION API.
  *
  * TODO(remove after SEC-01 + BE-08a are on production): at the 2 call sites
  * (lib/stores/payments-store.ts, lib/offline/attendance-queue.ts) replace
@@ -13,7 +14,7 @@
  * when the new app sends the new field.
  *
  * Scope is deliberately narrow:
- *  - only the endpoints and fields listed in COMPAT_FIELDS (2 + 2);
+ *  - only the endpoints and fields listed in COMPAT_FIELDS;
  *  - retried once, and only when EVERY message of the 400 is
  *    "property <allowed field> should not exist".
  * Any other 400 (invalid data, or a business rule such as "Khoản phí này đã
@@ -21,7 +22,7 @@
  */
 
 const COMPAT_FIELDS = {
-  "/payments/create": ["platform"],
+  "/payments/create": ["platform", "expectedAmount"],
   "/attendance/timetable": ["startTime"],
 } as const;
 
