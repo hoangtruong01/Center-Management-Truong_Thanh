@@ -10,6 +10,7 @@ import {
   Building2,
   CalendarDays,
   ChartColumn,
+  CircleHelp,
   ClipboardCheck,
   ClipboardPen,
   FolderOpen,
@@ -38,6 +39,8 @@ export interface NavItem {
 
 export interface NavGroup {
   title?: string;
+  /** Tên nhóm khi menu trái không ghi tên, dùng ở màn "Tất cả mục" và trình đọc màn hình. */
+  name?: string;
   items: NavItem[];
 }
 
@@ -51,6 +54,13 @@ export const HOME = "overview";
 /** Màn "Thêm" trên điện thoại: liệt kê mọi mục. */
 export const ALL_ITEMS = "menu";
 export const ALL_ITEMS_LABEL = "Tất cả mục";
+/** Hướng dẫn sử dụng, cuối menu của mọi quyền. */
+export const GUIDE = "guide";
+
+const GUIDE_GROUP: NavGroup = {
+  name: "Trợ giúp",
+  items: [{ section: GUIDE, label: "Hướng dẫn", icon: CircleHelp }],
+};
 
 export const NAV: Record<NavRole, RoleNav> = {
   admin: {
@@ -93,6 +103,7 @@ export const NAV: Record<NavRole, RoleNav> = {
           { section: "incidents", label: "Sự cố", icon: TriangleAlert },
         ],
       },
+      GUIDE_GROUP,
     ],
     bottom: [HOME, "requests", "schedule", "payments"],
   },
@@ -117,6 +128,7 @@ export const NAV: Record<NavRole, RoleNav> = {
           { section: "incidents", label: "Báo sự cố", icon: TriangleAlert },
         ],
       },
+      GUIDE_GROUP,
     ],
     bottom: [HOME, "schedule", "classes", "grading"],
   },
@@ -143,6 +155,7 @@ export const NAV: Record<NavRole, RoleNav> = {
           { section: "incidents", label: "Báo sự cố", icon: TriangleAlert },
         ],
       },
+      GUIDE_GROUP,
     ],
     bottom: [HOME, "schedule", "assignments", "grades"],
   },
@@ -164,6 +177,7 @@ export const NAV: Record<NavRole, RoleNav> = {
           { section: "incidents", label: "Báo sự cố", icon: TriangleAlert },
         ],
       },
+      GUIDE_GROUP,
     ],
     bottom: [HOME, "schedule", "progress", "payments"],
   },

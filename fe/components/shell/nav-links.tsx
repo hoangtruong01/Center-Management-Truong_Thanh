@@ -130,7 +130,7 @@ export function SideMenu({ role, current, badges }: NavProps) {
         </span>
       </Link>
       {NAV[role].groups.map((group) => (
-        <div key={group.title ?? ""} role="group" aria-label={group.title}>
+        <div key={group.title ?? group.name ?? ""} role="group" aria-label={group.title ?? group.name}>
           {group.title && (
             <p className="px-2.5 pb-1 pt-3 text-xs font-bold text-gray-600">{group.title}</p>
           )}
@@ -208,8 +208,8 @@ export function AllItems({ role, badges }: Omit<NavProps, "current">) {
   return (
     <div className="space-y-4">
       {NAV[role].groups.map((group) => (
-        <section key={group.title ?? ""} aria-label={group.title ?? "Chung"}>
-          <h2 className="mb-1.5 text-sm font-bold text-gray-900">{group.title ?? "Chung"}</h2>
+        <section key={group.title ?? group.name ?? ""} aria-label={group.title ?? group.name ?? "Chung"}>
+          <h2 className="mb-1.5 text-sm font-bold text-gray-900">{group.title ?? group.name ?? "Chung"}</h2>
           <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
             {group.items.map((item) => (
               <ItemLink

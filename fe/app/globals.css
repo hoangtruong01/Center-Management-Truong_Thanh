@@ -270,6 +270,25 @@
   --tw-enter-opacity: 0;
 }
 
+/* Bảng hướng dẫn: trượt từ dưới lên ở điện thoại, từ cạnh phải vào ở máy tính. */
+@keyframes guide-sheet {
+  from {
+    opacity: 0;
+    translate: var(--guide-sheet-from);
+  }
+}
+
+.guide-sheet {
+  --guide-sheet-from: 0 24px;
+  animation: guide-sheet 0.3s var(--ease-soft);
+}
+
+@media (min-width: 64rem) {
+  .guide-sheet {
+    --guide-sheet-from: 24px 0;
+  }
+}
+
 .zoom-in-95 {
   --tw-enter-scale: 0.95;
 }
