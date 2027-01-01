@@ -669,7 +669,7 @@ const topics: GuideTopic[] = [
         when: "Khi gia đình nói đã đóng mà bạn cần kiểm tra lại.",
         steps: [
           "Bấm **Lịch sử giao dịch**.",
-          "Gõ tên, mã học sinh hoặc email vào ô tìm kiếm.",
+          "Gõ tên, mã học sinh hoặc số biên lai vào ô tìm kiếm.",
           "Chọn từ ngày, đến ngày nếu cần, rồi xem cột trạng thái.",
         ],
         notes: [
@@ -677,6 +677,26 @@ const topics: GuideTopic[] = [
           "Lúc đầu màn chỉ hiện 90 ngày gần nhất. Lần đóng cũ hơn thì đổi lại ngày.",
         ],
         keywords: ["biên lai", "tra cứu", "đã đóng chưa", "chuyển khoản"],
+      },
+      {
+        id: "bien-lai",
+        title: "Xem, in và tải biên lai",
+        section: "payments",
+        when: "Khi gia đình cần giấy xác nhận đã đóng tiền, hoặc đưa số biên lai để hỏi lại.",
+        steps: [
+          "Bấm **Lịch sử giao dịch**.",
+          "Gõ số biên lai, tên hoặc mã học sinh vào ô tìm kiếm.",
+          "Ở cột **Biên lai**, bấm **Biên lai**. Dùng điện thoại thì vuốt bảng sang trái để thấy cột này.",
+          "Bấm **Tải PDF** để lưu về máy, hoặc bấm **In**.",
+        ],
+        notes: [
+          "Chuyển khoản thành công thì tự có số biên lai. Tiền mặt thì có số sau khi bạn bấm **Xác nhận đã nhận tiền**.",
+          "Giao dịch trước khi có tính năng này không có biên lai, cột **Biên lai** hiện dấu gạch ngang.",
+          "Hoàn tiền thì biên lai vẫn giữ số cũ và ghi rõ số tiền đã hoàn.",
+          "Không thấy giao dịch cũ hơn 90 ngày thì đổi lại từ ngày, đến ngày.",
+          "Đây là biên lai nội bộ của trung tâm, không thay hóa đơn thuế.",
+        ],
+        keywords: ["hóa đơn", "phiếu thu", "chứng từ", "in biên lai"],
       },
     ],
   },
