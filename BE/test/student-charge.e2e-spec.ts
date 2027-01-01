@@ -14,6 +14,7 @@ import { PaymentRequestsService } from '../src/payment-requests/payment-requests
 import { ClassPaymentRequest } from '../src/payment-requests/schemas/class-payment-request.schema';
 import { StudentPaymentRequest } from '../src/payment-requests/schemas/student-payment-request.schema';
 import { PayosGateway } from '../src/payments/gateways/payos.gateway';
+import { PaymentsService } from '../src/payments/payments.service';
 import { Payment } from '../src/payments/schemas/payment.schema';
 import { pushTextFor } from '../src/push/push.service';
 import { User } from '../src/users/schemas/user.schema';
@@ -131,6 +132,24 @@ describe('Sửa khoản thu của từng học sinh (e2e)', () => {
           who,
         ),
     };
+  };
+
+  /** Thêm một khoản thu kỳ khác cho lớp, trả hàm lấy khoản của từng em. */
+  const bill = async (classId: string) => {
+    const { classRequest } = (
+      await call('post', '/payment-requests/class', {
+        classId,
+        title: 'Học phí kỳ sau',
+        periodKey: '2099-01',
+      }).expect(201)
+    ).body;
+    return async (studentId: string) =>
+      (await charges
+        .findOne({
+          classPaymentRequestId: new Types.ObjectId(String(classRequest._id)),
+          studentId: new Types.ObjectId(studentId),
+        })
+        .lean())!;
   };
 
   const openPayment = (studentId: string, chargeId: string, amount = FEE) =>
@@ -489,6 +508,108 @@ describe('Sửa khoản thu của từng học sinh (e2e)', () => {
         .get(PaymentRequestsService)
         .isPaymentStale([new Types.ObjectId(s.id)], FEE),
     ).toBe(true);
+  });
+
+  describe('gia đình đang mở màn thanh toán với số cũ', () => {
+    const create = (who: string, requestIds: string[], extra: Json = {}) =>
+      call(
+        'post',
+        '/payments/create',
+        { requestIds, method: 'CASH', ...extra },
+        who,
+      );
+    const paymentsOf = (id: string) =>
+      payments.find({ requestIds: new Types.ObjectId(id) }).lean();
+
+    it('app cũ không gửi expectedAmount: vẫn tạo theo số mới như trước', async () => {
+      const s = await setup();
+      await s.change('adjust', { newAmount: 700_000 }).expect(200);
+      await create(s.hs, [s.id]).expect(201);
+      expect((await paymentsOf(s.id)).map((p) => p.amount)).toEqual([700_000]);
+    });
+
+    it('số đang hiện khác tổng hiện tại: 409, không tạo mới, không huỷ giao dịch đang mở', async () => {
+      const s = await setup();
+      const other = await bill(s.classId);
+      const otherId = String((await other(s.hs))._id);
+      await s.change('adjust', { newAmount: 700_000 }).expect(200);
+      await openPayment(s.hs, s.id, 700_000);
+      cancelLink.mockClear();
+
+      const ids = [s.id, otherId];
+      const res = await create(s.hs, ids, { expectedAmount: 2 * FEE }).expect(
+        409,
+      );
+      expect(res.body).toEqual({
+        statusCode: 409,
+        code: 'CHARGE_AMOUNT_CHANGED',
+        message:
+          'Số tiền phải đóng vừa thay đổi, hiện là 1.700.000đ. Vui lòng xem lại trước khi thanh toán.',
+        currentAmount: 1_700_000,
+      });
+      expect((await paymentsOf(s.id)).map((p) => p.status)).toEqual([
+        'pending',
+      ]);
+      expect(cancelLink).not.toHaveBeenCalled();
+      await create(s.hs, ids, { expectedAmount: 1_700_000 }).expect(201);
+      expect((await paymentsOf(s.id)).map((p) => [p.status, p.amount])).toEqual(
+        [
+          ['cancelled', 700_000],
+          ['pending_cash', 1_700_000],
+        ],
+      );
+    });
+
+    it('khoản không còn đóng được thì báo trước lệch tiền; số sai dạng thì 400', async () => {
+      const s = await setup();
+      await s.change('adjust', { newAmount: 700_000 }).expect(200);
+      for (const expectedAmount of [-1, 1.5, '700000', 'abc']) {
+        const res = await create(s.hs, [s.id], { expectedAmount }).expect(400);
+        expect(res.body.code).toBe('VALIDATION_FAILED');
+      }
+      await s.change('waive', { expectedAmount: 700_000 }).expect(200);
+      const res = await create(s.hs, [s.id], { expectedAmount: FEE }).expect(
+        400,
+      );
+      expect(res.body.code).toBe('CHARGE_NOT_PAYABLE');
+    });
+
+    it('admin sửa đúng lúc đang tạo: không giao dịch nào còn mở, trả đúng mã', async () => {
+      const during = async (
+        s: Awaited<ReturnType<typeof setup>>,
+        edit: () => PromiseLike<unknown>,
+      ) => {
+        // Bước này nằm sau lúc so số tiền và trước lúc lưu giao dịch.
+        const spy = jest
+          .spyOn(PaymentsService.prototype as Json, 'supersedeOpenPayments')
+          .mockImplementationOnce(async () => {
+            await edit();
+          });
+        const res = await create(s.hs, [s.id], { expectedAmount: FEE });
+        spy.mockRestore();
+        expect((await paymentsOf(s.id)).map((p) => p.status)).toEqual([
+          'cancelled',
+        ]);
+        return res;
+      };
+      const adjusted = await setup();
+      const res = await during(adjusted, () =>
+        adjusted.change('adjust', { newAmount: 700_000 }).expect(200),
+      );
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({
+        code: 'CHARGE_AMOUNT_CHANGED',
+        currentAmount: 700_000,
+      });
+      const waived = await setup();
+      const gone = await during(waived, () =>
+        waived.change('waive').expect(200),
+      );
+      expect([gone.status, gone.body.code]).toEqual([
+        400,
+        'CHARGE_NOT_PAYABLE',
+      ]);
+    });
   });
 
   it('đổi học bổng có tính lại: giữ số đã điều chỉnh, báo số khoản được giữ', async () => {

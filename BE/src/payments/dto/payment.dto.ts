@@ -43,6 +43,12 @@ export class CreatePaymentDto {
   @IsOptional()
   @IsIn(PAYMENT_RETURN_PLATFORMS)
   platform?: PaymentReturnPlatform;
+
+  // Tổng tiền các khoản đang hiện trên màn. App bản cũ không gửi thì không so.
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedAmount?: number;
 }
 
 export class ConfirmCashPaymentDto {
