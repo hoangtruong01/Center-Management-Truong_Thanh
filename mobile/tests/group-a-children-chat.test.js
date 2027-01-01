@@ -51,7 +51,7 @@ test("idOf handles populated, raw id, $oid and null senders", () => {
 });
 
 test("no direct senderId._id reads left in chat code", () => {
-  for (const f of ["lib/stores/chat-store.ts", "app/(tabs)/incidents.tsx"]) {
+  for (const f of ["lib/stores/chat-store.ts", "components/chat/ConversationRow.tsx", "components/chat/ChatDetailModal.tsx"]) {
     assert.ok(!/senderId\._id/.test(read(f)), f);
   }
 });

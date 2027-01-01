@@ -1,0 +1,262 @@
+import { StyleSheet } from "react-native";
+import { colors } from "@/lib/theme/colors";
+
+export const styles = StyleSheet.create({
+  modalContainer: {
+    flex: 1,
+    backgroundColor: colors.page,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: colors.white,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+  },
+  closeBtn: {
+    width: 40,
+    height: 40,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  addBtn: {
+    width: 40,
+    height: 40,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: "600",
+    color: colors.ink,
+  },
+  summaryCard: {
+    marginHorizontal: 16,
+    marginTop: 16,
+    borderRadius: 16,
+    padding: 20,
+  },
+  summaryContent: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  summaryMain: {
+    flex: 1,
+  },
+  summaryLabel: {
+    fontSize: 13,
+    color: colors.white,
+    marginBottom: 4,
+  },
+  summaryTitle: {
+    fontSize: 18,
+    fontWeight: "600",
+    color: colors.white,
+  },
+  statsRow: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    backgroundColor: colors.brandDark,
+    borderRadius: 14,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+  },
+  statItem: {
+    alignItems: "center",
+    flex: 1,
+  },
+  statValue: {
+    fontSize: 24,
+    fontWeight: "700",
+    color: colors.white,
+  },
+  statLabel: {
+    fontSize: 12,
+    color: colors.white,
+    marginTop: 4,
+  },
+  statDivider: {
+    width: 1,
+    backgroundColor: "rgba(255,255,255,0.25)",
+    marginVertical: 4,
+  },
+  filterContainer: {
+    marginTop: 16,
+    paddingHorizontal: 16,
+  },
+  filterScroll: {
+    gap: 8,
+  },
+  filterTab: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: colors.white,
+    gap: 6,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
+  },
+  filterTabActive: {
+    backgroundColor: colors.brand,
+  },
+  filterText: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: colors.muted,
+  },
+  filterTextActive: {
+    color: colors.white,
+  },
+  filterBadge: {
+    backgroundColor: colors.graySoft,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+    minWidth: 20,
+    alignItems: "center",
+  },
+  filterBadgeActive: {
+    backgroundColor: colors.brandDark,
+  },
+  filterBadgeText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.muted,
+  },
+  filterBadgeTextActive: {
+    color: colors.white,
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+
+  incidentCard: {
+    backgroundColor: colors.white,
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  incidentCardHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 12,
+  },
+  incidentCardTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+    marginRight: 12,
+  },
+  incidentTypeIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 12,
+  },
+  incidentCardTitleInfo: {
+    flex: 1,
+  },
+  incidentCardTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: colors.ink,
+    marginBottom: 2,
+  },
+  incidentCardDate: {
+    fontSize: 12,
+    color: colors.muted,
+  },
+  incidentStatusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  incidentStatusText: {
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  incidentCardDescription: {
+    fontSize: 14,
+    color: colors.muted,
+    lineHeight: 20,
+    marginBottom: 8,
+  },
+  incidentAdminNote: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.brandSoft,
+    padding: 10,
+    borderRadius: 8,
+    gap: 8,
+  },
+  incidentAdminNoteText: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.brandDark,
+  },
+
+  emptyState: {
+    alignItems: "center",
+    paddingVertical: 48,
+    paddingHorizontal: 32,
+  },
+  emptyIcon: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  emptyStateTitle: {
+    fontSize: 17,
+    fontWeight: "600",
+    color: colors.ink,
+    marginBottom: 8,
+    textAlign: "center",
+  },
+  emptyStateSubtitle: {
+    fontSize: 14,
+    color: colors.muted,
+    textAlign: "center",
+    lineHeight: 20,
+  },
+  fab: {
+    position: "absolute",
+    bottom: 24,
+    right: 20,
+    borderRadius: 28,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  fabGradient: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+});

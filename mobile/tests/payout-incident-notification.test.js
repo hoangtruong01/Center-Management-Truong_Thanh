@@ -49,7 +49,7 @@ test("resolver name only when populated with a name", () => {
 });
 
 test("incident screens hide 'bởi' without a name", () => {
-  for (const f of ["app/(tabs)/incidents.tsx", "app/incidents-report.tsx"]) {
+  for (const f of ["components/incidents/IncidentDetailModal.tsx"]) {
     const src = read(f);
     assert.ok(!/resolvedBy\.name/.test(src), f);
     assert.ok(src.includes("resolverName(incident.resolvedBy) && ("), f);
