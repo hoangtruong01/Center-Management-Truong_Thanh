@@ -20,15 +20,17 @@ export function isOverdue(fee: Fee, now = new Date()): boolean {
 export const totalOf = (fees: StudentPaymentRequest[]) =>
   fees.reduce((sum, fee) => sum + fee.finalAmount, 0);
 
-/** Khoản chưa đóng của một con hoặc của mọi con, hạn gần nhất trước. */
-export function unpaidFees(list: ChildPaymentRequests[], childId?: string | null) {
+/** Khoản chưa đóng, hạn gần nhất trước, khoản không có hạn ở cuối. */
+export function unpaidByDue(fees: StudentPaymentRequest[]) {
   const due = (fee: Fee) => (fee.dueDate ? new Date(fee.dueDate).getTime() : Infinity);
-  return list
-    .filter((c) => !childId || c.studentId === childId)
-    .flatMap((c) => c.requests)
-    .filter(isUnpaid)
-    .sort((a, b) => (due(a) === due(b) ? 0 : due(a) - due(b)));
+  return fees.filter(isUnpaid).sort((a, b) => (due(a) === due(b) ? 0 : due(a) - due(b)));
 }
+
+/** Khoản chưa đóng của một con hoặc của mọi con, hạn gần nhất trước. */
+export const unpaidFees = (list: ChildPaymentRequests[], childId?: string | null) =>
+  unpaidByDue(
+    list.filter((c) => !childId || c.studentId === childId).flatMap((c) => c.requests),
+  );
 
 /** Mở trang thanh toán với đúng con, có thể chọn sẵn một khoản. */
 export const paymentUrl = (childId: string, requestId?: string) =>

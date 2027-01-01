@@ -594,12 +594,7 @@ export default function StudentDashboard({
   const pendingPayments = myRequests.filter(
     (r) => r.status === "pending" || r.status === "overdue",
   );
-  const paidPayments = myRequests.filter((r) => r.status === "paid");
   const totalPendingAmount = pendingPayments.reduce(
-    (sum, r) => sum + r.finalAmount,
-    0,
-  );
-  const totalPaidAmount = paidPayments.reduce(
     (sum, r) => sum + r.finalAmount,
     0,
   );
@@ -887,8 +882,6 @@ export default function StudentDashboard({
 
       <Section name="payments">
         <FeesSummary
-          pending={totalPendingAmount}
-          paid={totalPaidAmount}
           scholarship={
             authUser?.scholarshipPercent
               ? `${authUser.scholarshipPercent}%`
