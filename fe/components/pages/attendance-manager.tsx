@@ -15,9 +15,11 @@ import {
 import { useClassesStore, type Class } from "@/lib/stores/classes-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import api from "@/lib/api";
-import { AlertCircle, Phone, CheckCircle2, XCircle, Clock, UserCheck, CircleDashed, FileSpreadsheet } from "lucide-react";
+import { AlertCircle, Phone, CheckCircle2, XCircle, Clock, UserCheck, CircleDashed, FileSpreadsheet, TriangleAlert } from "lucide-react";
 import { toLocalDateString } from "@/lib/date";
-import { Tag } from "@/components/overview/overview-ui";
+import { BranchFilter, FILTER_SELECT, SearchBox } from "@/components/admin/filters";
+import { ProgressBar, StatStrip, Tag } from "@/components/overview/overview-ui";
+import { Icon, IconTile, SubjectTile } from "@/components/ui/icon";
 import { fetchDayLeaves, leaveLabel, type DayLeave } from "@/lib/leave/attendance";
 import ExportAttendanceDialog from "@/components/reports/export-attendance-dialog";
 import { ATTENDANCE_RATE_HINT, formatAttendanceRate } from "@/lib/attendance-rate";
@@ -312,25 +314,25 @@ export default function AttendanceManager() {
   }, [classes, selectedBranchFilter, searchQuery]);
 
   return (
-    <div className="space-y-8 pb-20">
+    <div className="space-y-4">
       {/* Smart Alert Section */}
       {alerts && alerts.total > 0 && (
-        <Card className="overflow-hidden border border-red-200 bg-red-50">
-          <div className="bg-red-600 px-6 py-3 flex items-center gap-2 text-white">
-            <AlertCircle size={20} />
-            <h3 className="font-bold uppercase tracking-wider text-sm">Danh sách ưu tiên cần gọi điện ngay ({alerts.total})</h3>
-          </div>
-          <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <Card className="overflow-hidden">
+          <h2 className="flex items-center gap-3 px-4 pb-1 pt-3.5 text-[17px] font-extrabold text-gray-900">
+            <IconTile icon={TriangleAlert} tone="red" />
+            Danh sách ưu tiên cần gọi điện ngay ({alerts.total})
+          </h2>
+          <div className="grid grid-cols-1 gap-3 p-4 md:grid-cols-2 lg:grid-cols-3">
             {alerts.items.slice(0, 6).map((alert) => (
-              <div key={`${alert.classId}-${alert.studentId}`} className="bg-white p-4 rounded-2xl border border-red-100 flex items-center justify-between gap-3 shadow-xs">
+              <div key={`${alert.classId}-${alert.studentId}`} className="flex items-center justify-between gap-3 rounded-2xl border border-gray-200 px-4 py-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 shrink-0 rounded-full bg-red-100 flex items-center justify-center text-red-600 font-bold">
                     {alert.studentName.charAt(0) || "?"}
                   </div>
                   <div className="min-w-0">
                     <p className="font-bold text-gray-900 text-sm leading-tight truncate">{alert.studentName || "—"}</p>
-                    <p className="text-gray-500 text-[11px] truncate">Lớp {alert.className}</p>
-                    <p className="text-red-600 text-[11px] font-bold">{describeAlert(alert)}</p>
+                    <p className="truncate text-[13px] text-gray-600">Lớp {alert.className}</p>
+                    <p className="text-[13px] font-bold text-red-700">{describeAlert(alert)}</p>
                   </div>
                 </div>
                 {/* Chỉ admin nhận SĐT phụ huynh từ BE. */}
@@ -339,91 +341,58 @@ export default function AttendanceManager() {
                     href={`tel:${alert.parentPhone}`}
                     title={`Gọi phụ huynh: ${alert.parentPhone}`}
                     aria-label={`Gọi phụ huynh của ${alert.studentName}`}
-                    className="shrink-0 text-emerald-600 hover:bg-emerald-50 rounded-full h-10 w-10 flex items-center justify-center"
+                    className="shrink-0 flex h-10 w-10 items-center justify-center rounded-full text-green-700 hover:bg-green-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                   >
-                    <Phone size={18} fill="currentColor" />
+                    <Icon icon={Phone} />
                   </a>
                 ) : null}
               </div>
             ))}
           </div>
-          <p className="px-6 pb-4 -mt-2 text-xs text-gray-500">
+          <p className="px-4 pb-4 text-[13px] text-gray-600">
             {alerts.total > 6 ? `Và ${alerts.total - 6} học sinh khác. ` : ""}
             Tính trong {alerts.windowDays} ngày gần nhất: vắng từ {alerts.thresholds.consecutiveAbsences} buổi liên tiếp, hoặc nghỉ từ {alerts.thresholds.absentRatePercent}% số buổi. Buổi chưa điểm danh tính là vắng.
           </p>
         </Card>
       )}
 
-      {/* Main Stats Row */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        {[
-          { label: "Tổng lớp học", value: classes.length, icon: "🏫", color: "blue" },
-          { label: "HS Nguy cơ", value: alerts ? alerts.total : "—", icon: "🚨", color: "red" },
-          { label: "Số lượng HS", value: new Set(classes.flatMap((c) => c.studentIds ?? [])).size, icon: "👥", color: "emerald" },
-          { label: "Buổi học/Tuần", value: classes.reduce((acc, c) => acc + (c.schedule?.length || 0), 0), icon: "📅", color: "purple" },
-        ].map((stat, i) => (
-          <Card key={i} className="p-6">
-            <div className="flex items-center gap-4">
-              <div className={`w-14 h-14 rounded-2xl bg-${stat.color}-100 flex items-center justify-center text-2xl`}>{stat.icon}</div>
-              <div>
-                <p className="text-sm font-medium text-gray-500">{stat.label}</p>
-                <p className={`text-2xl font-black text-${stat.color}-600`}>{stat.value}</p>
-              </div>
-            </div>
-          </Card>
-        ))}
-      </div>
+      <StatStrip
+        stats={[
+          { label: "Tổng lớp học", value: classes.length },
+          { label: "HS Nguy cơ", value: alerts ? alerts.total : "—" },
+          { label: "Số lượng HS", value: new Set(classes.flatMap((c) => c.studentIds ?? [])).size },
+          { label: "Buổi học/Tuần", value: classes.reduce((acc, c) => acc + (c.schedule?.length || 0), 0) },
+        ]}
+      />
 
-      {/* Filters & Search */}
-      <div className="flex flex-col md:flex-row gap-4 items-center bg-white p-6 rounded-[20px]">
-          <div className="flex items-center gap-3 bg-gray-50 px-4 py-2 rounded-2xl border border-gray-100 w-full md:w-auto">
-            <span className="text-gray-500"><Clock size={18} /></span>
-            <input 
-              type="date"
-              aria-label="Ngày điểm danh"
-              className="bg-transparent border-none text-sm font-bold focus:ring-0" 
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-            />
-          </div>
-          
-          <select 
-            aria-label="Lọc theo cơ sở"
-            className="w-full md:w-48 bg-gray-50 border-gray-100 rounded-2xl text-sm font-bold px-4 h-[42px] focus:ring-emerald-500"
-            value={selectedBranchFilter}
-            onChange={(e) => setSelectedBranchFilter(e.target.value)}
-          >
-            <option value="">Tất cả cơ sở</option>
-            {branches.map(b => <option key={b._id} value={b._id}>{b.name}</option>)}
-          </select>
-
-          <div className="flex-1 w-full relative">
-            <input
-              type="text"
-              aria-label="Tìm lớp hoặc giáo viên"
-              placeholder="Tìm lớp hoặc giáo viên..."
-              className="w-full bg-gray-50 border-gray-100 rounded-2xl pl-10 text-sm font-medium h-[42px] focus:ring-emerald-500"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500">🔍</span>
-          </div>
-
-          <Button
-            variant="outline"
-            onClick={() => setExportTarget({ classes: filteredClasses })}
-            className="w-full md:w-auto rounded-2xl h-10.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50 font-bold"
-          >
-            <FileSpreadsheet className="mr-2" size={18} /> Xuất Excel
-          </Button>
-      </div>
+      <Card className="flex flex-wrap items-center gap-3 p-4">
+        <input
+          type="date"
+          aria-label="Ngày điểm danh"
+          className={FILTER_SELECT}
+          value={selectedDate}
+          onChange={(e) => setSelectedDate(e.target.value)}
+        />
+        <BranchFilter branches={branches} value={selectedBranchFilter} onChange={setSelectedBranchFilter} />
+        <SearchBox
+          label="Tìm lớp hoặc giáo viên"
+          placeholder="Tìm lớp hoặc giáo viên..."
+          value={searchQuery}
+          onChange={setSearchQuery}
+        />
+        <Button
+          variant="outline"
+          className="min-h-10"
+          onClick={() => setExportTarget({ classes: filteredClasses })}
+        >
+          <FileSpreadsheet className="h-4 w-4" aria-hidden /> Xuất Excel
+        </Button>
+      </Card>
 
       {/* Class List */}
-      <div className="grid grid-cols-1 gap-4">
+      <div className="grid grid-cols-1 gap-3">
         {filteredClasses.length === 0 ? (
-          <div className="text-center py-20 bg-white rounded-[20px]">
-            <p className="text-gray-500 font-medium italic">Không tìm thấy lớp học nào phù hợp</p>
-          </div>
+          <Card className="px-4 py-8 text-center text-sm text-gray-600">Không tìm thấy lớp học nào phù hợp</Card>
         ) : (
           filteredClasses.map((cls) => {
             // Tỉ lệ 30 ngày gần nhất từ GET /attendance/class-summary. Lớp không có trong kết quả
@@ -441,75 +410,55 @@ export default function AttendanceManager() {
                   : summary
                     ? "Chưa có buổi học nào trong 30 ngày gần nhất."
                     : "Chưa có số liệu chuyên cần cho lớp này.";
-            const statusColor =
-              stats.rate === null
-                ? "gray"
-                : stats.rate >= 90
-                  ? "emerald"
-                  : stats.rate >= 70
-                    ? "amber"
-                    : "red";
+            const barColor =
+              stats.rate === null || stats.rate >= 90 ? undefined : stats.rate >= 70 ? "#d97706" : "#dc2626";
 
             return (
-              <Card key={cls._id} className="group overflow-hidden">
-                <div className="flex flex-col lg:flex-row items-center p-6 gap-6">
-                  <div className={`w-16 h-16 rounded-2xl bg-${statusColor}-100 flex items-center justify-center text-2xl shadow-xs group-hover:scale-110 transition-transform`}>
-                    🏫
-                  </div>
-                  
-                  <div className="flex-1 text-center lg:text-left">
-                    <h3 className="text-xl font-black text-gray-900 group-hover:text-emerald-600 transition-colors">{cls.name}</h3>
-                    <p className="text-sm text-gray-500 font-medium">GV: {(cls as any).teacher?.name || "Chưa phân công"} • Cơ sở: {(cls as any).branch?.name || "—"}</p>
-                    
-                    <div
-                      className="mt-3 w-full max-w-sm mx-auto lg:mx-0"
-                      title={ATTENDANCE_RATE_HINT}
-                    >
-                      <div className="flex justify-between items-end mb-1.5">
-                        <span className="text-[10px] uppercase font-black text-gray-500 tracking-widest">Tỷ lệ chuyên cần</span>
-                        <span className={`text-xs font-black text-${statusColor}-700`}>
-                          {formatAttendanceRate(stats.rate)}
-                        </span>
-                      </div>
-                      <div className="h-2 w-full bg-gray-100 rounded-full overflow-hidden border border-gray-50">
-                        <div
-                          className={`h-full bg-${statusColor}-500 rounded-full transition-all duration-1000 ease-out shadow-sm`}
-                          style={{ width: `${stats.rate ?? 0}%` }}
-                        ></div>
-                      </div>
-                      <p className="mt-1 text-[10px] text-gray-500">{rateNote}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-8 px-6 border-x border-gray-50 hidden xl:flex">
-                    <div className="text-center">
-                      <p className="text-[10px] text-gray-500 font-bold uppercase">Sĩ số</p>
-                      <p className="text-lg font-black text-gray-900">{stats.total}</p>
-                    </div>
-                    <div className="text-center">
-                      <p className="text-[10px] text-gray-500 font-bold uppercase">Vắng hôm nay</p>
-                      <p
-                        className={`text-lg font-black ${absentToday[cls._id] ? "text-red-600" : "text-gray-900"}`}
-                        title={
-                          absentToday[cls._id] === undefined
-                            ? "Hôm nay lớp chưa có buổi học nào kết thúc"
-                            : undefined
-                        }
-                      >
-                        {absentToday[cls._id] ?? "—"}
+              <Card key={cls._id} className="flex flex-wrap items-center gap-x-6 gap-y-3 p-4">
+                <div className="flex min-w-0 flex-[1_1_260px] items-start gap-3">
+                  <SubjectTile subject={cls.subject || cls.name} />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="wrap-break-word font-bold text-gray-900">{cls.name}</h3>
+                    <p className="text-[13px] text-gray-600">
+                      GV: {cls.teacher?.name || "Chưa phân công"} • Cơ sở: {cls.branch?.name || "—"}
+                    </p>
+                    <div className="mt-2 max-w-sm" title={ATTENDANCE_RATE_HINT}>
+                      <p className="flex items-end justify-between text-[13px] text-gray-600">
+                        Tỷ lệ chuyên cần
+                        <span className="font-bold tabular-nums text-gray-900">{formatAttendanceRate(stats.rate)}</span>
                       </p>
+                      <ProgressBar percent={stats.rate ?? 0} color={barColor} />
+                      <p className="mt-1 text-xs text-gray-600">{rateNote}</p>
                     </div>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
-                    <Button 
-                      onClick={() => setSelectedClassDetail(cls)}
-                      className="rounded-2xl px-6 h-12 bg-white border-2 border-gray-100 hover:border-emerald-500 hover:bg-emerald-50 text-emerald-700 font-bold shadow-xs transition-all"
-                    >
-                      <UserCheck className="mr-2" size={18} /> Điểm danh
-                    </Button>
                   </div>
                 </div>
+
+                <dl className="flex gap-6 text-sm">
+                  <div>
+                    <dt className="text-[13px] text-gray-600">Sĩ số</dt>
+                    <dd className="text-lg font-extrabold tabular-nums text-gray-900">{stats.total}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[13px] text-gray-600">Vắng hôm nay</dt>
+                    <dd
+                      className={`text-lg font-extrabold tabular-nums ${absentToday[cls._id] ? "text-red-600" : "text-gray-900"}`}
+                      title={
+                        absentToday[cls._id] === undefined ? "Hôm nay lớp chưa có buổi học nào kết thúc" : undefined
+                      }
+                    >
+                      {absentToday[cls._id] ?? "—"}
+                    </dd>
+                  </div>
+                </dl>
+
+                <Button
+                  variant="outline"
+                  className="min-h-10"
+                  aria-label={`Điểm danh ${cls.name}`}
+                  onClick={() => setSelectedClassDetail(cls)}
+                >
+                  <UserCheck className="h-4 w-4" aria-hidden /> Điểm danh
+                </Button>
               </Card>
             );
           })

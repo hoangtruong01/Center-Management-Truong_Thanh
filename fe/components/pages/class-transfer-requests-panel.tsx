@@ -2,8 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { TriangleAlert } from "lucide-react";
+import { FILTER_SELECT } from "@/components/admin/filters";
+import { OverviewLoading } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { InlineIcon } from "@/components/ui/icon";
 import RejectDialog from "@/components/ui/reject-dialog";
 import { notify } from "@/lib/notify";
 import { focusOn, removeRows } from "@/lib/remove-row";
@@ -303,13 +307,13 @@ export default function ClassTransferRequestsPanel({
   };
 
   return (
-    <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-4 space-y-3">
+    <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-bold text-indigo-900">
+          <p className="text-[17px] font-extrabold text-gray-900">
             Duyệt yêu cầu chuyển lớp
           </p>
-          <p className="text-xs text-indigo-700">
+          <p className="text-[13px] text-gray-600">
             Admin cần duyệt trước khi hệ thống chuyển học sinh sang lớp mới.
           </p>
         </div>
@@ -318,7 +322,7 @@ export default function ClassTransferRequestsPanel({
           variant="outline"
           onClick={() => reload()}
           disabled={loading || isLoading}
-          className="rounded-lg"
+          className="min-h-10 shrink-0"
         >
           Làm mới
         </Button>
@@ -333,7 +337,7 @@ export default function ClassTransferRequestsPanel({
               e.target.value as "all" | "pending" | "approved" | "rejected",
             )
           }
-          className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm"
+          className={FILTER_SELECT}
         >
           <option value="pending">Chờ duyệt</option>
           <option value="approved">Đã duyệt</option>
@@ -344,7 +348,8 @@ export default function ClassTransferRequestsPanel({
         <input
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          className="flex-1 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm"
+          className="min-h-10 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          aria-label="Tìm theo học sinh hoặc lớp"
           placeholder="Tìm theo học sinh hoặc lớp"
         />
 
@@ -352,7 +357,7 @@ export default function ClassTransferRequestsPanel({
           aria-label="Số dòng mỗi trang"
           value={pageSize}
           onChange={(e) => setPageSize(Number(e.target.value) as 10 | 20 | 50)}
-          className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm"
+          className={FILTER_SELECT}
         >
           <option value={10}>10 / trang</option>
           <option value={20}>20 / trang</option>
@@ -360,7 +365,7 @@ export default function ClassTransferRequestsPanel({
         </select>
       </div>
 
-      <div className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs text-indigo-800">
+      <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700">
         Tổng yêu cầu phù hợp: <strong>{paginated.total}</strong>
         {paginated.total > 0 && (
           <span>
@@ -371,13 +376,14 @@ export default function ClassTransferRequestsPanel({
         )}
         {paginated.total > 80 && (
           <span className="ml-2 text-amber-700">
-            ⚠️ Số lượng lớn, nên giữ bộ lọc “Chờ duyệt” và xử lý theo trang.
+            <InlineIcon icon={TriangleAlert} />
+            Số lượng lớn, nên giữ bộ lọc “Chờ duyệt” và xử lý theo trang.
           </span>
         )}
       </div>
 
       {pendingIdsOnPage.length > 0 && (
-        <div className="rounded-lg border border-indigo-200 bg-white px-3 py-2 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+        <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <label className="text-xs text-gray-700 flex items-center gap-2">
             <input
               type="checkbox"
@@ -392,7 +398,6 @@ export default function ClassTransferRequestsPanel({
               size="sm"
               onClick={handleBulkApprove}
               disabled={selectedIds.length === 0 || isLoading}
-              className="bg-green-600 hover:bg-green-700"
             >
               Duyệt đã chọn ({selectedIds.length})
             </Button>
@@ -417,7 +422,7 @@ export default function ClassTransferRequestsPanel({
 
       <div ref={listRef} className="overflow-x-clip outline-none [overflow-clip-margin:4px]">
       {loading ? (
-        <div className="text-sm text-gray-600">Đang tải yêu cầu...</div>
+        <OverviewLoading>Đang tải yêu cầu...</OverviewLoading>
       ) : prioritizedRequests.length === 0 ? (
         <div className="text-sm text-gray-600">
           {statusFilter === "pending" && !searchQuery.trim() && !error
@@ -430,7 +435,7 @@ export default function ClassTransferRequestsPanel({
             <div
               key={request._id}
               data-transfer={request._id}
-              className="rounded-xl border border-indigo-200 bg-white px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="rounded-xl border border-gray-200 bg-white px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                 <div className="text-sm text-gray-800">
@@ -451,7 +456,7 @@ export default function ClassTransferRequestsPanel({
                     {request.metadata?.fromClassName || "Lớp nguồn"} →{" "}
                     {request.metadata?.toClassName || "Lớp đích"}
                   </p>
-                  <p className="text-xs text-indigo-700 mt-1">
+                  <p className="text-xs text-gray-700 mt-1">
                     Trạng thái:{" "}
                     {request.status === "pending"
                       ? "Chờ duyệt"
@@ -482,7 +487,6 @@ export default function ClassTransferRequestsPanel({
                       size="sm"
                       onClick={() => handleApprove(request)}
                       disabled={isLoading}
-                      className="bg-green-600 hover:bg-green-700"
                     >
                       Duyệt
                     </Button>
@@ -558,7 +562,7 @@ export default function ClassTransferRequestsPanel({
           ))}
 
           {paginated.totalPages > 1 && (
-            <div className="flex items-center justify-between rounded-lg border border-indigo-200 bg-white px-3 py-2">
+            <div className="flex items-center justify-between rounded-lg border border-gray-200 bg-white px-3 py-2">
               <p className="text-xs text-gray-600">
                 Trang <strong>{paginated.page}</strong> /{" "}
                 <strong>{paginated.totalPages}</strong>

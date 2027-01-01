@@ -1,5 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
+import { BranchFilter, FILTER_SELECT } from "@/components/admin/filters";
+import { OverviewLoading } from "@/components/overview/overview-ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -336,37 +338,17 @@ export default function AdminEvaluationManager() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-      </div>
+      <Card className="overflow-hidden">
+        <OverviewLoading>Đang tải đánh giá...</OverviewLoading>
+      </Card>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Card>
-        <div className="px-4 py-3 lg:px-6">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-gray-600 flex items-center gap-2">
-              <Building className="w-4 h-4 text-gray-500" />
-              Cơ sở:
-            </span>
-            <select
-              aria-label="Lọc theo cơ sở"
-              value={selectedBranch || "all"}
-              onChange={(e) =>
-                setSelectedBranch(e.target.value === "all" ? "" : e.target.value)
-              }
-              className="nice-select rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-48"
-            >
-              <option value="all">Tất cả cơ sở</option>
-              {branches.map((branch) => (
-                <option key={branch._id} value={branch._id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="p-4">
+          <BranchFilter branches={branches} value={selectedBranch} onChange={setSelectedBranch} />
         </div>
       </Card>
 
@@ -398,35 +380,34 @@ export default function AdminEvaluationManager() {
 
         {/* Periods Tab */}
         <TabsContent value="periods" className="space-y-4">
-          <Card className="p-6 space-y-5">
+          <Card className="space-y-4 p-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold">
+                <p className="text-[13px] text-gray-600">
                   Danh sách đợt đánh giá
                 </p>
-                <h3 className="text-xl font-bold text-gray-900">
+                <h3 className="text-[17px] font-extrabold text-gray-900">
                   {branches.find((b) => b._id === selectedBranch)?.name ||
                     "Tất cả cơ sở"}
                 </h3>
               </div>
               <Button
                 onClick={openCreatePeriodModal}
-                className="rounded-xl bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-lg shadow-blue-200"
+                className="min-h-10"
               >
-                <Plus className="w-4 h-4 mr-2" />
+                <Plus className="h-4 w-4" aria-hidden />
                 Tạo đợt đánh giá
               </Button>
             </div>
 
             {periods.length === 0 ? (
               <div className="py-12 text-center text-gray-500">
-                <Calendar className="w-12 h-12 mx-auto mb-4 text-gray-500" />
                 <p>Chưa có đợt đánh giá nào</p>
                 <Button
-                  className="mt-4 rounded-xl bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-lg shadow-blue-200"
+                  className="mt-4 min-h-10"
                   onClick={openCreatePeriodModal}
                 >
-                  <Plus className="w-4 h-4 mr-2" />
+                  <Plus className="h-4 w-4" aria-hidden />
                   Tạo đợt đánh giá đầu tiên
                 </Button>
               </div>
@@ -435,7 +416,7 @@ export default function AdminEvaluationManager() {
                 {periods.map((period) => (
                   <div
                     key={period._id}
-                    className="border border-gray-100 rounded-2xl p-4 bg-white shadow-sm hover:shadow-md transition-shadow"
+                    className="rounded-2xl border border-gray-200 p-4"
                   >
                     <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                       <div className="flex-1">
@@ -503,13 +484,13 @@ export default function AdminEvaluationManager() {
 
         {/* Classes Tab */}
         <TabsContent value="classes" className="space-y-4">
-          <Card className="p-6 space-y-5">
+          <Card className="space-y-4 p-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <p className="text-xs uppercase tracking-wide text-gray-500 font-semibold">
+                <p className="text-[13px] text-gray-600">
                   Thống kê theo lớp
                 </p>
-                <h3 className="text-xl font-bold text-gray-900">
+                <h3 className="text-[17px] font-extrabold text-gray-900">
                   {branches.find((b) => b._id === selectedBranch)?.name ||
                     "Tất cả cơ sở"}
                 </h3>
@@ -522,7 +503,7 @@ export default function AdminEvaluationManager() {
                   aria-label="Lọc theo đợt đánh giá"
                   value={selectedPeriodFilter}
                   onChange={(e) => setSelectedPeriodFilter(e.target.value)}
-                  className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-52"
+                  className={FILTER_SELECT}
                 >
                   <option value="">Tất cả đợt đánh giá</option>
                   {periods.map((period) => (
@@ -536,7 +517,6 @@ export default function AdminEvaluationManager() {
 
             {classStatistics.length === 0 ? (
               <div className="py-12 text-center text-gray-500">
-                <BookOpen className="w-12 h-12 mx-auto mb-4 text-gray-500" />
                 <p>Chưa có dữ liệu đánh giá</p>
               </div>
             ) : (
@@ -544,7 +524,7 @@ export default function AdminEvaluationManager() {
                 {classStatistics.map((cls) => (
                   <div
                     key={cls.classId}
-                    className="border border-gray-100 rounded-2xl p-4 bg-white shadow-sm hover:shadow-md transition-shadow"
+                    className="rounded-2xl border border-gray-200 p-4"
                   >
                     <button
                       type="button"
@@ -673,7 +653,7 @@ export default function AdminEvaluationManager() {
                 aria-label="Lọc theo đợt đánh giá"
                 value={selectedPeriodFilter}
                 onChange={(e) => setSelectedPeriodFilter(e.target.value)}
-                className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-48"
+                className={FILTER_SELECT}
               >
                 <option value="">Tất cả đợt đánh giá</option>
                 {periods.map((period) => (
@@ -688,7 +668,6 @@ export default function AdminEvaluationManager() {
           {statistics.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center text-gray-500">
-                <BarChart3 className="w-12 h-12 mx-auto mb-4 text-gray-500" />
                 <p>Chưa có dữ liệu thống kê</p>
               </CardContent>
             </Card>
@@ -877,7 +856,7 @@ export default function AdminEvaluationManager() {
             </Button>
             <Button
               onClick={handleSavePeriod}
-              className="rounded-xl bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700"
+              className="min-h-10"
             >
               {editingPeriod ? "Cập nhật" : "Tạo mới"}
             </Button>

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { OverviewLoading } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
 import { goToPage } from "@/lib/paging/url-query";
 import type { PagedResult } from "@/lib/paging/use-paged-list";
@@ -32,11 +33,7 @@ export default function PagedList<T>({ list, page, empty, container = stack, chi
     );
   }
   if (!data) {
-    return (
-      <p role="status" className="py-8 text-center text-gray-500">
-        Đang tải...
-      </p>
-    );
+    return <OverviewLoading>Đang tải...</OverviewLoading>;
   }
   if (data.total === 0) return <div className="py-8 text-center text-gray-500">{empty}</div>;
   return (

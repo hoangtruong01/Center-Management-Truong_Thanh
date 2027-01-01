@@ -30,6 +30,9 @@ interface LeaderboardCardProps {
   loading: boolean;
   error?: string | null;
   labels?: Record<LeaderboardView, string>;
+  /** Có thì nơi gọi giữ bảng đang xem, rời màn rồi quay lại vẫn như cũ. */
+  view?: LeaderboardView;
+  onView?: (view: LeaderboardView) => void;
   /** Phía trên hai nút chọn bảng, vd. bộ lọc cơ sở. */
   toolbar?: ReactNode;
   /** Dòng cuối thẻ theo bảng đang xem. */
@@ -45,10 +48,13 @@ export default function LeaderboardCard({
   loading,
   error,
   labels = LEADERBOARD_LABEL,
+  view: shownView,
+  onView,
   toolbar,
   footer,
 }: LeaderboardCardProps) {
-  const [view, setView] = useState<LeaderboardView>("score");
+  const [ownView, setOwnView] = useState<LeaderboardView>("score");
+  const view = shownView ?? ownView;
   const rows =
     view === "score" ? leaderboard?.score.map(scoreRow) : leaderboard?.attendance.map(attendanceRow);
 
@@ -62,7 +68,7 @@ export default function LeaderboardCard({
               key={key}
               type="button"
               aria-pressed={view === key}
-              onClick={() => setView(key)}
+              onClick={() => (onView ?? setOwnView)(key)}
               className={cn(
                 "flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500",
                 view === key ? "bg-white text-blue-700 shadow-sm" : "text-gray-700 hover:bg-white",

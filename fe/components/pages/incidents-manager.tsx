@@ -1,11 +1,14 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { Clock, Eye, Mail, RefreshCw, Trash2, UserRound } from "lucide-react";
+import { FILTER_SELECT, SearchBox } from "@/components/admin/filters";
+import { StatStrip } from "@/components/overview/overview-ui";
 import PagedList from "@/components/paged-list";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { Input } from "@/components/ui/input";
+import { Icon, InlineIcon } from "@/components/ui/icon";
 import {
   useIncidentsStore,
   INCIDENT_TYPE_LABELS,
@@ -19,7 +22,6 @@ import {
 import { logError } from "@/lib/log";
 import { notify } from "@/lib/notify";
 import {
-  MAX_SEARCH,
   setUrlFilter,
   useUrlFilter,
   useUrlPage,
@@ -302,110 +304,73 @@ export default function IncidentsManager() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Statistics */}
       {statistics && (
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <Card className="border border-gray-200 p-4 bg-linear-to-br from-gray-50 to-gray-100">
-            <p className="text-sm text-gray-500">Tổng cộng</p>
-            <p className="text-2xl font-bold text-gray-900">
-              {statistics.total}
-            </p>
-          </Card>
-          <Card className="border border-yellow-200 p-4 bg-linear-to-br from-yellow-50 to-yellow-100">
-            <p className="text-sm text-yellow-600">Chờ xử lý</p>
-            <p className="text-2xl font-bold text-yellow-700">
-              {statistics.pending}
-            </p>
-          </Card>
-          <Card className="border border-blue-200 p-4 bg-linear-to-br from-blue-50 to-blue-100">
-            <p className="text-sm text-blue-600">Đang xử lý</p>
-            <p className="text-2xl font-bold text-blue-700">
-              {statistics.inProgress}
-            </p>
-          </Card>
-          <Card className="border border-green-200 p-4 bg-linear-to-br from-green-50 to-green-100">
-            <p className="text-sm text-green-600">Đã giải quyết</p>
-            <p className="text-2xl font-bold text-green-700">
-              {statistics.resolved}
-            </p>
-          </Card>
-          <Card className="border border-red-200 p-4 bg-linear-to-br from-red-50 to-red-100">
-            <p className="text-sm text-red-600">Từ chối</p>
-            <p className="text-2xl font-bold text-red-700">
-              {statistics.rejected}
-            </p>
-          </Card>
-        </div>
+        <StatStrip
+          stats={[
+            { label: "Tổng cộng", value: statistics.total },
+            { label: "Chờ xử lý", value: statistics.pending },
+            { label: "Đang xử lý", value: statistics.inProgress },
+            { label: "Đã giải quyết", value: statistics.resolved },
+            { label: "Từ chối", value: statistics.rejected },
+          ]}
+        />
       )}
 
       {/* Filters */}
-      <Card className="p-4">
-        <div className="flex flex-col md:flex-row gap-4">
-          <div className="flex-1">
-            <Input
-              placeholder="Tìm kiếm theo tên, email, mô tả..."
-              aria-label="Tìm kiếm theo tên, email, mô tả"
-              maxLength={MAX_SEARCH}
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              className="rounded-xl border border-gray-200 px-4 py-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <select
-            aria-label="Lọc theo trạng thái"
-            value={status}
-            onChange={(e) => setUrlFilter({ status: e.target.value })}
-            className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-45"
-          >
-            <option value="">Tất cả trạng thái</option>
-            <option value="pending">Chờ xử lý</option>
-            <option value="in_progress">Đang xử lý</option>
-            <option value="resolved">Đã giải quyết</option>
-            <option value="rejected">Từ chối</option>
-          </select>
-          <select
-            aria-label="Lọc theo loại sự cố"
-            value={type}
-            onChange={(e) => setUrlFilter({ type: e.target.value })}
-            className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-45"
-          >
-            <option value="">Tất cả loại</option>
-            {Object.entries(INCIDENT_TYPE_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <Button
-            onClick={handleRefresh}
-            className="rounded-xl bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-lg shadow-blue-200"
-          >
-            🔄 Làm mới
-          </Button>
-        </div>
+      <Card className="flex flex-wrap items-center gap-3 p-4">
+        <SearchBox
+          label="Tìm kiếm theo tên, email, mô tả"
+          placeholder="Tìm kiếm theo tên, email, mô tả..."
+          value={searchText}
+          onChange={setSearchText}
+        />
+        <select
+          aria-label="Lọc theo trạng thái"
+          value={status}
+          onChange={(e) => setUrlFilter({ status: e.target.value })}
+          className={FILTER_SELECT}
+        >
+          <option value="">Tất cả trạng thái</option>
+          <option value="pending">Chờ xử lý</option>
+          <option value="in_progress">Đang xử lý</option>
+          <option value="resolved">Đã giải quyết</option>
+          <option value="rejected">Từ chối</option>
+        </select>
+        <select
+          aria-label="Lọc theo loại sự cố"
+          value={type}
+          onChange={(e) => setUrlFilter({ type: e.target.value })}
+          className={FILTER_SELECT}
+        >
+          <option value="">Tất cả loại</option>
+          {Object.entries(INCIDENT_TYPE_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <Button variant="outline" className="min-h-10" onClick={handleRefresh}>
+          <RefreshCw className="h-4 w-4" aria-hidden /> Làm mới
+        </Button>
       </Card>
 
       {/* Incidents List */}
       <Card className="p-4">
-        <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
-          🐛 Danh sách sự cố{list.data && ` (${list.data.total.toLocaleString("vi-VN")})`}
+        <h3 className="mb-4 text-[17px] font-extrabold text-gray-900">
+          Danh sách sự cố{list.data && ` (${list.data.total.toLocaleString("vi-VN")})`}
         </h3>
 
         <PagedList
           list={list}
           page={page}
-          empty={
-            <>
-              <span className="text-4xl block mb-2">✅</span>
-              <p>Không có sự cố nào</p>
-            </>
-          }
+          empty="Không có sự cố nào"
         >
           {(incident) => (
             <div
               key={incident._id}
-              className="border border-gray-200 rounded-xl p-4 hover:border-orange-200 hover:shadow-sm transition-all"
+              className="rounded-2xl border border-gray-200 px-4 py-3"
             >
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                 <div className="flex-1 min-w-0">
@@ -426,11 +391,17 @@ export default function IncidentsManager() {
                   <p className="text-sm text-gray-700 line-clamp-2 mb-2">
                     {incident.description}
                   </p>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
-                    <span>👤 {incident.reporterName}</span>
-                    <span>📧 {incident.reporterEmail}</span>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-gray-600">
                     <span>
-                      🕐{" "}
+                      <InlineIcon icon={UserRound} />
+                      {incident.reporterName}
+                    </span>
+                    <span className="wrap-anywhere">
+                      <InlineIcon icon={Mail} />
+                      {incident.reporterEmail}
+                    </span>
+                    <span>
+                      <InlineIcon icon={Clock} />
                       {new Date(incident.createdAt).toLocaleDateString(
                         "vi-VN",
                       )}
@@ -441,19 +412,19 @@ export default function IncidentsManager() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="rounded-lg h-10 sm:h-auto"
+                    className="h-10"
                     onClick={() => setSelectedIncident(incident)}
                   >
-                    👁️ Xem
+                    <Icon icon={Eye} /> Xem
                   </Button>
                   <Button
                     variant="outline"
                     size="sm"
-                    className="rounded-lg h-10 sm:h-auto text-red-600 border-red-200 hover:bg-red-50"
+                    className="h-10 border-red-200 text-red-700 hover:bg-red-50"
                     aria-label="Xóa sự cố"
                     onClick={() => handleDelete(incident)}
                   >
-                    🗑️
+                    <Icon icon={Trash2} />
                   </Button>
                 </div>
               </div>

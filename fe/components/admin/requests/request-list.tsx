@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
 import LeaveFilters from "@/components/admin/requests/leave-filters";
 import RequestPill from "@/components/admin/requests/request-pill";
+import { OverviewLoading } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
 import {
   nameOf,
@@ -126,9 +126,7 @@ export default function RequestList({ onOpen }: { onOpen: (item: RequestItem) =>
             </Button>
           </div>
         ) : isLoading || isLoadingMore ? (
-          <p className="flex items-center justify-center gap-2 px-5 py-8 text-sm text-gray-600">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Đang tải...
-          </p>
+          <OverviewLoading>Đang tải...</OverviewLoading>
         ) : items.length === 0 ? (
           <div className="px-5 py-11 text-center text-sm text-gray-600">
             <p className="font-bold">
