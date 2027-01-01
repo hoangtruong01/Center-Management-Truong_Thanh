@@ -69,6 +69,7 @@ import { useOverCapBadge } from "@/lib/scholarships/over-cap";
 import NewScholarshipFields from "@/components/admin/users/new-scholarship-fields";
 import StudentScholarship from "@/components/admin/users/student-scholarship";
 import { HOME, pathOf } from "@/lib/navigation";
+import { currentYear } from "@/lib/date";
 import { logError, logWarn } from "@/lib/log";
 import { notify } from "@/lib/notify";
 
@@ -1906,9 +1907,7 @@ export default function AdminDashboard({
 
   // Finance state
   const [selectedBranch, setSelectedBranch] = useState<string>("ALL");
-  const [selectedYear, setSelectedYear] = useState<number>(
-    new Date().getFullYear(),
-  );
+  const [selectedYear, setSelectedYear] = useState(currentYear);
   const [classHealthRiskFilter, setClassHealthRiskFilter] = useState<
     "all" | "green" | "yellow" | "red"
   >("all");

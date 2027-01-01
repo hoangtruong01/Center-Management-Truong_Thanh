@@ -24,6 +24,7 @@ import {
 import { formatTeacherPayout, formatCenterShare, formatCurrency } from "@/lib/utils";
 import { useFinanceStore, PayrollBlock } from "@/lib/stores/finance-store";
 import { toast } from "react-toastify";
+import { currentYear, reportYears } from "@/lib/date";
 
 interface PayrollTabProps {
   selectedBranch: string;
@@ -47,7 +48,7 @@ export default function PayrollTab({
   clearError,
 }: PayrollTabProps) {
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+  const [selectedYear, setSelectedYear] = useState(currentYear);
   const [expandedClasses, setExpandedClasses] = useState<string[]>([]);
   const { payTeacher, isLoading: isPaying } = useFinanceStore();
   const confirm = useConfirm();
@@ -128,9 +129,11 @@ export default function PayrollTab({
             onChange={(e) => setSelectedYear(Number(e.target.value))}
             className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none transition-all"
           >
-            <option value={2026}>2026</option>
-            <option value={2025}>2025</option>
-            <option value={2024}>2024</option>
+            {reportYears().map((year) => (
+              <option key={year} value={year}>
+                {year}
+              </option>
+            ))}
           </select>
         </div>
 

@@ -17,6 +17,7 @@ import {
 } from "@/lib/auth/last-branch";
 import { Bounce, toast } from "react-toastify";
 import DarkVeil from "@/components/ui/darkveil-background";
+import { currentYear } from "@/lib/date";
 import { logError } from "@/lib/log";
 
 interface LoginPageProps {
@@ -977,7 +978,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
 
           {/* Copyright */}
           <p className="text-center text-[10px] sm:text-xs text-blue-200/60 mt-4 sm:mt-6">
-            © 2025 Trường Thành Education. All rights reserved.
+            © {currentYear()} Trường Thành Education. All rights reserved.
           </p>
         </div>
       </div>
