@@ -9,7 +9,7 @@ export async function refreshFeesForCurrentUser() {
     if (role === "parent") {
       await store.fetchChildrenRequests();
     } else if (role === "student") {
-      await Promise.all([store.fetchMyRequests(), store.fetchAllMyRequests()]);
+      await store.fetchAllMyRequests();
     }
   } catch (e) {
     console.error("[payments] refresh fees failed", e);

@@ -20,6 +20,8 @@ import {
 } from "@/lib/stores";
 import PaymentModal from "@/components/PaymentModal";
 import SavedCopyNote from "@/components/SavedCopyNote";
+import { StudentFeeNumbers, StudentFees } from "@/components/payments/StudentFees";
+import { Failed } from "@/components/home/HomeCard";
 import { useEnsureChildren } from "@/lib/children/use-ensure-children";
 import { useChildrenStore } from "@/lib/stores/children-store";
 import { shownFeeStatus } from "@/lib/payments/overdue";
@@ -58,7 +60,13 @@ const getStatusConfig = (status: string) => {
       return {
         tone: tones.gray,
         icon: "close-circle" as const,
-        label: "Đã hủy",
+        label: "Đã huỷ",
+      };
+    case "waived":
+      return {
+        tone: tones.violet,
+        icon: "ribbon" as const,
+        label: "Được miễn",
       };
     default:
       return {
@@ -275,10 +283,10 @@ export default function PaymentsScreen() {
   useEnsureChildren();
   const {
     myRequests,
+    allMyRequests,
     childrenRequests,
     isLoading,
     error,
-    fetchMyRequests,
     fetchAllMyRequests,
     fetchChildrenRequests,
     clearError,
@@ -297,15 +305,11 @@ export default function PaymentsScreen() {
     if (!user) return;
 
     if (isStudent) {
-      if (activeTab === "pending") {
-        await fetchMyRequests();
-      } else {
-        await fetchAllMyRequests();
-      }
+      await fetchAllMyRequests();
     } else if (isParent) {
       await fetchChildrenRequests();
     }
-  }, [user, activeTab, isStudent, isParent]);
+  }, [user, isStudent, isParent]);
 
   // Also when coming back to the tab: a scholarship may have changed the amounts
   useFocusEffect(
@@ -352,22 +356,20 @@ export default function PaymentsScreen() {
     };
   };
 
+  // Without an answer yet: what Home has loaded (also the copy kept on the phone).
+  const fees = allMyRequests ?? (myRequests.length > 0 ? myRequests : null);
+  // Nothing to count yet: no "0 ₫", no "Đã hoàn thành"
+  const unknown = isStudent ? !fees : isParent && childrenRequests.length === 0 && (isLoading || !!error);
+
   const summary = isStudent ? getStudentSummary() : getParentSummary();
-  const summaryTone =
-    summary.overdue > 0
+  const summaryTone = unknown
+    ? tones.gray
+    : summary.overdue > 0
       ? tones.red
       : summary.pending > 0
         ? tones.amber
         : tones.green;
   const summaryText = { color: summaryTone.color };
-
-  // Filter requests for tabs (student only)
-  const displayRequests =
-    activeTab === "pending"
-      ? myRequests.filter(
-        (r) => r.status === "pending" || r.status === "overdue"
-      )
-      : myRequests;
 
   return (
     <SafeAreaView style={styles.container} edges={["left", "right"]}>
@@ -387,20 +389,22 @@ export default function PaymentsScreen() {
           <View style={styles.summaryContent}>
             <View style={styles.summaryMain}>
               <Text style={[styles.summaryLabel, summaryText]}>
-                {summary.pending > 0 ? "Tổng cần thanh toán" : "Đã hoàn thành"}
+                {summary.pending > 0 || unknown ? "Tổng cần thanh toán" : "Đã hoàn thành"}
               </Text>
               <Text style={[styles.summaryAmount, summaryText]}>
-                {formatCurrency(summary.totalPending)}
+                {unknown ? "—" : formatCurrency(summary.totalPending)}
               </Text>
-              <Text style={[styles.summaryNote, summaryText]}>
-                {summary.pending} khoản chưa thanh toán
-                {summary.overdue > 0 && ` • ${summary.overdue} quá hạn`}
-                {summary.suffix}
-              </Text>
+              {!unknown && (
+                <Text style={[styles.summaryNote, summaryText]}>
+                  {summary.pending} khoản chưa thanh toán
+                  {summary.overdue > 0 && ` • ${summary.overdue} quá hạn`}
+                  {summary.suffix}
+                </Text>
+              )}
             </View>
             <View style={styles.summaryIcon}>
               <Ionicons
-                name={summary.pending > 0 ? "wallet" : "checkmark-circle"}
+                name={summary.pending > 0 || unknown ? "wallet" : "checkmark-circle"}
                 size={48}
                 color={summaryTone.color}
                 style={styles.summaryDrawing}
@@ -408,6 +412,8 @@ export default function PaymentsScreen() {
             </View>
           </View>
         </View>
+
+        {isStudent && <StudentFeeNumbers fees={allMyRequests} />}
 
         {/* Tabs for Student */}
         {isStudent && (
@@ -471,33 +477,12 @@ export default function PaymentsScreen() {
         {/* Content */}
         <View style={styles.content}>
           {isStudent ? (
-            // Student view
-            displayRequests.length === 0 ? (
-              <View style={styles.emptyState}>
-                <View style={styles.emptyIcon}>
-                  <Ionicons name="receipt-outline" size={48} color={colors.muted} />
-                </View>
-                <Text style={styles.emptyTitle}>
-                  {activeTab === "pending"
-                    ? "Không có khoản nào cần thanh toán"
-                    : "Chưa có yêu cầu thanh toán"}
-                </Text>
-                <Text style={styles.emptySubtitle}>
-                  Các yêu cầu thanh toán sẽ hiển thị tại đây
-                </Text>
-              </View>
-            ) : (
-              displayRequests.map((request) => (
-                <PaymentRequestCard
-                  key={request._id}
-                  request={request}
-                  onPay={handlePay}
-                />
-              ))
-            )
+            <StudentFees fees={activeTab === "all" ? allMyRequests : fees} all={activeTab === "all"} failed={!!error} onRetry={loadData} onPay={handlePay} />
           ) : isParent ? (
             // Parent view
-            childrenRequests.length === 0 ? (
+            childrenRequests.length === 0 && error ? (
+              <Failed onRetry={loadData} />
+            ) : childrenRequests.length === 0 ? (
               <View style={styles.emptyState}>
                 <View style={styles.emptyIcon}>
                   <Ionicons name="people-outline" size={48} color={colors.muted} />
