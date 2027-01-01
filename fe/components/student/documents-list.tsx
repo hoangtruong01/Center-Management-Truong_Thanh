@@ -58,8 +58,16 @@ export default function DocumentsList({ documents, isLoading, onDownload, downlo
       ) : shown.length === 0 ? (
         <div className="flex flex-col items-center gap-2 border-t border-gray-200 px-4 py-10 text-center text-sm text-gray-600">
           <IconTile icon={FolderOpen} />
-          <p className="font-bold text-gray-900">Chưa có tài liệu nào</p>
-          <p>Giáo viên của bạn chưa chia sẻ tài liệu</p>
+          {documents.length === 0 ? (
+            <>
+              <p className="font-bold text-gray-900">Chưa có tài liệu nào</p>
+              <p>Giáo viên của bạn chưa chia sẻ tài liệu</p>
+            </>
+          ) : (
+            <p className="font-bold text-gray-900">
+              Mục {FILTERS.find(({ key }) => key === filter)?.label} chưa có tài liệu
+            </p>
+          )}
         </div>
       ) : (
         <ul>

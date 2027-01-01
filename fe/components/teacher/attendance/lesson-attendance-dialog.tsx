@@ -2,8 +2,10 @@
 
 /** Điểm danh một buổi trong lịch dạy: buổi của lớp mình và buổi dạy thay lớp khác (ATT-05). */
 import { useEffect, useId, useState } from "react";
-import { Tag } from "@/components/overview/overview-ui";
+import { TriangleAlert } from "lucide-react";
+import { OverviewLoading, Tag } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
+import { InlineIcon } from "@/components/ui/icon";
 import { Card } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import {
@@ -208,7 +210,8 @@ export default function LessonAttendanceDialog({
         {!canEdit && (
           <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
             <p className="text-sm text-amber-900">
-              ⚠️ Chỉ có thể điểm danh trong thời gian học ({lesson.startTime} - {lesson.endTime}).
+              <InlineIcon icon={TriangleAlert} />
+              Chỉ có thể điểm danh trong thời gian học ({lesson.startTime} - {lesson.endTime}).
               Hiện tại ngoài giờ học nên không thể chỉnh sửa.
             </p>
           </div>
@@ -260,10 +263,7 @@ export default function LessonAttendanceDialog({
             </Button>
           </div>
         ) : !rows ? (
-          <div role="status" className="mb-4 p-4 flex items-center justify-center">
-            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600 mr-2" />
-            <span className="text-gray-600">Đang tải danh sách học sinh...</span>
-          </div>
+          <OverviewLoading>Đang tải danh sách học sinh...</OverviewLoading>
         ) : rows.length === 0 ? (
           <div className="text-center py-8 text-gray-600">Lớp học chưa có học sinh nào</div>
         ) : (
