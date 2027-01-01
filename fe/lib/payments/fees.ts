@@ -7,12 +7,13 @@ const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const startOfTodayVn = (now: Date) =>
   Math.floor((now.getTime() + VN_OFFSET_MS) / DAY_MS) * DAY_MS - VN_OFFSET_MS;
 
-type Fee = Pick<StudentPaymentRequest, "status" | "dueDate">;
+type Fee = Pick<StudentPaymentRequest, "status" | "dueDate" | "isOverdue">;
 
 export const isUnpaid = (fee: Fee) => fee.status === "pending" || fee.status === "overdue";
 
-/** Quá hạn khi đã qua hết ngày hạn nộp (giờ Việt Nam), cùng quy tắc với BE và app. */
+/** BE trả sẵn `isOverdue`; BE cũ chưa có thì tính theo cùng quy tắc: đã qua hết ngày hạn nộp, giờ Việt Nam. */
 export function isOverdue(fee: Fee, now = new Date()): boolean {
+  if (fee.isOverdue !== undefined) return fee.isOverdue;
   if (!isUnpaid(fee) || !fee.dueDate) return false;
   return new Date(fee.dueDate).getTime() < startOfTodayVn(now);
 }

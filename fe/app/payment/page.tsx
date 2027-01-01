@@ -9,7 +9,8 @@ import {
 } from "@/lib/stores/payment-requests-store";
 import { usePaymentsStore } from "@/lib/stores/payments-store";
 import { isOverdue, isUnpaid } from "@/lib/payments/fees";
-import { StatStrip } from "@/components/overview/overview-ui";
+import { LoadFailed, StatStrip } from "@/components/overview/overview-ui";
+import ClosedFeeNote from "@/components/payment/closed-fee-note";
 import { Card } from "@/components/ui/card";
 import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,7 @@ export default function PaymentPage() {
     fetchMyRequests,
     fetchChildrenRequests,
     isLoading: requestsLoading,
+    error: loadError,
   } = usePaymentRequestsStore();
 
   const {
@@ -59,15 +61,17 @@ export default function PaymentPage() {
   const [step, setStep] = useState<"select" | "confirm">("select");
   const [error, setError] = useState<string | null>(null);
   const [selectedChildId, setSelectedChildId] = useState<string | null>(null);
+  const [openedId, setOpenedId] = useState<string | null>(null);
 
   const isLoading = authLoading || requestsLoading || paymentLoading;
 
-  // Mở từ tab Học phí của phụ huynh: ?child= là con cần xem, ?request= là khoản chọn sẵn.
+  // Mở từ màn Học phí hoặc từ thông báo: ?child= là con cần xem, ?request= là khoản chọn sẵn.
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     const request = query.get("request");
     // eslint-disable-next-line react-hooks/set-state-in-effect -- URL chỉ có ở trình duyệt
     setSelectedChildId(query.get("child"));
+    setOpenedId(request);
     if (request) setSelectedIds([request]);
   }, []);
 
@@ -93,9 +97,10 @@ export default function PaymentPage() {
     return () => clearTimeout(timer);
   }, [user, router, fetchMyRequests, fetchChildrenRequests, fetchMyPayments]);
 
-  // Phụ huynh: con đã chọn; chưa chọn thì con đầu tiên còn khoản phải đóng.
+  // Phụ huynh: con đã chọn; chưa chọn thì con có khoản vừa mở, rồi con đầu tiên còn khoản phải đóng.
   const currentChild =
     childrenRequests.find((c) => c.studentId === selectedChildId) ??
+    childrenRequests.find((c) => c.requests.some((r) => r._id === openedId)) ??
     childrenRequests.find((c) => c.requests.some(isUnpaid)) ??
     childrenRequests[0];
   const allRequests: StudentPaymentRequest[] =
@@ -295,7 +300,7 @@ export default function PaymentPage() {
           <TabsList className="grid w-full grid-cols-2 mb-6">
             <TabsTrigger value="pending" className="flex items-center gap-2">
               <Clock className="w-4 h-4" />
-              Cần thanh toán ({pendingRequests.length})
+              Cần thanh toán{loadError ? "" : ` (${pendingRequests.length})`}
             </TabsTrigger>
             <TabsTrigger value="history" className="flex items-center gap-2">
               <CheckCircle className="w-4 h-4" />
@@ -307,10 +312,12 @@ export default function PaymentPage() {
           <TabsContent value="pending" className="space-y-6">
             {step === "select" && (
               <>
+                <ClosedFeeNote fee={allRequests.find((r) => r._id === openedId)} />
+
                 {/* Stats */}
                 <StatStrip
                   stats={[
-                    { label: "Chờ thanh toán", value: pendingRequests.length },
+                    { label: "Chờ thanh toán", value: loadError ? "—" : pendingRequests.length },
                     { label: "Đã chọn", value: selectedRequests.length },
                     { label: "Tổng thanh toán", value: fmtMoney(totalFinal) },
                   ]}
@@ -346,6 +353,14 @@ export default function PaymentPage() {
                       <Skeleton className="h-28 w-full" />
                       <Skeleton className="h-28 w-full" />
                     </SkeletonRegion>
+                  ) : loadError ? (
+                    <LoadFailed
+                      onRetry={() =>
+                        void (user.role === "student" ? fetchMyRequests() : fetchChildrenRequests())
+                      }
+                    >
+                      Chưa tải được học phí.
+                    </LoadFailed>
                   ) : pendingRequests.length === 0 ? (
                     <div className="text-center py-12 text-gray-500">
                       <CheckCircle className="w-12 h-12 mx-auto mb-3 text-green-500" />
