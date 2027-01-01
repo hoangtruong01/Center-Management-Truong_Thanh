@@ -18,6 +18,10 @@ export const JOBS = {
     name: 'Dọn ảnh đơn xin nghỉ chưa gửi',
     lateAfterMinutes: 3 * 60, // mỗi giờ một lần
   },
+  'tuition-reminder': {
+    name: 'Nhắc học phí sắp đến hạn và quá hạn',
+    lateAfterMinutes: 26 * 60, // mỗi ngày một lần
+  },
 } as const;
 
 export type JobId = keyof typeof JOBS;
@@ -103,6 +107,16 @@ export async function recordJobRun(
     lastFinishedAt: finishedAt,
     lastSuccessAt: finishedAt,
   });
+}
+
+/** Cron đã chạy thành công từ mốc này chưa. */
+export async function hasSucceededSince(
+  connection: Connection,
+  job: JobId,
+  since: Date,
+): Promise<boolean> {
+  const run = await runsOf(connection).findOne({ _id: job });
+  return !!run?.lastSuccessAt && run.lastSuccessAt >= since;
 }
 
 export async function listJobRuns(

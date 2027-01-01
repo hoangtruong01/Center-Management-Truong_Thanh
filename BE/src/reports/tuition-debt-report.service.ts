@@ -70,6 +70,7 @@ type ItemLite = {
   finalAmount?: number;
   status: StudentPaymentRequestStatus;
   paidAt?: Date;
+  adjusted?: boolean;
 };
 
 type Totals = {
@@ -101,6 +102,10 @@ function mergeInto(target: Totals, src: Totals) {
   src.students.forEach((s) => target.students.add(s));
   src.overdueStudents.forEach((s) => target.overdueStudents.add(s));
 }
+
+/** Khoản được miễn vẫn nằm trong danh sách nhưng không phải đóng. */
+const dueAmountOf = (i: ItemLite) =>
+  i.status === StudentPaymentRequestStatus.WAIVED ? 0 : (i.finalAmount ?? 0);
 
 const rateOf = (t: Totals) =>
   t.due > 0 ? Math.round((t.paid / t.due) * 1000) / 10 : null;
@@ -191,7 +196,7 @@ export class TuitionDebtReportService {
       this.studentRequestModel
         .find(filter)
         .select(
-          'classId studentId studentName studentCode className classSubject title dueDate baseAmount scholarshipPercent discountAmount finalAmount status paidAt',
+          'classId studentId studentName studentCode className classSubject title dueDate baseAmount scholarshipPercent discountAmount finalAmount status paidAt adjusted',
         )
         .lean()
         .exec() as Promise<ItemLite[]>,
@@ -245,7 +250,7 @@ export class TuitionDebtReportService {
           subject: info?.subject ?? i.classSubject ?? '',
         } as ClassGroup);
       groups.set(key, g);
-      const amount = i.finalAmount ?? 0;
+      const amount = dueAmountOf(i);
       const sid = i.studentId.toString();
       const overdue = isOverdueDebt(i, now);
       g.due += amount;
@@ -455,6 +460,7 @@ export class TuitionDebtReportService {
       'Trạng thái',
       'Ngày đóng',
       'Số ngày quá hạn',
+      'Điều chỉnh',
     ];
     const headerRow = writeReportHeader(ws, meta, headers.length);
     writeColumnHeader(ws, headerRow, headers);
@@ -462,6 +468,9 @@ export class TuitionDebtReportService {
     rows.forEach(({ item: i, group: g, overdue }, idx) => {
       const row = ws.getRow(headerRow + 1 + idx);
       const paid = i.status === StudentPaymentRequestStatus.PAID;
+      const waived = i.status === StudentPaymentRequestStatus.WAIVED;
+      const due = dueAmountOf(i);
+      const listed = Math.max((i.baseAmount ?? 0) - (i.discountAmount ?? 0), 0);
       const values: ExcelJS.CellValue[] = [
         g.branchName,
         g.className,
@@ -472,15 +481,23 @@ export class TuitionDebtReportService {
         i.baseAmount ?? 0,
         i.scholarshipPercent ?? 0,
         i.discountAmount ?? 0,
-        i.finalAmount ?? 0,
-        paid ? 'Đã đóng' : overdue ? 'Quá hạn' : 'Chưa đóng',
+        due,
+        waived
+          ? 'Được miễn'
+          : paid
+            ? 'Đã đóng'
+            : overdue
+              ? 'Quá hạn'
+              : 'Chưa đóng',
         paid && i.paidAt ? vnDateLabel(i.paidAt) : '',
         overdue && i.dueDate ? daysOverdue(i.dueDate, todayKey) : null,
+        // Học phí gốc trừ giảm trừ, cộng cột này, bằng số phải đóng.
+        i.adjusted || waived ? due - listed : null,
       ];
       values.forEach((v, c) => {
         const cell = row.getCell(c + 1);
         cell.value = v;
-        if (c === 6 || c === 8 || c === 9) cell.numFmt = MONEY_FORMAT;
+        if (c === 6 || c === 8 || c === 9 || c === 13) cell.numFmt = MONEY_FORMAT;
         if (overdue) cell.fill = fill(OVERDUE_FILL);
       });
       borderRow(row, headers.length);
@@ -492,7 +509,7 @@ export class TuitionDebtReportService {
       cell.font = { italic: true, color: { argb: 'FF555555' } };
     }
 
-    [20, 22, 12, 26, 28, 12, 14, 12, 14, 14, 12, 12, 12].forEach(
+    [20, 22, 12, 26, 28, 12, 14, 12, 14, 14, 12, 12, 12, 14].forEach(
       (w, i) => (ws.getColumn(i + 1).width = w),
     );
   }

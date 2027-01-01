@@ -10,11 +10,13 @@ import { useGet } from "@/lib/paging/use-get";
 import {
   extendScholarship,
   isChangedElsewhere,
+  resumeStop,
   stopScholarship,
   type ScholarshipDetail,
 } from "@/lib/scholarships/api";
 import {
   addMonths,
+  capWarning,
   historyText,
   isPeriod,
   isReasonShort,
@@ -22,6 +24,7 @@ import {
   MSG_REASON,
   periodText,
   statusOf,
+  unpaidText,
 } from "@/lib/scholarships/text";
 
 const EXTEND_MONTHS = 3;
@@ -67,15 +70,30 @@ export default function ScholarshipDetailDialog({ id, onClose, onDone }: Scholar
     return `Đã dừng học bổng của ${name}.${left}`;
   };
 
-  const submit = async (event: FormEvent, item: ScholarshipDetail) => {
+  const resume = async (item: ScholarshipDetail): Promise<Outcome> => {
+    const { unpaid } = await resumeStop(id, item.stopReason || "Tính tiếp các khoản chưa đóng");
+    return {
+      text: [`Đã tính xong các khoản chưa đóng của ${item.student.name}.`, unpaid && unpaidText(unpaid)]
+        .filter(Boolean)
+        .join(" "),
+      warning: unpaid ? capWarning(unpaid) : "",
+    };
+  };
+
+  const submit = (event: FormEvent, item: ScholarshipDetail) => {
     event.preventDefault();
     const wrong = problem(item);
     setError(wrong);
-    if (wrong || isSending.current) return;
+    if (!wrong) void run(async () => ({ text: await send(item) }));
+  };
+
+  const run = async (action: () => Promise<Outcome>) => {
+    if (isSending.current) return;
     isSending.current = true;
+    setError("");
     setBusy(true);
     try {
-      onDone({ text: await send(item) });
+      onDone(await action());
     } catch (e) {
       setError(errorText(e, "Chưa lưu được. Vui lòng thử lại."));
       if (isChangedElsewhere(e)) {
@@ -120,6 +138,15 @@ export default function ScholarshipDetailDialog({ id, onClose, onDone }: Scholar
         )}
 
         {data && <Facts item={data} />}
+
+        {data?.unpaidPending && (
+          <Note tone="warn" className="mt-4 flex flex-wrap items-center gap-3">
+            <span className="min-w-0 flex-1 basis-52">Đã dừng, chưa tính lại xong các khoản chưa đóng.</span>
+            <Button type="button" className="min-h-10" disabled={busy} onClick={() => run(() => resume(data))}>
+              {busy ? "Đang tính..." : "Tính tiếp"}
+            </Button>
+          </Note>
+        )}
 
         {data && form && (
           <form noValidate className="mt-4 space-y-3" onSubmit={(e) => submit(e, data)}>

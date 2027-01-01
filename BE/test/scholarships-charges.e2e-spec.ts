@@ -280,6 +280,7 @@ describe('Học bổng trong khoản thu (e2e)', () => {
         cancelledPayments: 1,
         discountTotal: FEE / 2,
         capExceededClasses: [],
+        keptAdjusted: 0,
       });
       expect((await chargeOf(past, hs)).finalAmount).toBe(FEE);
       expect(await chargeOf(now, hs)).toMatchObject({

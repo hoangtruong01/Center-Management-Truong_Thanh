@@ -1,7 +1,11 @@
 "use client";
 import { useCallback, useState, useEffect, useMemo } from "react";
+import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, List, Plus, X } from "lucide-react";
+import { FILTER_SELECT } from "@/components/admin/filters";
+import { OverviewLoading, StatStrip } from "@/components/overview/overview-ui";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { InlineIcon } from "@/components/ui/icon";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -25,7 +29,7 @@ import { useClassesStore, Class } from "@/lib/stores/classes-store";
 import { useBranchesStore } from "@/lib/stores/branches-store";
 import { useUsersStore } from "@/lib/stores/users-store";
 import { notify } from "@/lib/notify";
-import { useScheduleDayLink } from "@/lib/schedule/day-link";
+import { dayAnchor, ScheduleDayLink, useScheduleDayLink } from "@/lib/schedule/day-link";
 import api from "@/lib/api";
 import ArchiveDialog from "@/components/admin/archive-dialog";
 import SessionFormModal from "./session-form-modal";
@@ -44,6 +48,7 @@ import { refId, toHHMM } from "@/lib/schedule/match-slots";
 import { sessionHoursErrors } from "@/lib/schedule/session-hours";
 import { logError } from "@/lib/log";
 import { decimal } from "@/lib/decimal";
+import { cn } from "@/lib/utils";
 
 interface ScheduleManagerProps {
   userRole?: string;
@@ -145,9 +150,14 @@ export default function ScheduleManager({
 }: ScheduleManagerProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [viewMode, setViewMode] = useState<"week" | "month" | "list">("week");
+  /** Ngày trên đường dẫn, vd. bấm một ngày ở Tổng quan: ô của ngày đó có viền xanh. */
+  const [linkedDay, setLinkedDay] = useState("");
+  /** Lần tải đầu đã xong, lịch không đổi chiều cao nữa nên cuộn tới ô ngày mới đúng chỗ. */
+  const [hasLoaded, setHasLoaded] = useState(false);
   useScheduleDayLink((day) => {
     setViewMode("week");
     setCurrentDate(day);
+    setLinkedDay(localDateKey(day));
   });
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingSession, setEditingSession] = useState<Session | null>(null);
@@ -259,7 +269,9 @@ export default function ScheduleManager({
     if (selectedClassFilter) query.classId = selectedClassFilter;
     if (selectedBranchFilter) query.branchId = selectedBranchFilter;
 
-    fetchSchedule(query).catch(logError);
+    fetchSchedule(query)
+      .catch(logError)
+      .finally(() => setHasLoaded(true));
     fetchStatistics(
       dateRange.start.toISOString(),
       dateRange.end.toISOString(),
@@ -949,7 +961,7 @@ export default function ScheduleManager({
                   setRemovingSession(session);
                 }}
               >
-                ✕
+                <X className="h-4 w-4" aria-hidden />
               </Button>
             )}
           </div>
@@ -1057,11 +1069,12 @@ export default function ScheduleManager({
             {weekDates.map((date, i) => (
               <div
                 key={i}
-                className={`p-2 text-center rounded-lg ${
-                  date.toDateString() === new Date().toDateString()
-                    ? "bg-blue-100 text-blue-700"
-                    : "bg-gray-50"
-                }`}
+                {...dayAnchor(date)}
+                className={cn(
+                  "rounded-lg p-2 text-center outline-none",
+                  date.toDateString() === new Date().toDateString() ? "bg-blue-100 text-blue-700" : "bg-gray-50",
+                  localDateKey(date) === linkedDay && "ring-2 ring-inset ring-blue-500",
+                )}
               >
                 <div className="text-xs text-gray-700">{DAYS_OF_WEEK[i]}</div>
                 <div className="font-semibold">{date.getDate()}</div>
@@ -1174,7 +1187,7 @@ export default function ScheduleManager({
                       isToday
                         ? "w-6 h-6 rounded-full bg-blue-600 text-white mx-auto flex items-center justify-center"
                         : !isCurrentMonth
-                          ? "text-gray-300"
+                          ? "text-gray-500"
                           : "text-gray-700"
                     }`}
                   >
@@ -1216,7 +1229,6 @@ export default function ScheduleManager({
     if (sortedDates.length === 0) {
       return (
         <div className="text-center py-12 text-gray-500">
-          <div className="text-4xl mb-3">📅</div>
           <p>Không có buổi học nào trong khoảng thời gian này</p>
         </div>
       );
@@ -1255,9 +1267,9 @@ export default function ScheduleManager({
       <div className="flex justify-end">
         <Button
           onClick={() => setShowCreateModal(true)}
-          className="bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700"
+          className="min-h-10"
         >
-          ➕ Thêm buổi học bất thường
+          <Plus className="h-4 w-4" aria-hidden /> Thêm buổi học bất thường
         </Button>
       </div>
 
@@ -1270,16 +1282,7 @@ export default function ScheduleManager({
       )}
 
       {/* Statistics */}
-      {statistics && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Card className="border border-blue-200 p-4 bg-linear-to-br from-blue-50 to-indigo-50">
-            <div className="text-sm text-gray-600">Tổng buổi học</div>
-            <div className="text-2xl font-bold text-blue-700">
-              {statistics.total}
-            </div>
-          </Card>
-        </div>
-      )}
+      {statistics && <StatStrip stats={[{ label: "Tổng buổi học", value: statistics.total }]} />}
 
       {/* Filters */}
       <Card className="p-4">
@@ -1288,7 +1291,7 @@ export default function ScheduleManager({
             aria-label="Lọc theo lớp"
             value={selectedClassFilter}
             onChange={(e) => setSelectedClassFilter(e.target.value)}
-            className="nice-select max-w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className={FILTER_SELECT}
           >
             <option value="">Tất cả lớp</option>
             {classes.map((c: Class) => (
@@ -1302,7 +1305,7 @@ export default function ScheduleManager({
             aria-label="Lọc theo giáo viên"
             value={selectedTeacherFilter}
             onChange={(e) => setSelectedTeacherFilter(e.target.value)}
-            className="nice-select max-w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className={FILTER_SELECT}
           >
             <option value="">Tất cả giáo viên</option>
             {teachers.map((t) => (
@@ -1316,7 +1319,7 @@ export default function ScheduleManager({
             aria-label="Lọc theo cơ sở"
             value={selectedBranchFilter}
             onChange={(e) => setSelectedBranchFilter(e.target.value)}
-            className="nice-select max-w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className={FILTER_SELECT}
           >
             <option value="">Tất cả cơ sở</option>
             {branches.map((b) => (
@@ -1337,13 +1340,13 @@ export default function ScheduleManager({
                 setSelectedTeacherFilter("");
                 setSelectedBranchFilter("");
               }}
-              className="text-gray-500"
+              className="min-h-10"
             >
               Xóa bộ lọc
             </Button>
           )}
 
-          <label className="inline-flex items-center gap-2 text-sm text-gray-700 border rounded-lg px-3 py-2">
+          <label className="inline-flex items-center gap-2 min-h-10 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700">
             <input
               type="checkbox"
               checked={showManualResolutionOnly}
@@ -1358,14 +1361,24 @@ export default function ScheduleManager({
       {/* Navigation & View Mode */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={navigatePrev}>
-            ←
+          <Button
+            variant="outline"
+            className="min-h-10 px-3"
+            aria-label={viewMode === "week" ? "Tuần trước" : "Tháng trước"}
+            onClick={navigatePrev}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden />
           </Button>
-          <Button variant="outline" size="sm" onClick={goToToday}>
+          <Button variant="outline" className="min-h-10 whitespace-nowrap" onClick={goToToday}>
             Hôm nay
           </Button>
-          <Button variant="outline" size="sm" onClick={navigateNext}>
-            →
+          <Button
+            variant="outline"
+            className="min-h-10 px-3"
+            aria-label={viewMode === "week" ? "Tuần sau" : "Tháng sau"}
+            onClick={navigateNext}
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden />
           </Button>
           <span className="ml-2 font-semibold text-gray-700">
             {viewMode === "week"
@@ -1385,13 +1398,16 @@ export default function ScheduleManager({
         >
           <TabsList className="border border-gray-200">
             <TabsTrigger value="week" className="text-sm">
-              📅 Tuần
+              <InlineIcon icon={CalendarRange} />
+              Tuần
             </TabsTrigger>
             <TabsTrigger value="month" className="text-sm">
-              📆 Tháng
+              <InlineIcon icon={CalendarDays} />
+              Tháng
             </TabsTrigger>
             <TabsTrigger value="list" className="text-sm">
-              📋 Danh sách
+              <InlineIcon icon={List} flat />
+              Danh sách
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -1407,22 +1423,20 @@ export default function ScheduleManager({
         </div>
       )}
 
-      {/* Loading */}
-      {isLoading && (
-        <div className="text-center py-8">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="text-gray-500 mt-2">Đang tải...</p>
-        </div>
-      )}
+      {hasLoaded && <ScheduleDayLink onShow={() => {}} />}
 
-      {/* Calendar Views */}
-      {!isLoading && (
-        <Card className="p-4">
-          {viewMode === "week" && renderWeekView()}
-          {viewMode === "month" && renderMonthView()}
-          {viewMode === "list" && renderListView()}
-        </Card>
+      {/* Đang tải thì lịch mờ đi chứ không gỡ ra, để giữ chỗ đang cuộn và con trỏ bàn phím */}
+      {isLoading && (
+        <p role="status" className="sr-only">
+          Đang tải lịch...
+        </p>
       )}
+      <Card aria-busy={isLoading} className={cn("p-4", isLoading && "pointer-events-none opacity-60")}>
+        {viewMode === "week" && renderWeekView()}
+        {viewMode === "month" && renderMonthView()}
+        {viewMode === "list" &&
+          (isLoading ? <OverviewLoading>Đang tải lịch...</OverviewLoading> : renderListView())}
+      </Card>
 
       {/* Modals */}
       {showCreateModal && (

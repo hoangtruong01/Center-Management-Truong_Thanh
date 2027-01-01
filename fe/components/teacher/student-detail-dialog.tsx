@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import ScoreChart from "@/components/grades/score-chart";
-import { OverviewNote, StatStrip } from "@/components/overview/overview-ui";
+import { LoadFailed, OverviewNote, StatStrip } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton, SkeletonRegion } from "@/components/ui/skeleton";
-import { averageText, type GradeSummary } from "@/lib/grades/grade-summary";
+import { averageText } from "@/lib/grades/grade-summary";
 import { gradePoints } from "@/lib/grades/progress";
 import { logError } from "@/lib/log";
 import { studentGradingService, type StudentGradeRecord } from "@/lib/services/student-grading.service";
@@ -19,33 +19,44 @@ interface StudentDetailDialogProps {
 
 const NO_GRADES: StudentGradeRecord[] = [];
 
+/** Hai phần tải riêng, null là phần đó lỗi: lỗi điểm trung bình thì vẫn xem được danh sách điểm. */
+interface Loaded {
+  grades: StudentGradeRecord[] | null;
+  average: string | null;
+}
+
 /** Điểm của một học sinh, chỉ gồm các lớp giáo viên này dạy (server lọc). */
 export default function StudentDetailDialog({ student, onClose }: StudentDetailDialogProps) {
-  const [grades, setGrades] = useState<StudentGradeRecord[] | null>(null);
-  const [summary, setSummary] = useState<GradeSummary | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    studentGradingService
-      .getSummary(student._id)
-      .then((data) => !cancelled && setSummary(data))
-      .catch((err: unknown) => logError("Failed to fetch grade summary", err));
-    studentGradingService
-      .getMyGrades(student._id)
-      .then((data) => !cancelled && setGrades(data))
-      .catch((err: unknown) => {
-        logError("Failed to fetch grades:", err);
-        if (!cancelled) setGrades(NO_GRADES);
-      });
+    const orNull = (err: unknown) => {
+      logError("Failed to fetch student grades:", err);
+      return null;
+    };
+    Promise.all([
+      studentGradingService.getMyGrades(student._id).catch(orNull),
+      studentGradingService.getSummary(student._id).then(averageText).catch(orNull),
+    ]).then(([grades, average]) => !cancelled && setLoaded({ grades, average }));
     return () => {
       cancelled = true;
     };
-  }, [student._id]);
+  }, [student._id, attempt]);
 
+  const retry = () => {
+    setLoaded(null);
+    setAttempt((n) => n + 1);
+  };
+
+  const grades = loaded?.grades;
   const list = grades ?? NO_GRADES;
+  /** Chưa có số thì nói là đang tải hoặc chưa tải được, không hiện 0. */
+  const unknown = loaded ? "—" : "…";
   const newest = [...list].sort((a, b) => new Date(b.gradedAt).getTime() - new Date(a.gradedAt).getTime());
   const scoreOf = (category: string) =>
-    list.find((grade) => grade.gradingSheetId?.category === category)?.score.toLocaleString("vi-VN") ?? "—";
+    list.find((grade) => grade.gradingSheetId?.category === category)?.score.toLocaleString("vi-VN") ?? (grades ? "—" : unknown);
 
   return (
     <Dialog open onOpenChange={onClose}>
@@ -61,17 +72,23 @@ export default function StudentDetailDialog({ student, onClose }: StudentDetailD
           <div className="overflow-hidden rounded-[20px] border border-gray-200">
             <StatStrip
               stats={[
-                { label: "Điểm trung bình (hệ 10)", value: averageText(summary) },
+                { label: "Điểm trung bình (hệ 10)", value: loaded?.average ?? unknown },
                 { label: "Điểm giữa kỳ", value: scoreOf("giua_ky") },
                 { label: "Điểm cuối kỳ", value: scoreOf("cuoi_ky") },
-                { label: "Số bài kiểm tra", value: list.length },
+                { label: "Số bài kiểm tra", value: grades?.length ?? unknown },
               ]}
             />
           </div>
 
-          <section>
+          {loaded && (!loaded.grades || loaded.average === null) && (
+            <LoadFailed onRetry={retry}>
+              {loaded.grades ? "Chưa tải được điểm trung bình." : "Chưa tải được điểm của học sinh."}
+            </LoadFailed>
+          )}
+
+          <section hidden={loaded !== null && !grades}>
             <h3 className="mb-2 font-extrabold text-gray-900">Biểu đồ điểm số (thang 10)</h3>
-            {!grades ? (
+            {!loaded ? (
               <SkeletonRegion label="Đang tải điểm...">
                 <Skeleton className="h-64 w-full" />
               </SkeletonRegion>

@@ -1,13 +1,16 @@
 "use client";
 import { useState } from "react";
+import { FileUp, Plus } from "lucide-react";
+import { BranchFilter, SearchBox } from "@/components/admin/filters";
+import { Tag } from "@/components/overview/overview-ui";
 import { Card } from "@/components/ui/card";
 import PagedList from "@/components/paged-list";
 import ExportGradesDialog from "@/components/reports/export-grades-dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SubjectTile } from "@/components/ui/icon";
+import type { TagTone } from "@/lib/overview/lessons";
 import {
   isRecordId,
-  MAX_SEARCH,
   setUrlFilter,
   useUrlFilter,
   useUrlPage,
@@ -43,65 +46,33 @@ export default function ClassesTab({
 
   return (
     <div className="mt-6">
-      <Card className="p-6 space-y-5">
-        <div className="flex justify-end">
-          <div className="flex gap-2">
-            <Button
-              onClick={onImport}
-              className="bg-linear-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 rounded-xl shadow-lg shadow-green-200"
-            >
-              📥 Import học sinh
+      <Card className="space-y-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <BranchFilter
+            branches={branches}
+            value={branchId}
+            onChange={(id) => setUrlFilter({ branchId: id })}
+          />
+          <SearchBox
+            label="Tìm kiếm theo tên lớp, môn, giáo viên, cơ sở"
+            placeholder="Tìm kiếm khóa học..."
+            value={searchText}
+            onChange={setSearchText}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" className="min-h-10" onClick={onImport}>
+              <FileUp className="h-4 w-4" aria-hidden /> Import học sinh
             </Button>
-            <Button
-              onClick={onAdd}
-              className="bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-lg shadow-blue-200"
-            >
-              ➕ Thêm khóa học
+            <Button className="min-h-10" onClick={onAdd}>
+              <Plus className="h-4 w-4" aria-hidden /> Thêm khóa học
             </Button>
-          </div>
-        </div>
-
-        {/* Branch Filter & Search Bar */}
-        <div className="flex flex-wrap gap-3 items-center">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-gray-600">🏢 Cơ sở:</span>
-            <select
-              aria-label="Lọc theo cơ sở"
-              value={branchId}
-              onChange={(e) => setUrlFilter({ branchId: e.target.value })}
-              className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-45"
-            >
-              <option value="">Tất cả cơ sở</option>
-              {branches.map((branch) => (
-                <option key={branch._id} value={branch._id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="relative flex-1 min-w-50">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">🔍</span>
-            <Input
-              type="text"
-              placeholder="Tìm kiếm khóa học..."
-              aria-label="Tìm kiếm theo tên lớp, môn, giáo viên, cơ sở"
-              maxLength={MAX_SEARCH}
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              className="pl-9 pr-8 w-full rounded-xl border-gray-200"
-            />
           </div>
         </div>
 
         <PagedList
           list={list}
           page={page}
-          empty={
-            <>
-              <p className="text-lg mb-2">📚</p>
-              <p>Không tìm thấy khóa học nào</p>
-            </>
-          }
+          empty="Không tìm thấy khóa học nào"
         >
           {(course) => (
             <ClassRow
@@ -131,6 +102,12 @@ export default function ClassesTab({
 const nameOf = (ref: string | { name: string } | null) =>
   typeof ref === "object" ? ref?.name : undefined;
 
+/** Trạng thái khác hai loại này thì ghi "Tạm dừng". */
+const STATUS_LOOK: Record<string, { label: string; tone: TagTone } | undefined> = {
+  active: { label: "Đang mở", tone: "green" },
+  completed: { label: "Đã kết thúc", tone: "red" },
+};
+
 function ClassRow({
   course,
   onOpen,
@@ -156,36 +133,32 @@ function ClassRow({
 
   return (
     <div
-      className="flex flex-col sm:flex-row sm:items-center justify-between rounded-2xl border-2 border-gray-100 px-5 py-4 bg-linear-to-r from-white to-gray-50 hover:border-blue-200 hover:shadow-md transition-all duration-300 cursor-pointer"
+      className="flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border border-gray-200 px-4 py-3 transition-colors hover:bg-gray-50 sm:flex-row sm:items-center"
       onClick={() => open("detail")}
     >
-      <div className="flex items-center gap-4">
-        <div className="w-12 h-12 rounded-xl bg-linear-to-br from-blue-500 to-indigo-500 flex items-center justify-center text-white text-xl shadow-md">📖</div>
-        <div className="text-sm">
-          <p className="font-bold text-gray-900">{course.name}</p>
-          <p className="text-xs text-gray-500 font-medium">GV: {nameOf(course.teacherId) || "—"}</p>
-          {branchName && <p className="text-[10px] text-blue-600">Chi nhánh: {branchName}</p>}
+      <div className="flex min-w-0 items-center gap-3">
+        <SubjectTile subject={course.subject || course.name} />
+        <div className="min-w-0 text-sm">
+          <p className="wrap-break-word font-bold text-gray-900">{course.name}</p>
+          <p className="text-[13px] text-gray-600">GV: {nameOf(course.teacherId) || "—"}</p>
+          {branchName && <p className="text-[13px] text-gray-600">Chi nhánh: {branchName}</p>}
         </div>
       </div>
-      <div className="flex flex-wrap sm:flex-nowrap items-center gap-4 mt-3 sm:mt-0 text-sm whitespace-nowrap">
-        <div className="text-center">
-          <p className="text-[10px] text-gray-500">Học sinh</p>
-          <p className="font-bold text-gray-900">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 whitespace-nowrap text-sm sm:justify-end">
+        <p>
+          <span className="text-[13px] text-gray-600">Học sinh </span>
+          <span className="font-bold tabular-nums text-gray-900">
             {course.studentCount}/{course.maxStudents || 30}
-          </p>
-        </div>
-        <span
-          className={`px-3 py-1 rounded-full text-[10px] font-semibold ${
-            displayStatus === "active" ? "bg-emerald-100 text-emerald-700" : displayStatus === "completed" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"
-          }`}
-        >
-          {displayStatus === "active" ? "Đang mở" : displayStatus === "completed" ? "Đã kết thúc" : "Tạm dừng"}
-        </span>
-        <div className="flex gap-2 sm:gap-4">
+          </span>
+        </p>
+        <Tag tone={STATUS_LOOK[displayStatus]?.tone ?? "amber"}>
+          {STATUS_LOOK[displayStatus]?.label ?? "Tạm dừng"}
+        </Tag>
+        <div className="flex gap-2">
           <Button
             variant="outline"
             size="sm"
-            className="rounded-xl text-blue-600 border-blue-200 h-10 sm:h-8 text-xs"
+            className="h-10 sm:h-9"
             disabled={isOpening}
             onClick={(e) => {
               e.stopPropagation();
@@ -197,7 +170,7 @@ function ClassRow({
           <Button
             variant="outline"
             size="sm"
-            className="rounded-xl text-emerald-700 border-emerald-200 h-10 sm:h-8 text-xs"
+            className="h-10 sm:h-9"
             onClick={(e) => {
               e.stopPropagation();
               onExportGrades();
@@ -208,7 +181,7 @@ function ClassRow({
           <Button
             variant="outline"
             size="sm"
-            className="rounded-xl h-10 sm:h-8 text-xs"
+            className="h-10 sm:h-9"
             onClick={(e) => {
               e.stopPropagation();
               onEdit();

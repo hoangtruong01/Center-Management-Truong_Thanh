@@ -9,6 +9,24 @@ export enum StudentPaymentRequestStatus {
   PAID = 'paid',
   OVERDUE = 'overdue',
   CANCELLED = 'cancelled',
+  /** FIN-04: admin miễn. `finalAmount` giữ số trước khi miễn, không được cộng vào số phải thu. */
+  WAIVED = 'waived',
+}
+
+export const CHARGE_ACTIONS = ['adjust', 'waive', 'unwaive', 'extend'] as const;
+export type ChargeAction = (typeof CHARGE_ACTIONS)[number];
+
+/**
+ * FIN-04: một lần admin sửa khoản thu. `from`, `to` là số tiền; với `extend` là hạn nộp (`from` null
+ * nếu trước đó không có hạn).
+ */
+export interface ChargeAdjustment {
+  action: ChargeAction;
+  at: Date;
+  by: Types.ObjectId;
+  from: number | Date | null;
+  to: number | Date;
+  reason: string;
 }
 
 @Schema({ timestamps: true })
@@ -104,6 +122,28 @@ export class StudentPaymentRequest {
 
   @Prop()
   cancelReason?: string;
+
+  /** FIN-04: admin đã sửa số tiền, nên đổi học bổng không tính lại khoản này. */
+  @Prop({ default: false })
+  adjusted: boolean;
+
+  /** FIN-04: lịch sử sửa, cũ trước. Có lý do nên mặc định không đọc ra; chỉ API của admin xin thêm. */
+  @Prop({
+    type: [
+      {
+        _id: false,
+        action: { type: String, enum: CHARGE_ACTIONS },
+        at: Date,
+        by: { type: MongooseSchema.Types.ObjectId, ref: 'User' },
+        from: MongooseSchema.Types.Mixed,
+        to: MongooseSchema.Types.Mixed,
+        reason: String,
+      },
+    ],
+    default: undefined,
+    select: false,
+  })
+  adjustments?: ChargeAdjustment[];
 }
 
 export const StudentPaymentRequestSchema = SchemaFactory.createForClass(

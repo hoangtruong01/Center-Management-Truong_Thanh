@@ -119,6 +119,12 @@ describe('GET /admin/job-runs (e2e)', () => {
           lateAfterMinutes: 180,
           ...never,
         },
+        {
+          job: 'tuition-reminder',
+          name: 'Nhắc học phí sắp đến hạn và quá hạn',
+          lateAfterMinutes: 1560,
+          ...never,
+        },
       ],
     });
   });

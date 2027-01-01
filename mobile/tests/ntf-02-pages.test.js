@@ -363,7 +363,7 @@ test("screens use them", () => {
   assert.ok(!n.includes("visibleCount"));
   for (const f of ["StudentHome", "ParentHome"]) assert.ok(read(`components/home/${f}.tsx`).includes("void fetchUnreadCount();"), f);
   assert.ok(read("components/home/TeacherHome.tsx").includes("fetchUnreadCount()"));
-  assert.ok(read("app/(tabs)/incidents.tsx").includes("{...olderMessages}"));
+  assert.ok(read("components/chat/ChatDetailModal.tsx").includes("{...olderMessages}"));
 });
 
 (async () => {

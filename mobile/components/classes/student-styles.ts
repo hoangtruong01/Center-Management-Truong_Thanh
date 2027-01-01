@@ -1,0 +1,143 @@
+import { StyleSheet } from "react-native";
+import { colors } from "@/lib/theme/colors";
+
+export const styles = StyleSheet.create({
+  search: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    backgroundColor: colors.page,
+    borderRadius: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    fontSize: 15,
+    color: colors.ink,
+  },
+  list: {
+    paddingHorizontal: 16,
+    paddingBottom: 40,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.white,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 8,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  /** Lighter shadow: these rows cannot be pressed. All four parts are needed on web. */
+  rowStill: {
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+  },
+  rank: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 12,
+  },
+  rankText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.brandSoft,
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 12,
+  },
+  avatarText: {
+    fontSize: 16,
+    fontWeight: "bold",
+    color: colors.brandDark,
+  },
+  name: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: colors.ink,
+  },
+  email: {
+    fontSize: 13,
+    color: colors.muted,
+    marginTop: 2,
+  },
+  empty: {
+    alignItems: "center",
+    paddingVertical: 48,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: colors.muted,
+    marginTop: 12,
+  },
+  emptyHint: {
+    fontSize: 14,
+    color: colors.muted,
+    marginTop: 4,
+  },
+  loading: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingTop: 60,
+  },
+  loadingText: {
+    fontSize: 14,
+    color: colors.muted,
+    marginTop: 12,
+  },
+  classBar: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    borderRadius: 16,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  classBarName: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: colors.white,
+  },
+  classBarSub: {
+    fontSize: 13,
+    color: colors.white,
+    marginTop: 2,
+  },
+  addButton: {
+    marginHorizontal: 16,
+    marginTop: 12,
+    backgroundColor: colors.brand,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  addButtonText: {
+    color: colors.white,
+    fontWeight: "700",
+    fontSize: 15,
+  },
+});

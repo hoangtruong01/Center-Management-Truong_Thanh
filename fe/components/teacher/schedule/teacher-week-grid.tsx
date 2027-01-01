@@ -1,13 +1,14 @@
 "use client";
 
 /** Lịch dạy một tuần của giáo viên. Bấm vào buổi, kể cả buổi dạy thay, để mở điểm danh. */
-import { CircleCheck, MapPin, Users } from "lucide-react";
+import { CircleCheck, ClipboardCheck, Lock, MapPin, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InlineIcon } from "@/components/ui/icon";
+import { useAttendanceRules } from "@/lib/attendance/use-rules";
 import { cn } from "@/lib/utils";
 import { cancelledSlotLabel, localDateKey } from "@/lib/schedule/cancelled-slots";
 import { dayAnchor } from "@/lib/schedule/day-link";
-import { isWithinClassTime } from "@/lib/schedule/class-time";
+import { DEFAULT_EDIT_DAYS, markingTime } from "@/lib/schedule/class-time";
 import { formatDayMonth } from "@/lib/schedule/week";
 import { canOpenAttendance, substituteOf } from "@/lib/schedule/substitute";
 import { lessonKindText, type Lesson, type ScheduleDay } from "@/lib/schedule/week-schedule";
@@ -38,6 +39,7 @@ export default function TeacherWeekGrid({
   onRetry,
   onOpen,
 }: TeacherWeekGridProps) {
+  const editDays = useAttendanceRules()?.editDays ?? DEFAULT_EDIT_DAYS;
   return (
     <div className="space-y-3">
       {failed && (
@@ -79,6 +81,7 @@ export default function TeacherWeekGrid({
                       date={day.date}
                       classData={classData}
                       teacherId={teacherId}
+                      editDays={editDays}
                       onOpen={onOpen}
                     />
                   );
@@ -97,17 +100,20 @@ function LessonCard({
   date,
   classData,
   teacherId,
+  editDays,
   onOpen,
 }: {
   lesson: Lesson;
   date: Date;
   classData: Class | undefined;
   teacherId: string;
+  editDays: number;
   onOpen: (open: OpenLesson) => void;
 }) {
   const isCancelled = lesson.attendance === "cancelled";
   const isOpenable = canOpenAttendance(lesson);
-  const isNow = isOpenable && isWithinClassTime(date, lesson.startTime, lesson.endTime);
+  const time = isOpenable ? markingTime(date, lesson, editDays) : null;
+  const isNow = time === "live";
   const kind = lessonKindText(lesson);
   const substitute = substituteOf(lesson, teacherId);
 
@@ -158,6 +164,18 @@ function LessonCard({
       )}
       {isNow && (
         <span className="block text-xs text-green-700 font-medium"><InlineIcon icon={CircleCheck} />Đang trong giờ học</span>
+      )}
+      {time === "over" && (
+        <span className="block text-xs font-semibold text-blue-700">
+          <InlineIcon icon={ClipboardCheck} />
+          Điểm danh
+        </span>
+      )}
+      {time === "locked" && (
+        <span className="block text-xs font-medium text-gray-600">
+          <InlineIcon icon={Lock} />
+          Đã khóa sửa
+        </span>
       )}
     </button>
   );

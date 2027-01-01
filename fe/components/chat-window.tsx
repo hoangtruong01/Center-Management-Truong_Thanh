@@ -12,6 +12,7 @@ import {
 } from "@/lib/stores/chat-store";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { prefersReducedMotion } from "@/lib/motion";
+import { notify } from "@/lib/notify";
 
 export interface ChatRecipient {
   _id: string;
@@ -20,6 +21,7 @@ export interface ChatRecipient {
 }
 
 interface ChatWindowProps {
+  /** Nơi dùng đặt `key` theo _id: chữ gõ dở và câu lỗi là của riêng từng người nhận. */
   recipient: ChatRecipient;
   onClose: () => void;
 }
@@ -174,9 +176,12 @@ export default function ChatWindow({
         top: listRef.current.scrollHeight,
         behavior: prefersReducedMotion() ? "instant" : "smooth",
       });
-    } catch {
+    } catch (error: unknown) {
+      const reason = error instanceof Error ? error.message : "Chưa gửi được tin nhắn";
       // Tin bị từ chối: giữ nguyên nội dung trong ô nhập để gửi lại, hiện lỗi bên dưới.
-      setSendError(useChatStore.getState().error || "Chưa gửi được tin nhắn");
+      if (listRef.current) setSendError(reason);
+      // Đã đóng khung hoặc chuyển sang người khác: vẫn phải cho biết tin chưa đi.
+      else notify.error(`Tin gửi ${displayName}: ${reason}`);
     } finally {
       setIsSending(false);
     }

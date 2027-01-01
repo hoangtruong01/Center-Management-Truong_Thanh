@@ -313,7 +313,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   /**
    * Gửi qua socket và chờ ack; tin chỉ hiện khi server xác nhận (sự kiện "messageSent").
    * Không có kết nối socket thì gửi qua REST rồi tải lại hội thoại.
-   * Lỗi: đặt `error` (tiếng Việt) và ném lại để ô nhập giữ nguyên nội dung.
+   * Lỗi: ném câu tiếng Việt cho khung chat đã gửi, không đặt `error` chung vì khung khác cũng hiện câu đó.
    */
   sendMessage: async (receiverId: string, content: string) => {
     set({ error: null });
@@ -324,11 +324,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const offline =
         error instanceof ChatSendError && error.code === CHAT_WS_ERROR.OFFLINE;
       if (!offline) {
-        const message =
-          error instanceof ChatSendError
-            ? error.message
-            : CHAT_ERROR_TEXT[CHAT_WS_ERROR.FAILED];
-        set({ error: message });
         // Quá thời gian chờ ack: tin có thể đã lưu, tải lại để danh sách khớp server.
         if (
           error instanceof ChatSendError &&
@@ -336,16 +331,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
         ) {
           void get().fetchMessages(receiverId);
         }
-        throw error;
+        throw error instanceof ChatSendError
+          ? error
+          : new Error(CHAT_ERROR_TEXT[CHAT_WS_ERROR.FAILED]);
       }
     }
 
     try {
       await api.post("/chat/messages", { receiverId, content });
     } catch (error: unknown) {
-      const message = restSendErrorText(error);
-      set({ error: message });
-      throw new Error(message);
+      throw new Error(restSendErrorText(error));
     }
     await get().fetchMessages(receiverId);
     void get().fetchConversations();

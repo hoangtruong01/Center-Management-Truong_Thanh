@@ -11,7 +11,8 @@
  *   POST /payments/admin/:id/reconciliation/resolve  { note, outcome, refundedAmount? }
  */
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle, RefreshCw } from "lucide-react";
+import { OverviewLoading } from "@/components/overview/overview-ui";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import api from "@/lib/api";
@@ -198,8 +199,8 @@ export default function ReconciliationTab({
 
   if (isLoading && items.length === 0) {
     return (
-      <Card className="p-8 flex items-center justify-center text-gray-500 gap-2">
-        <Loader2 className="w-5 h-5 animate-spin" /> Đang tải...
+      <Card className="overflow-hidden">
+        <OverviewLoading>Đang tải giao dịch cần đối soát...</OverviewLoading>
       </Card>
     );
   }
@@ -224,8 +225,8 @@ export default function ReconciliationTab({
           bên ngoài, rồi đánh dấu đã xử lý.
         </p>
         <Button variant="outline" size="sm" onClick={onReload} disabled={isLoading}>
-          <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? "animate-spin" : ""}`} />
-          Làm mới
+          <RefreshCw className="w-4 h-4 mr-2" aria-hidden />
+          {isLoading ? "Đang tải..." : "Làm mới"}
         </Button>
       </div>
 

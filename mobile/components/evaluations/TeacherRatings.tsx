@@ -104,6 +104,7 @@ export function TeacherRatings() {
                 style={[
                   styles.bigRating,
                   { color: avgRating !== null ? getRatingColor(avgRating) : colors.muted },
+                  isDark && styles.textDark,
                 ]}
               >
                 {ratingText(avgRating)}
@@ -276,7 +277,7 @@ export function TeacherRatings() {
                         </Text>
                       </View>
                     </View>
-                    <Text style={styles.feedbackDate}>
+                    <Text style={[styles.feedbackDate, isDark && styles.textMuted]}>
                       {g.totalFeedbacks} đánh giá · {ratingText(g.averageRating)}
                       {g.averageRating !== null ? "★" : ""}
                     </Text>

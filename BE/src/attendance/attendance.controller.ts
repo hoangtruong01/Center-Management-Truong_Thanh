@@ -18,6 +18,7 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { UserRole } from '../common/enums/role.enum';
 import { CurrentActor, type Actor } from '../common/authz';
+import { attendanceRules } from './attendance-rules';
 
 const ALL_ROLES = [
   UserRole.Admin,
@@ -134,6 +135,13 @@ export class AttendanceController {
     @Query('studentId') studentId?: string,
   ) {
     return this.attendanceService.getStreakForActor(actor, studentId);
+  }
+
+  /** Các mốc điểm danh đang áp dụng. Server vẫn là nơi quyết định khi lưu. */
+  @Get('rules')
+  @Roles(UserRole.Admin, UserRole.Teacher)
+  getRules() {
+    return attendanceRules();
   }
 
   /** HS vắng kéo dài (>= 3 buổi liên tiếp hoặc >= 20% trong 30 ngày), theo lớp. */

@@ -27,7 +27,9 @@ import { CASH_NOTED, feeName, feeReceived } from "@/lib/done-text";
 import { resolvePayer } from "@/lib/payments/payer";
 import { celebrate, showDone } from "@/lib/stores/done-store";
 import { colors, tones, type Tone } from "@/lib/theme/colors";
+import { isOverdueFee } from "@/lib/payments/overdue";
 import { scholarshipLine } from "@/lib/payments/scholarship";
+import { Chip } from "@/components/home/HomeCard";
 
 // ==========================================================================
 // Types
@@ -363,8 +365,12 @@ export default function PaymentModal({
     } catch (err: any) {
       const message = friendlyError(err, "Có lỗi xảy ra khi tạo giao dịch");
       if (message.toLowerCase().includes("đã được thanh toán")) {
-        // Paid meanwhile (other device / other parent): refresh the list.
-        Alert.alert("Khoản phí đã được thanh toán", "Khoản phí này đã được thanh toán trước đó. Danh sách sẽ được cập nhật.", [
+        // Paid meanwhile (other device / other parent): refresh the list. The server
+        // says "không hợp lệ hoặc đã được thanh toán" for a cancelled or waived fee too.
+        const [title, text] = message.includes("không hợp lệ hoặc")
+          ? ["Khoản này không còn phải đóng", "Khoản này vừa được đóng, huỷ hoặc miễn. Danh sách sẽ được cập nhật."]
+          : ["Khoản phí đã được thanh toán", "Khoản phí này đã được thanh toán trước đó. Danh sách sẽ được cập nhật."];
+        Alert.alert(title, text, [
           {
             text: "Đóng",
             onPress: () => {
@@ -458,7 +464,10 @@ export default function PaymentModal({
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
             >
-              <Text style={styles.amountLabel}>Số tiền cần thanh toán</Text>
+              <View style={styles.amountHead}>
+                <Text style={styles.amountLabel}>Số tiền cần thanh toán</Text>
+                {isOverdueFee(request) && <Chip text="Quá hạn" tone="red" />}
+              </View>
               <Text style={styles.amountValue}>
                 {formatCurrency(request.finalAmount)}
               </Text>
@@ -727,6 +736,12 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 18,
     marginBottom: 20,
+  },
+  amountHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
   amountLabel: {
     fontSize: 13,

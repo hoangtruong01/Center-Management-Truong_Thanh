@@ -21,11 +21,17 @@ import {
   PaymentTransactionDocument,
   TransactionType,
 } from './schemas/payment-transaction.schema';
+import type { ChangeChargeDto } from '../payment-requests/dto/change-charge.dto';
 import {
+  type AdminPaymentRequest,
   PaymentRequestsService,
   type RepricedRequest,
   alreadyCancelled,
 } from '../payment-requests/payment-requests.service';
+import {
+  TuitionNoticesService,
+  tuitionLink,
+} from '../payment-requests/tuition-notices.service';
 import { DEFAULT_REJECT_REASON } from '../payment-requests/dto/reject-exception.dto';
 import type {
   ClassPaymentRequest,
@@ -54,7 +60,7 @@ import { ActorSource, toActor } from '../common/authz/actor';
 import { sameId, toIdString } from '../common/authz/id.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import { findStudentParentRecipients } from '../notifications/student-parent-recipients';
-import { vnDateKey } from '../utils/vn-time';
+import { formatVnd } from '../utils/format-vnd';
 import { RevenueService, RevenueByMethod } from '../finance/revenue.service';
 
 interface PayosReturnQuery {
@@ -136,6 +142,7 @@ export class PaymentsService {
     private readonly authz: AccessPolicyService,
     private readonly notifications: NotificationsService,
     private readonly revenueService: RevenueService,
+    private readonly tuitionNotices: TuitionNoticesService,
   ) {}
 
   // ==================== OWNERSHIP HELPERS ====================
@@ -464,7 +471,7 @@ export class PaymentsService {
   // ==================== NOTIFICATIONS (BE-17) ====================
 
   private formatVnd(amount: number): string {
-    return `${new Intl.NumberFormat('vi-VN').format(Math.round(amount || 0))}đ`;
+    return formatVnd(amount);
   }
 
   /** Phụ huynh liên kết với học sinh: childrenIds chứa id hoặc childEmail = email học sinh. */
@@ -540,42 +547,6 @@ export class PaymentsService {
     }
   }
 
-  /** Khoản thu vượt trần vừa được duyệt: báo từng học sinh còn phải trả và phụ huynh. */
-  private async notifyChargeOpened(
-    request: ClassPaymentRequestDocument,
-  ): Promise<void> {
-    try {
-      const owing = await this.paymentRequestsService.findOwingStudents(
-        request._id,
-      );
-      const amounts = new Map(
-        owing.map((r) => [String(r.studentId), r.finalAmount]),
-      );
-      const recipients = await findStudentParentRecipients(this.userModel, [
-        ...amounts.keys(),
-      ]);
-      const due = request.dueDate
-        ? `, hạn nộp ${vnDateKey(request.dueDate).split('-').reverse().join('/')}`
-        : '';
-      await this.notifications.createManyOnce(
-        recipients.map(({ userId, studentId }) => ({
-          dto: {
-            userId,
-            studentId,
-            type: 'info',
-            title: 'Có khoản học phí mới',
-            body: `${request.title} lớp ${request.className}: ${this.formatVnd(amounts.get(studentId) ?? 0)}${due}.`,
-          },
-          dedupeKey: `payment:opened:${String(request._id)}:${studentId}`,
-        })),
-      );
-    } catch (error) {
-      this.logger.warn(
-        `Không gửi được thông báo khoản thu vừa duyệt: ${(error as Error).message}`,
-      );
-    }
-  }
-
   /** Báo số tiền mới. Chỉ nêu khoản gia đình đang thấy, không nêu học bổng hay lý do. */
   private async notifyRepriced(
     studentId: string,
@@ -605,6 +576,7 @@ export class PaymentsService {
               type: 'info',
               title: 'Học phí vừa được tính lại',
               body,
+              link: tuitionLink(studentId),
             },
             dedupeKey,
           }),
@@ -790,19 +762,6 @@ export class PaymentsService {
     };
   }
 
-  /** Duyệt khoản thu vượt trần học bổng, rồi báo học sinh và phụ huynh có khoản mới. */
-  async approveException(
-    classRequestId: string,
-    adminId: string,
-  ): Promise<ClassPaymentRequest> {
-    const request = await this.paymentRequestsService.approveException(
-      classRequestId,
-      adminId,
-    );
-    await this.notifyChargeOpened(request);
-    return request;
-  }
-
   /**
    * FIN-13: học bổng vừa đổi và admin chọn tính lại khoản chưa đóng. Ghi số mới trước, đóng giao
    * dịch đang mở sau: giao dịch tạo xen giữa sẽ tự thấy số tiền không khớp (assertStillPayable).
@@ -816,8 +775,9 @@ export class PaymentsService {
     cancelledPayments: number;
     discountTotal: number;
     capExceededClasses: string[];
+    keptAdjusted: number;
   }> {
-    const { repriced, checkedIds, capExceededClasses } =
+    const { repriced, checkedIds, capExceededClasses, keptAdjusted } =
       await this.paymentRequestsService.repriceUnpaid(studentId, affects);
     // So theo số tiền, không theo danh sách vừa đổi: lần trước có thể dừng ngay trước bước này.
     const stale: PaymentDocument[] = [];
@@ -839,6 +799,42 @@ export class PaymentsService {
       cancelledPayments,
       discountTotal: repriced.reduce((sum, r) => sum + r.discountAmount, 0),
       capExceededClasses,
+      keptAdjusted,
+    };
+  }
+
+  /**
+   * FIN-04: admin sửa khoản của một học sinh. Ghi khoản trước, đóng giao dịch đang mở sau, như
+   * repriceUnpaid. Gia hạn không đổi số tiền nên link đang mở vẫn dùng được.
+   */
+  async changeCharge(
+    id: string,
+    dto: ChangeChargeDto,
+    adminId: string,
+  ): Promise<{ charge: AdminPaymentRequest; cancelledPayments: number }> {
+    const change = await this.paymentRequestsService.changeCharge(
+      id,
+      dto,
+      adminId,
+    );
+    const { _id } = change.charge;
+    const chargeId = String(_id);
+    const cancelledPayments =
+      dto.action === 'adjust' || dto.action === 'waive'
+        ? await this.closeOpenPayments(await this.findOpenPayments([chargeId]), {
+            chargeId,
+            adminId,
+            // Gia đình đọc được câu này trong giao dịch, nên không đưa lý do của admin vào.
+            reason:
+              dto.action === 'waive'
+                ? 'Khoản học phí vừa được miễn'
+                : 'Học phí vừa được điều chỉnh',
+          })
+        : 0;
+    await this.tuitionNotices.chargeChanged(change, cancelledPayments > 0);
+    return {
+      charge: await this.paymentRequestsService.getChargeForAdmin(_id),
+      cancelledPayments,
     };
   }
 
@@ -877,7 +873,8 @@ export class PaymentsService {
 
   /**
    * Đóng giao dịch của khoản thu bị huỷ hoặc vừa đổi số tiền, kèm link PayOS. Trả số giao dịch vừa
-   * đóng. Có `classRequestId` là khoản thu của lớp bị huỷ, có `studentId` là tính lại học phí.
+   * đóng. Có `classRequestId` là khoản thu của lớp bị huỷ, có `studentId` là tính lại học phí,
+   * có `chargeId` là admin sửa khoản của một em.
    */
   private async closeOpenPayments(
     openPayments: PaymentDocument[],
@@ -888,7 +885,11 @@ export class PaymentsService {
     }: {
       adminId: string | Types.ObjectId;
       reason: string;
-    } & ({ classRequestId: string } | { studentId: string }),
+    } & (
+      | { classRequestId: string }
+      | { studentId: string }
+      | { chargeId: string }
+    ),
   ): Promise<number> {
     const cancelled = 'classRequestId' in source;
     const adminObjectId = new Types.ObjectId(String(adminId));
@@ -921,7 +922,9 @@ export class PaymentsService {
           { previousStatus: open.status, ...source, reason },
           cancelled
             ? 'Cancelled: khoản thu của lớp bị huỷ'
-            : 'Cancelled: học phí được tính lại theo học bổng',
+            : 'chargeId' in source
+              ? 'Cancelled: admin sửa khoản của học sinh'
+              : 'Cancelled: học phí được tính lại theo học bổng',
           adminObjectId,
         );
         await this.emitPaymentStatusUpdated(

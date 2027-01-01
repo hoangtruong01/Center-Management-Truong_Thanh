@@ -1,14 +1,16 @@
 "use client";
 import { useState } from "react";
+import { FileUp, GraduationCap, Plus, UserRound, UsersRound, type LucideIcon } from "lucide-react";
+import { BranchFilter, SearchBox } from "@/components/admin/filters";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Icon } from "@/components/ui/icon";
 import api from "@/lib/api";
 import AccountList, { type AccountFilter, type AccountRole } from "@/components/admin/users/account-list";
+import ScholarshipFilter from "@/components/admin/users/scholarship-filter";
 import { errorText, isJustReset } from "@/lib/approvals/requests";
 import {
   isRecordId,
-  MAX_SEARCH,
   setUrlFilter,
   useUrlFilter,
   useUrlPage,
@@ -16,7 +18,7 @@ import {
 } from "@/lib/paging/url-query";
 import { usePagedList } from "@/lib/paging/use-paged-list";
 import { useAuthStore, type User } from "@/lib/stores/auth-store";
-import { useUsersStore, type ScholarshipType } from "@/lib/stores/users-store";
+import { useUsersStore } from "@/lib/stores/users-store";
 import TempPasswordNotice from "@/components/pages/temp-password-notice";
 
 /** Trường tối thiểu để cấp lại mật khẩu cho 1 tài khoản. */
@@ -30,10 +32,10 @@ interface UsersTabProps {
   setSelectedUserDetail: (user: User) => void;
 }
 
-const ACCOUNT_TABS: Array<{ role: AccountRole; icon: string; label: string }> = [
-  { role: "student", icon: "👨‍🎓", label: "Học sinh" },
-  { role: "parent", icon: "👨‍👩‍👧", label: "Phụ huynh" },
-  { role: "teacher", icon: "👨‍🏫", label: "Giáo viên" },
+const ACCOUNT_TABS: Array<{ role: AccountRole; icon: LucideIcon; label: string }> = [
+  { role: "student", icon: GraduationCap, label: "Học sinh" },
+  { role: "parent", icon: UsersRound, label: "Phụ huynh" },
+  { role: "teacher", icon: UserRound, label: "Giáo viên" },
 ];
 
 const ADD_FORMS: Record<AccountRole, { title: string; fields: string[] }> = {
@@ -53,8 +55,6 @@ const ADD_FORMS: Record<AccountRole, { title: string; fields: string[] }> = {
 
 const isRole = (value: string): value is AccountRole => ACCOUNT_TABS.some((tab) => tab.role === value);
 const isYesNo = (value: string): value is "true" | "false" => value === "true" || value === "false";
-const isScholarshipType = (value: string): value is ScholarshipType =>
-  ["teacher_child", "poor_family", "orphan"].includes(value);
 
 /** Tổng số tài khoản của một vai trò với bộ lọc đang chọn. */
 function useAccountTotal(filter: AccountFilter): number | undefined {
@@ -74,9 +74,9 @@ export default function UsersTab({
   const branchId = useUrlFilter("branchId", isRecordId);
   const role = useUrlFilter("role", isRole) || "student";
   const hasScholarship = useUrlFilter("hasScholarship", isYesNo);
-  const scholarshipType = useUrlFilter("scholarshipType", isScholarshipType);
+  const scholarshipTypeId = useUrlFilter("scholarshipTypeId", isRecordId);
   const filters: Record<AccountRole, AccountFilter> = {
-    student: { role: "student", q, branchId, hasScholarship, scholarshipType },
+    student: { role: "student", q, branchId, hasScholarship, scholarshipTypeId },
     parent: { role: "parent", q, branchId },
     teacher: { role: "teacher", q, branchId },
   };
@@ -130,63 +130,33 @@ export default function UsersTab({
 
   return (
     <div className="mt-6">
-      <Card className="p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-gray-600">🏢 Cơ sở:</span>
-            <select
-              aria-label="Lọc theo cơ sở"
-              value={branchId}
-              onChange={(e) => setUrlFilter({ branchId: e.target.value })}
-              className="nice-select rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-45"
-            >
-              <option value="">Tất cả cơ sở</option>
-              {branches.map((branch) => (
-                <option key={branch._id} value={branch._id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Thanh tìm kiếm */}
-          <div className="w-full sm:w-auto text-sm">
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">🔍</span>
-              <Input
-                type="text"
-                placeholder="Tìm kiếm theo tên, email, SĐT..."
-                aria-label="Tìm kiếm theo tên, email, số điện thoại, mã số"
-                maxLength={MAX_SEARCH}
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                className="pl-9 pr-8 w-full sm:w-70 rounded-xl border-gray-200 focus:ring-2 focus:ring-blue-500"
-              />
-              {searchText && (
-                <button
-                  aria-label="Xóa ô tìm kiếm"
-                  onClick={() => setSearchText("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-600"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          </div>
-
+      <Card className="space-y-4 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <BranchFilter
+            branches={branches}
+            value={branchId}
+            onChange={(id) => setUrlFilter({ branchId: id })}
+          />
+          <SearchBox
+            label="Tìm kiếm theo tên, email, số điện thoại, mã số"
+            placeholder="Tìm kiếm theo tên, email, SĐT..."
+            value={searchText}
+            onChange={setSearchText}
+            className="sm:max-w-80"
+          />
           <div className="flex gap-2">
             <Button
               variant="outline"
-              className="rounded-xl border-green-600 text-green-700 hover:bg-green-50"
+              className="min-h-10"
               onClick={() => setShowImportModal(true)}
             >
-              📤 Import
+              <FileUp className="h-4 w-4" aria-hidden /> Import
             </Button>
             <Button
-              className="bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-lg shadow-blue-200"
+              className="min-h-10"
               onClick={() => setShowModal(ADD_FORMS[role])}
             >
-              ➕ Thêm mới
+              <Plus className="h-4 w-4" aria-hidden /> Thêm mới
             </Button>
           </div>
         </div>
@@ -197,12 +167,12 @@ export default function UsersTab({
             <button
               key={tab.role}
               aria-pressed={role === tab.role}
-              onClick={() => setUrlFilter({ role: tab.role, hasScholarship: "", scholarshipType: "" })}
-              className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
-                role === tab.role ? "bg-white text-blue-700 shadow-sm" : "text-gray-600 hover:bg-white/50"
+              onClick={() => setUrlFilter({ role: tab.role, hasScholarship: "", scholarshipTypeId: "" })}
+              className={`flex min-h-10 flex-col items-center justify-center gap-x-2 sm:flex-row rounded-lg px-2 py-2 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                role === tab.role ? "bg-white text-blue-700 shadow-sm" : "text-gray-700 hover:bg-white"
               }`}
             >
-              <span aria-hidden>{tab.icon}</span>
+              <Icon icon={tab.icon} />
               <span>
                 {tab.label}
                 {totals[tab.role] !== undefined && ` (${totals[tab.role]?.toLocaleString("vi-VN")})`}
@@ -211,53 +181,7 @@ export default function UsersTab({
           ))}
         </div>
 
-        {role === "student" && (
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-gray-700">🎓 Học bổng:</span>
-              <select
-                aria-label="Lọc theo học bổng"
-                value={hasScholarship}
-                onChange={(e) =>
-                  setUrlFilter({
-                    hasScholarship: e.target.value,
-                    ...(e.target.value === "false" && { scholarshipType: "" }),
-                  })
-                }
-                className="nice-select rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm"
-              >
-                <option value="">Tất cả</option>
-                <option value="true">Có học bổng</option>
-                <option value="false">Không học bổng</option>
-              </select>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-gray-700">Loại:</span>
-              <select
-                aria-label="Lọc theo loại học bổng"
-                value={scholarshipType}
-                onChange={(e) => setUrlFilter({ scholarshipType: e.target.value })}
-                disabled={hasScholarship === "false"}
-                className="nice-select rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm disabled:opacity-60"
-              >
-                <option value="">Tất cả loại</option>
-                <option value="teacher_child">Con giáo viên</option>
-                <option value="poor_family">Hộ nghèo</option>
-                <option value="orphan">Con mồ côi</option>
-              </select>
-            </div>
-            {(hasScholarship || scholarshipType) && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setUrlFilter({ hasScholarship: "", scholarshipType: "" })}
-                className="rounded-lg"
-              >
-                Xóa lọc
-              </Button>
-            )}
-          </div>
-        )}
+        {role === "student" && <ScholarshipFilter hasScholarship={hasScholarship} typeId={scholarshipTypeId} />}
 
         <AccountList
           key={role}

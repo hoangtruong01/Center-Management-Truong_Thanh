@@ -141,6 +141,7 @@ const ask = async (value) => {
       "@/lib/stores/auth-store": { useAuthStore: { getState: () => ({ user: { _id: "p", role: "parent" } }) } },
       "@/lib/stores/children-store": { useChildrenStore: store },
       "@/lib/push/push": { routeForPush: (d) => d.route },
+      "@/lib/payments/fee-link": { childOfLink: () => null },
     });
     const open = async (fetched, extra = {}) => {
       state = {

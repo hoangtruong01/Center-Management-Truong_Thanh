@@ -77,16 +77,16 @@ export default function RevenueByMethod({ from, to, periodLabel, scopeNote }: Pr
   const scholarship = data?.summary.scholarshipAmount ?? data?.byMethod.SCHOLARSHIP ?? 0;
 
   const items = [
-    { label: "Chuyển khoản (PayOS)", value: payos, tone: "text-blue-700" },
-    { label: "Tiền mặt", value: cash, tone: "text-emerald-700" },
-    { label: "Học bổng (không tính doanh thu)", value: scholarship, tone: "text-gray-500" },
+    { label: "Chuyển khoản (PayOS)", value: payos, tone: "text-gray-900" },
+    { label: "Tiền mặt", value: cash, tone: "text-gray-900" },
+    { label: "Học bổng (không tính doanh thu)", value: scholarship, tone: "text-gray-600" },
   ];
 
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-        <p className="font-semibold text-gray-800">Doanh thu theo phương thức</p>
-        <p className="text-xs text-gray-500">
+        <h2 className="font-bold text-gray-900">Doanh thu theo phương thức</h2>
+        <p className="text-[13px] text-gray-600">
           {periodLabel} · Toàn trung tâm
         </p>
       </div>
@@ -97,8 +97,8 @@ export default function RevenueByMethod({ from, to, periodLabel, scopeNote }: Pr
         <div className="grid gap-3 sm:grid-cols-3">
           {items.map((item) => (
             <div key={item.label} className="rounded-xl bg-gray-50 px-4 py-3">
-              <p className="text-xs text-gray-600">{item.label}</p>
-              <p className={`text-lg font-bold mt-1 ${item.tone}`}>
+              <p className="text-[13px] text-gray-600">{item.label}</p>
+              <p className={`mt-1 text-lg font-extrabold tabular-nums ${item.tone}`}>
                 {loading ? "…" : formatCurrency(item.value)}
               </p>
             </div>
@@ -106,7 +106,7 @@ export default function RevenueByMethod({ from, to, periodLabel, scopeNote }: Pr
         </div>
       )}
 
-      <p className="text-xs text-gray-500 mt-3">
+      <p className="mt-3 text-[13px] text-gray-600">
         Không gồm giao dịch trùng đang chờ đối soát.
         {scopeNote ? ` ${scopeNote}` : ""}
       </p>

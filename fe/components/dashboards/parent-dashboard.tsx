@@ -801,7 +801,7 @@ export default function ParentDashboard({
       </Section>
 
       {chatWith && (
-        <ChatWindow recipient={chatWith} onClose={() => setChatWith(null)} />
+        <ChatWindow key={chatWith._id} recipient={chatWith} onClose={() => setChatWith(null)} />
       )}
       {showDetail && childData && (
         <ChildDetailDialog

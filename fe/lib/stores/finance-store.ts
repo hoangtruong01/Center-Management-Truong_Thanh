@@ -265,11 +265,11 @@ export const useFinanceStore = create<FinanceState>((set) => ({
     try {
       await api.post("/admin/finance/expenses", data);
       set({ isLoading: false });
-    } catch (error: any) {
-      const message = error.response?.data?.message || "Lỗi tạo chi phí";
-      logError("❌ Create expense error:", error);
-      set({ isLoading: false, error: message });
-      throw error; // Re-throw để component xử lý
+    } catch (error) {
+      logError("Create expense error:", error);
+      // Hộp Thêm chi phí tự báo lỗi; ghi vào error thì cả màn báo cáo bị thay bằng thẻ lỗi
+      set({ isLoading: false });
+      throw error;
     }
   },
 

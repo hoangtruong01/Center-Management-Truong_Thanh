@@ -65,6 +65,15 @@ export function pushRouteFor(n: PushableNotification): string | undefined {
  */
 export function pushTextFor(n: PushableNotification): { title: string; body: string } {
   const key = n.dedupeKey ?? '';
+  if (
+    key.startsWith('payment:opened:') ||
+    key.startsWith('payment:reminder:')
+  ) {
+    return {
+      title: 'Thông báo học phí',
+      body: 'Có khoản học phí cần thanh toán. Mở ứng dụng để xem chi tiết.',
+    };
+  }
   if (key.startsWith('payment:')) {
     return {
       title: 'Thông báo học phí',
@@ -81,6 +90,12 @@ export function pushTextFor(n: PushableNotification): { title: string; body: str
     return {
       title: 'Cần liên hệ phụ huynh',
       body: 'Có học sinh nghỉ học nhiều buổi. Mở ứng dụng để xem chi tiết.',
+    };
+  }
+  if (key.startsWith('attendance:remind:')) {
+    return {
+      title: 'Nhắc điểm danh',
+      body: 'Có buổi học chưa điểm danh xong. Mở ứng dụng để điểm danh.',
     };
   }
   // Vắng / muộn / sửa điểm danh: khoá attendance:<trạng thái>:… và attendance:correction:…

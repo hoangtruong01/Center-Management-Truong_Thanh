@@ -1,4 +1,4 @@
-// lib/classes/edit.ts + classes.tsx: PATCH /classes/:id never sends tuitionFee
+// lib/classes/edit.ts + the class screen: PATCH /classes/:id never sends tuitionFee
 // (the server has none and rejects unknown keys); no tuition shown on screen.
 // Run from mobile/: npm run test:unit
 const path = require("path");
@@ -40,9 +40,15 @@ test("body: empty name → null (screen asks for it); bad size → 30", () => {
 });
 
 test("screen: no tuition sent or shown; error goes through friendlyError", () => {
-  const src = fs.readFileSync(path.join(ROOT, "app/(tabs)/classes.tsx"), "utf8");
-  assert.ok(!/tuitionFee/.test(src), "classes.tsx still mentions tuitionFee");
-  assert.ok(!src.includes("Học phí"), "classes.tsx still shows a tuition label");
+  const dir = path.join(ROOT, "components/classes");
+  const src = [
+    "app/(tabs)/classes.tsx",
+    "lib/classes/use-class-detail.ts",
+    "lib/classes/use-create-class.ts",
+    ...fs.readdirSync(dir).map((f) => `components/classes/${f}`),
+  ].map((f) => fs.readFileSync(path.join(ROOT, f), "utf8")).join("\n");
+  assert.ok(!/tuitionFee/.test(src), "the class screen still mentions tuitionFee");
+  assert.ok(!src.includes("Học phí"), "the class screen still shows a tuition label");
   assert.ok(src.includes("api.patch(`/classes/${selectedClass._id}`, body)"));
   assert.ok(src.includes("friendlyError(error, MSG_CLASS_UPDATE_FAILED)"));
   const store = fs.readFileSync(path.join(ROOT, "lib/stores/classes-store.ts"), "utf8");

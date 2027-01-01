@@ -47,8 +47,32 @@ test("dark sheet: every word on the background has its dark colour", () => {
   assert.ok(sheet.includes("placeholderTextColor={isDark ? dark.muted : colors.muted}"));
 });
 
+test("dark lists (student and teacher): small words 4.5 or more on page and card", () => {
+  const list = load("components/evaluations/styles.ts").styles;
+  for (const back of ["containerDark", "cardDark", "feedbackCardDark"]) {
+    assert.ok(contrast(list.textMuted.color, list[back].backgroundColor) >= 4.5, back);
+  }
+});
+
 test("two open periods: the row key has the period, the class and the teacher", () => {
   assert.ok(read("components/evaluations/RateTeachers.tsx").includes("key={`${item.periodId}-${item.classId}-${item.teacher._id}`}"));
+});
+
+test("period and last day on a row only when several periods are open", () => {
+  const js = ts.transpileModule(read("lib/evaluations/period-line.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  const mod = { exports: {} };
+  new Function("require", "module", "exports", js)(() => load("lib/format/date.ts"), mod, mod.exports);
+  const { periodLine } = mod.exports;
+  const mid = { _id: "p1", name: "Giữa kỳ 1", endDate: "2027-01-10T05:00:00.000Z" };
+  const end = { _id: "p2", name: "Cuối kỳ 1", endDate: "2027-01-21T16:59:59.000Z" };
+  const row = (periodId, periodName) => ({ periodId, periodName });
+  assert.equal(periodLine(row("p1", "Giữa kỳ 1"), [mid]), null);
+  assert.equal(periodLine(row("p1", "Giữa kỳ 1"), [mid, end]), "Kỳ: Giữa kỳ 1, hạn 10/01/2027");
+  assert.equal(periodLine(row("p2", "Cuối kỳ 1"), [mid, end]), "Kỳ: Cuối kỳ 1, hạn 21/01/2027", "Vietnam day");
+  assert.equal(periodLine(row("x", "Kỳ lạ"), [mid, end]), "Kỳ: Kỳ lạ", "no last day rather than a wrong one");
+  assert.match(read("components/evaluations/RateTeachers.tsx"), /activePeriods\.length === 1 && \(\s*<Text style=\{styles\.headerSubtitle\}/);
 });
 
 console.log(`${passed} passed`);

@@ -11,7 +11,9 @@ import socketService, {
   NOTIFICATION_NEW_EVENT,
   type NotificationRealtimePayload,
 } from "@/lib/socket";
+import { lessonHref } from "@/lib/attendance/open-lesson";
 import { leaveHref } from "@/lib/leave/open-leave";
+import { feeHref } from "@/lib/payments/fee-link";
 import { logError } from "@/lib/log";
 import { notify } from "@/lib/notify";
 
@@ -76,12 +78,13 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
     };
   }, [addIncoming, fetchNotifications]);
 
-  const iconFor = (type: Notification["type"]) => {
+  /** Cảnh báo về học phí là khoản quá hạn: màu đỏ như nhãn "Quá hạn". */
+  const iconFor = (type: Notification["type"], isFee: boolean) => {
     switch (type) {
       case "success":
         return <CheckCircle className="text-green-600" size={18} />;
       case "warning":
-        return <AlertCircle className="text-orange-600" size={18} />;
+        return <AlertCircle className={isFee ? "text-red-600" : "text-orange-600"} size={18} />;
       case "error":
         return <AlertCircle className="text-red-600" size={18} />;
       case "reminder":
@@ -191,14 +194,16 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
               </div>
             ) : (
               notifications.map((n) => {
-                const href = leaveHref(n.link, userRole);
+                const feePage = feeHref(n.link, userRole);
+                const lessonPage = lessonHref(n.link, userRole);
+                const href = feePage ?? lessonPage ?? leaveHref(n.link, userRole);
                 return (
                 <div
                   key={n._id}
-                  className={`p-4 flex gap-3 items-start transition-colors ${!n.isRead ? 'bg-blue-50/50' : 'hover:bg-gray-50'}`}
+                  className={`relative p-4 flex gap-3 items-start transition-colors ${!n.isRead ? 'bg-blue-50/50' : 'hover:bg-gray-50'}`}
                 >
                   <div className="mt-0.5 shrink-0 bg-white rounded-full p-1 shadow-xs border border-gray-100">
-                    {iconFor(n.type)}
+                    {iconFor(n.type, feePage !== null)}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className={`text-sm ${!n.isRead ? 'font-semibold text-gray-900' : 'font-medium text-gray-700'}`}>
@@ -217,14 +222,14 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                               setIsOpen(false);
                               if (!n.isRead) void markOne(n._id);
                             }}
-                            className="font-medium text-blue-600 transition-colors hover:text-blue-800"
+                            className="font-medium text-blue-600 transition-colors after:absolute after:inset-0 hover:text-blue-800"
                           >
-                            Xem đơn
+                            {feePage ? "Xem học phí" : lessonPage ? "Điểm danh" : "Xem đơn"}
                           </Link>
                         )}
                         <button
                           onClick={() => !n.isRead && markOne(n._id)}
-                          className={`font-medium transition-colors ${n.isRead
+                          className={`relative z-10 font-medium transition-colors ${n.isRead
                               ? 'text-gray-500 cursor-default'
                               : 'text-blue-600 hover:text-blue-800'
                             }`}
@@ -236,7 +241,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                         {(n.userId || userRole === "admin") && (
                           <button
                             onClick={() => remove(n._id)}
-                            className="text-red-700 hover:text-red-800 transition-colors"
+                            className="relative z-10 text-red-700 hover:text-red-800 transition-colors"
                           >
                             Xóa
                           </button>

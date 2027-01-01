@@ -116,7 +116,7 @@ export default function ChatButton() {
 
       {/* Chat Window */}
       {selectedUser && (
-        <ChatWindow recipient={selectedUser} onClose={handleCloseChat} />
+        <ChatWindow key={selectedUser._id} recipient={selectedUser} onClose={handleCloseChat} />
       )}
     </>
   );

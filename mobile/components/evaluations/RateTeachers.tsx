@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { periodLine } from "@/lib/evaluations/period-line";
 import { formatDateVN } from "@/lib/format/date";
 import { useFeedbackStore, type PendingEvaluation } from "@/lib/stores/feedback-store";
-import { colors } from "@/lib/theme/colors";
+import { colors, dark } from "@/lib/theme/colors";
 import { useDark } from "@/lib/theme/use-dark";
 import { RateTeacherModal } from "./RateTeacherModal";
 import { styles } from "./styles";
@@ -41,7 +42,8 @@ export function RateTeachers() {
       <View style={[styles.header, { backgroundColor: colors.brand }]}>
         <Ionicons name="star" size={32} color={colors.white} />
         <Text style={styles.headerTitle}>Đánh giá giáo viên</Text>
-        {activePeriods.length > 0 && (
+        {/* With several periods each row has its own last day */}
+        {activePeriods.length === 1 && (
           <Text style={styles.headerSubtitle}>
             Hạn:{" "}
             {formatDateVN(activePeriods[0].endDate)}
@@ -83,9 +85,14 @@ export function RateTeachers() {
                   <Text style={[styles.className, isDark && styles.textMuted]}>
                     {item.className}
                   </Text>
+                  {periodLine(item, activePeriods) && (
+                    <Text style={[styles.className, isDark && styles.textMuted]}>
+                      {periodLine(item, activePeriods)}
+                    </Text>
+                  )}
                 </View>
               </View>
-              <Ionicons name="chevron-forward" size={20} color={colors.muted} />
+              <Ionicons name="chevron-forward" size={20} color={isDark ? dark.muted : colors.muted} />
             </TouchableOpacity>
           ))}
         </View>

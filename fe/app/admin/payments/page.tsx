@@ -10,19 +10,26 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Icon } from "@/components/ui/icon";
 import {
-  Loader2,
-  Plus,
+  Banknote,
   CheckCircle,
+  ClipboardList,
+  FileSpreadsheet,
+  History,
+  Plus,
   RefreshCw,
   Search,
+  TriangleAlert,
   X,
-  FileSpreadsheet,
+  type LucideIcon,
 } from "lucide-react";
 import { notify } from "@/lib/notify";
 import { removeRow } from "@/lib/remove-row";
 import { toLocalDateString } from "@/lib/date";
 import { plain } from "@/lib/text";
+import { cn } from "@/lib/utils";
 import { amountError, futureDateError } from "@/lib/validation";
 import {
   isRecordId,
@@ -63,6 +70,12 @@ const MAX_AMOUNT = 1_000_000_000;
 type Tab = "requests" | "cash" | "history" | "reconciliation";
 const isOtherTab = (value: string): value is Exclude<Tab, "requests"> =>
   value === "cash" || value === "history" || value === "reconciliation";
+const TABS: { key: Tab; label: string; icon: LucideIcon }[] = [
+  { key: "requests", label: "Yêu cầu đóng tiền", icon: ClipboardList },
+  { key: "cash", label: "Chờ xác nhận", icon: Banknote },
+  { key: "history", label: "Lịch sử giao dịch", icon: History },
+  { key: "reconciliation", label: "Cần đối soát", icon: TriangleAlert },
+];
 /** Đổi tab giữ cơ sở và ô tìm; khoảng ngày và "Hiện khoản đã huỷ" là của riêng từng tab. */
 const openTab = (tab: Tab) => setUrlFilter({ tab: tab === "requests" ? "" : tab });
 
@@ -340,6 +353,28 @@ export default function AdminPaymentRequestsPage() {
     setFormKey(newFormKey());
   };
 
+  const isFormFilled = Boolean(
+    selectedBranches.length || selectedClasses.length || title.trim() || description.trim() || amount !== "" || dueDate,
+  );
+
+  /** Đang tạo thì giữ hộp. Đã nhập dở thì hỏi trước, vì bấm ra ngoài hộp hoặc phím Esc cũng đóng. */
+  const closeCreateForm = async () => {
+    if (isCreatingMultiple) return;
+    if (
+      isFormFilled &&
+      !(await confirm({
+        title: "Đóng mà không tạo yêu cầu?",
+        description: "Nội dung đã nhập sẽ mất.",
+        confirmLabel: "Đóng, không tạo",
+        danger: true,
+      }))
+    )
+      return;
+    setShowCreateForm(false);
+    setError(null);
+    resetForm();
+  };
+
   /** Khoản tiền mặt đang gửi xác nhận: khoá nút để không gửi hai lần. */
   const [confirmingCashId, setConfirmingCashId] = useState<string | null>(null);
   const cashList = useRef<HTMLDivElement>(null);
@@ -455,12 +490,8 @@ export default function AdminPaymentRequestsPage() {
             onClick={() => openWithClasses("create")}
             disabled={openingDialog !== null}
           >
-            {openingDialog === "create" ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Plus className="w-4 h-4" />
-            )}
-            Tạo yêu cầu mới
+            <Plus className="w-4 h-4" aria-hidden />
+            {openingDialog === "create" ? "Đang mở..." : "Tạo yêu cầu mới"}
           </Button>
         </div>
 
@@ -468,56 +499,28 @@ export default function AdminPaymentRequestsPage() {
 
         {/* Tabs */}
         <div className="flex overflow-x-auto border-b">
-          <button
-            className={`shrink-0 whitespace-nowrap px-4 py-2 font-medium focus-visible:-outline-offset-2 ${
-              activeTab === "requests"
-                ? "text-blue-600 border-b-2 border-blue-600"
-                : "text-gray-500"
-            }`}
-            onClick={() => openTab("requests")}
-          >
-            📋 Yêu cầu đóng tiền
-          </button>
-          <button
-            className={`shrink-0 whitespace-nowrap px-4 py-2 font-medium flex items-center gap-2 focus-visible:-outline-offset-2 ${
-              activeTab === "cash"
-                ? "text-blue-600 border-b-2 border-blue-600"
-                : "text-gray-500"
-            }`}
-            onClick={() => openTab("cash")}
-          >
-            💵 Chờ xác nhận
-            {pendingCashPayments.length > 0 && (
-              <span className="bg-red-600 text-white text-xs px-2 py-0.5 rounded-full">
-                {pendingCashPayments.length}
-              </span>
-            )}
-          </button>
-          <button
-            className={`shrink-0 whitespace-nowrap px-4 py-2 font-medium flex items-center gap-2 focus-visible:-outline-offset-2 ${
-              activeTab === "history"
-                ? "text-blue-600 border-b-2 border-blue-600"
-                : "text-gray-500"
-            }`}
-            onClick={() => openTab("history")}
-          >
-            📜 Lịch sử giao dịch
-          </button>
-          <button
-            className={`shrink-0 whitespace-nowrap px-4 py-2 font-medium flex items-center gap-2 focus-visible:-outline-offset-2 ${
-              activeTab === "reconciliation"
-                ? "text-blue-600 border-b-2 border-blue-600"
-                : "text-gray-500"
-            }`}
-            onClick={() => openTab("reconciliation")}
-          >
-            ⚠️ Cần đối soát
-            {reconciliation.items.length > 0 && (
-              <span className="bg-red-600 text-white text-xs px-2 py-0.5 rounded-full">
-                {reconciliation.items.length}
-              </span>
-            )}
-          </button>
+          {TABS.map(({ key, label, icon }) => {
+            const waiting =
+              key === "cash" ? pendingCashPayments.length : key === "reconciliation" ? reconciliation.items.length : 0;
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={activeTab === key}
+                className={cn(
+                  "flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2 font-medium focus-visible:-outline-offset-2",
+                  activeTab === key ? "border-blue-600 text-blue-700" : "border-transparent text-gray-600 hover:text-gray-900",
+                )}
+                onClick={() => openTab(key)}
+              >
+                <Icon icon={icon} />
+                {label}
+                {waiting > 0 && (
+                  <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{waiting}</span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {/* Filter Bar */}
@@ -576,12 +579,8 @@ export default function AdminPaymentRequestsPage() {
               disabled={openingDialog !== null}
               className="border-emerald-600 text-emerald-700 hover:bg-emerald-50"
             >
-              {openingDialog === "export" ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              ) : (
-                <FileSpreadsheet className="w-4 h-4 mr-2" />
-              )}
-              Xuất công nợ
+              <FileSpreadsheet className="w-4 h-4 mr-2" aria-hidden />
+              {openingDialog === "export" ? "Đang mở..." : "Xuất công nợ"}
             </Button>
           </div>
         </Card>
@@ -707,12 +706,14 @@ export default function AdminPaymentRequestsPage() {
 
       {/* Create Form Modal */}
       {showCreateForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <Card className="max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
-            <h2 className="text-xl font-bold mb-4">➕ Tạo yêu cầu đóng tiền</h2>
+        <Dialog open onOpenChange={closeCreateForm}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader className="mb-4 pr-10 text-left">
+              <DialogTitle>Tạo yêu cầu đóng tiền</DialogTitle>
+            </DialogHeader>
 
             {error && (
-              <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg mb-4">
+              <div role="alert" className="bg-red-50 text-red-700 px-4 py-3 rounded-lg mb-4">
                 {error}
               </div>
             )}
@@ -737,6 +738,7 @@ export default function AdminPaymentRequestsPage() {
                     <button
                       key={branch._id}
                       type="button"
+                      aria-pressed={selectedBranches.includes(branch._id)}
                       onClick={() => toggleBranch(branch._id)}
                       className={`px-3 py-1 rounded-full text-sm transition-colors ${
                         selectedBranches.includes(branch._id)
@@ -781,11 +783,12 @@ export default function AdminPaymentRequestsPage() {
                       <button
                         key={grade}
                         type="button"
-                        onClick={() => toggleGrade(grade as string)}
+                        aria-pressed={selectedGrades.includes(grade as string)}
+                      onClick={() => toggleGrade(grade as string)}
                         className={`px-3 py-1 rounded-full text-sm transition-colors ${
                           selectedGrades.includes(grade as string)
-                            ? "bg-green-700 text-white"
-                            : "bg-white border border-gray-300 text-gray-700 hover:border-green-400"
+                            ? "bg-blue-600 text-white"
+                            : "bg-white border border-gray-300 text-gray-700 hover:border-blue-400"
                         }`}
                       >
                         {grade}
@@ -826,11 +829,12 @@ export default function AdminPaymentRequestsPage() {
                       <button
                         key={subject}
                         type="button"
-                        onClick={() => toggleSubject(subject as string)}
+                        aria-pressed={selectedSubjects.includes(subject as string)}
+                      onClick={() => toggleSubject(subject as string)}
                         className={`px-3 py-1 rounded-full text-sm transition-colors ${
                           selectedSubjects.includes(subject as string)
-                            ? "bg-purple-600 text-white"
-                            : "bg-white border border-gray-300 text-gray-700 hover:border-purple-400"
+                            ? "bg-blue-600 text-white"
+                            : "bg-white border border-gray-300 text-gray-700 hover:border-blue-400"
                         }`}
                       >
                         {subject}
@@ -871,11 +875,12 @@ export default function AdminPaymentRequestsPage() {
                       <button
                         key={cls._id}
                         type="button"
-                        onClick={() => toggleClass(cls._id)}
+                        aria-pressed={selectedClasses.includes(cls._id)}
+                      onClick={() => toggleClass(cls._id)}
                         className={`px-3 py-1.5 rounded-lg text-sm transition-colors text-left ${
                           selectedClasses.includes(cls._id)
-                            ? "bg-indigo-600 text-white"
-                            : "bg-white border border-gray-300 text-gray-700 hover:border-indigo-400"
+                            ? "bg-blue-600 text-white"
+                            : "bg-white border border-gray-300 text-gray-700 hover:border-blue-400"
                         }`}
                       >
                         <span className="font-medium">{cls.name}</span>
@@ -892,8 +897,8 @@ export default function AdminPaymentRequestsPage() {
                   </p>
                 ) : (
                   filteredClasses.length > 0 && (
-                    <p className="text-xs text-amber-600 mt-1">
-                      ⚠️ Nếu không chọn lớp cụ thể, sẽ tạo yêu cầu cho tất cả{" "}
+                    <p className="text-xs text-amber-700 mt-1">
+                      Nếu không chọn lớp cụ thể, sẽ tạo yêu cầu cho tất cả{" "}
                       {filteredClasses.length} lớp phù hợp
                     </p>
                   )
@@ -902,22 +907,24 @@ export default function AdminPaymentRequestsPage() {
 
               {/* Title */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor="payment-title" className="block text-sm font-medium text-gray-700 mb-1">
                   Tiêu đề <span className="text-red-500">*</span>
                 </label>
                 <Input
+                  id="payment-title"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="VD: Học phí tháng 1/2026"
+                  placeholder="VD: Học phí tháng 1/2027"
                 />
               </div>
 
               {/* Description */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor="payment-description" className="block text-sm font-medium text-gray-700 mb-1">
                   Mô tả
                 </label>
                 <Input
+                  id="payment-description"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="VD: Thanh toán trước ngày 15"
@@ -926,10 +933,11 @@ export default function AdminPaymentRequestsPage() {
 
               {/* Amount */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor="payment-amount" className="block text-sm font-medium text-gray-700 mb-1">
                   Số tiền (VNĐ) - để trống sẽ dùng học phí của từng lớp
                 </label>
                 <Input
+                  id="payment-amount"
                   type="text"
                   inputMode="numeric"
                   value={amount === "" ? "" : amount.toLocaleString("vi-VN")}
@@ -944,10 +952,11 @@ export default function AdminPaymentRequestsPage() {
 
               {/* Due Date */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor="payment-due-date" className="block text-sm font-medium text-gray-700 mb-1">
                   Hạn thanh toán
                 </label>
                 <Input
+                  id="payment-due-date"
                   type="date"
                   value={dueDate}
                   min={toLocalDateString()}
@@ -981,7 +990,7 @@ export default function AdminPaymentRequestsPage() {
 
               {/* Preview */}
               <div className="bg-blue-50 rounded-lg p-4 text-sm">
-                <p className="font-medium text-blue-900 mb-2">📊 Tóm tắt:</p>
+                <p className="font-medium text-blue-900 mb-2">Tóm tắt</p>
                 <p>
                   • Cơ sở:{" "}
                   {selectedBranches.length === 0
@@ -1013,7 +1022,7 @@ export default function AdminPaymentRequestsPage() {
                   <strong>{totalStudentsInSelectedClasses}</strong>
                 </p>
                 <p className="text-xs text-blue-700 mt-2">
-                  💡 Học bổng sẽ được tự động áp dụng cho từng học sinh
+                  Học bổng sẽ được tự động áp dụng cho từng học sinh
                 </p>
               </div>
             </div>
@@ -1022,10 +1031,8 @@ export default function AdminPaymentRequestsPage() {
               <Button
                 variant="outline"
                 className="flex-1"
-                onClick={() => {
-                  setShowCreateForm(false);
-                  resetForm();
-                }}
+                disabled={isCreatingMultiple}
+                onClick={closeCreateForm}
               >
                 Hủy
               </Button>
@@ -1034,20 +1041,12 @@ export default function AdminPaymentRequestsPage() {
                 onClick={handleCreateRequest}
                 disabled={isCreatingMultiple}
               >
-                {isCreatingMultiple ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Đang tạo...
-                  </>
-                ) : (
-                  "Tạo yêu cầu"
-                )}
+                {isCreatingMultiple ? "Đang tạo..." : "Tạo yêu cầu"}
               </Button>
             </div>
-          </Card>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
-
     </>
   );
 }

@@ -112,9 +112,10 @@ test("the forms send names: no code left outside the reading table", () => {
     );
   const left = [...walk("app"), ...walk("components"), ...walk("lib")].filter((f) => code.test(read(f)));
   assert.deepEqual(left, ["lib/constants/subjects.ts"]);
-  const screen = read("app/(tabs)/classes.tsx");
-  assert.match(screen, /\{SUBJECTS\.map\(\(item\) => \([\s\S]{0,700}subject: item,/);
-  assert.match(screen, /subject: createForm\.subject,/);
+  const form = read("components/classes/CreateClassModal.tsx");
+  assert.match(form, /SUBJECTS\.map\(\(s\) => \(\{ value: s, label: s \}\)\)/);
+  assert.match(form, /picker\("subject", "subject", SUBJECT_OPTIONS\)/);
+  assert.match(read("lib/classes/use-create-class.ts"), /subject: createForm\.subject,/);
 });
 
 test("students by subject: 5 or fewer all named; more → 4 largest and one row Khác", () => {

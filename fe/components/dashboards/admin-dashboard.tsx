@@ -119,20 +119,6 @@ type RankingCategory = "score" | "attendance";
 
 // Removed mock pieData - now using real studentsBySubject from API
 
-// Leaderboard options (removed "diligence" / "Chăm chỉ")
-const leaderboardOptions: Record<
-  RankingCategory,
-  { label: string; desc: string }
-> = {
-  score: { label: "Top điểm", desc: "Điểm trung bình cao" },
-  attendance: { label: "Chuyên cần", desc: "Đi học đầy đủ" },
-};
-
-const tabIcons: Record<RankingCategory, string> = {
-  score: "🏆",
-  attendance: "👥",
-};
-
 interface BranchOption {
   _id: string;
   id?: string;
@@ -1880,6 +1866,7 @@ export default function AdminDashboard({
   const {
     leaderboard,
     loading: leaderboardLoading,
+    error: leaderboardError,
     fetchLeaderboard,
   } = useLeaderboardStore();
 
@@ -2305,18 +2292,14 @@ export default function AdminDashboard({
 
       <Section name="leaderboard">
         <LeaderboardTab
-          leaderboardBranch={leaderboardBranch}
-          setLeaderboardBranch={setLeaderboardBranch}
           branches={branches}
-          leaderboardOptions={{
-            score: { label: "Điểm số" },
-            attendance: { label: "Chuyên cần" },
-          }}
-          rankingView={rankingView}
-          setRankingView={setRankingView}
-          tabIcons={{ score: "🏆", attendance: "👥" }}
-          leaderboardLoading={leaderboardLoading}
+          branchId={leaderboardBranch}
+          setBranchId={setLeaderboardBranch}
+          view={rankingView}
+          setView={setRankingView}
           leaderboard={leaderboard}
+          loading={leaderboardLoading}
+          error={leaderboardError}
         />
       </Section>
 

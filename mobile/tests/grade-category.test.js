@@ -57,7 +57,7 @@ test("grade screen uses the helper, no local label table", () => {
 });
 
 test("classes: student email row only when BE sent an email", () => {
-  const src = read("app/(tabs)/classes.tsx");
+  const src = read("components/classes/student-parts.tsx");
   assert.ok(/\{!!item\.email && \(\s*<Text/.test(src));
 });
 

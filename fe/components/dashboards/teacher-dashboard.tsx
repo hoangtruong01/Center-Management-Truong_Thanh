@@ -43,7 +43,9 @@ import TeacherOverview from "@/components/overview/teacher-overview";
 import { OverviewCard, OverviewLoading, OverviewPageLoading } from "@/components/overview/overview-ui";
 import PageHeading from "@/components/shell/page-heading";
 import { lessonGreeting } from "@/lib/overview/today";
-import { ScheduleDayLink } from "@/lib/schedule/day-link";
+import { LessonLink } from "@/lib/attendance/open-lesson";
+import { focusDay, ScheduleDayLink } from "@/lib/schedule/day-link";
+import type { Lesson } from "@/lib/schedule/week-schedule";
 import TeacherGradingTab from "@/components/teacher-grading-tab";
 import TeacherAssignments from "@/components/teacher/assignments/teacher-assignments";
 import TeacherRatingsTab from "@/components/teacher-ratings-tab";
@@ -57,6 +59,7 @@ import {
   isSameWeek,
 } from "@/lib/schedule/week";
 import { logError } from "@/lib/log";
+import { notify } from "@/lib/notify";
 import { useReducedMotion } from "@/lib/motion";
 
 /**
@@ -557,6 +560,7 @@ export default function TeacherDashboard({
   const {
     days: weekDays,
     lastDate,
+    isReady: weekReady,
     failed: weekFailed,
     reload: reloadWeek,
   } = useTeacherWeek(selectedWeekStart, classes);
@@ -592,6 +596,26 @@ export default function TeacherDashboard({
     const currentDate = new Date();
     setSelectedYear(currentDate.getFullYear());
     setSelectedWeekStart(getStartOfWeek(currentDate));
+  };
+
+  const showWeekOf = (day: Date) => {
+    setSelectedYear(day.getFullYear());
+    setSelectedWeekStart(getStartOfWeek(day));
+  };
+
+  /** Buổi mà thông báo nhắc điểm danh nói tới; undefined khi không có trong tuần của buổi đó. */
+  const openLinkedLesson = (lesson: Lesson | undefined, date: Date) => {
+    focusDay(date);
+    if (lesson && lesson.attendance !== "cancelled") {
+      const classData = classes.find((c) => c._id === lesson.classId);
+      setTimetableAttendance({ lesson, classData, date });
+    } else if (lesson) {
+      notify.info("Buổi này đã nghỉ. Thầy/cô không cần điểm danh.", 8000);
+    } else if (!classesLoaded) {
+      notify.error("Chưa tải được danh sách lớp nên chưa mở được buổi này. Tải lại trang rồi thử lại.", 8000);
+    } else {
+      notify.warning("Không thấy buổi này. Buổi học không còn trong lịch dạy của thầy/cô.", 8000);
+    }
   };
 
   // Fetch data on mount
@@ -801,11 +825,15 @@ export default function TeacherDashboard({
             </div>
           ) : (
             <>
-              <ScheduleDayLink
+              <ScheduleDayLink onShow={showWeekOf} />
+              <LessonLink
+                days={weekDays}
+                isReady={weekReady && (classesLoaded || !!classesError)}
                 onShow={(day) => {
-                  setSelectedYear(day.getFullYear());
-                  setSelectedWeekStart(getStartOfWeek(day));
+                  showWeekOf(day);
+                  reloadWeek();
                 }}
+                onFound={openLinkedLesson}
               />
               <TeacherWeekGrid
                 days={weekDays}
@@ -948,7 +976,7 @@ export default function TeacherDashboard({
       )}
 
       {chatWith && (
-        <ChatWindow recipient={chatWith} onClose={() => setChatWith(null)} />
+        <ChatWindow key={chatWith._id} recipient={chatWith} onClose={() => setChatWith(null)} />
       )}
       {timetableAttendance && (
         <LessonAttendanceDialog

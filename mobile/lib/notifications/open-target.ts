@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useChildrenStore } from "@/lib/stores/children-store";
+import { childOfLink } from "@/lib/payments/fee-link";
 import { routeForPush } from "@/lib/push/push";
 
 /**
@@ -39,7 +40,7 @@ export async function openNotificationTarget(target: {
   studentId?: string | null;
   route?: string | null;
 }): Promise<void> {
-  if (!(await selectChildFor(target.studentId))) {
+  if (!(await selectChildFor(target.studentId || childOfLink(target.route)))) {
     router.push("/(tabs)" as any);
     return;
   }

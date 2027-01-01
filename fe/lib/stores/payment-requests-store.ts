@@ -56,7 +56,9 @@ export interface StudentPaymentRequest {
   discountAmount: number;
   finalAmount: number;
   currency: string;
-  status: "pending" | "paid" | "overdue" | "cancelled";
+  status: "pending" | "paid" | "overdue" | "cancelled" | "waived";
+  /** BE tính lúc đọc: chưa đóng và đã qua hết ngày hạn nộp. Bản BE cũ chưa trả. */
+  isOverdue?: boolean;
   paidAt?: string;
   createdAt: string;
 }

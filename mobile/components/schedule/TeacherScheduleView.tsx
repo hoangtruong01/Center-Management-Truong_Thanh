@@ -20,6 +20,7 @@ import {
   fullDaysOfWeek,
   type TimetableItem,
 } from "@/lib/schedule/constants";
+import type { MarkingTime } from "@/lib/attendance/marking-time";
 import { getSubjectStyle } from "@/lib/constants/subjects";
 import { colors, tones } from "@/lib/theme/colors";
 import { isSlotOver, subjectLine } from "@/lib/schedule/week-marks";
@@ -46,11 +47,8 @@ interface Props {
   timetable: TimetableItem[];
   hasLessonOn: (date: Date) => boolean;
   classes: Class[];
-  isWithinClassTime: (
-    scheduleDate: Date,
-    startTime: string,
-    endTime: string,
-  ) => boolean;
+  /** Whether the lesson can be marked now. */
+  markingTimeOf: (date: Date, item: TimetableItem) => MarkingTime;
   onOpenAttendance: (item: TimetableItem) => void;
   refreshing: boolean;
   onRefresh: () => void;
@@ -70,7 +68,7 @@ export default function TeacherScheduleView({
   timetable,
   hasLessonOn,
   classes,
-  isWithinClassTime,
+  markingTimeOf,
   onOpenAttendance,
   refreshing,
   onRefresh,
@@ -224,9 +222,9 @@ export default function TeacherScheduleView({
                 0;
               // A cancelled lesson ("Nghỉ") is never open for attendance.
               const isOff = !!item.isCancelledSlot || item.sessionStatus === "cancelled";
-              const canAttend =
-                !isOff &&
-                isWithinClassTime(selectedDate, item.startTime, item.endTime);
+              const time = markingTimeOf(selectedDate, item);
+              const canAttend = !isOff && time === "live";
+              const canMark = canAttend || (!isOff && time === "over");
               const isOver = !canAttend && isSlotOver(selectedDate, item.endTime);
               const tone = canAttend ? tones.brand : tones.gray;
 
@@ -328,27 +326,29 @@ export default function TeacherScheduleView({
                     <TouchableOpacity
                       style={[
                         styles.attendanceButton,
-                        !canAttend && styles.attendanceButtonDisabled,
+                        !canMark && styles.attendanceButtonDisabled,
+                        canMark && !canAttend && markLater.button,
                       ]}
                       onPress={() => {
                         if (!isOff) onOpenAttendance(item);
                       }}
                       disabled={isOff}
-                      accessibilityState={{ disabled: isOff || !canAttend }}
+                      accessibilityState={{ disabled: !canMark }}
                       activeOpacity={0.7}
                     >
                       <Ionicons
                         name="checkmark-done-circle"
                         size={16}
-                        color={canAttend ? colors.white : colors.muted}
+                        color={canAttend ? colors.white : canMark ? colors.brandDark : colors.muted}
                       />
                       <Text
                         style={[
                           styles.attendanceButtonText,
-                          !canAttend && styles.attendanceButtonTextDisabled,
+                          !canMark && styles.attendanceButtonTextDisabled,
+                          canMark && !canAttend && markLater.text,
                         ]}
                       >
-                        {isOff ? "Nghỉ" : canAttend ? "Điểm danh" : isOver ? "Đã hết giờ điểm danh" : "Chưa đến giờ"}
+                        {isOff ? "Nghỉ" : canMark ? "Điểm danh" : time === "locked" ? "Đã khoá sửa" : "Chưa đến giờ"}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -365,6 +365,12 @@ export default function TeacherScheduleView({
 }
 
 const substituteText = { color: colors.amber, fontWeight: "700" } as const;
+
+/** The lesson is over, its attendance is still open. */
+const markLater = StyleSheet.create({
+  button: { backgroundColor: colors.brandSoft },
+  text: { color: colors.brandDark },
+});
 
 const makeupButton = StyleSheet.create({
   button: {

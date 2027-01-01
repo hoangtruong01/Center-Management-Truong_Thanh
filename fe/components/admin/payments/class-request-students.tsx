@@ -1,5 +1,6 @@
-import { Card } from "@/components/ui/card";
+import { StatStrip, Tag } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export interface ClassRequestStudentsData {
   total: number;
@@ -25,33 +26,34 @@ export default function ClassRequestStudents({
   onClose: () => void;
 }) {
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <Card className="max-w-2xl w-full max-h-[80vh] overflow-y-auto p-6">
-        <h2 className="text-xl font-bold mb-4">📊 Chi tiết trạng thái đóng tiền</h2>
-
-        <div className="grid grid-cols-3 gap-4 mb-4">
-          <div className="bg-gray-100 rounded-lg p-3 text-center">
-            <p className="text-2xl font-bold">{data.total}</p>
-            <p className="text-sm text-gray-500">Tổng</p>
-          </div>
-          <div className="bg-green-100 rounded-lg p-3 text-center">
-            <p className="text-2xl font-bold text-green-700">{data.paid}</p>
-            <p className="text-sm text-green-600">Đã đóng</p>
-          </div>
-          <div className="bg-yellow-100 rounded-lg p-3 text-center">
-            <p className="text-2xl font-bold text-yellow-700">{data.pending}</p>
-            <p className="text-sm text-yellow-600">Chờ đóng</p>
-          </div>
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader className="pr-10 text-left">
+          <DialogTitle>Chi tiết trạng thái đóng tiền</DialogTitle>
+        </DialogHeader>
+        <div className="my-4 rounded-[20px] border border-gray-200">
+          <StatStrip
+            stats={[
+              { label: "Tổng", value: data.total },
+              { label: "Đã đóng", value: data.paid },
+              { label: "Chờ đóng", value: data.pending },
+            ]}
+          />
         </div>
 
-        <div className="border rounded-lg overflow-hidden">
+        <div
+          role="region"
+          aria-label="Học sinh trong khoản thu"
+          tabIndex={0}
+          className="overflow-x-auto rounded-lg border border-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        >
           <table className="w-full text-sm">
             <thead className="bg-gray-50">
               <tr>
                 <th className="px-4 py-2 text-left">MSHS</th>
                 <th className="px-4 py-2 text-left">Học sinh</th>
                 <th className="px-4 py-2 text-right">Số tiền</th>
-                <th className="px-4 py-2 text-center">Trạng thái</th>
+                <th className="whitespace-nowrap px-4 py-2 text-center">Trạng thái</th>
               </tr>
             </thead>
             <tbody>
@@ -61,7 +63,7 @@ export default function ClassRequestStudents({
                   <td className="px-4 py-2">
                     <p className="font-medium">{s.studentName}</p>
                   </td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="whitespace-nowrap px-4 py-2 text-right">
                     {s.finalAmount.toLocaleString("vi-VN")} đ
                     {s.discountAmount > 0 && (
                       <span className="text-xs text-green-700 block">
@@ -70,11 +72,11 @@ export default function ClassRequestStudents({
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-2 text-center">
+                  <td className="whitespace-nowrap px-4 py-2 text-center">
                     {s.status === "paid" ? (
-                      <span className="text-green-600">✓ Đã đóng</span>
+                      <Tag tone="green">Đã đóng</Tag>
                     ) : (
-                      <span className="text-yellow-600">⏳ Chờ</span>
+                      <Tag tone="amber">Chờ đóng</Tag>
                     )}
                   </td>
                 </tr>
@@ -83,10 +85,12 @@ export default function ClassRequestStudents({
           </table>
         </div>
 
-        <Button className="w-full mt-4" onClick={onClose}>
-          Đóng
-        </Button>
-      </Card>
-    </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Đóng
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -15,6 +15,8 @@ import {
   FinancialRiskLevel,
 } from './schemas/class-payment-request.schema';
 import {
+  type ChargeAction,
+  type ChargeAdjustment,
   StudentPaymentRequest,
   StudentPaymentRequestDocument,
   StudentPaymentRequestStatus,
@@ -26,12 +28,14 @@ import {
 } from './dto/create-class-payment-request.dto';
 import { ListClassPaymentRequestsDto } from './dto/list-class-payment-requests.dto';
 import { ClassPaymentSummaryDto } from './dto/class-payment-summary.dto';
+import type { ChangeChargeDto } from './dto/change-charge.dto';
 import { DEFAULT_REJECT_REASON } from './dto/reject-exception.dto';
 import { Page, paginate } from '../common/pagination/page-query';
 import { searchIn } from '../common/pagination/search';
 import { inBranch } from '../utils/branch-id';
-import { vnMonthKey } from '../utils/vn-time';
+import { addDaysToDateKey, vnDateKey, vnMonthKey } from '../utils/vn-time';
 import {
+  UNPAID_STATUSES,
   isOverdueDebt,
   overdueDebtByClassRequest,
   riskWithOverdue,
@@ -52,6 +56,7 @@ import {
   type ChargeDiscount,
   ScholarshipDiscountService,
 } from '../scholarships/scholarship-discount.service';
+import { formatVnd } from '../utils/format-vnd';
 import { PERIOD_PATTERN } from '../scholarships/scholarship-rules';
 import { ScholarshipSettingsService } from '../scholarships/scholarship-settings.service';
 import type { ScholarshipSettings } from '../scholarships/schemas/scholarship-settings.schema';
@@ -113,6 +118,32 @@ export function alreadyCancelled(): ConflictException {
     code: 'PAYMENT_REQUEST_ALREADY_CANCELLED',
     message: 'Khoản thu này đã được huỷ',
   });
+}
+
+const CHARGE_ERRORS = {
+  CHARGE_ALREADY_PAID: 'Khoản này đã được đóng nên không sửa được',
+  CHARGE_CANCELLED: 'Khoản này đã bị huỷ',
+  CHARGE_WAIVED: 'Khoản này đang được miễn. Bỏ miễn trước rồi mới sửa.',
+  CHARGE_NOT_WAIVED: 'Khoản này không ở trạng thái được miễn',
+  CHARGE_PENDING_EXCEPTION:
+    'Khoản thu của lớp đang chờ duyệt ngoại lệ. Duyệt hoặc từ chối trước rồi mới sửa từng em.',
+  CHARGE_CHANGED:
+    'Khoản này vừa được người khác sửa. Tải lại danh sách để xem số mới.',
+};
+
+function chargeConflict(code: keyof typeof CHARGE_ERRORS): ConflictException {
+  return new ConflictException({
+    statusCode: 409,
+    code,
+    message: CHARGE_ERRORS[code],
+  });
+}
+
+function chargeInvalid(
+  code: 'CHARGE_AMOUNT_INVALID' | 'CHARGE_DUE_DATE_INVALID',
+  message: string,
+): BadRequestException {
+  return new BadRequestException({ statusCode: 400, code, message });
 }
 
 /** Vì sao khoản thu không duyệt hoặc từ chối ngoại lệ được nữa. */
@@ -183,12 +214,27 @@ function pricingOf(baseAmount: number, discount: ChargeDiscount | null) {
 export type FamilyPaymentRequest = Omit<
   StudentPaymentRequest,
   'scholarshipId' | 'scholarshipType' | 'scholarshipTypeName'
->;
+> & { isOverdue: boolean };
+
+/** Kèm isOverdue tính lúc đọc: trạng thái overdue không được ghi vào database (NTF-01). */
+function withOverdue(request: StudentPaymentRequestDocument) {
+  return {
+    ...request.toObject<StudentPaymentRequest>(),
+    isOverdue: isOverdueDebt(request),
+  };
+}
+
+/** Khoản học sinh trả cho admin, kèm lịch sử sửa. Cần đọc ra với `+adjustments`. */
+function toAdminView(request: StudentPaymentRequestDocument) {
+  return { ...withOverdue(request), adjustments: request.adjustments ?? [] };
+}
+
+export type AdminPaymentRequest = ReturnType<typeof toAdminView>;
 
 function toFamilyView(
   request: StudentPaymentRequestDocument,
 ): FamilyPaymentRequest {
-  const view = request.toObject<StudentPaymentRequest>();
+  const view = withOverdue(request);
   delete view.scholarshipId;
   delete view.scholarshipType;
   delete view.scholarshipTypeName;
@@ -205,6 +251,14 @@ export interface RepricedRequest {
   discountAmount: number;
   /** Khoản của lớp đang chờ duyệt thì gia đình chưa thấy. */
   visibleToFamily: boolean;
+}
+
+/** Một lần sửa khoản học sinh đã ghi xong (FIN-04). */
+export interface ChargeChange {
+  charge: StudentPaymentRequestDocument;
+  action: ChargeAction;
+  from: ChargeAdjustment['from'];
+  to: ChargeAdjustment['to'];
 }
 
 interface FinancialInputs {
@@ -526,6 +580,7 @@ export class PaymentRequestsService {
               totalCollected: { $sum: '$totalCollected' },
               totalStudents: { $sum: '$totalStudents' },
               paidCount: { $sum: '$paidCount' },
+              waivedCount: { $sum: '$waivedCount' },
             },
           },
           {
@@ -533,7 +588,12 @@ export class PaymentRequestsService {
               _id: 0,
               requestCount: 1,
               totalCollected: 1,
-              unpaidCount: { $subtract: ['$totalStudents', '$paidCount'] },
+              unpaidCount: {
+                $subtract: [
+                  '$totalStudents',
+                  { $add: ['$paidCount', '$waivedCount'] },
+                ],
+              },
             },
           },
         ])
@@ -588,26 +648,32 @@ export class PaymentRequestsService {
     total: number;
     paid: number;
     pending: number;
-    students: StudentPaymentRequest[];
+    waived: number;
+    students: AdminPaymentRequest[];
   }> {
     assertRequestId(classRequestId);
     const students = await this.studentRequestModel
       .find({ classPaymentRequestId: new Types.ObjectId(classRequestId) })
+      .select('+adjustments')
       .populate('studentId', 'name email studentCode')
+      .populate('adjustments.by', 'name')
       .sort({ studentName: 1 });
 
     const paid = students.filter(
       (s) => s.status === StudentPaymentRequestStatus.PAID,
     ).length;
     const pending = students.filter(
-      (s) => s.status === StudentPaymentRequestStatus.PENDING,
+      (s) => UNPAID_STATUSES.includes(s.status),
     ).length;
 
     return {
       total: students.length,
       paid,
       pending,
-      students,
+      waived: students.filter(
+        (s) => s.status === StudentPaymentRequestStatus.WAIVED,
+      ).length,
+      students: students.map(toAdminView),
     };
   }
 
@@ -871,16 +937,163 @@ export class PaymentRequestsService {
     return row?.total ?? 0;
   }
 
-  /** Khoản còn phải trả của một khoản thu lớp, để báo gia đình sau khi duyệt. */
-  async findOwingStudents(
-    classRequestId: Types.ObjectId,
-  ): Promise<Array<{ studentId: Types.ObjectId; finalAmount: number }>> {
-    return this.studentRequestModel
-      .find(this.cancellableFilter(classRequestId, false), {
-        studentId: 1,
-        finalAmount: 1,
-      })
-      .lean();
+  // ==================== SỬA KHOẢN TỪNG EM (FIN-04) ====================
+
+  /**
+   * Ghi một lần sửa khoản của học sinh. Ghi có điều kiện theo trạng thái, số tiền và hạn vừa đọc:
+   * gia đình vừa đóng hoặc admin khác vừa sửa thì không ghi đè.
+   */
+  async changeCharge(
+    id: string,
+    dto: ChangeChargeDto,
+    adminId: string,
+  ): Promise<ChargeChange> {
+    const current = await this.editableCharge(id, dto);
+    const { set, from, to } = this.chargeUpdate(current, dto);
+    const adjustment: ChargeAdjustment = {
+      action: dto.action,
+      at: new Date(),
+      by: new Types.ObjectId(adminId),
+      from,
+      to,
+      reason: dto.reason,
+    };
+    const charge = await this.studentRequestModel.findOneAndUpdate(
+      {
+        _id: current._id,
+        status: current.status,
+        finalAmount: current.finalAmount,
+        dueDate: current.dueDate ?? null,
+      },
+      { $set: set, $push: { adjustments: adjustment } },
+      { new: true },
+    );
+    if (!charge) {
+      // Báo đúng lý do (vừa đóng, vừa huỷ, vừa miễn); không có lý do nào thì là vừa bị sửa.
+      await this.editableCharge(id, dto);
+      throw chargeConflict('CHARGE_CHANGED');
+    }
+    // Lớp có thể vừa bị huỷ trong lúc bỏ miễn: khoản vừa mở lại phải huỷ theo.
+    await this.finishRelease([charge._id]);
+    return { charge, action: dto.action, from, to };
+  }
+
+  /** Khoản cho admin xem lại sau khi sửa, cùng hình dạng với danh sách theo lớp. */
+  async getChargeForAdmin(id: Types.ObjectId): Promise<AdminPaymentRequest> {
+    const charge = await this.studentRequestModel
+      .findById(id)
+      .select('+adjustments')
+      .populate('studentId', 'name email studentCode')
+      .populate('adjustments.by', 'name');
+    return charge ? toAdminView(charge) : notFound();
+  }
+
+  private async editableCharge(
+    id: string,
+    { action, expectedAmount }: ChangeChargeDto,
+  ): Promise<StudentPaymentRequestDocument> {
+    assertRequestId(id);
+    const charge = await this.studentRequestModel.findById(id);
+    const classRequest =
+      charge &&
+      (await this.classRequestModel.findById(charge.classPaymentRequestId, {
+        status: 1,
+      }));
+    if (!charge || !classRequest) notFound();
+
+    const waived = charge.status === StudentPaymentRequestStatus.WAIVED;
+    if (classRequest.status === ClassPaymentRequestStatus.PENDING_EXCEPTION) {
+      throw chargeConflict('CHARGE_PENDING_EXCEPTION');
+    }
+    if (charge.status === StudentPaymentRequestStatus.PAID) {
+      throw chargeConflict('CHARGE_ALREADY_PAID');
+    }
+    if (
+      charge.status === StudentPaymentRequestStatus.CANCELLED ||
+      classRequest.status === ClassPaymentRequestStatus.CANCELLED
+    ) {
+      throw chargeConflict('CHARGE_CANCELLED');
+    }
+    if (waived && action !== 'unwaive') throw chargeConflict('CHARGE_WAIVED');
+    if (!waived && action === 'unwaive') {
+      throw chargeConflict('CHARGE_NOT_WAIVED');
+    }
+    if (charge.finalAmount !== expectedAmount) {
+      throw chargeConflict('CHARGE_CHANGED');
+    }
+    return charge;
+  }
+
+  private chargeUpdate(
+    charge: StudentPaymentRequestDocument,
+    dto: ChangeChargeDto,
+  ): Pick<ChargeAdjustment, 'from' | 'to'> & {
+    set: Partial<StudentPaymentRequest>;
+  } {
+    const amount = charge.finalAmount;
+    switch (dto.action) {
+      case 'waive':
+        return {
+          set: { status: StudentPaymentRequestStatus.WAIVED },
+          from: amount,
+          to: 0,
+        };
+      case 'unwaive':
+        return {
+          set: { status: StudentPaymentRequestStatus.PENDING },
+          from: 0,
+          to: amount,
+        };
+      case 'extend': {
+        const dueDate = this.newDueDate(charge, dto.newDueDate ?? '');
+        return { set: { dueDate }, from: charge.dueDate ?? null, to: dueDate };
+      }
+      case 'adjust': {
+        const finalAmount = this.newAmount(charge, dto.newAmount);
+        return {
+          set: { finalAmount, adjusted: true },
+          from: amount,
+          to: finalAmount,
+        };
+      }
+    }
+  }
+
+  private newAmount(
+    { baseAmount, finalAmount }: StudentPaymentRequest,
+    amount?: number,
+  ): number {
+    const invalid = (message: string) =>
+      chargeInvalid('CHARGE_AMOUNT_INVALID', message);
+    if (amount === 0) {
+      throw invalid('Muốn em không phải đóng khoản này thì chọn Miễn');
+    }
+    if (!isValidPaymentAmount(amount) || amount > baseAmount) {
+      throw invalid(
+        `Số tiền mới phải là số nguyên từ ${formatVnd(MIN_PAYMENT_AMOUNT)} đến học phí gốc ${formatVnd(baseAmount)}`,
+      );
+    }
+    if (amount === finalAmount) {
+      throw invalid('Số tiền mới phải khác số đang phải đóng');
+    }
+    return amount;
+  }
+
+  private newDueDate({ dueDate }: StudentPaymentRequest, key: string): Date {
+    const invalid = (message: string) =>
+      chargeInvalid('CHARGE_DUE_DATE_INVALID', message);
+    const isRealDate =
+      /^\d{4}-\d{2}-\d{2}$/.test(key) &&
+      !Number.isNaN(Date.parse(key)) &&
+      addDaysToDateKey(key, 0) === key;
+    if (!isRealDate) throw invalid('Hạn nộp mới không hợp lệ');
+    if (key < vnDateKey(new Date())) {
+      throw invalid('Hạn nộp mới phải từ hôm nay trở đi');
+    }
+    if (dueDate && vnDateKey(dueDate) === key) {
+      throw invalid('Hạn nộp mới phải khác hạn hiện tại');
+    }
+    return new Date(key); // như lúc tạo khoản thu
   }
 
   // ==================== TÍNH LẠI HỌC BỔNG (FIN-13) ====================
@@ -888,7 +1101,8 @@ export class PaymentRequestsService {
   /**
    * Tính lại các khoản chưa đóng của một học sinh ở những kỳ mà học bổng vừa đổi. Khoản đã đóng
    * không bao giờ bị sửa. Ghi có điều kiện: khoản vừa được trả thì bỏ qua. Khoản đã gửi gia đình
-   * không bị rút lại chờ duyệt dù lớp vượt trần, chỉ trả tên lớp để cảnh báo.
+   * không bị rút lại chờ duyệt dù lớp vượt trần, chỉ trả tên lớp để cảnh báo. Khoản admin đã sửa số
+   * tiền (FIN-04) thì giữ nguyên và đếm vào `keptAdjusted`.
    * Chạy lại được: `checkedIds` và số liệu lớp gồm cả khoản mà lần trước đã đổi rồi dừng giữa chừng.
    */
   async repriceUnpaid(
@@ -898,8 +1112,14 @@ export class PaymentRequestsService {
     repriced: RepricedRequest[];
     checkedIds: string[];
     capExceededClasses: string[];
+    keptAdjusted: number;
   }> {
-    const nothing = { repriced: [], checkedIds: [], capExceededClasses: [] };
+    const nothing = {
+      repriced: [],
+      checkedIds: [],
+      capExceededClasses: [],
+      keptAdjusted: 0,
+    };
     const student = await this.userModel.findById(studentId).lean();
     if (!student) return nothing;
     const unpaid = await this.studentRequestModel.find({
@@ -917,10 +1137,15 @@ export class PaymentRequestsService {
 
     const repriced: RepricedRequest[] = [];
     const checked: StudentPaymentRequestDocument[] = [];
+    let keptAdjusted = 0;
     for (const request of unpaid) {
       const cls = classById.get(String(request.classPaymentRequestId));
       const period = cls && scholarshipPeriodOf(cls);
       if (!cls || !period || !affects(period)) continue;
+      if (request.adjusted) {
+        keptAdjusted++;
+        continue;
+      }
       checked.push(request);
       const { status, paidAt, ...pricing } = pricingOf(
         request.baseAmount,
@@ -933,6 +1158,7 @@ export class PaymentRequestsService {
           _id: request._id,
           status: request.status,
           finalAmount: request.finalAmount,
+          adjusted: { $ne: true },
         },
         {
           $set: {
@@ -956,7 +1182,7 @@ export class PaymentRequestsService {
         visibleToFamily: cls.status === ClassPaymentRequestStatus.ACTIVE,
       });
     }
-    if (checked.length === 0) return nothing;
+    if (checked.length === 0) return { ...nothing, keptAdjusted };
 
     await this.recomputeClassTotals(checked.map((r) => r._id));
     const exceeded: string[] = await this.classRequestModel.distinct(
@@ -972,6 +1198,7 @@ export class PaymentRequestsService {
       repriced,
       checkedIds: checked.map((r) => String(r._id)),
       capExceededClasses: exceeded,
+      keptAdjusted,
     };
   }
 
@@ -1047,13 +1274,13 @@ export class PaymentRequestsService {
   async getStudentPaymentRequestById(
     actor: Actor,
     id: string,
-  ): Promise<StudentPaymentRequest | FamilyPaymentRequest> {
+  ): Promise<FamilyPaymentRequest> {
     assertRequestId(id);
     const request = await this.studentRequestModel.findById(id);
     if (!request || !(await this.canViewStudentRequest(actor, request.studentId))) {
       notFound();
     }
-    if (this.authz.isAdmin(actor)) return request;
+    if (this.authz.isAdmin(actor)) return withOverdue(request);
     return (await this.forFamily([request]))[0] ?? notFound();
   }
 
@@ -1200,10 +1427,12 @@ export class PaymentRequestsService {
     ];
 
     for (const classRequestId of classRequestIds) {
-      const paidRequests = await this.studentRequestModel.find({
+      const all = await this.studentRequestModel.find({
         classPaymentRequestId: new Types.ObjectId(classRequestId),
-        status: StudentPaymentRequestStatus.PAID,
       });
+      const paidRequests = all.filter(
+        (r) => r.status === StudentPaymentRequestStatus.PAID,
+      );
 
       const totalCollected = paidRequests.reduce(
         (sum, r) => sum + r.finalAmount,
@@ -1213,6 +1442,21 @@ export class PaymentRequestsService {
       await this.classRequestModel.findByIdAndUpdate(classRequestId, {
         paidCount: paidRequests.length,
         totalCollected,
+        waivedCount: all.filter(
+          (r) => r.status === StudentPaymentRequestStatus.WAIVED,
+        ).length,
+        adjustmentTotal: all
+          .filter(
+            (r) =>
+              r.adjusted &&
+              r.status !== StudentPaymentRequestStatus.WAIVED &&
+              r.status !== StudentPaymentRequestStatus.CANCELLED,
+          )
+          .reduce(
+            (sum, r) =>
+              sum + Math.max(r.baseAmount - r.discountAmount, 0) - r.finalAmount,
+            0,
+          ),
       });
 
       await this.recomputeClassFinancialSnapshot(classRequestId);
@@ -1308,7 +1552,7 @@ export class PaymentRequestsService {
   }
 
   /**
-   * Kiểm lại sau khi tạo link thanh toán: có khoản đã bị huỷ, hoặc học bổng vừa đổi nên tổng phải
+   * Kiểm lại sau khi tạo link thanh toán: có khoản đã bị huỷ hoặc được miễn, hoặc tổng phải
    * trả không còn bằng số tiền của giao dịch.
    */
   async isPaymentStale(
@@ -1319,7 +1563,11 @@ export class PaymentRequestsService {
       .find({ _id: { $in: requestIds } }, { status: 1, finalAmount: 1 })
       .lean();
     return (
-      requests.some((r) => r.status === StudentPaymentRequestStatus.CANCELLED) ||
+      requests.some(
+        (r) =>
+          r.status === StudentPaymentRequestStatus.CANCELLED ||
+          r.status === StudentPaymentRequestStatus.WAIVED,
+      ) ||
       requests.reduce((sum, r) => sum + r.finalAmount, 0) !== amount
     );
   }
@@ -1418,9 +1666,12 @@ export class PaymentRequestsService {
     );
     const scholarshipDiscountRatio =
       listedRevenue > 0 ? scholarshipDiscountTotal / listedRevenue : 0;
-    const estimatedRevenue =
-      (listedRevenue - scholarshipDiscountTotal) *
-      inputs.expectedCollectionRate;
+    // Khoản được miễn không còn phải thu. Trần học bổng vẫn tính trên học phí của cả lớp.
+    const charged = studentRequests.filter(
+      (r) => r.status !== StudentPaymentRequestStatus.WAIVED,
+    );
+    const chargedAmount = charged.reduce((sum, r) => sum + r.finalAmount, 0);
+    const estimatedRevenue = chargedAmount * inputs.expectedCollectionRate;
     const projectedProfit = estimatedRevenue - inputs.estimatedCost;
 
     const discountCapAmount =
@@ -1433,13 +1684,12 @@ export class PaymentRequestsService {
     const effectiveCap = Math.max(0, Math.min(discountCapAmount, capByPercent));
     const isCapExceeded = scholarshipDiscountTotal > effectiveCap;
 
-    const outstandingAmount = Math.max(
-      studentRequests.reduce((sum, r) => sum + r.finalAmount, 0) -
-        collectedRevenue,
-      0,
-    );
+    const outstandingAmount = Math.max(chargedAmount - collectedRevenue, 0);
+    const chargedListed = amount * charged.length;
     const actualCollectionRate =
-      listedRevenue > 0 ? collectedRevenue / listedRevenue : 0;
+      chargedListed > 0
+        ? collectedRevenue / chargedListed
+        : Number(studentCount > 0); // cả lớp được miễn: không còn gì phải thu
     const actualProfit = collectedRevenue - inputs.estimatedCost;
 
     const snapshot: FinancialSnapshot = {

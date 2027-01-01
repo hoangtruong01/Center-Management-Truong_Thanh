@@ -36,7 +36,7 @@ test("schedule tab: fetchUsers stays inside the isAdmin effect", () => {
 test("direct GET /users only in admin screens or admin-only blocks", () => {
   const allowed = new Set([
     "lib/accounts/account-list.ts", // used only by admin/accounts.tsx (checked below)
-    "app/(tabs)/classes.tsx", // "Thêm học sinh" button, inside {isAdmin && …}
+    "lib/classes/use-class-detail.ts", // "Thêm học sinh" button, inside {isAdmin && …}
     "lib/stores/users-store.ts", // called only behind isAdmin (tests above)
   ]);
   const offenders = [...walk("app"), ...walk("lib"), ...walk("components")].filter(
@@ -45,10 +45,15 @@ test("direct GET /users only in admin screens or admin-only blocks", () => {
   assert.deepEqual(offenders, []);
   const users = [...walk("app"), ...walk("lib"), ...walk("components")].filter((f) => read(f).includes("accounts/account-list"));
   assert.deepEqual(users, ["app/(tabs)/admin/accounts.tsx"]);
-  const classes = read("app/(tabs)/classes.tsx");
-  const at = classes.indexOf('api.get("/users"');
-  const block = classes.lastIndexOf("{isAdmin && (", at);
-  assert.ok(block !== -1 && at - block < 1500, "GET /users in classes.tsx left the admin-only block");
+  // useClassDetail only calls it from openAddStudent: the admin's button, then "Thử lại" behind it
+  const hook = read("lib/classes/use-class-detail.ts");
+  const at = hook.indexOf('api.get("/users"');
+  assert.ok(at - hook.lastIndexOf("const openAddStudent = async", at) < 300);
+  const callers = [...walk("app"), ...walk("components")].filter((f) => /openAddStudent/.test(read(f)));
+  assert.deepEqual(callers, ["components/classes/AddStudent.tsx", "components/classes/ClassStudents.tsx"]);
+  const list = read("components/classes/ClassStudents.tsx");
+  assert.match(list, /\{isAdmin && \(\s*<TouchableOpacity[^>]*onPress=\{openAddStudent\}/);
+  assert.equal((list.match(/\{openAddStudent\}/g) || []).length, 1);
 });
 
 console.log(`${passed} passed`);

@@ -9,6 +9,7 @@ import { isOverdueFee } from "./overdue";
 
 export interface FeeLike {
   dueDate?: string;
+  isOverdue?: boolean;
   status?: string;
   finalAmount?: number;
 }

@@ -1,5 +1,5 @@
-import { useState, useCallback } from "react";
-import { useFocusEffect } from "expo-router";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import {
   View,
   Text,
@@ -20,13 +20,18 @@ import {
 } from "@/lib/stores";
 import PaymentModal from "@/components/PaymentModal";
 import SavedCopyNote from "@/components/SavedCopyNote";
+import { ClosedFeeNote } from "@/components/payments/ClosedFeeNote";
+import { StudentFeeNumbers, StudentFees } from "@/components/payments/StudentFees";
+import { Failed } from "@/components/home/HomeCard";
 import { useEnsureChildren } from "@/lib/children/use-ensure-children";
 import { useChildrenStore } from "@/lib/stores/children-store";
 import { shownFeeStatus } from "@/lib/payments/overdue";
+import { linkedFee } from "@/lib/payments/fee-link";
 import { scholarshipLine } from "@/lib/payments/scholarship";
 import {
   childrenSuffix,
   familySummary,
+  isOpenFee,
   pendingSummary,
 } from "@/lib/payments/children-summary";
 import { colors, tones } from "@/lib/theme/colors";
@@ -58,7 +63,13 @@ const getStatusConfig = (status: string) => {
       return {
         tone: tones.gray,
         icon: "close-circle" as const,
-        label: "Đã hủy",
+        label: "Đã huỷ",
+      };
+    case "waived":
+      return {
+        tone: tones.violet,
+        icon: "ribbon" as const,
+        label: "Được miễn",
       };
     default:
       return {
@@ -147,7 +158,7 @@ function PaymentRequestCard({
           <Text style={styles.amountLabel}>
             {isPending ? "Số tiền cần thanh toán" : request.status === "paid" ? "Đã thanh toán" : "Số tiền"}
           </Text>
-          <Text style={styles.amountValue}>
+          <Text style={[styles.amountValue, request.status === "waived" && styles.amountWaived]}>
             {formatCurrency(request.finalAmount)}
           </Text>
           {scholarship && (
@@ -275,10 +286,10 @@ export default function PaymentsScreen() {
   useEnsureChildren();
   const {
     myRequests,
+    allMyRequests,
     childrenRequests,
     isLoading,
     error,
-    fetchMyRequests,
     fetchAllMyRequests,
     fetchChildrenRequests,
     clearError,
@@ -290,6 +301,15 @@ export default function PaymentsScreen() {
   // Parent: the child whose section "Thanh toán" was tapped in.
   const [payingChildId, setPayingChildId] = useState<string | null>(null);
 
+  // From a notification: whose fees, and which one
+  const { child, request } = useLocalSearchParams<{ child?: string; request?: string }>();
+  const linked = useRef(false);
+  linked.current = !!(child || request);
+  const [closedFee, setClosedFee] = useState<StudentPaymentRequest | null>(null);
+  const scroll = useRef<ScrollView>(null);
+  const listTop = useRef(0);
+  const sectionTops = useRef<Record<string, number>>({});
+
   const isStudent = user?.role === "student";
   const isParent = user?.role === "parent";
 
@@ -297,20 +317,18 @@ export default function PaymentsScreen() {
     if (!user) return;
 
     if (isStudent) {
-      if (activeTab === "pending") {
-        await fetchMyRequests();
-      } else {
-        await fetchAllMyRequests();
-      }
+      await fetchAllMyRequests();
     } else if (isParent) {
       await fetchChildrenRequests();
     }
-  }, [user, activeTab, isStudent, isParent]);
+  }, [user, isStudent, isParent]);
 
   // Also when coming back to the tab: a scholarship may have changed the amounts
   useFocusEffect(
     useCallback(() => {
-      loadData();
+      // With a link, the effect below loads
+      if (!linked.current) loadData();
+      return () => setClosedFee(null);
     }, [loadData]),
   );
 
@@ -324,6 +342,32 @@ export default function PaymentsScreen() {
     setPayingChildId(childStudentId ?? null);
     setPayModalVisible(true);
   };
+
+  // Ask the server first: the fee may be paid since the notification was sent.
+  // A payment already open is left alone; the link waits until it is closed.
+  useEffect(() => {
+    if (!user || payModalVisible || !(child || request)) return;
+    let stale = false;
+    setClosedFee(null);
+    loadData().then(() => {
+      if (stale) return;
+      const now = usePaymentRequestsStore.getState();
+      const found = linkedFee({ child, request }, isStudent ? now.allMyRequests : null, isParent ? now.childrenRequests : []);
+      const open = !!found && isOpenFee(found.fee);
+      if (found && open) handlePay(found.fee, found.childId);
+      else if (found) setClosedFee(found.fee);
+      // So that the same notification can be opened again
+      router.setParams({ child: undefined, request: undefined });
+      // After the list has been drawn with the new answer
+      setTimeout(() => {
+        const y = found && !open ? 0 : sectionTops.current[child ?? ""];
+        if (y !== undefined) scroll.current?.scrollTo({ y: y && listTop.current + y, animated: true });
+      }, 100);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [child, request, payModalVisible, loadData]);
 
   const handlePaymentSuccess = () => {
     setPayModalVisible(false);
@@ -352,27 +396,26 @@ export default function PaymentsScreen() {
     };
   };
 
+  // Without an answer yet: what Home has loaded (also the copy kept on the phone).
+  const fees = allMyRequests ?? (myRequests.length > 0 ? myRequests : null);
+  // Nothing to count yet: no "0 ₫", no "Đã hoàn thành"
+  const unknown = isStudent ? !fees : isParent && childrenRequests.length === 0 && (isLoading || !!error);
+
   const summary = isStudent ? getStudentSummary() : getParentSummary();
-  const summaryTone =
-    summary.overdue > 0
+  const summaryTone = unknown
+    ? tones.gray
+    : summary.overdue > 0
       ? tones.red
       : summary.pending > 0
         ? tones.amber
         : tones.green;
   const summaryText = { color: summaryTone.color };
 
-  // Filter requests for tabs (student only)
-  const displayRequests =
-    activeTab === "pending"
-      ? myRequests.filter(
-        (r) => r.status === "pending" || r.status === "overdue"
-      )
-      : myRequests;
-
   return (
     <SafeAreaView style={styles.container} edges={["left", "right"]}>
       <SavedCopyNote kind="fees" />
       <ScrollView
+        ref={scroll}
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         refreshControl={
@@ -380,6 +423,8 @@ export default function PaymentsScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
+        {closedFee && <ClosedFeeNote fee={closedFee} />}
+
         {/* Summary Section */}
         <View
           style={[styles.summaryCard, { backgroundColor: summaryTone.soft }]}
@@ -387,20 +432,22 @@ export default function PaymentsScreen() {
           <View style={styles.summaryContent}>
             <View style={styles.summaryMain}>
               <Text style={[styles.summaryLabel, summaryText]}>
-                {summary.pending > 0 ? "Tổng cần thanh toán" : "Đã hoàn thành"}
+                {summary.pending > 0 || unknown ? "Tổng cần thanh toán" : "Đã hoàn thành"}
               </Text>
               <Text style={[styles.summaryAmount, summaryText]}>
-                {formatCurrency(summary.totalPending)}
+                {unknown ? "—" : formatCurrency(summary.totalPending)}
               </Text>
-              <Text style={[styles.summaryNote, summaryText]}>
-                {summary.pending} khoản chưa thanh toán
-                {summary.overdue > 0 && ` • ${summary.overdue} quá hạn`}
-                {summary.suffix}
-              </Text>
+              {!unknown && (
+                <Text style={[styles.summaryNote, summaryText]}>
+                  {summary.pending} khoản chưa thanh toán
+                  {summary.overdue > 0 && ` • ${summary.overdue} quá hạn`}
+                  {summary.suffix}
+                </Text>
+              )}
             </View>
             <View style={styles.summaryIcon}>
               <Ionicons
-                name={summary.pending > 0 ? "wallet" : "checkmark-circle"}
+                name={summary.pending > 0 || unknown ? "wallet" : "checkmark-circle"}
                 size={48}
                 color={summaryTone.color}
                 style={styles.summaryDrawing}
@@ -408,6 +455,8 @@ export default function PaymentsScreen() {
             </View>
           </View>
         </View>
+
+        {isStudent && <StudentFeeNumbers fees={allMyRequests} />}
 
         {/* Tabs for Student */}
         {isStudent && (
@@ -469,35 +518,14 @@ export default function PaymentsScreen() {
         )}
 
         {/* Content */}
-        <View style={styles.content}>
+        <View style={styles.content} onLayout={(e) => (listTop.current = e.nativeEvent.layout.y)}>
           {isStudent ? (
-            // Student view
-            displayRequests.length === 0 ? (
-              <View style={styles.emptyState}>
-                <View style={styles.emptyIcon}>
-                  <Ionicons name="receipt-outline" size={48} color={colors.muted} />
-                </View>
-                <Text style={styles.emptyTitle}>
-                  {activeTab === "pending"
-                    ? "Không có khoản nào cần thanh toán"
-                    : "Chưa có yêu cầu thanh toán"}
-                </Text>
-                <Text style={styles.emptySubtitle}>
-                  Các yêu cầu thanh toán sẽ hiển thị tại đây
-                </Text>
-              </View>
-            ) : (
-              displayRequests.map((request) => (
-                <PaymentRequestCard
-                  key={request._id}
-                  request={request}
-                  onPay={handlePay}
-                />
-              ))
-            )
+            <StudentFees fees={activeTab === "all" ? allMyRequests : fees} all={activeTab === "all"} failed={!!error} onRetry={loadData} onPay={handlePay} />
           ) : isParent ? (
             // Parent view
-            childrenRequests.length === 0 ? (
+            childrenRequests.length === 0 && error ? (
+              <Failed onRetry={loadData} />
+            ) : childrenRequests.length === 0 ? (
               <View style={styles.emptyState}>
                 <View style={styles.emptyIcon}>
                   <Ionicons name="people-outline" size={48} color={colors.muted} />
@@ -509,12 +537,16 @@ export default function PaymentsScreen() {
               </View>
             ) : (
               childrenRequests.map((child) => (
-                <ChildPaymentSection
+                <View
                   key={child.studentId}
-                  archived={kids.some((k) => k._id === child.studentId && !!k.archivedAt)}
-                  childData={child}
-                  onPay={(request) => handlePay(request, child.studentId)}
-                />
+                  onLayout={(e) => (sectionTops.current[child.studentId] = e.nativeEvent.layout.y)}
+                >
+                  <ChildPaymentSection
+                    archived={kids.some((k) => k._id === child.studentId && !!k.archivedAt)}
+                    childData={child}
+                    onPay={(request) => handlePay(request, child.studentId)}
+                  />
+                </View>
               ))
             )
           ) : (
@@ -731,6 +763,11 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: "700",
     color: colors.ink,
+  },
+  // The amount before the fee was waived
+  amountWaived: {
+    color: colors.muted,
+    textDecorationLine: "line-through",
   },
   discountInfo: {
     flexDirection: "row",

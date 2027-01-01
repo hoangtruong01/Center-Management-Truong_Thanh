@@ -277,6 +277,7 @@ describe('Reports: công nợ học phí Excel (e2e)', () => {
       'Trạng thái',
       'Ngày đóng',
       'Số ngày quá hạn',
+      'Điều chỉnh',
     ]);
     const [y, m, d] = past.split('-');
     const pastLabel = `${d}/${m}/${y}`;
