@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toLocalDateString } from "@/lib/date";
@@ -72,6 +72,7 @@ export default function ExpenseModal({
   };
 
   const handleClose = () => {
+    if (isSubmitting) return;
     setFormData({
       amount: "",
       description: "",
@@ -84,25 +85,20 @@ export default function ExpenseModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <Card className="w-full max-w-md p-6 bg-white shadow-2xl">
-        <div className="flex items-center justify-between mb-6">
-          <h3 className="text-xl font-bold text-gray-900">💰 Thêm chi phí</h3>
-          <button
-            onClick={handleClose}
-            className="text-gray-500 hover:text-gray-600 text-2xl leading-none"
-          >
-            ×
-          </button>
-        </div>
+    <Dialog open onOpenChange={handleClose}>
+      <DialogContent className="max-w-md">
+        <DialogHeader className="mb-4 pr-10 text-left">
+          <DialogTitle>Thêm chi phí</DialogTitle>
+        </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Amount */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="expense-amount" className="block text-sm font-medium text-gray-700 mb-1">
               Số tiền (VND) <span className="text-red-500">*</span>
             </label>
             <Input
+              id="expense-amount"
               type="number"
               value={formData.amount}
               onChange={(e) =>
@@ -117,10 +113,11 @@ export default function ExpenseModal({
 
           {/* Description */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="expense-description" className="block text-sm font-medium text-gray-700 mb-1">
               Nội dung chi phí <span className="text-red-500">*</span>
             </label>
             <Input
+              id="expense-description"
               type="text"
               value={formData.description}
               onChange={(e) =>
@@ -134,10 +131,11 @@ export default function ExpenseModal({
 
           {/* Expense Date */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="expense-date" className="block text-sm font-medium text-gray-700 mb-1">
               Ngày chi
             </label>
             <Input
+              id="expense-date"
               type="date"
               value={formData.expenseDate}
               onChange={(e) =>
@@ -150,7 +148,7 @@ export default function ExpenseModal({
           {/* Error message */}
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-xl">
-              <p className="text-sm text-red-600">❌ {error}</p>
+              <p role="alert" className="text-sm text-red-700">{error}</p>
             </div>
           )}
 
@@ -174,7 +172,7 @@ export default function ExpenseModal({
             </Button>
           </div>
         </form>
-      </Card>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
