@@ -366,8 +366,8 @@ describe('Attendance idempotency (BE-08a) + VN time (BE-05) (e2e)', () => {
       const now = Date.now();
       const session = await sessionModel.create({
         classId,
-        startTime: new Date(now - 100 * 60 * 1000),
-        endTime: new Date(now - 10 * 60 * 1000),
+        startTime: new Date(now - 220 * 60 * 1000),
+        endTime: new Date(now - 130 * 60 * 1000),
         status: 'approved',
         type: 'regular',
       });

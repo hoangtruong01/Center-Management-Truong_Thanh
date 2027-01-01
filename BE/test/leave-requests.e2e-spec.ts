@@ -935,9 +935,15 @@ describe('Đơn xin nghỉ học (e2e)', () => {
   });
 
   describe('điểm danh', () => {
+    afterEach(() => {
+      delete process.env.ATTENDANCE_GRACE_MINUTES;
+    });
     const MIN = 60_000;
     const VANG = '⚠️ Cảnh báo vắng học';
     const attendance = () => app.get(AttendanceService);
+    /** Quét lúc buổi của endedSession đã xong 125 phút, tức hết khoảng chờ 2 giờ. */
+    const scan = () =>
+      attendance().runAttendanceScan(new Date(Date.now() + 115 * MIN));
     /** Buổi Toán hôm nay, đã xong 10 phút trước. */
     const endedSession = (extra: object = {}) => {
       const start = new Date(Date.now() - 100 * MIN);
@@ -1044,8 +1050,8 @@ describe('Đơn xin nghỉ học (e2e)', () => {
     it('tự ghi vắng: em có đơn duyệt thành có phép, em khác vẫn vắng và được báo', async () => {
       const sid = await endedSession();
       await approve(await leaveFor(sid));
-      await attendance().runAttendanceScan();
-      await attendance().runAttendanceScan();
+      await scan();
+      await scan();
       expect(await record(sid)).toMatchObject({
         status: 'excused',
         source: 'auto',
@@ -1059,7 +1065,8 @@ describe('Đơn xin nghỉ học (e2e)', () => {
     it.each([
       ['còn chờ', 'pending', null, false],
       ['bị từ chối trước khi hết buổi', 'rejected', 30, true],
-      ['bị từ chối sau khi hết buổi', 'rejected', 5, false],
+      ['bị từ chối khi hết buổi, còn trong khoảng chờ', 'rejected', 5, true],
+      ['bị từ chối sau khi đã tính vắng', 'rejected', -112, false],
       ['đã huỷ', 'cancelled', null, true],
     ])(
       'tự ghi vắng, đơn %s: báo vắng đúng quy tắc',
@@ -1078,7 +1085,7 @@ describe('Đơn xin nghỉ học (e2e)', () => {
             ...(status === 'pending' ? {} : { $unset: { active: 1 } }),
           },
         );
-        await attendance().runAttendanceScan();
+        await scan();
         expect((await record(sid)).status).toBe('absent');
         expect((await noticesTo('ph')).includes(VANG)).toBe(alerted);
       },
@@ -1121,6 +1128,8 @@ describe('Đơn xin nghỉ học (e2e)', () => {
       const sid = await endedSession();
       const requestId = await leaveFor(sid);
       await approve(requestId);
+      expect(await read('ph', `/session/${sid}`)).toEqual([]); // còn chờ 2 giờ
+      process.env.ATTENDANCE_GRACE_MINUTES = '5';
       const own = (await read('ph', `/session/${sid}`)) as any[];
       expect(own).toHaveLength(1);
       expect(own[0]).toMatchObject({
@@ -1209,7 +1218,7 @@ describe('Đơn xin nghỉ học (e2e)', () => {
 
     it.each([
       ['GV lưu Vắng', async (sid: string) => void (await mark(sid, 'absent'))],
-      ['lượt quét tự động', () => attendance().runAttendanceScan()],
+      ['lượt quét tự động', () => scan()],
     ])(
       'duyệt đơn cùng lúc với %s: luôn là có phép, không báo vắng',
       async (_, act) => {
@@ -1269,6 +1278,9 @@ describe('Đơn xin nghỉ học (e2e)', () => {
   });
 
   describe('thông báo', () => {
+    afterEach(() => {
+      delete process.env.ATTENDANCE_GRACE_MINUTES;
+    });
     const MIN = 60_000;
     const notices = (who: string) =>
       m('Notification').find({ userId: id[who] }).lean<any[]>();
@@ -1349,14 +1361,18 @@ describe('Đơn xin nghỉ học (e2e)', () => {
     });
 
     it.each([
-      ['buổi đã xong, chưa điểm danh', 100, 10, null, true],
+      ['buổi đã xong, còn trong khoảng chờ 2 giờ', 100, 10, null, false],
+      ['hết khoảng chờ mà chưa điểm danh', 100, 10, null, true, '5'],
       ['buổi đã xong, đã ghi vắng', 100, 10, 'absent', true],
       ['buổi đã xong nhưng em có mặt', 100, 10, 'present', false],
       ['đang học, GV đã ghi vắng', 30, -60, 'absent', true],
       ['đang học, chưa điểm danh', 30, -60, null, false],
-    ] as Array<[string, number, number, string | null, boolean]>)(
+    ] as Array<
+      [string, number, number, string | null, boolean, string?]
+    >)(
       'từ chối khi %s: câu "tính là vắng" đúng thực tế',
-      async (_, startAgo, endAgo, status, absent) => {
+      async (_, startAgo, endAgo, status, absent, grace = '120') => {
+        process.env.ATTENDANCE_GRACE_MINUTES = grace;
         const { sid, requestId } = await todayLeave(startAgo, endAgo);
         if (status) {
           await m('Attendance').create({

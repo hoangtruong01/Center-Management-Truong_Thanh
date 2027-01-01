@@ -130,8 +130,8 @@ describe('ATT-03: quét điểm danh theo lô (e2e)', () => {
       },
       { name: 'L2', studentIds: [a, d], enrollments: enroll([a, d]) },
     ]);
-    const s1 = session(l1._id, now - 90 * MIN);
-    const s2 = session(l2._id, now - 80 * MIN);
+    const s1 = session(l1._id, now - 210 * MIN);
+    const s2 = session(l2._id, now - 200 * MIN);
     // Lịch sử L1: h1, h2 đã điểm danh; h3 chưa ai điểm danh (vắng tạm); h4 đã huỷ.
     const h = [100, 80, 60, 50].map((x, i) =>
       session(
@@ -140,7 +140,7 @@ describe('ATT-03: quét điểm danh theo lô (e2e)', () => {
         i === 3 ? { status: 'cancelled', isActive: false } : {},
       ),
     );
-    const pending = session(l1._id, now - 85 * MIN, { status: 'pending' });
+    const pending = session(l1._id, now - 205 * MIN, { status: 'pending' });
     await m('Session').collection.insertMany([s1, s2, ...h, pending] as never);
     const rec = (
       s: { _id: Types.ObjectId },
@@ -283,7 +283,7 @@ describe('ATT-03: quét điểm danh theo lô (e2e)', () => {
         ),
       );
       await m('Session').collection.insertMany([
-        ...classes.map((c) => session(c._id, now - 90 * MIN)),
+        ...classes.map((c) => session(c._id, now - 210 * MIN)),
         ...past,
       ] as never);
       const byClass = new Map(

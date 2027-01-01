@@ -92,6 +92,12 @@ export function pushTextFor(n: PushableNotification): { title: string; body: str
       body: 'Có học sinh nghỉ học nhiều buổi. Mở ứng dụng để xem chi tiết.',
     };
   }
+  if (key.startsWith('attendance:remind:')) {
+    return {
+      title: 'Nhắc điểm danh',
+      body: 'Có buổi học chưa điểm danh xong. Mở ứng dụng để điểm danh.',
+    };
+  }
   // Vắng / muộn / sửa điểm danh: khoá attendance:<trạng thái>:… và attendance:correction:…
   if (key.startsWith('attendance:')) {
     return {

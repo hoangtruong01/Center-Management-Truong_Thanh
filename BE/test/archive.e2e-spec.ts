@@ -281,7 +281,7 @@ describe('DAT-03: lưu trữ (e2e)', () => {
       );
       const gvToken = (await login('gv')).body.accessToken;
       const old = await session(lop, Date.now() - 5 * DAY);
-      const recent = await session(lop, Date.now() - 90 * 60_000);
+      const recent = await session(lop, Date.now() - 210 * 60_000);
       await m('User').updateOne(
         { _id: a },
         { archivedAt: new Date(Date.now() - DAY), status: 'locked' },
