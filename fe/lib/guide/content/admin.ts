@@ -30,6 +30,7 @@ const topics: GuideTopic[] = [
         notes: [
           "Cần đổi tên, địa chỉ hay số điện thoại thì bấm **Sửa** ở cơ sở đó.",
           "Cơ sở còn lớp học hoặc tài khoản thì không xóa được. Bấm **Sửa** rồi đổi **Trạng thái** sang **Tạm ngưng**.",
+          "Cơ sở tạm ngưng không chọn được khi thêm tài khoản, lớp, đợt đánh giá hay chi phí mới. Lớp đang học vẫn chạy, mọi người vẫn đăng nhập và đóng học phí bình thường.",
           "Cơ sở đã xóa không khôi phục lại được.",
         ],
         keywords: ["chi nhánh", "địa điểm"],
@@ -719,7 +720,7 @@ const topics: GuideTopic[] = [
           "Bấm **Thêm chi phí**.",
           "Điền số tiền, nội dung và ngày chi, rồi bấm **Lưu chi phí**.",
         ],
-        notes: ["Đang chọn Tất cả cơ sở thì không thấy nút **Thêm chi phí**."],
+        notes: ["Đang chọn Tất cả cơ sở hoặc một cơ sở tạm ngưng thì không thấy nút **Thêm chi phí**."],
         keywords: ["chi tiêu", "thuê phòng", "điện nước"],
       },
       {

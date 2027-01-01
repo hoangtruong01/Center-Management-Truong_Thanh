@@ -11,6 +11,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
+import { AllPausedNote, BranchOptions, type BranchChoice } from "@/components/admin/branch-choices";
 import { Icon } from "@/components/ui/icon";
 import { ModalHeader } from "@/components/ui/modal-header";
 import { Button } from "@/components/ui/button";
@@ -44,15 +45,10 @@ interface ImportResponse {
   results: ImportResult[];
 }
 
-interface Branch {
-  _id: string;
-  name: string;
-}
-
 interface ImportUsersModalProps {
   isOpen: boolean;
   onClose: () => void;
-  branches: Branch[];
+  branches: BranchChoice[];
   onImport: (
     file: File,
     role: UserRole,
@@ -233,12 +229,9 @@ export default function ImportUsersModal({
                   className="w-full rounded-lg border border-gray-300 px-3 py-2"
                 >
                   <option value="">-- Chọn cơ sở --</option>
-                  {branches.map((branch) => (
-                    <option key={branch._id} value={branch._id}>
-                      {branch.name}
-                    </option>
-                  ))}
+                  <BranchOptions branches={branches} />
                 </select>
+                <AllPausedNote branches={branches} onLeave={handleClose} />
               </div>
 
               {/* Step 3: Tải template */}

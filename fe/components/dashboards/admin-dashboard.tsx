@@ -89,6 +89,7 @@ const PAYROLL_TAB_ENABLED = false;
  * API nào (backend chưa có API cài đặt trung tâm).
  */
 const SETTINGS_TAB_ENABLED = false;
+import { AllPausedNote, BranchOptions } from "@/components/admin/branch-choices";
 import BranchModal, { type BranchFormData } from "@/components/admin/branch-modal";
 import BranchesTab from "@/components/admin/tabs/BranchesTab";
 import LeaderboardTab from "@/components/admin/tabs/LeaderboardTab";
@@ -583,11 +584,7 @@ function EditUserModal({
               className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="">-- Chọn cơ sở --</option>
-              {branches.map((branch) => (
-                <option key={branch._id} value={branch._id}>
-                  {branch.name}
-                </option>
-              ))}
+              <BranchOptions branches={branches} savedId={user.branchId} />
             </select>
           </div>
 
@@ -1049,12 +1046,9 @@ function AddModal({
             required
           >
             <option value="">-- Chọn cơ sở --</option>
-            {branches.map((branch) => (
-              <option key={branch._id} value={branch._id}>
-                {branch.name}
-              </option>
-            ))}
+            <BranchOptions branches={branches} />
           </select>
+          <AllPausedNote branches={branches} onLeave={onClose} />
           {displayFields.map((f, i) => {
             const contact = CONTACT_FIELDS[f];
             const taken = error?.taken;

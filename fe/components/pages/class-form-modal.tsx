@@ -12,11 +12,12 @@ import {
   type ClassListItem,
   type ClassSchedule,
 } from "@/lib/stores/classes-store";
+import { AllPausedNote, BranchOptions, type BranchChoice } from "@/components/admin/branch-choices";
 import { SUBJECT_LIST } from "@/lib/constants/subjects";
 
 interface ClassFormModalProps {
   classData?: ClassListItem | null;
-  branches: Array<{ _id: string; name: string }>;
+  branches: BranchChoice[];
   teachers: Array<{
     _id: string;
     name: string;
@@ -69,6 +70,8 @@ export default function ClassFormModal({
     status: "active" as "active" | "inactive" | "completed",
   });
 
+  /** Cơ sở đã lưu của lớp đang sửa. */
+  const [savedBranchId, setSavedBranchId] = useState("");
   const [schedules, setSchedules] = useState<ClassSchedule[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -148,6 +151,8 @@ export default function ClassFormModal({
       } else if (classData.branch?._id) {
         branchIdValue = classData.branch._id;
       }
+
+      setSavedBranchId(branchIdValue);
 
       // Handle teacherId - could be string or object with _id
       let teacherIdValue = "";
@@ -368,12 +373,9 @@ export default function ClassFormModal({
                   className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">-- Chọn chi nhánh --</option>
-                  {branches.map((branch) => (
-                    <option key={branch._id} value={branch._id}>
-                      {branch.name}
-                    </option>
-                  ))}
+                  <BranchOptions branches={branches} savedId={savedBranchId} />
                 </select>
+                {!isEditing && <AllPausedNote branches={branches} onLeave={onClose} />}
               </div>
 
               {/* Teacher */}

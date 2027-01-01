@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { ModalHeader } from "@/components/ui/modal-header";
 import { Button } from "@/components/ui/button";
 import { Class } from "@/lib/stores/classes-store";
+import { AllPausedNote, BranchOptions } from "@/components/admin/branch-choices";
 import { Branch } from "@/lib/stores/branches-store";
 import api from "@/lib/api";
 import { TEMP_PASSWORD_WARNING } from "@/components/pages/temp-password-notice";
@@ -288,12 +289,9 @@ export default function ImportStudentsModal({
                 className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">-- Chọn cơ sở --</option>
-                {branches.map((b) => (
-                  <option key={b._id} value={b._id}>
-                    {b.name}
-                  </option>
-                ))}
+                <BranchOptions branches={branches} />
               </select>
+              <AllPausedNote branches={branches} onLeave={onClose} />
             </div>
 
             {/* Class Selection */}

@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
+import { AllPausedNote, BranchOptions, isPaused, type BranchChoice } from "@/components/admin/branch-choices";
 import { BranchFilter, FILTER_SELECT } from "@/components/admin/filters";
 import { OverviewLoading } from "@/components/overview/overview-ui";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -59,10 +60,8 @@ import { toLocalDateString, formatDate } from "@/lib/date";
 import { logError } from "@/lib/log";
 import { decimalFixed } from "@/lib/decimal";
 
-interface Branch {
-  _id: string;
-  name: string;
-}
+/** Đang lọc một cơ sở tạm ngưng: không tự đổi sang "Tất cả cơ sở", bắt người tạo chọn lại. */
+const PICK_BRANCH = "chon";
 
 interface ClassOption {
   _id: string;
@@ -74,7 +73,7 @@ export default function AdminEvaluationManager() {
   const confirm = useConfirm();
 
   // Data states
-  const [branches, setBranches] = useState<Branch[]>([]);
+  const [branches, setBranches] = useState<BranchChoice[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [periods, setPeriods] = useState<EvaluationPeriod[]>([]);
   const [statistics, setStatistics] = useState<TeacherStatistic[]>([]);
@@ -202,7 +201,7 @@ export default function AdminEvaluationManager() {
       endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
         .toISOString()
         .split("T")[0],
-      branchId: selectedBranch || "",
+      branchId: branches.some((b) => b._id === selectedBranch && isPaused(b)) ? PICK_BRANCH : selectedBranch,
       classIds: [],
       teacherIds: [],
       status: "draft",
@@ -228,6 +227,11 @@ export default function AdminEvaluationManager() {
   const handleSavePeriod = async () => {
     if (!periodForm.name || !periodForm.startDate || !periodForm.endDate) {
       toast.error("Vui lòng điền đầy đủ thông tin bắt buộc");
+      return;
+    }
+
+    if (periodForm.branchId === PICK_BRANCH) {
+      toast.error("Vui lòng chọn cơ sở cho đợt đánh giá");
       return;
     }
 
@@ -782,13 +786,13 @@ export default function AdminEvaluationManager() {
                 }
                 className="nice-select w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-medium shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
+                {periodForm.branchId === PICK_BRANCH && <option value={PICK_BRANCH}>-- Chọn cơ sở --</option>}
                 <option value="all">Tất cả cơ sở</option>
-                {branches.map((branch) => (
-                  <option key={branch._id} value={branch._id}>
-                    {branch.name}
-                  </option>
-                ))}
+                <BranchOptions branches={branches} savedId={editingPeriod?.branchId?._id} />
               </select>
+              {!editingPeriod && (
+                <AllPausedNote branches={branches} onLeave={() => setIsPeriodModalOpen(false)} />
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-4">
