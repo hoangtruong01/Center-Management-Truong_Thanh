@@ -10,6 +10,13 @@ export const scheduleDayHref = (path: string, day: Date) => `${path}?${PARAM}=${
 /** Gắn vào ô của ngày để liên kết ở trên đưa người dùng tới đó. */
 export const dayAnchor = (day: Date) => ({ id: `ngay-${localDateKey(day)}`, tabIndex: -1 });
 
+/** Cuộn và đặt con trỏ vào ô của ngày. */
+export function focusDay(day: Date) {
+  const box = document.getElementById(dayAnchor(day).id);
+  box?.focus({ preventScroll: true });
+  box?.scrollIntoView({ block: "center" });
+}
+
 /** Khi địa chỉ có ngày thì gọi `show` để đổi tuần, rồi cuộn và đặt con trỏ vào ô của ngày đó. */
 export function useScheduleDayLink(show: (day: Date) => void) {
   const wanted = useSearchParams().get(PARAM);
@@ -20,11 +27,7 @@ export function useScheduleDayLink(show: (day: Date) => void) {
     const day = new Date(year, month - 1, date);
     if (localDateKey(day) !== wanted) return;
     showDay(day);
-    const frame = requestAnimationFrame(() => {
-      const box = document.getElementById(dayAnchor(day).id);
-      box?.focus({ preventScroll: true });
-      box?.scrollIntoView({ block: "center" });
-    });
+    const frame = requestAnimationFrame(() => focusDay(day));
     return () => cancelAnimationFrame(frame);
   }, [wanted]);
 }

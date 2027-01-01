@@ -14,6 +14,12 @@ export interface RosterStudent {
   auto: boolean;
 }
 
+export interface SessionRoster {
+  students: RosterStudent[];
+  /** Lúc hệ thống ghi vắng em chưa điểm danh; null khi buổi không tự ghi vắng hoặc BE cũ. */
+  autoAbsentAt: string | null;
+}
+
 interface SessionStudent {
   _id: string;
   name?: string;
@@ -37,16 +43,17 @@ export function classRoster(classData: Class | undefined): RosterStudent[] {
 export async function fetchSessionRoster(
   sessionId: string,
   classData: Class | undefined,
-): Promise<RosterStudent[]> {
-  const { data } = await api.get<{ students?: SessionStudent[] }>(
+): Promise<SessionRoster> {
+  const { data } = await api.get<{ students?: SessionStudent[]; autoAbsentAt?: string | null }>(
     `/attendance/session/${sessionId}/students`,
   );
   const emails = new Map(classData?.students?.map((s) => [s._id, s.email]));
-  return (data.students ?? []).map((s) => ({
+  const students = (data.students ?? []).map((s) => ({
     studentId: s._id,
     name: s.name || "Học sinh",
     detail: emails.get(s._id) || s.studentCode || "",
     status: s.status,
     auto: s.status === "absent" && s.source === "auto",
   }));
+  return { students, autoAbsentAt: data.autoAbsentAt ?? null };
 }

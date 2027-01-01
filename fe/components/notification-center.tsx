@@ -11,6 +11,7 @@ import socketService, {
   NOTIFICATION_NEW_EVENT,
   type NotificationRealtimePayload,
 } from "@/lib/socket";
+import { lessonHref } from "@/lib/attendance/open-lesson";
 import { leaveHref } from "@/lib/leave/open-leave";
 import { feeHref } from "@/lib/payments/fee-link";
 import { logError } from "@/lib/log";
@@ -194,7 +195,8 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
             ) : (
               notifications.map((n) => {
                 const feePage = feeHref(n.link, userRole);
-                const href = feePage ?? leaveHref(n.link, userRole);
+                const lessonPage = lessonHref(n.link, userRole);
+                const href = feePage ?? lessonPage ?? leaveHref(n.link, userRole);
                 return (
                 <div
                   key={n._id}
@@ -222,7 +224,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                             }}
                             className="font-medium text-blue-600 transition-colors after:absolute after:inset-0 hover:text-blue-800"
                           >
-                            {feePage ? "Xem học phí" : "Xem đơn"}
+                            {feePage ? "Xem học phí" : lessonPage ? "Điểm danh" : "Xem đơn"}
                           </Link>
                         )}
                         <button

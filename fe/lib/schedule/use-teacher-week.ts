@@ -24,6 +24,8 @@ async function fetchSessions(start: Date, end: Date, status?: string): Promise<S
 export function useTeacherWeek(weekStart: Date, classes: readonly ScheduleClass[]) {
   const [sessions, setSessions] = useState<ScheduleSession[]>([]);
   const [failed, setFailed] = useState(false);
+  /** Lần tải gần nhất đã xong. */
+  const [loaded, setLoaded] = useState<{ weekStart: Date; reloadKey: number } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [lastDate, setLastDate] = useState(() => lastScheduleDate([], new Date()));
 
@@ -35,6 +37,7 @@ export function useTeacherWeek(weekStart: Date, classes: readonly ScheduleClass[
         if (ignore) return;
         setSessions(list);
         setFailed(false);
+        setLoaded({ weekStart, reloadKey });
       },
       (err: unknown) => {
         // Giữ danh sách cũ, không làm ô nghỉ hiện lại như buổi thường.
@@ -67,5 +70,8 @@ export function useTeacherWeek(weekStart: Date, classes: readonly ScheduleClass[
   );
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
-  return { days, lastDate, failed, reload };
+  /** Buổi thật của đúng tuần đang xem đã về; false trong lúc tải, tải lại hoặc tải lỗi. */
+  const isReady = loaded?.weekStart === weekStart && loaded.reloadKey === reloadKey;
+
+  return { days, lastDate, isReady, failed, reload };
 }
