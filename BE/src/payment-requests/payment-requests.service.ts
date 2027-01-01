@@ -32,6 +32,7 @@ import { searchIn } from '../common/pagination/search';
 import { inBranch } from '../utils/branch-id';
 import { vnMonthKey } from '../utils/vn-time';
 import {
+  UNPAID_STATUSES,
   isOverdueDebt,
   overdueDebtByClassRequest,
   riskWithOverdue,
@@ -183,12 +184,20 @@ function pricingOf(baseAmount: number, discount: ChargeDiscount | null) {
 export type FamilyPaymentRequest = Omit<
   StudentPaymentRequest,
   'scholarshipId' | 'scholarshipType' | 'scholarshipTypeName'
->;
+> & { isOverdue: boolean };
+
+/** Kèm isOverdue tính lúc đọc: trạng thái overdue không được ghi vào database (NTF-01). */
+function withOverdue(request: StudentPaymentRequestDocument) {
+  return {
+    ...request.toObject<StudentPaymentRequest>(),
+    isOverdue: isOverdueDebt(request),
+  };
+}
 
 function toFamilyView(
   request: StudentPaymentRequestDocument,
 ): FamilyPaymentRequest {
-  const view = request.toObject<StudentPaymentRequest>();
+  const view = withOverdue(request);
   delete view.scholarshipId;
   delete view.scholarshipType;
   delete view.scholarshipTypeName;
@@ -588,7 +597,7 @@ export class PaymentRequestsService {
     total: number;
     paid: number;
     pending: number;
-    students: StudentPaymentRequest[];
+    students: Array<StudentPaymentRequest & { isOverdue: boolean }>;
   }> {
     assertRequestId(classRequestId);
     const students = await this.studentRequestModel
@@ -600,14 +609,14 @@ export class PaymentRequestsService {
       (s) => s.status === StudentPaymentRequestStatus.PAID,
     ).length;
     const pending = students.filter(
-      (s) => s.status === StudentPaymentRequestStatus.PENDING,
+      (s) => UNPAID_STATUSES.includes(s.status),
     ).length;
 
     return {
       total: students.length,
       paid,
       pending,
-      students,
+      students: students.map(withOverdue),
     };
   }
 
@@ -871,18 +880,6 @@ export class PaymentRequestsService {
     return row?.total ?? 0;
   }
 
-  /** Khoản còn phải trả của một khoản thu lớp, để báo gia đình sau khi duyệt. */
-  async findOwingStudents(
-    classRequestId: Types.ObjectId,
-  ): Promise<Array<{ studentId: Types.ObjectId; finalAmount: number }>> {
-    return this.studentRequestModel
-      .find(this.cancellableFilter(classRequestId, false), {
-        studentId: 1,
-        finalAmount: 1,
-      })
-      .lean();
-  }
-
   // ==================== TÍNH LẠI HỌC BỔNG (FIN-13) ====================
 
   /**
@@ -1047,13 +1044,13 @@ export class PaymentRequestsService {
   async getStudentPaymentRequestById(
     actor: Actor,
     id: string,
-  ): Promise<StudentPaymentRequest | FamilyPaymentRequest> {
+  ): Promise<FamilyPaymentRequest> {
     assertRequestId(id);
     const request = await this.studentRequestModel.findById(id);
     if (!request || !(await this.canViewStudentRequest(actor, request.studentId))) {
       notFound();
     }
-    if (this.authz.isAdmin(actor)) return request;
+    if (this.authz.isAdmin(actor)) return withOverdue(request);
     return (await this.forFamily([request]))[0] ?? notFound();
   }
 

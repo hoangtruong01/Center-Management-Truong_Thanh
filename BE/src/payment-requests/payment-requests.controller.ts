@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { PaymentRequestsService } from './payment-requests.service';
+import { TuitionNoticesService } from './tuition-notices.service';
 import { CreateClassPaymentRequestDto } from './dto/create-class-payment-request.dto';
 import { ListClassPaymentRequestsDto } from './dto/list-class-payment-requests.dto';
 import { ClassPaymentSummaryDto } from './dto/class-payment-summary.dto';
@@ -28,10 +29,14 @@ import { CurrentActor, type Actor } from '../common/authz';
 @Controller('payment-requests')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class PaymentRequestsController {
-  constructor(private readonly service: PaymentRequestsService) {}
+  constructor(
+    private readonly service: PaymentRequestsService,
+    private readonly notices: TuitionNoticesService,
+  ) {}
 
   // ==================== ADMIN ENDPOINTS ====================
 
+  /** Gia đình được báo ngay, trừ khoản vượt trần: khoản đó báo khi được duyệt. */
   @Post('class')
   @Roles(UserRole.Admin)
   async createClassPaymentRequest(
@@ -43,7 +48,13 @@ export class PaymentRequestsController {
     if (key !== undefined && (key.length === 0 || key.length > 100)) {
       throw new BadRequestException('Idempotency-Key cần từ 1 đến 100 ký tự');
     }
-    return this.service.createClassPaymentRequest(dto, req.user._id, key);
+    const created = await this.service.createClassPaymentRequest(
+      dto,
+      req.user._id,
+      key,
+    );
+    await this.notices.chargeOpened(created.classRequest);
+    return created;
   }
 
   @Get('class')
@@ -76,8 +87,17 @@ export class PaymentRequestsController {
     return this.service.getStudentsByClassRequest(classRequestId);
   }
 
-  // DELETE class/:id và PATCH class/:id/exception/approve|reject nằm ở
-  // payments/class-payment-cancel.controller.ts (đóng giao dịch, gửi thông báo).
+  /** Duyệt xong thì học sinh, phụ huynh mới thấy khoản thu và được báo. */
+  @Patch('class/:id/exception/approve')
+  @Roles(UserRole.Admin)
+  async approveClassRequestException(@Param('id') id: string, @Request() req) {
+    const request = await this.service.approveException(id, req.user._id);
+    await this.notices.chargeOpened(request);
+    return request;
+  }
+
+  // DELETE class/:id và PATCH class/:id/exception/reject nằm ở
+  // payments/class-payment-cancel.controller.ts (phải đóng giao dịch đang mở).
 
   @Get('my')
   @Roles(UserRole.Student)

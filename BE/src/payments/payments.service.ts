@@ -26,6 +26,7 @@ import {
   type RepricedRequest,
   alreadyCancelled,
 } from '../payment-requests/payment-requests.service';
+import { tuitionLink } from '../payment-requests/tuition-notices.service';
 import { DEFAULT_REJECT_REASON } from '../payment-requests/dto/reject-exception.dto';
 import type {
   ClassPaymentRequest,
@@ -54,7 +55,7 @@ import { ActorSource, toActor } from '../common/authz/actor';
 import { sameId, toIdString } from '../common/authz/id.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import { findStudentParentRecipients } from '../notifications/student-parent-recipients';
-import { vnDateKey } from '../utils/vn-time';
+import { formatVnd } from '../utils/format-vnd';
 import { RevenueService, RevenueByMethod } from '../finance/revenue.service';
 
 interface PayosReturnQuery {
@@ -464,7 +465,7 @@ export class PaymentsService {
   // ==================== NOTIFICATIONS (BE-17) ====================
 
   private formatVnd(amount: number): string {
-    return `${new Intl.NumberFormat('vi-VN').format(Math.round(amount || 0))}đ`;
+    return formatVnd(amount);
   }
 
   /** Phụ huynh liên kết với học sinh: childrenIds chứa id hoặc childEmail = email học sinh. */
@@ -540,42 +541,6 @@ export class PaymentsService {
     }
   }
 
-  /** Khoản thu vượt trần vừa được duyệt: báo từng học sinh còn phải trả và phụ huynh. */
-  private async notifyChargeOpened(
-    request: ClassPaymentRequestDocument,
-  ): Promise<void> {
-    try {
-      const owing = await this.paymentRequestsService.findOwingStudents(
-        request._id,
-      );
-      const amounts = new Map(
-        owing.map((r) => [String(r.studentId), r.finalAmount]),
-      );
-      const recipients = await findStudentParentRecipients(this.userModel, [
-        ...amounts.keys(),
-      ]);
-      const due = request.dueDate
-        ? `, hạn nộp ${vnDateKey(request.dueDate).split('-').reverse().join('/')}`
-        : '';
-      await this.notifications.createManyOnce(
-        recipients.map(({ userId, studentId }) => ({
-          dto: {
-            userId,
-            studentId,
-            type: 'info',
-            title: 'Có khoản học phí mới',
-            body: `${request.title} lớp ${request.className}: ${this.formatVnd(amounts.get(studentId) ?? 0)}${due}.`,
-          },
-          dedupeKey: `payment:opened:${String(request._id)}:${studentId}`,
-        })),
-      );
-    } catch (error) {
-      this.logger.warn(
-        `Không gửi được thông báo khoản thu vừa duyệt: ${(error as Error).message}`,
-      );
-    }
-  }
-
   /** Báo số tiền mới. Chỉ nêu khoản gia đình đang thấy, không nêu học bổng hay lý do. */
   private async notifyRepriced(
     studentId: string,
@@ -605,6 +570,7 @@ export class PaymentsService {
               type: 'info',
               title: 'Học phí vừa được tính lại',
               body,
+              link: tuitionLink(studentId),
             },
             dedupeKey,
           }),
@@ -788,19 +754,6 @@ export class PaymentsService {
         reason,
       }),
     };
-  }
-
-  /** Duyệt khoản thu vượt trần học bổng, rồi báo học sinh và phụ huynh có khoản mới. */
-  async approveException(
-    classRequestId: string,
-    adminId: string,
-  ): Promise<ClassPaymentRequest> {
-    const request = await this.paymentRequestsService.approveException(
-      classRequestId,
-      adminId,
-    );
-    await this.notifyChargeOpened(request);
-    return request;
   }
 
   /**

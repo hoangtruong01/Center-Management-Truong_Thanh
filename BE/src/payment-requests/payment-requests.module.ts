@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { PaymentRequestsController } from './payment-requests.controller';
 import { PaymentRequestsService } from './payment-requests.service';
+import { TuitionNoticesService } from './tuition-notices.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 import {
   ClassPaymentRequest,
   ClassPaymentRequestSchema,
@@ -24,9 +26,10 @@ import { ClassEntity, ClassSchema } from '../classes/schemas/class.schema';
     ]),
     // FIN-13: học bổng của kỳ và trần giảm giá chung
     ScholarshipsModule,
+    NotificationsModule,
   ],
   controllers: [PaymentRequestsController],
-  providers: [PaymentRequestsService],
+  providers: [PaymentRequestsService, TuitionNoticesService],
   exports: [PaymentRequestsService],
 })
 export class PaymentRequestsModule {}
