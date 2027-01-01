@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import ChildSelector from "@/components/ChildSelector";
 import PushPromptCard from "@/components/push/PushPromptCard";
+import { LearningCard } from "@/components/learning/LearningCard";
 import SavedCopyNote from "@/components/SavedCopyNote";
 import { IconTile, SubjectTile } from "@/components/ui/icons";
 import api from "@/lib/api";
@@ -12,6 +13,7 @@ import { formatDateVN, toDate } from "@/lib/format/date";
 import { averageText, scoreText } from "@/lib/grades/summary";
 import { useStudentGrades } from "@/lib/grades/use-student-grades";
 import { familyDays, feeRows, gradeTitle, gradeTone, latestGrades } from "@/lib/home/cards";
+import { learningNow } from "@/lib/learning/status";
 import { onVnClock } from "@/lib/home/day-lessons";
 import { openSchedule } from "@/lib/home/open-schedule";
 import { feeDueLabel, givenName, minutesOf, nearestLesson, nextLine, parentGreeting, stripItem } from "@/lib/home/today";
@@ -140,6 +142,7 @@ export function ParentHome() {
       <View style={styles.wide}>
         <ChildSelector />
       </View>
+      <LearningCard now={learningNow(selectedChild)} name={selectedChild?.name ?? ""} parent />
       <StatBoxes
         items={[
           { icon: "book", tone: "brand", value: childClasses ? `${childClasses.length} lớp` : "—", label: `${childName} đang học`, onPress: () => router.push("/(tabs)/classes") },
@@ -221,7 +224,7 @@ export function ParentHome() {
         <HomeRow
           lead={<IconTile name="person" tone="brand" />}
           title={selectedChild?.name || "Con của bạn"}
-          detail={childClasses ? `Đang theo học ${childClasses.length} lớp` : undefined}
+          detail={childClasses && (childClasses.length ? `Đang theo học ${childClasses.length} lớp` : "Hiện không học lớp nào")}
         />
       </HomeCard>
       <LearningProgress grades={grades} />

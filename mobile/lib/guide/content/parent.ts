@@ -65,6 +65,24 @@ export const parentTopics: GuideTopic[] = [
         keywords: "bài về nhà, hạn nộp",
         open: { label: "Mở Bài tập của con", to: "/assignments" },
       },
+      {
+        id: "lop-da-hoc",
+        title: "Xem lại lớp con đã học",
+        where: "Trang chủ › Lớp học",
+        when: "Khi con đã rời lớp, đang bảo lưu hoặc đã nghỉ, và bạn muốn xem lại điểm, chuyên cần.",
+        steps: [
+          "Ở **Trang chủ**, kéo xuống phần **Mục khác**, bấm **Lớp học**.",
+          MANY,
+          "Kéo xuống phần **Lớp đã học**, bấm vào lớp cần xem.",
+        ],
+        notes: [
+          "Lớp đã học chỉ xem lại được đến ngày rời lớp.",
+          "Con đang **Bảo lưu** hoặc **Đã nghỉ** muốn học lại thì gọi trung tâm để được xếp lớp.",
+          "Khoản học phí còn nợ vẫn đóng được ở tab **Học phí**.",
+        ],
+        keywords: "bảo lưu, nghỉ học, rời lớp, học lại, lớp cũ",
+        open: { label: "Mở Lớp học", to: "/(tabs)/classes" },
+      },
     ],
   },
   {
