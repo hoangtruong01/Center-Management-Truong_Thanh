@@ -21,6 +21,7 @@ import { useAuthStore, useBranchesStore } from "@/lib/stores";
 import { Ionicons } from "@expo/vector-icons";
 import { formatRetryWait, loginInput } from "@/lib/auth/login-input";
 import { vnYear } from "@/lib/finance/years";
+import { callCenter } from "@/lib/guide/center";
 
 const { width } = Dimensions.get("window");
 
@@ -583,16 +584,7 @@ export default function LoginScreen() {
 
             {/* Help Links */}
             <View style={styles.helpLinks}>
-              <TouchableOpacity style={styles.helpLink}>
-                <Ionicons
-                  name="help-circle-outline"
-                  size={18}
-                  color="#6B7280"
-                />
-                <Text style={styles.helpLinkText}>Trợ giúp</Text>
-              </TouchableOpacity>
-              <View style={styles.helpDivider} />
-              <TouchableOpacity style={styles.helpLink}>
+              <TouchableOpacity style={styles.helpLink} onPress={callCenter} accessibilityRole="button">
                 <Ionicons name="chatbubble-outline" size={18} color="#6B7280" />
                 <Text style={styles.helpLinkText}>Liên hệ admin</Text>
               </TouchableOpacity>
@@ -874,11 +866,6 @@ const styles = StyleSheet.create({
   helpLinkText: {
     fontSize: 14,
     color: "#6B7280",
-  },
-  helpDivider: {
-    width: 1,
-    height: 20,
-    backgroundColor: "#E5E7EB",
   },
   footer: {
     alignItems: "center",

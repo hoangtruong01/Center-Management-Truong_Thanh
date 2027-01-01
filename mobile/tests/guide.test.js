@@ -131,4 +131,11 @@ test("Tài khoản: the three help items all do something", () => {
   assert.match(src, /label: "Về ứng dụng",[\s\S]{0,80}showAbout/);
 });
 
+test("sign-in screen: Liên hệ admin calls the center, no dead link beside it", () => {
+  const src = read("app/(auth)/login.tsx");
+  assert.match(src, /onPress=\{callCenter\}[\s\S]{0,200}Liên hệ admin/);
+  assert.ok(!src.includes("Trợ giúp"));
+  assert.ok(!/<TouchableOpacity style=\{styles\.helpLink\}>/.test(src));
+});
+
 console.log(`\n${passed} passed`);
