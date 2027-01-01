@@ -753,7 +753,8 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     justifyContent: "space-between",
     marginBottom: 20,
-    gap: 12,
+    // Between two cards the 4% left is the gap; a fixed one pushes the second card down on narrow phones
+    rowGap: 12,
   },
   roleCard: {
     width: "48%",
