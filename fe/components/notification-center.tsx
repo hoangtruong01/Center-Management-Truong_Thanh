@@ -1,8 +1,17 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { Bell, CheckCircle, AlertCircle, Info } from "lucide-react";
+import { Bell, CheckCircle, AlertCircle, Info, Megaphone } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import LoadMore from "@/components/load-more";
@@ -14,6 +23,8 @@ import socketService, {
 import { lessonHref } from "@/lib/attendance/open-lesson";
 import { leaveHref } from "@/lib/leave/open-leave";
 import { feeHref } from "@/lib/payments/fee-link";
+import { scheduleHref } from "@/lib/schedule/schedule-link";
+import { formatDateTime } from "@/lib/date";
 import { logError } from "@/lib/log";
 import { notify } from "@/lib/notify";
 
@@ -22,6 +33,8 @@ const DELETE_FAILED = "Chưa xóa được thông báo, vui lòng thử lại";
 
 export default function NotificationCenter({ userRole }: { userRole: string }) {
   const [isOpen, setIsOpen] = useState(false);
+  /** Thông báo của trung tâm đang mở để đọc đủ nội dung. */
+  const [reading, setReading] = useState<Notification | null>(null);
   const bellRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const confirm = useConfirm();
@@ -89,6 +102,8 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
         return <AlertCircle className="text-red-600" size={18} />;
       case "reminder":
         return <Bell className="text-purple-600" size={18} />;
+      case "announcement":
+        return <Megaphone className="text-violet-700" size={18} />;
       case "info":
       default:
         return <Info className="text-blue-600" size={18} />;
@@ -102,6 +117,16 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
       logError("Failed to mark notification as read", error);
       notify.error(READ_FAILED);
     }
+  };
+
+  const read = (n: Notification) => {
+    setReading(n);
+    if (n.isRead) return;
+    markAsRead(n._id).catch((error) => {
+      // Trung tâm vừa thu hồi thì thông báo không còn: tải lại danh sách, người đang đọc vẫn đọc tiếp.
+      logError("Failed to mark announcement as read", error);
+      void fetchNotifications();
+    });
   };
 
   const remove = async (id: string) => {
@@ -196,7 +221,9 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
               notifications.map((n) => {
                 const feePage = feeHref(n.link, userRole);
                 const lessonPage = lessonHref(n.link, userRole);
-                const href = feePage ?? lessonPage ?? leaveHref(n.link, userRole);
+                const schedulePage = scheduleHref(n.link, userRole);
+                const href = feePage ?? lessonPage ?? leaveHref(n.link, userRole) ?? schedulePage;
+                const isAnnouncement = n.type === "announcement";
                 return (
                 <div
                   key={n._id}
@@ -209,13 +236,25 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                     <p className={`text-sm ${!n.isRead ? 'font-semibold text-gray-900' : 'font-medium text-gray-700'}`}>
                       {n.title}
                     </p>
-                    <p className="text-xs text-gray-600 mt-1 line-clamp-2 leading-relaxed">
+                    <p
+                      className={`mt-1 text-xs leading-relaxed text-gray-600 wrap-anywhere ${isAnnouncement ? "line-clamp-2" : "line-clamp-6"}`}
+                    >
                       {n.message}
                     </p>
                     <div className="mt-2 flex items-center justify-between text-[11px] text-gray-500">
                       <span>{new Date(n.createdAt).toLocaleDateString("vi-VN", { hour: '2-digit', minute: '2-digit' })}</span>
                       <div className="flex gap-3">
-                        {href && (
+                        {isAnnouncement && (
+                          <button
+                            type="button"
+                            aria-label={`Xem chi tiết: ${n.title}`}
+                            onClick={() => read(n)}
+                            className="font-medium text-blue-600 transition-colors after:absolute after:inset-0 hover:text-blue-800"
+                          >
+                            Xem chi tiết
+                          </button>
+                        )}
+                        {!isAnnouncement && href && (
                           <Link
                             href={href}
                             onClick={() => {
@@ -224,7 +263,7 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
                             }}
                             className="font-medium text-blue-600 transition-colors after:absolute after:inset-0 hover:text-blue-800"
                           >
-                            {feePage ? "Xem học phí" : lessonPage ? "Điểm danh" : "Xem đơn"}
+                            {feePage ? "Xem học phí" : lessonPage ? "Điểm danh" : schedulePage ? "Xem lịch" : "Xem đơn"}
                           </Link>
                         )}
                         <button
@@ -263,6 +302,25 @@ export default function NotificationCenter({ userRole }: { userRole: string }) {
             )}
           </div>
         </Card>
+      )}
+
+      {reading && (
+        <Dialog open onOpenChange={() => setReading(null)}>
+          <DialogContent>
+            <DialogHeader className="pr-8 text-left">
+              <DialogTitle className="wrap-anywhere">{reading.title}</DialogTitle>
+              <DialogDescription className="text-gray-600">
+                {formatDateTime(reading.createdAt)} · Giáo dục Trường Thành
+              </DialogDescription>
+            </DialogHeader>
+            <p className="mt-4 whitespace-pre-line leading-relaxed wrap-anywhere text-gray-800">{reading.message}</p>
+            <DialogFooter className="mt-6">
+              <Button variant="outline" className="min-h-11" onClick={() => setReading(null)}>
+                Đóng
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

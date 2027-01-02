@@ -190,10 +190,15 @@ const topics: GuideTopic[] = [
         when: "Khi biểu tượng chuông ở góc trên có số mới.",
         steps: [
           "Bấm vào biểu tượng chuông ở góc trên bên phải.",
-          "Đọc thông báo, rồi bấm **Đã đọc** ở từng dòng hoặc **Đọc hết** để đánh dấu tất cả.",
+          "Thông báo của trung tâm: bấm **Xem chi tiết** để đọc đủ nội dung.",
+          "Thông báo đổi lịch, nghỉ học hoặc học bù: đọc giờ cũ và giờ mới, rồi bấm **Xem lịch** để mở mục Lịch học.",
+          "Bấm **Đã đọc** ở từng dòng hoặc **Đọc hết** để đánh dấu tất cả.",
         ],
-        notes: ["Thông báo đã xóa không xem lại được."],
-        keywords: ["tin mới", "chuông", "nhắc nhở"],
+        notes: [
+          "Thông báo đã xóa không xem lại được.",
+          "Trung tâm có thể thu hồi thông báo gửi nhầm. Khi đó thông báo không còn trong danh sách.",
+        ],
+        keywords: ["tin mới", "chuông", "nhắc nhở", "đổi lịch", "dời buổi", "đổi giờ học", "trung tâm gửi", "nghỉ lễ"],
       },
     ],
   },

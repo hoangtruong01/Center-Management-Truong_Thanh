@@ -317,11 +317,8 @@ export const useAuthStore = create<AuthState & AuthActions>()(
             loginScopeErrorMessage(error) ??
             loginRateLimitMessage(error) ??
             translateErrorMessage(error, "Đăng nhập thất bại");
-          set({
-            isLoading: false,
-            error: message,
-            isAuthenticated: false,
-          });
+          // Giữ phiên đang có: màn bảo trì cho đăng nhập quản trị khi máy còn phiên của người khác.
+          set({ isLoading: false, error: message });
           throw new Error(message);
         }
       },

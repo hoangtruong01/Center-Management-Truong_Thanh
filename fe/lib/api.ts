@@ -12,6 +12,7 @@ import {
   type SavedSession,
 } from "@/lib/auth/shared-session";
 import { isTokenExpiring, tokenAccount } from "@/lib/auth/token";
+import { announceSignInRefused, noteMaintenance, untilReopened } from "@/lib/maintenance";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
@@ -212,9 +213,15 @@ const REFRESH_TIMEOUT_MS = 15_000;
 
 function refreshAccessToken(rejected: string | null): Promise<string> {
   if (!refreshInFlight) {
-    refreshInFlight = oneTabAtATime((waited) => refreshOnce(rejected, waited)).finally(() => {
-      refreshInFlight = null;
-    });
+    refreshInFlight = oneTabAtATime((waited) => refreshOnce(rejected, waited))
+      .catch(async (error: unknown) => {
+        // Socket cũng làm mới token qua đây, nên ghi nhận bảo trì ngay tại chỗ.
+        await noteMaintenance(error);
+        throw error;
+      })
+      .finally(() => {
+        refreshInFlight = null;
+      });
   }
   return refreshInFlight;
 }
@@ -284,10 +291,32 @@ function withToken(config: RetriableConfig, accessToken: string): AxiosHeaders {
   );
 }
 
+/**
+ * Đang bảo trì: yêu cầu đọc thì chờ rồi gửi lại, nên màn đang mở tự có dữ liệu khi hết bảo trì.
+ * Yêu cầu ghi và tải file thì báo lỗi cho nơi gọi, để người dùng tự bấm lại.
+ */
+async function afterMaintenance(error: AxiosError, config: RetriableConfig | undefined) {
+  const isRead = config?.method?.toLowerCase() === "get" && config.responseType !== "blob";
+  if (!config || !isRead) return Promise.reject(error);
+  const used = sentToken(config);
+  await untilReopened();
+  const current = getAccessToken();
+  // Trong lúc chờ đã đổi tài khoản hoặc đăng xuất.
+  if (used && (!current || tokenAccount(current) !== tokenAccount(used))) return Promise.reject(error);
+  config._retry = false;
+  if (current) config.headers = withToken(config, current);
+  return api(config);
+}
+
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<{ code?: string }>) => {
     const originalRequest = error.config as RetriableConfig | undefined;
+
+    if (await noteMaintenance(error)) {
+      if (originalRequest?.url?.includes("/auth/login")) announceSignInRefused();
+      return afterMaintenance(error, originalRequest);
+    }
 
     if (
       error.response?.status === 403 &&
@@ -345,6 +374,9 @@ api.interceptors.response.use(
           expireSession(
             isSessionRevoked(refreshError) ? SESSION_REVOKED_MESSAGE : undefined,
           );
+        }
+        if (await noteMaintenance(refreshError)) {
+          return afterMaintenance(refreshError as AxiosError, originalRequest);
         }
         return Promise.reject(refreshError);
       }

@@ -4,6 +4,7 @@ import { Manrope, JetBrains_Mono } from "next/font/google";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import Toaster from "@/components/ui/toaster";
 import ChatButton from "@/components/chat-button";
+import MaintenanceGate from "@/components/maintenance-gate";
 import MustChangePasswordGate from "@/components/must-change-password-gate";
 import "./globals.css";
 
@@ -38,6 +39,7 @@ export default function RootLayout({
         {children}
         <ChatButton />
         <MustChangePasswordGate />
+        <MaintenanceGate />
         <ConfirmDialog />
         <Toaster />
       </body>
