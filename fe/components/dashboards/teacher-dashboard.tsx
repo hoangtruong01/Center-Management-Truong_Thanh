@@ -44,7 +44,7 @@ import { OverviewCard, OverviewLoading, OverviewPageLoading } from "@/components
 import PageHeading from "@/components/shell/page-heading";
 import { lessonGreeting } from "@/lib/overview/today";
 import { LessonLink } from "@/lib/attendance/open-lesson";
-import { focusDay, ScheduleDayLink } from "@/lib/schedule/day-link";
+import { focusDay, ScheduleDayLink, useChangedDayLink } from "@/lib/schedule/day-link";
 import type { Lesson } from "@/lib/schedule/week-schedule";
 import TeacherGradingTab from "@/components/teacher-grading-tab";
 import TeacherAssignments from "@/components/teacher/assignments/teacher-assignments";
@@ -602,6 +602,8 @@ export default function TeacherDashboard({
     setSelectedYear(day.getFullYear());
     setSelectedWeekStart(getStartOfWeek(day));
   };
+
+  useChangedDayLink(reloadWeek);
 
   /** Buổi mà thông báo nhắc điểm danh nói tới; undefined khi không có trong tuần của buổi đó. */
   const openLinkedLesson = (lesson: Lesson | undefined, date: Date) => {
