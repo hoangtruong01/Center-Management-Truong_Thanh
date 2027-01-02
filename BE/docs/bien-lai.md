@@ -2,14 +2,15 @@
 
 Giao dịch PayOS hoặc tiền mặt thành công thì tự có số biên lai `BL-<năm>-<6 số>`, mỗi năm đếm lại từ 1 theo giờ Việt Nam. Số không đổi kể cả khi hoàn tiền. Giao dịch có trước tính năng này không có biên lai. Đây là biên lai nội bộ, không thay hoá đơn thuế.
 
-## Đặt tên, địa chỉ trung tâm
+## Tên, địa chỉ, hotline trên biên lai
 
-Đặt ba biến môi trường trên máy chủ backend (Render → service → **Environment**), rồi deploy lại. Không bắt buộc biến nào.
+Địa chỉ là địa chỉ của cơ sở, admin nhập ở mục **Cơ sở** trên web hoặc app. Cơ sở chưa có địa chỉ thì biên lai bỏ dòng này. Sửa địa chỉ cơ sở thì mọi biên lai của cơ sở đó hiện địa chỉ mới khi mở lại.
+
+Tên trung tâm và hotline: đặt hai biến môi trường trên máy chủ backend (Render → service → **Environment**), rồi deploy lại. Không bắt buộc biến nào.
 
 | Biến | Hiện ở đâu | Chưa đặt thì |
 | --- | --- | --- |
 | `CENTER_NAME` | Dòng đầu biên lai | Dùng "Giáo dục Trường Thành" |
-| `CENTER_ADDRESS` | Dưới tên cơ sở | Bỏ dòng địa chỉ |
 | `CENTER_HOTLINE` | Dưới địa chỉ | Dùng "0943 459 221 – 0982 938 316" |
 
 Tên cơ sở lấy theo cơ sở của học sinh lúc tạo giao dịch. Đổi biến môi trường thì mọi biên lai, kể cả biên lai cũ, hiện theo nội dung mới khi mở lại.
