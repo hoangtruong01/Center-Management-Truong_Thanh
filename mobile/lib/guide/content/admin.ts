@@ -177,10 +177,13 @@ export const adminTopics: GuideTopic[] = [
         steps: [
           "Ở lớp cần đổi, bấm **Sửa**.",
           "Đổi giáo viên, hoặc sửa thứ, giờ và phòng trong lịch học.",
-          "Bấm **Cập nhật**.",
+          "Bấm **Cập nhật**. Đổi lịch thì màn hình ghi số người sẽ nhận báo, xem lại rồi bấm **Lưu và báo lịch mới**.",
         ],
-        notes: ["Chỉ đổi một buổi thì cho lớp nghỉ buổi đó rồi xếp một buổi học bù."],
-        keywords: "dời lịch, đổi giờ, thay giáo viên",
+        notes: [
+          "Lịch mới có hiệu lực ngay khi lưu. Học sinh, phụ huynh và giáo viên của lớp tự nhận thông báo có lịch cũ và lịch mới, không cần soạn riêng.",
+          "Chỉ đổi một buổi thì cho lớp nghỉ buổi đó rồi xếp một buổi học bù.",
+        ],
+        keywords: "dời lịch, đổi giờ, thay giáo viên, báo lịch mới",
       },
       {
         id: "bot-hoc-sinh",
@@ -260,7 +263,10 @@ export const adminTopics: GuideTopic[] = [
           "Ở phần **Buổi chờ duyệt**, xem lớp, ngày giờ và phòng.",
           "Bấm **Duyệt** hoặc **Từ chối**.",
         ],
-        notes: ["Nếu giáo viên trùng giờ với buổi khác, màn hình sẽ báo. Hãy dời giờ hoặc từ chối."],
+        notes: [
+          "Buổi xin đổi giờ: nút duyệt ghi **Duyệt và báo lịch mới**. Duyệt xong, học sinh, phụ huynh và giáo viên của lớp tự nhận thông báo có giờ cũ và giờ mới.",
+          "Nếu giáo viên trùng giờ với buổi khác, màn hình sẽ báo. Hãy dời giờ hoặc từ chối.",
+        ],
         keywords: "buổi bù, chờ duyệt, yêu cầu của giáo viên",
       },
     ],

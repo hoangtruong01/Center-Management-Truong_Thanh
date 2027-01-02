@@ -35,7 +35,10 @@ export const studentTopics: GuideTopic[] = [
           "Bấm vào ngày cần xem. Bấm mũi tên hai bên để sang tuần khác.",
           "Xem giờ, phòng và trạng thái điểm danh của từng buổi.",
         ],
-        notes: ["Buổi ghi **Nghỉ** là lớp nghỉ buổi đó, em không cần đến."],
+        notes: [
+          "Buổi ghi **Nghỉ** là lớp nghỉ buổi đó, em không cần đến.",
+          "Lớp đổi ngày hoặc giờ học thì em nhận thông báo, và lịch ở đây đổi theo.",
+        ],
         keywords: "thời khoá biểu, phòng học, giờ học",
         open: { label: "Mở Lịch học", to: "/(tabs)/schedule" },
       },

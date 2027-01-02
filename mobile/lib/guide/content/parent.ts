@@ -20,6 +20,7 @@ export const parentTopics: GuideTopic[] = [
         ],
         notes: [
           "Buổi ghi **Nghỉ** là lớp nghỉ buổi đó.",
+          "Lớp đổi ngày hoặc giờ học thì bạn nhận thông báo, và lịch ở đây đổi theo.",
           "Không thấy con? Gọi trung tâm để nối tài khoản của bạn với con.",
         ],
         keywords: "thời khoá biểu, điểm danh, không thấy con",
