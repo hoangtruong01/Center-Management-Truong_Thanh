@@ -4,6 +4,7 @@
  * Kiểm thử e2e model-registry.e2e-spec.ts báo lỗi nếu app đăng ký model mới mà quên thêm vào đây.
  */
 import type { Schema } from 'mongoose';
+import { AnnouncementSchema } from '../announcements/schemas/announcement.schema';
 import { ApprovalRequestSchema } from '../approvals/schemas/approval-request.schema';
 import { AssessmentSchema } from '../assessments/schemas/assessment.schema';
 import { AssignmentSchema } from '../assignments/schemas/assignment.schema';
@@ -50,6 +51,7 @@ export interface RegisteredModel {
 }
 
 export const MODEL_REGISTRY: RegisteredModel[] = [
+  { name: 'Announcement', schema: AnnouncementSchema },
   { name: 'ApprovalRequest', schema: ApprovalRequestSchema },
   { name: 'Assessment', schema: AssessmentSchema },
   { name: 'Assignment', schema: AssignmentSchema },
