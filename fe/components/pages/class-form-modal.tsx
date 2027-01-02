@@ -238,7 +238,6 @@ export default function ClassFormModal({
     if (
       classData &&
       formData.status === "active" &&
-      schedules.length > 0 &&
       !isSameSchedule(classData.schedule ?? [], schedules)
     ) {
       setPendingSchedule(schedules);
@@ -270,7 +269,8 @@ export default function ClassFormModal({
         subject: formData.subject || undefined,
         grade: formData.grade || undefined,
         maxStudents: formData.maxStudents,
-        schedule: cleanSchedules.length > 0 ? cleanSchedules : undefined,
+        // Lớp đang có lịch mà xóa hết các buổi thì gửi danh sách trống, để máy chủ xóa lịch cũ.
+        schedule: cleanSchedules.length > 0 || classData?.schedule?.length ? cleanSchedules : undefined,
         startDate: formData.startDate || undefined,
         endDate: formData.endDate || undefined,
         ...(isEditing && { status: formData.status }),

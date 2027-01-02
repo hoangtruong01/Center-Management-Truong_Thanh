@@ -48,7 +48,7 @@ export default function ScheduleChangeDialog({
           <DialogDescription className="wrap-break-word text-gray-600">{className}</DialogDescription>
         </DialogHeader>
         <div className="mt-4 space-y-3">
-          <ChangeLine from={scheduleText(before)} to={scheduleText(after)} />
+          <ChangeLine from={scheduleText(before)} to={after.length > 0 ? scheduleText(after) : "Không còn lịch cố định"} />
           <dl className="space-y-1.5 text-sm">
             {facts.map(([label, value]) => (
               <div key={label} className="flex justify-between gap-4">
