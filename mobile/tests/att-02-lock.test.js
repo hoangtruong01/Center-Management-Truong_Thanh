@@ -8,7 +8,7 @@ const ROOT = path.join(__dirname, "..");
 const ts = require(path.join(ROOT, "node_modules", "typescript"));
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 let answer = async () => ({ data: {} });
-const api = { __esModule: true, default: { get: (url) => answer(url) }, isNetworkError: (e) => !e?.response };
+const api = { __esModule: true, default: { get: (url, config) => answer(url, config?.params) }, isNetworkError: (e) => !e?.response };
 const load = (rel) => {
   const js = ts.transpileModule(read(rel), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true },
@@ -43,6 +43,16 @@ test("opening times come from the server; an older server or no network says not
   answer = async () => { throw {}; };
   assert.equal(await K.sessionMarking("s"), null);
   assert.deepEqual(await R.sessionSheet("s"), { rows: [], marking: null }, "list kept on the phone");
+});
+
+test("a weekly slot without a session: asked by class, day and time; an older server says nothing", async () => {
+  const slot = { classId: "c1", startTime: "8:00" };
+  let asked;
+  answer = async (...a) => ((asked = a), { data: { sessionId: null, marking: { state: "paused", windows: [], nextOpenAt: null } } });
+  assert.equal((await K.slotMarking(slot, new Date(2027, 0, 5))).said.state, "paused");
+  assert.deepEqual(asked, ["/attendance/marking", { classId: "c1", date: "2027-01-05", startTime: "08:00" }]);
+  answer = async () => { throw { response: { status: 404 } }; };
+  assert.equal(await K.slotMarking(slot, day), null);
 });
 
 test("kept on the phone: only when it holds exactly what is on screen and is still to be sent", () => {

@@ -34,7 +34,7 @@ import DateTimePicker, {
 import { Platform } from "react-native";
 import { getSubjectLabel, getSubjectStyle } from "@/lib/constants/subjects";
 import { classSheetRows, keepSheets, sessionSheet, sheetErrorMessage, type SheetRow } from "@/lib/attendance/sheet-rows";
-import { excusedRefusedText, isKept, sessionMarking, withChoices } from "@/lib/attendance/sheet-lock";
+import { excusedRefusedText, isKept, sessionMarking, slotMarking, withChoices } from "@/lib/attendance/sheet-lock";
 import api from "@/lib/api";
 import ChildSelector from "@/components/ChildSelector";
 import LeaveReason from "@/components/schedule/LeaveReason";
@@ -882,7 +882,7 @@ export default function ScheduleScreen() {
     const [marked, leaves, marking] = await Promise.all([
       classSheetRows(students, item, date, teacherTimetable, mustLoad),
       sheetLeaves.loadLeaves(item.classId, date),
-      item.sessionId ? sessionMarking(item.sessionId) : null,
+      item.sessionId ? sessionMarking(item.sessionId) : slotMarking(item, date),
     ]);
     return { rows: withLeaves(marked, leaves ?? [], item), marking, sure: !!leaves };
   };

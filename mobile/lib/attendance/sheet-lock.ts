@@ -5,11 +5,20 @@
 import api from "@/lib/api";
 import type { SheetRow } from "@/lib/attendance/sheet-rows";
 import { statusWith } from "@/lib/leave/attendance";
+import { localDateKey, normalizeHHMM } from "@/lib/schedule/cancelled-slots";
 import { readMarking, type Marking } from "./marking-time";
 
 /** null: unknown (older server, no network), the app then counts the time itself. */
 export const sessionMarking = (sessionId: string): Promise<Marking | null> =>
   api.get(`/attendance/session/${sessionId}/students`).then(({ data }) => readMarking(data), () => null);
+
+/** Same for a weekly slot without a session yet. Asked when its sheet opens, never for a whole week. */
+export const slotMarking = (slot: { classId: string; startTime: string }, day: Date): Promise<Marking | null> =>
+  api
+    .get("/attendance/marking", {
+      params: { classId: slot.classId, date: localDateKey(day), startTime: normalizeHHMM(slot.startTime) },
+    })
+    .then(({ data }) => readMarking(data), () => null);
 
 type Choice = { studentId: string; status: SheetRow["status"] };
 
