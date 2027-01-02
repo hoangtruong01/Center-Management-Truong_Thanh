@@ -13,7 +13,6 @@ const KEYS = [
   'APP_LATEST_VERSION',
   'APP_STORE_URL_IOS',
   'APP_STORE_URL_ANDROID',
-  'MAINTENANCE_MESSAGE',
 ] as const;
 
 describe('PLT-04: GET /app/config (e2e)', () => {
@@ -53,9 +52,9 @@ describe('PLT-04: GET /app/config (e2e)', () => {
       minAppVersion: { ios: '0.0.0', android: '0.0.0' },
       latestAppVersion: null,
       storeUrl: { ios: null, android: null },
-      maintenance: { enabled: false, message: null },
+      maintenance: { enabled: false, message: null, expectedEndAt: null },
     });
-    expect(res.headers['cache-control']).toContain('max-age=60');
+    expect(res.headers['cache-control']).toBe('no-store');
   });
 
   it('trả đúng giá trị theo biến môi trường', async () => {
@@ -65,7 +64,6 @@ describe('PLT-04: GET /app/config (e2e)', () => {
     process.env.APP_STORE_URL_IOS = 'https://apps.apple.com/app/id123';
     process.env.APP_STORE_URL_ANDROID =
       'https://play.google.com/store/apps/details?id=vn.truongthanh';
-    process.env.MAINTENANCE_MESSAGE = '  Hệ thống bảo trì đến 22:00  ';
     const res = await request(app.getHttpServer()).get('/app/config').expect(200);
     expect(res.body).toEqual({
       minAppVersion: { ios: '1.4.0', android: '1.3.2' },
@@ -74,7 +72,7 @@ describe('PLT-04: GET /app/config (e2e)', () => {
         ios: 'https://apps.apple.com/app/id123',
         android: 'https://play.google.com/store/apps/details?id=vn.truongthanh',
       },
-      maintenance: { enabled: true, message: 'Hệ thống bảo trì đến 22:00' },
+      maintenance: { enabled: false, message: null, expectedEndAt: null },
     });
   });
 

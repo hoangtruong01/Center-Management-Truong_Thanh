@@ -102,7 +102,9 @@ import {
   attendanceLockedAt,
   attendanceRules,
   autoAbsentAt,
+  overdueSince,
 } from './attendance-rules';
+import { MaintenanceService } from '../maintenance/maintenance.service';
 
 type MarkInput = { studentId: string; status: AttendanceStatus };
 /** Một em trong lượt điểm danh: trạng thái đang có (kể cả vắng đang tính tạm) và trạng thái mới. */
@@ -297,6 +299,7 @@ export class AttendanceService {
     private readonly connection: Connection,
     private readonly authz: AccessPolicyService,
     private readonly leaves: LeaveLookupService,
+    private readonly maintenance: MaintenanceService,
   ) {}
 
   // ==================== KIỂM QUYỀN (SEC-04 / BE-02) ====================
@@ -2098,6 +2101,8 @@ export class AttendanceService {
   @Cron('0 */15 * * * *', { name: 'attendance-scan' })
   async handleScheduledAttendanceScan() {
     if (process.env.DISABLE_CRON === 'true') return;
+    // PLT-20: bảo trì thì nghỉ. Hết bảo trì, lượt sau quét bù đủ vì không đếm thời gian bảo trì.
+    if ((await this.maintenance.current()).enabled) return;
     // Nhiều instance BE: chỉ 1 instance chạy mỗi lượt. Thông báo vẫn có dedupeKey
     // nên kể cả khoá hết hạn giữa chừng cũng không gửi trùng.
     await runWithJobLock(
@@ -2117,10 +2122,8 @@ export class AttendanceService {
    */
   async runAttendanceScan(now: Date = new Date()) {
     // Cửa sổ 60 phút (cron 15 phút) để không bỏ sót nếu 1-2 lượt bị lỡ.
-    const windowEnd = new Date(
-      now.getTime() - attendanceRules().graceMinutes * 60_000,
-    );
-    const windowStart = new Date(windowEnd.getTime() - 60 * 60 * 1000);
+    const windowEnd = overdueSince(now);
+    const windowStart = overdueSince(now, 60);
 
     const startedAt = Date.now();
     const rows = await this.sessionModel

@@ -10,6 +10,7 @@ import { AppConfigController } from './app-config/app-config.controller';
 import { HealthController } from './health/health.controller';
 import { JobRunsController } from './job-runs/job-runs.controller';
 import { AuthModule } from './auth/auth.module';
+import { MaintenanceModule } from './maintenance/maintenance.module';
 import { AuthzModule } from './common/authz/authz.module';
 import { UsersModule } from './users/users.module';
 import { ClassesModule } from './classes/classes.module';
@@ -81,6 +82,8 @@ const isTestEnv = process.env.NODE_ENV === 'test';
         };
       },
     }),
+    // Đứng đầu để middleware bảo trì chạy trước
+    MaintenanceModule,
     AuthzModule,
     ArchiveModule,
     ChildLinksModule,

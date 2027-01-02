@@ -1,3 +1,7 @@
+import {
+  addActiveTime,
+  subtractActiveTime,
+} from '../maintenance/maintenance-periods';
 import { addDaysToDateKey, vnDateKey, vnDateTime } from '../utils/vn-time';
 
 /** ATT-02: các mốc điểm danh. Đổi bằng biến môi trường, giá trị sai thì dùng mặc định. */
@@ -19,10 +23,25 @@ export const attendanceRules = (): AttendanceRules => ({
   editDays: wholeNumber(process.env.ATTENDANCE_EDIT_DAYS, 7),
 });
 
-/** Từ lúc này, em chưa được điểm danh ở buổi kết thúc lúc `endTime` mới tính là vắng. */
+/**
+ * Từ lúc này, em chưa được điểm danh ở buổi kết thúc lúc `endTime` mới tính là vắng. Không đếm lúc bảo
+ * trì, vì khi đó giáo viên không điểm danh được (PLT-20).
+ */
 export const autoAbsentAt = (endTime: Date | string): Date =>
   new Date(
-    new Date(endTime).getTime() + attendanceRules().graceMinutes * 60_000,
+    addActiveTime(
+      new Date(endTime).getTime(),
+      attendanceRules().graceMinutes * 60_000,
+    ),
+  );
+
+/** Buổi kết thúc muộn nhất mà tới `now` đã quá hạn tự ghi vắng được ít nhất `minutes` phút. */
+export const overdueSince = (now: Date, minutes = 0): Date =>
+  new Date(
+    subtractActiveTime(
+      now.getTime(),
+      (attendanceRules().graceMinutes + minutes) * 60_000,
+    ),
   );
 
 /** Từ lúc này giáo viên không sửa được buổi học ngày `classDay` nữa: 00:00 giờ VN. */

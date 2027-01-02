@@ -21,7 +21,6 @@
 | `APP_LATEST_VERSION` | `1.5.0` | App gợi ý cập nhật. Bỏ trống: `null`. |
 | `APP_STORE_URL_IOS` | `https://apps.apple.com/...` | Chỉ nhận `https`. |
 | `APP_STORE_URL_ANDROID` | `https://play.google.com/...` | Chỉ nhận `https`. |
-| `MAINTENANCE_MESSAGE` | `Bảo trì đến 22:00` | Có nội dung thì app báo bảo trì. Bỏ trống khi chạy bình thường. |
 
 Không có biến bắt buộc mới.
 

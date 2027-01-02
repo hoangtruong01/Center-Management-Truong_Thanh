@@ -36,6 +36,7 @@ import {
   type IssuedToken,
   RefreshSessionsService,
 } from './refresh-sessions/refresh-sessions.service';
+import { MaintenanceService } from '../maintenance/maintenance.service';
 import { PushService } from '../push/push.service';
 import {
   isPersonalPassword,
@@ -116,6 +117,7 @@ export class AuthService {
     private readonly refreshSessions: RefreshSessionsService,
     private readonly push: PushService,
     private readonly accountScholarships: AccountScholarshipService,
+    private readonly maintenance: MaintenanceService,
   ) {}
 
   private extractUserId(user: UserIdentity): string {
@@ -253,6 +255,8 @@ export class AuthService {
       await this.loginAttempts.recordFailure(dto.email);
       throw loginRefused(AUTH_ERROR.INVALID_CREDENTIALS, 'Invalid credentials');
     }
+    // PLT-20: đúng mật khẩu nhưng không phải admin thì 503, chưa mở phiên nào.
+    await this.maintenance.assertOpenFor(user.role === UserRole.Admin);
     // Chỉ báo bị khoá hay chờ duyệt khi mật khẩu đã đúng.
     if (user.status !== UserStatus.Active) {
       throw loginRefused(
@@ -419,6 +423,8 @@ export class AuthService {
     }
     // SEC-03 (3.2): refresh token của phiên đã thu hồi.
     if (isTokenRevoked(payload, user)) throw sessionRevokedError();
+    // PLT-20: trước khi đổi token, nên hết bảo trì thì token đang giữ vẫn dùng được.
+    await this.maintenance.assertOpenFor(user.role === UserRole.Admin);
     const tokens = await this.rotateRefreshToken(
       user,
       payload,
