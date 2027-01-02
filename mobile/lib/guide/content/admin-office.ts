@@ -94,6 +94,7 @@ export const officeTopics: GuideTopic[] = [
           "Số biên lai tự cấp khi nhận tiền, không sửa và không dùng lại.",
           "Đã hoàn tiền thì biên lai vẫn còn và ghi rõ số tiền đã hoàn.",
           "Giao dịch trước khi có tính năng này không có biên lai.",
+          "Địa chỉ trên biên lai là địa chỉ của cơ sở. Cần đổi thì sửa ở mục Quản lý › Cơ sở.",
           "Đây là biên lai của trung tâm, không thay hoá đơn thuế.",
         ],
         keywords: "hoá đơn, giấy thu, pdf, chứng từ, hoàn tiền",

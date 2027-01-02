@@ -75,6 +75,7 @@ export default function ReceiptPaper({ receipt }: { receipt: Receipt }) {
         <b className="text-[22px] font-extrabold tabular-nums">{vnd(amount)}</b>
       </p>
       {receipt.amountInWords && <p className="text-[13px] text-gray-600">Bằng chữ: {receipt.amountInWords}</p>}
+      <p className="mt-3 text-center text-[13px] text-gray-600">Biên lai nội bộ, không thay hóa đơn thuế.</p>
     </article>
   );
 }

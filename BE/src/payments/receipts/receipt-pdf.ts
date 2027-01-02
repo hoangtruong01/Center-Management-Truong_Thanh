@@ -16,6 +16,8 @@ const DANGER = '#C62828';
 const MARGIN = 32;
 const LABEL_WIDTH = 92;
 
+const INTERNAL_NOTE = 'Biên lai nội bộ, không thay hóa đơn thuế.';
+
 const dateText = (date: Date) => vnDateKey(date).split('-').reverse().join('/');
 
 /** Biên lai khổ A5, font Manrope nhúng sẵn nên mở ở máy nào cũng đúng dấu tiếng Việt. */
@@ -178,7 +180,7 @@ export function renderReceiptPdf(receipt: Receipt): Promise<Buffer> {
 
   // Tổng
   const words = `Bằng chữ: ${receipt.amountInWords}`;
-  y = fit(y, 44 + heightOf(words, width, 'regular', 9));
+  y = fit(y, 64 + heightOf(words, width, 'regular', 9));
   rule(y);
   y += 10;
   write('Số tiền', y + 3, { w: 120, font: 'bold' });
@@ -189,7 +191,8 @@ export function renderReceiptPdf(receipt: Receipt): Promise<Buffer> {
     size: 15,
     align: 'right',
   });
-  write(words, y + 4, { size: 9, color: MUTED });
+  y = write(words, y + 4, { size: 9, color: MUTED });
+  write(INTERNAL_NOTE, y + 8, { size: 9, color: MUTED, align: 'center' });
 
   doc.end();
   return done;

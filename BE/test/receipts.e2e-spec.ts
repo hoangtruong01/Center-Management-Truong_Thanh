@@ -83,7 +83,7 @@ describe('Biên lai học phí (e2e)', () => {
 
     const branch = await app
       .get<Model<BranchDocument>>(getModelToken(Branch.name))
-      .create({ name: 'Cơ sở 1' });
+      .create({ name: 'Cơ sở 1', address: '12 Lê Lợi, TP.HCM' });
     const passwordHash = await bcrypt.hash('Test123!', 4);
     const make = async (role: string, key: string, extra: object = {}) =>
       (
@@ -138,7 +138,6 @@ describe('Biên lai học phí (e2e)', () => {
   afterEach(() => {
     jest.restoreAllMocks();
     delete process.env.CENTER_NAME;
-    delete process.env.CENTER_ADDRESS;
     delete process.env.CENTER_HOTLINE;
   });
 
@@ -248,7 +247,7 @@ describe('Biên lai học phí (e2e)', () => {
       receiptNo: no(1),
       centerName: 'Giáo dục Trường Thành',
       branchName: 'Cơ sở 1',
-      address: null,
+      address: '12 Lê Lợi, TP.HCM',
       hotline: '0943 459 221 – 0982 938 316',
       student: { name: 'Nguyễn Gia Bảo', code: 'HS0001' },
       items: [
@@ -486,25 +485,40 @@ describe('Biên lai học phí (e2e)', () => {
 
   // ---------------- nội dung ----------------
 
-  it('tên, địa chỉ, hotline lấy từ biến môi trường', async () => {
+  it('tên, hotline lấy từ biến môi trường', async () => {
     process.env.CENTER_NAME = ' Trung tâm ABC ';
-    process.env.CENTER_ADDRESS = 'Số 1 đường A';
     process.env.CENTER_HOTLINE = '0900 000 000';
     const payment = await payosPayment();
     await webhook(payment);
     expect((await receipt(payment._id)).body).toMatchObject({
       centerName: 'Trung tâm ABC',
-      address: 'Số 1 đường A',
       hotline: '0900 000 000',
     });
     process.env.CENTER_NAME = '  ';
-    process.env.CENTER_ADDRESS = '  ';
     process.env.CENTER_HOTLINE = '  ';
     expect((await receipt(payment._id)).body).toMatchObject({
       centerName: 'Giáo dục Trường Thành',
-      address: null,
+      address: null, // giao dịch không gắn cơ sở
       hotline: '0943 459 221 – 0982 938 316',
     });
+  });
+
+  it('địa chỉ theo cơ sở admin đã nhập, sửa thì biên lai đổi theo', async () => {
+    const branches = app.get<Model<BranchDocument>>(getModelToken(Branch.name));
+    const id = await cashPayment(
+      await makeCharge('Học phí tháng 1', 'Toán 6', 900_000),
+    );
+    await confirm(id).expect(201);
+    const addressAfter = async (address: string) => {
+      await branches.updateOne({ _id: ids.branch }, { $set: { address } });
+      return (await receipt(id).expect(200)).body.address;
+    };
+    try {
+      expect(await addressAfter('45 Hai Bà Trưng')).toBe('45 Hai Bà Trưng');
+      expect(await addressAfter('  ')).toBeNull();
+    } finally {
+      await addressAfter('12 Lê Lợi, TP.HCM');
+    }
   });
 
   it('khoản phí đổi tên hoặc số tiền sau khi đóng: biên lai giữ nguyên', async () => {

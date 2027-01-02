@@ -5,6 +5,7 @@ import {
   StudentPaymentRequest,
   StudentPaymentRequestDocument,
 } from '../../payment-requests/schemas/student-payment-request.schema';
+import { Branch, BranchDocument } from '../../branches/schemas/branch.schema';
 import { User, UserDocument } from '../../users/schemas/user.schema';
 import {
   Payment,
@@ -28,6 +29,7 @@ export interface Receipt {
   receiptNo: string;
   centerName: string;
   branchName: string | null;
+  /** Địa chỉ admin nhập ở mục Cơ sở. */
   address: string | null;
   hotline: string | null;
   student: { name: string | null; code: string | null };
@@ -61,6 +63,8 @@ export class ReceiptsService {
     @InjectModel(StudentPaymentRequest.name)
     private readonly chargeModel: Model<StudentPaymentRequestDocument>,
     @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
+    @InjectModel(Branch.name)
+    private readonly branchModel: Model<BranchDocument>,
     private readonly numbers: ReceiptNumbersService,
   ) {}
 
@@ -82,7 +86,7 @@ export class ReceiptsService {
     }
 
     const isCash = payment.method === PaymentMethod.CASH;
-    const [student, collector, charges] = await Promise.all([
+    const [student, collector, charges, branch] = await Promise.all([
       this.userOf(payment.studentId),
       isCash ? this.userOf(payment.confirmedBy) : null,
       this.chargeModel
@@ -90,13 +94,19 @@ export class ReceiptsService {
         .sort({ _id: 1 })
         .lean<ChargeRow[]>()
         .exec(),
+      payment.branchId
+        ? this.branchModel
+            .findById(payment.branchId, { address: 1 })
+            .lean<{ address?: string } | null>()
+            .exec()
+        : null,
     ]);
     const refunded = (payment.refundedAmount ?? 0) > 0;
     return {
       receiptNo,
       centerName: env('CENTER_NAME') ?? DEFAULT_CENTER_NAME,
       branchName: payment.branchName || null,
-      address: env('CENTER_ADDRESS'),
+      address: branch?.address?.trim() || null,
       hotline: env('CENTER_HOTLINE') ?? DEFAULT_HOTLINE,
       student: {
         name: student?.name || charges[0]?.studentName || null,

@@ -694,6 +694,7 @@ const topics: GuideTopic[] = [
           "Giao dịch trước khi có tính năng này không có biên lai, cột **Biên lai** hiện dấu gạch ngang.",
           "Hoàn tiền thì biên lai vẫn giữ số cũ và ghi rõ số tiền đã hoàn.",
           "Không thấy giao dịch cũ hơn 90 ngày thì đổi lại từ ngày, đến ngày.",
+          "Địa chỉ trên biên lai là địa chỉ của cơ sở. Cần đổi thì sửa ở mục **Cơ sở**.",
           "Đây là biên lai nội bộ của trung tâm, không thay hóa đơn thuế.",
         ],
         keywords: ["hóa đơn", "phiếu thu", "chứng từ", "in biên lai"],
