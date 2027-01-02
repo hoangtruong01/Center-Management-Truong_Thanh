@@ -86,6 +86,7 @@ function createPhone(server) {
   const { useAuthStore } = load("lib/stores/auth-store");
   const push = load("lib/push/push");
   return {
+    gate: load("lib/app-config/gate-store"),
     api, push, log, storage, secure, local, replaced,
     auth: () => useAuthStore.getState(),
     /** What the phone would find after a restart. */

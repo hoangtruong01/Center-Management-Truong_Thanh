@@ -45,6 +45,10 @@ export class Notification {
   @Prop()
   link?: string;
 
+  /** Thông báo từ trung tâm (type 'announcement', NTF-20). Do server đặt. */
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Announcement' })
+  announcementId?: Types.ObjectId;
+
   /**
    * Khoá chống gửi trùng, do server đặt (không nhận từ client).
    * Vd "attendance:absent:<sessionId>:<studentId>".

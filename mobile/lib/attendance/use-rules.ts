@@ -1,20 +1,23 @@
 import { useEffect, useState } from "react";
 import api from "@/lib/api";
-import type { AttendanceRules } from "./marking-time";
+import { DEFAULT_RULES, type AttendanceRules } from "./marking-time";
 
 // The same for every teacher: asked once while the app is open
 let known: AttendanceRules | null = null;
 
-/** null until the server answers; stays null with a server that has no rules. */
-export function useAttendanceRules(enabled: boolean): AttendanceRules | null {
-  const [rules, setRules] = useState(known);
+/** What is known without asking the server. */
+export const attendanceRules = (): AttendanceRules => known ?? DEFAULT_RULES;
+
+export function useAttendanceRules(enabled: boolean): AttendanceRules {
+  const [rules, setRules] = useState(attendanceRules);
   useEffect(() => {
     if (!enabled || known) return;
     let gone = false;
     api
       .get<AttendanceRules>("/attendance/rules")
       .then(({ data }) => {
-        if (![data?.editDays, data?.graceMinutes].every(Number.isFinite)) return;
+        const minutes = [data?.firstWindowMinutes, data?.reopenBeforeEndMinutes, data?.closeAfterEndMinutes];
+        if (!minutes.every(Number.isFinite)) return;
         known = data;
         if (!gone) setRules(data);
       })

@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { ModalHeader } from "@/components/ui/modal-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import ScheduleChangeDialog from "@/components/admin/notify/schedule-change-dialog";
 import ArchiveDialog from "@/components/admin/archive-dialog";
 import {
   useClassesStore,
@@ -16,6 +17,8 @@ import { AllPausedNote, BranchOptions, type BranchChoice } from "@/components/ad
 import RadioList from "@/components/admin/learning/radio-list";
 import type { MidTermFeePolicy } from "@/lib/learning/api";
 import { POLICIES } from "@/lib/learning/text";
+import { notify } from "@/lib/notify";
+import { isSameSchedule } from "@/lib/schedule/fixed-change";
 import { SUBJECT_LIST } from "@/lib/constants/subjects";
 
 interface ClassFormModalProps {
@@ -81,6 +84,9 @@ export default function ClassFormModal({
   const [schedules, setSchedules] = useState<ClassSchedule[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  /** Lịch cố định mới đang chờ xác nhận. */
+  const [pendingSchedule, setPendingSchedule] = useState<ClassSchedule[] | null>(null);
 
   const isEditing = !!classData;
 
@@ -210,7 +216,7 @@ export default function ClassFormModal({
     setSchedules(newSchedules);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -228,6 +234,21 @@ export default function ClassFormModal({
       return;
     }
 
+    // Lớp đang mở mà đổi lịch cố định: hỏi lại, vì lưu xong máy chủ tự báo cho cả lớp.
+    if (
+      classData &&
+      formData.status === "active" &&
+      !isSameSchedule(classData.schedule ?? [], schedules)
+    ) {
+      setPendingSchedule(schedules);
+      return;
+    }
+    void save();
+  };
+
+  /** `notified`: số người được báo lịch mới, nếu biết. */
+  const save = async (notified?: number) => {
+    setPendingSchedule(null);
     try {
       // Clean schedule data - remove _id and ensure dayOfWeek is number
       const cleanSchedules = schedules.map(
@@ -248,7 +269,8 @@ export default function ClassFormModal({
         subject: formData.subject || undefined,
         grade: formData.grade || undefined,
         maxStudents: formData.maxStudents,
-        schedule: cleanSchedules.length > 0 ? cleanSchedules : undefined,
+        // Lớp đang có lịch mà xóa hết các buổi thì gửi danh sách trống, để máy chủ xóa lịch cũ.
+        schedule: cleanSchedules.length > 0 || classData?.schedule?.length ? cleanSchedules : undefined,
         startDate: formData.startDate || undefined,
         endDate: formData.endDate || undefined,
         ...(isEditing && { status: formData.status }),
@@ -258,6 +280,7 @@ export default function ClassFormModal({
 
       if (isEditing && classData) {
         await updateClass(classData._id, submitData);
+        if (notified) notify.success(`Đã đổi lịch và báo cho ${notified} người`);
       } else {
         await createClass(submitData);
       }
@@ -700,6 +723,17 @@ export default function ClassFormModal({
             </div>
           </div>
         </form>
+
+        {pendingSchedule && classData && (
+          <ScheduleChangeDialog
+            classId={classData._id}
+            className={classData.name}
+            before={classData.schedule ?? []}
+            after={pendingSchedule}
+            onClose={() => setPendingSchedule(null)}
+            onConfirm={save}
+          />
+        )}
 
         {showDeleteConfirm && classData && (
           <ArchiveDialog

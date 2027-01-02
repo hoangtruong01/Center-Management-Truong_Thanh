@@ -2,8 +2,7 @@
 
 /** Điểm danh một buổi trong lịch dạy: buổi của lớp mình và buổi dạy thay lớp khác (ATT-05). */
 import { useEffect, useId, useState } from "react";
-import { Clock, Lock, LockOpen } from "lucide-react";
-import { Notice } from "@/components/attendance/notice";
+import MarkingNotice from "@/components/teacher/attendance/marking-notice";
 import { OverviewLoading, Tag } from "@/components/overview/overview-ui";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -23,28 +22,22 @@ import {
   type RosterStudent,
 } from "@/lib/attendance/lesson-roster";
 import { ATTENDANCE_ERROR, errorCode, MARK_CHOICES, MARK_TAG } from "@/lib/attendance/marks";
-import { useAttendanceRules } from "@/lib/attendance/use-rules";
+import { closedBy, fetchLessonWindows, type Closed } from "@/lib/attendance/marking";
+import { useMarkingRules } from "@/lib/attendance/use-rules";
 import { excusedText, leaveLabel, withLeaves, type AttendanceRow } from "@/lib/leave/attendance";
 import { openLeave } from "@/lib/leave/open-leave";
 import { useSheetLeaves } from "@/lib/leave/use-sheet-leaves";
 import { logError } from "@/lib/log";
 import { notify } from "@/lib/notify";
+import { useNow } from "@/lib/overview/use-now";
 import { vnClock } from "@/lib/overview/vn-clock";
-import { DEFAULT_EDIT_DAYS, hasEnded, lastEditDay, markingTime } from "@/lib/schedule/class-time";
-import { toHHMM } from "@/lib/schedule/match-slots";
-import { addDays } from "@/lib/schedule/week";
+import { lessonWindows, markingTime, type MarkingWindow } from "@/lib/schedule/class-time";
 import { substituteOf } from "@/lib/schedule/substitute";
 import { useAttendanceStore } from "@/lib/stores/attendance-store";
 import { cn } from "@/lib/utils";
 
-const dateText = (date: Date) =>
-  date.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
-
 const statusOf = (error: unknown) =>
   (error as { response?: { status?: number } } | undefined)?.response?.status;
-
-const lockedAtOf = (error: unknown) =>
-  (error as { response?: { data?: { lockedAt?: string } } } | undefined)?.response?.data?.lockedAt;
 
 /** Buổi vừa bị nghỉ, dời hoặc giao cho người khác: lịch đang hiện đã cũ. */
 const isOutdated = (status: number | undefined) => status === 404 || status === 409;
@@ -74,10 +67,12 @@ export default function LessonAttendanceDialog({
   const { leaves, failed: leavesFailed, reload: reloadLeaves } = useSheetLeaves(lesson.classId, date);
   const rows = marks && leaves && withLeaves(marks, leaves, lesson);
   const [autoAbsentAt, setAutoAbsentAt] = useState<string | null>(null);
-  /** Khóa theo server; null khi chưa tải xong, buổi chưa có bản ghi hoặc BE cũ. */
-  const [lock, setLock] = useState<{ locked: boolean; at: string } | null>(null);
-  const rules = useAttendanceRules();
-  const editDays = rules?.editDays ?? DEFAULT_EDIT_DAYS;
+  /** Các lượt mở theo máy chủ; null khi chưa tải xong hoặc BE cũ, khi đó tính theo giờ buổi. */
+  const [serverWindows, setServerWindows] = useState<MarkingWindow[] | null>(null);
+  /** Máy chủ vừa từ chối vì ngoài giờ mở: theo câu trả lời này dù đồng hồ của máy chạy lệch. */
+  const [closed, setClosed] = useState<Closed | null>(null);
+  const rules = useMarkingRules();
+  const now = useNow();
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [note, setNote] = useState("");
@@ -96,7 +91,7 @@ export default function LessonAttendanceDialog({
         if (ignore) return;
         setMarks(roster.students);
         setAutoAbsentAt(roster.autoAbsentAt);
-        setLock(roster.lockedAt ? { locked: roster.locked, at: roster.lockedAt } : null);
+        setServerWindows(roster.windows);
       },
       (error: unknown) => {
         logError("Không tải được danh sách điểm danh:", error);
@@ -117,26 +112,34 @@ export default function LessonAttendanceDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, attempt]);
 
-  /** Ngày cuối cùng còn sửa được. */
-  const lastDay = lock ? addDays(vnClock(lock.at), -1) : lastEditDay(date, editDays);
-  const openDays = Math.round((lastDay.getTime() - date.getTime()) / 86_400_000);
-  const timeNow = () => {
-    if (lock && (lock.locked || new Date() >= new Date(lock.at))) return "locked";
-    return markingTime(date, lesson, openDays);
-  };
-  const time = timeNow();
-  const canEdit = time === "live" || time === "over";
+  // Ô lịch cố định chưa có bản ghi buổi: hỏi riêng giờ mở, lỗi thì vẫn theo giờ buổi.
+  useEffect(() => {
+    if (sessionId) return;
+    let ignore = false;
+    void fetchLessonWindows(lesson, date).then((windows) => {
+      if (!ignore) setServerWindows(windows);
+    });
+    return () => {
+      ignore = true;
+    };
+  }, [sessionId, lesson, date]);
+
+  const windows = serverWindows ?? lessonWindows(date, lesson, rules);
+  const markingAt = (time: Date) =>
+    closed && !(closed.state !== "locked" && closed.until && time >= closed.until)
+      ? closed
+      : markingTime(windows, time);
+  const marking = markingAt(now);
+  const canEdit = marking.state === "open";
   const substitute = substituteOf(lesson, teacherId);
   const students = rows ?? [];
   const attended = students.filter((r) => r.status === "present" || r.status === "late").length;
   const absent = students.filter((r) => r.status === "absent").length;
   const excused = students.filter((r) => r.status === "excused").length;
   const unmarked = students.filter((r) => !r.status).length;
-  /** "21:30", chỉ có khi buổi đã xong và hệ thống chưa ghi vắng. */
-  const autoAbsentTime =
-    rules && autoAbsentAt && hasEnded(date, lesson.endTime) && new Date(autoAbsentAt) > new Date()
-      ? toHHMM(vnClock(autoAbsentAt))
-      : null;
+  // Lượt cuối: đóng xong thì hệ thống ghi vắng. Ô lịch chưa có bản ghi buổi thì không tự ghi.
+  const isLastWindow = marking.until?.getTime() === windows.at(-1)?.closesAt.getTime();
+  const willAutoAbsent = isLastWindow && !!autoAbsentAt && vnClock(autoAbsentAt) > now;
 
   const mark = (studentId: string, status: AttendanceMark) => {
     setSaveError("");
@@ -145,14 +148,6 @@ export default function LessonAttendanceDialog({
       (list) =>
         list?.map((r) => (r.studentId === studentId ? { ...r, status, auto: false } : r)) ?? null,
     );
-  };
-
-  /** Trả bảng về trạng thái đã lưu, để ô vừa chọn không bị hiểu là đã ghi. */
-  const showLocked = () => {
-    setSaveError("Chưa lưu được. Buổi này vừa bị khóa sửa.");
-    setIsDirty(false);
-    setMarks(sessionId ? null : classRoster(classData));
-    setAttempt((n) => n + 1);
   };
 
   /** Em đang hiện "Có phép" mà đơn không còn: tải lại riêng các em đó, giữ các ô đã chọn. */
@@ -180,9 +175,10 @@ export default function LessonAttendanceDialog({
     const records = students.flatMap(({ studentId, status }) =>
       status ? [{ studentId, status }] : [],
     );
-    // Hộp có thể mở từ lúc còn hạn rồi để tới khi quá hạn.
-    if (timeNow() === "locked") {
-      showLocked();
+    // Vừa qua giờ đóng mà đồng hồ trên màn chưa kịp nhảy: giữ các ô đã chọn, câu báo ở đầu hộp.
+    const current = markingAt(vnClock(new Date()));
+    if (current.state !== "open") {
+      setClosed(current);
       return;
     }
     if (records.length === 0) {
@@ -216,10 +212,8 @@ export default function LessonAttendanceDialog({
       const { message, cause } = error as Error;
       const status = statusOf(cause);
       const code = errorCode(cause);
-      if (code === ATTENDANCE_ERROR.locked) {
-        // Ô lịch chưa có bản ghi thì không có gì để tải lại: khóa luôn theo câu trả lời này.
-        setLock((old) => ({ locked: true, at: lockedAtOf(cause) ?? old?.at ?? new Date().toISOString() }));
-        showLocked();
+      if (code === ATTENDANCE_ERROR.closed) {
+        setClosed(closedBy(cause));
         return;
       }
       if (code === ATTENDANCE_ERROR.excusedByLeaveOnly) {
@@ -276,28 +270,12 @@ export default function LessonAttendanceDialog({
           )}
         </DialogHeader>
 
-        {time === "early" && (
-          <Notice icon={Clock} title="Chưa đến giờ điểm danh" tone="gray">
-            Buổi học bắt đầu lúc {lesson.startTime}. Thầy/cô điểm danh được từ 15 phút trước giờ học.
-          </Notice>
-        )}
-        {time === "locked" && (
-          <Notice icon={Lock} title="Điểm danh buổi này đã khóa sửa" tone="gray">
-            Buổi học đã quá {openDays} ngày. Liên hệ admin để sửa.
-          </Notice>
-        )}
-        {canEdit && autoAbsentTime && unmarked > 0 ? (
-          <Notice icon={Clock} title={`Còn ${unmarked} em chưa điểm danh.`} tone="amber">
-            Sau {autoAbsentTime} hệ thống tự ghi vắng các em này. Trước giờ đó chưa em nào bị tính
-            là vắng.
-          </Notice>
-        ) : (
-          time === "over" && (
-            <Notice icon={LockOpen} tone="blue">
-              Sửa được đến hết ngày {dateText(lastDay)}.
-            </Notice>
-          )
-        )}
+        <MarkingNotice
+          marking={marking}
+          reopensAt={windows.find(({ opensAt }) => opensAt > now)?.opensAt ?? null}
+          unsaved={isDirty}
+          unmarked={rows && willAutoAbsent ? unmarked : 0}
+        />
 
         <div className="grid grid-cols-2 gap-3 mb-4 sm:grid-cols-4">
           <Count label="Tổng học sinh" value={rows?.length} box="bg-blue-50 border-blue-100" />
@@ -362,7 +340,7 @@ export default function LessonAttendanceDialog({
           </ul>
         )}
 
-        {canEdit && (
+        {(canEdit || isDirty) && (
           <div className="mb-4">
             <label
               htmlFor={`${id}-note`}
@@ -374,6 +352,7 @@ export default function LessonAttendanceDialog({
               id={`${id}-note`}
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
               rows={3}
+              readOnly={!canEdit}
               maxLength={2000}
               placeholder="Ghi chú về buổi học, nội dung dạy, bài tập giao, v.v..."
               value={note}

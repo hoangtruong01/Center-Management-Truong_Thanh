@@ -8,7 +8,12 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -23,6 +28,11 @@ import { UsersService } from '../users/users.service';
 import { User } from '../users/schemas/user.schema';
 import { isBlockedStatus, isTokenRevoked } from '../auth/jwt.strategy';
 import { Actor, toActor } from '../common/authz';
+import { UserRole } from '../common/enums/role.enum';
+import {
+  MaintenanceService,
+  type MaintenanceStatus,
+} from '../maintenance/maintenance.service';
 import {
   AUTHENTICATED_ROOM,
   userRoom,
@@ -49,6 +59,9 @@ type Ack =
   | { success: true; [k: string]: unknown }
   | { error: string; code: string };
 
+/** PLT-20: bật, tắt hoặc đổi nội dung bảo trì. Người không phải admin nhận xong thì bị ngắt. */
+export const MAINTENANCE_EVENT = 'maintenance';
+
 /** Giới hạn mỗi socket trong 10 giây (G5a-7: WS không đi qua ThrottlerGuard). */
 const RATE_WINDOW_MS = 10_000;
 const RATE_LIMITS: Record<string, number> = {
@@ -72,7 +85,9 @@ export const CHAT_WS_ERROR = {
   },
 })
 @Injectable()
-export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class ChatGateway
+  implements OnModuleInit, OnGatewayConnection, OnGatewayDisconnect
+{
   @WebSocketServer()
   server: Server;
 
@@ -88,7 +103,26 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly jwtService: JwtService,
     private readonly chatService: ChatService,
     private readonly usersService: UsersService,
+    private readonly maintenance: MaintenanceService,
   ) {}
+
+  onModuleInit(): void {
+    this.maintenance.onChange((status) => this.maintenanceChanged(status));
+  }
+
+  private maintenanceChanged(status: MaintenanceStatus): void {
+    const sockets = this.server?.sockets?.sockets;
+    if (!sockets) return;
+    for (const socket of sockets.values() as Iterable<AuthedSocket>) {
+      const session = socket.data.session;
+      // Chưa xác thực xong: handleConnection tự kiểm trước khi cho vào.
+      if (!session) continue;
+      socket.emit(MAINTENANCE_EVENT, status);
+      if (status.enabled && (session.user.role as UserRole) !== UserRole.Admin) {
+        socket.disconnect();
+      }
+    }
+  }
 
   async handleConnection(client: AuthedSocket) {
     try {
@@ -112,6 +146,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         isBlockedStatus(user.status) ||
         isTokenRevoked(payload, user)
       ) {
+        client.disconnect();
+        return;
+      }
+
+      const maintenance = await this.maintenance.current();
+      if (maintenance.enabled && (user.role as UserRole) !== UserRole.Admin) {
+        client.emit(MAINTENANCE_EVENT, maintenance);
         client.disconnect();
         return;
       }

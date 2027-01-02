@@ -1,43 +1,77 @@
 import { normalizeHHMM } from "@/lib/schedule/cancelled-slots";
-import { addDays } from "@/lib/schedule/week";
 
-const MARGIN_MS = 15 * 60_000;
+/** Các mốc mở điểm danh của giáo viên (ATT-06), phút. */
+export interface MarkingRules {
+  /** Lượt 1: từ lúc bắt đầu buổi. */
+  firstWindowMinutes: number;
+  /** Lượt 2 mở trước giờ tan bao lâu. */
+  reopenBeforeEndMinutes: number;
+  /** Lượt 2 đóng sau giờ tan bao lâu. */
+  closeAfterEndMinutes: number;
+}
 
 /** Dùng khi server chưa trả mốc (GET /attendance/rules). */
-export const DEFAULT_EDIT_DAYS = 7;
+export const DEFAULT_MARKING_RULES: MarkingRules = {
+  firstWindowMinutes: 60,
+  reopenBeforeEndMinutes: 15,
+  closeAfterEndMinutes: 30,
+};
+
+/** Một lượt mở, theo đồng hồ Việt Nam (vnClock). Đúng lúc đóng là đã khóa. */
+export interface MarkingWindow {
+  opensAt: Date;
+  closesAt: Date;
+}
 
 /**
- * Giáo viên điểm danh được buổi này chưa (ATT-02):
- * - early: còn hơn 15 phút mới tới giờ học.
- * - live: trong giờ học, tính cả 15 phút trước và sau.
- * - over: đã học xong, còn sửa được tới hết ngày thứ `editDays` sau ngày học.
- * - locked: quá hạn sửa.
+ * Giáo viên điểm danh được buổi này chưa:
+ * - not_open: chưa tới giờ học.
+ * - open: đang trong lượt 1 hoặc lượt 2, `until` là lúc đóng.
+ * - paused: giữa hai lượt, `until` là lúc mở lại.
+ * - locked: đã khóa từ `until`, chỉ admin sửa được.
  */
-export type MarkingTime = "early" | "live" | "over" | "locked";
-
-function at(date: Date, time: string): number {
-  const [hour, minute] = normalizeHHMM(time).split(":").map(Number);
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, minute).getTime();
+export interface MarkingTime {
+  state: "not_open" | "open" | "paused" | "locked";
+  until: Date | null;
 }
 
-/** Giờ dạng "HH:mm", theo giờ máy. Giờ sai thì coi như chưa tới. */
-export function markingTime(
-  date: Date,
-  { startTime, endTime }: { startTime: string; endTime: string },
-  editDays: number,
-  now: Date = new Date(),
-): MarkingTime {
+export interface LessonTimes {
+  startTime: string;
+  endTime: string;
+}
+
+function at(date: Date, time: string): Date {
+  const [hour, minute] = normalizeHHMM(time).split(":").map(Number);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, minute);
+}
+
+const addMinutes = (time: Date, minutes: number) => new Date(time.getTime() + minutes * 60_000);
+
+/** Hai lượt theo giờ buổi học; ca ngắn làm hai lượt chạm nhau thì mở liền một mạch. */
+export function lessonWindows(date: Date, { startTime, endTime }: LessonTimes, rules: MarkingRules): MarkingWindow[] {
   const start = at(date, startTime);
   const end = at(date, endTime);
-  if (!(now.getTime() >= start - MARGIN_MS) || Number.isNaN(end)) return "early";
-  if (now.getTime() <= end + MARGIN_MS) return "live";
-  const locked = addDays(lastEditDay(date, editDays), 1);
-  return now < locked ? "over" : "locked";
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return [];
+  const first = { opensAt: start, closesAt: addMinutes(start, rules.firstWindowMinutes) };
+  const second = {
+    opensAt: addMinutes(end, -rules.reopenBeforeEndMinutes),
+    closesAt: addMinutes(end, rules.closeAfterEndMinutes),
+  };
+  return second.opensAt <= first.closesAt
+    ? [{ opensAt: start, closesAt: first.closesAt > second.closesAt ? first.closesAt : second.closesAt }]
+    : [first, second];
 }
 
-export const hasEnded = (date: Date, endTime: string, now: Date = new Date()) =>
-  now.getTime() >= at(date, endTime);
+/** Giờ sai nên không có lượt nào thì coi như chưa mở. */
+export function markingTime(windows: readonly MarkingWindow[], now: Date): MarkingTime {
+  const current = windows.find(({ closesAt }) => now < closesAt);
+  if (!current) {
+    const last = windows.at(-1);
+    return last ? { state: "locked", until: last.closesAt } : { state: "not_open", until: null };
+  }
+  if (now >= current.opensAt) return { state: "open", until: current.closesAt };
+  return { state: current === windows[0] ? "not_open" : "paused", until: current.opensAt };
+}
 
-/** 0 giờ của ngày cuối cùng còn sửa được. */
-export const lastEditDay = (date: Date, editDays: number) =>
-  new Date(date.getFullYear(), date.getMonth(), date.getDate() + editDays);
+export const hasStarted = (date: Date, startTime: string, now: Date = new Date()) => now >= at(date, startTime);
+export const hasEnded = (date: Date, endTime: string, now: Date = new Date()) => now >= at(date, endTime);

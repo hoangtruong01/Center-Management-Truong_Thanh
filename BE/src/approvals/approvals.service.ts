@@ -30,7 +30,7 @@ import {
 } from '../leave-requests/leave-requests.service';
 import { LeaveStatus } from '../leave-requests/schemas/leave-request.schema';
 import { CreateClassTransferRequestDto } from './dto/create-class-transfer-request.dto';
-import { Actor, isObjectIdString, toIdString } from '../common/authz';
+import { Actor, isObjectIdString, toIdSet, toIdString } from '../common/authz';
 import { isDuplicateKeyError } from '../common/mongo/duplicate-key';
 import { escapeRegex } from '../common/email-match';
 import {
@@ -427,7 +427,7 @@ export class ApprovalsService {
   }
 
   private async branchNamesOf(ids: unknown[]): Promise<Map<string, string>> {
-    const valid = [...new Set(ids.map(toIdString))].filter(isObjectIdString);
+    const valid = [...toIdSet(ids)].filter(isObjectIdString);
     if (!valid.length) return new Map();
     const branches = await this.branchModel
       .find({ _id: { $in: valid } })

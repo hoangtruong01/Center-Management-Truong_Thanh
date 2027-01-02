@@ -13,6 +13,9 @@ export const MSG_OFFLINE =
 export const MSG_TIMEOUT = "Máy chủ phản hồi quá lâu. Vui lòng thử lại.";
 export const MSG_SERVER =
   "Máy chủ đang gặp sự cố. Vui lòng thử lại sau ít phút.";
+/** Said when it is over: what was sent meanwhile did not reach anyone. */
+export const MSG_AFTER_MAINTENANCE =
+  "Hệ thống vừa bảo trì nên thao tác này chưa được lưu. Vui lòng làm lại.";
 export const MSG_RATE_LIMIT =
   "Bạn thao tác hơi nhanh. Vui lòng đợi một chút rồi thử lại.";
 export const MSG_FORBIDDEN = "Bạn không có quyền thực hiện thao tác này.";
@@ -89,6 +92,7 @@ export function friendlyError(error: any, fallback: string): string {
     return isUserFacing(message) ? message : fallback;
   }
 
+  if (status === 503 && errorCode(error) === "MAINTENANCE") return MSG_AFTER_MAINTENANCE;
   if (status >= 500) return MSG_SERVER;
   if (status === 408) return MSG_TIMEOUT;
   if (status === 429) return MSG_RATE_LIMIT;

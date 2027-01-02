@@ -1,4 +1,5 @@
 import {
+  Megaphone,
   Award,
   Banknote,
   BookOpen,
@@ -201,9 +202,11 @@ const topics: GuideTopic[] = [
           "Bấm **Sửa** ở lớp cần đổi.",
           "Đổi giáo viên phụ trách, hoặc đổi thứ, giờ và phòng ở phần Lịch học.",
           "Bấm **Cập nhật**.",
+          "Nếu đổi lịch cố định, xem lịch cũ, lịch mới và số người sẽ được báo, rồi bấm **Lưu và báo lịch mới**.",
         ],
         notes: [
           "Cách này đổi lịch của mọi tuần. Chỉ đổi một buổi thì xem bài Dời một buổi sang ngày khác.",
+          "Lịch mới có hiệu lực ngay khi lưu. Học sinh, phụ huynh và giáo viên của lớp nhận một thông báo chung cho cả lịch.",
         ],
         keywords: ["thay giáo viên", "đổi giờ học", "đổi phòng"],
       },
@@ -386,7 +389,10 @@ const topics: GuideTopic[] = [
           "Ghi lý do, bấm **Xác nhận nghỉ**, rồi bấm **Đóng**.",
           "Bấm **Thêm buổi học bất thường** để tạo buổi bù vào ngày, giờ mới.",
         ],
-        notes: ["Muốn đổi giờ học của mọi tuần thì sửa lịch ở mục Lớp học."],
+        notes: [
+          "Buổi có dòng **Sửa buổi** trên lịch thì làm nhanh hơn: bấm vào đó, đổi ngày, giờ rồi bấm **Lưu thay đổi**. Học sinh, phụ huynh và giáo viên tự nhận giờ mới.",
+          "Muốn đổi giờ học của mọi tuần thì sửa lịch ở mục Lớp học.",
+        ],
         keywords: ["đổi lịch", "đổi giờ", "hoãn"],
       },
       {
@@ -410,10 +416,13 @@ const topics: GuideTopic[] = [
         when: "Khi đầu màn có khung Buổi chờ duyệt.",
         steps: [
           "Xem lớp, giáo viên, ngày và giờ của buổi đang chờ.",
-          "Đồng ý thì bấm **Duyệt**.",
+          "Đồng ý thì bấm **Duyệt**. Nếu là yêu cầu dời buổi, xem giờ cũ, giờ mới rồi bấm **Duyệt và báo lịch mới**.",
           "Không đồng ý thì bấm **Từ chối**, ghi lý do nếu cần, rồi bấm **Từ chối buổi**.",
         ],
-        notes: ["Có dòng báo giáo viên trùng giờ thì nên từ chối và hẹn giờ khác."],
+        notes: [
+          "Có dòng báo giáo viên trùng giờ thì nên từ chối và hẹn giờ khác.",
+          "Duyệt dời buổi xong, học sinh, phụ huynh và giáo viên tự nhận giờ mới. Từ chối thì chỉ giáo viên nhận thông báo.",
+        ],
         keywords: ["giáo viên xin dời", "chờ duyệt"],
       },
       {
@@ -442,7 +451,7 @@ const topics: GuideTopic[] = [
         id: "sua-diem-danh",
         title: "Sửa điểm danh và xem lịch sử sửa",
         section: "attendance",
-        when: "Khi giáo viên chọn nhầm, hoặc buổi học đã quá 7 ngày nên giáo viên không sửa được.",
+        when: "Khi giáo viên chọn nhầm, hoặc đã hết giờ nên giáo viên không sửa được.",
         steps: [
           "Chọn ngày ở đầu màn, rồi bấm **Điểm danh** ở lớp cần sửa.",
           "Ở em cần sửa, bấm **Sửa** và chọn trạng thái đúng.",
@@ -450,10 +459,11 @@ const topics: GuideTopic[] = [
           "Bấm **Lịch sử** ở em đó để xem ai đã sửa, sửa lúc nào và vì sao.",
         ],
         notes: [
+          "Giáo viên sửa được trong 60 phút đầu buổi, và từ 15 phút trước đến 30 phút sau khi tan học. Ngoài giờ đó chỉ admin sửa được.",
           "Không chọn được Có phép ở đây. Trạng thái này tự ghi khi đơn xin nghỉ của em được duyệt.",
           "Lịch sử sửa không xóa được.",
         ],
-        keywords: ["chấm công học sinh", "vắng", "đi muộn", "quá hạn"],
+        keywords: ["chấm công học sinh", "vắng", "đi muộn", "quá hạn", "đã khóa"],
       },
       {
         id: "goi-hoc-sinh-vang",
@@ -466,7 +476,7 @@ const topics: GuideTopic[] = [
         ],
         notes: [
           "Không thấy nút gọi là hồ sơ chưa có số phụ huynh. Bổ sung ở mục Tài khoản.",
-          "Buổi chưa điểm danh cũng tính là vắng. Kiểm tra giáo viên đã điểm danh chưa trước khi gọi.",
+          "Quá 30 phút sau khi tan học mà giáo viên chưa điểm danh thì các em bị tính là vắng. Kiểm tra giáo viên đã điểm danh chưa trước khi gọi.",
         ],
         keywords: ["nghỉ nhiều", "nguy cơ", "chuyên cần"],
       },
@@ -553,6 +563,66 @@ const topics: GuideTopic[] = [
           "Sự cố đã xóa không khôi phục lại được. Nên chuyển sang **Đã giải quyết** thay vì xóa.",
         ],
         keywords: ["báo lỗi", "hỏng", "khiếu nại"],
+      },
+    ],
+  },
+  {
+    title: "Thông báo và bảo trì",
+    icon: Megaphone,
+    guides: [
+      {
+        id: "gui-thong-bao",
+        title: "Gửi thông báo cho nhiều người",
+        section: "announcements",
+        when: "Khi cần báo nghỉ lễ, họp phụ huynh hoặc tin chung của trung tâm.",
+        steps: [
+          "Bấm **Soạn thông báo**.",
+          "Chọn mẫu có sẵn nếu hợp, rồi sửa tiêu đề và nội dung. Thay hết các chỗ trong ngoặc vuông, ví dụ [ngày nghỉ].",
+          "Ở Gửi cho, chọn giáo viên, học sinh hoặc phụ huynh. Chọn được nhiều nhóm.",
+          "Ở Phạm vi, chọn toàn trung tâm, một cơ sở hoặc một lớp.",
+          "Xem lại số người trên nút **Gửi cho ... người**, rồi bấm nút đó.",
+        ],
+        notes: [
+          "Phụ huynh có hai con trong phạm vi vẫn chỉ nhận một thông báo.",
+          "Mạng chập chờn thì bấm gửi lại, người đã nhận không nhận trùng.",
+          "Cho lớp nghỉ, thêm buổi bù hoặc đổi lịch thì hệ thống tự báo, không cần soạn thêm.",
+        ],
+        keywords: ["nhắn tin hàng loạt", "báo nghỉ lễ", "họp phụ huynh", "tin chung"],
+      },
+      {
+        id: "thu-hoi-thong-bao",
+        title: "Xem ai đã đọc và thu hồi thông báo",
+        section: "announcements",
+        when: "Khi muốn biết bao nhiêu người đã đọc, hoặc đã gửi nhầm.",
+        steps: [
+          "Ở danh sách Đã gửi, tìm thông báo và bấm **Chi tiết**.",
+          "Xem dòng Đã đọc để biết bao nhiêu người đã mở.",
+          "Gửi nhầm thì bấm **Thu hồi**, rồi bấm **Thu hồi** lần nữa để xác nhận.",
+        ],
+        notes: [
+          "Thu hồi xong, thông báo không còn trong danh sách của mọi người. Ai đã đọc thì vẫn biết nội dung.",
+          "Thông báo đã hiện trên màn hình điện thoại thì không thu hồi được. Nên gửi thêm một thông báo đính chính.",
+        ],
+        keywords: ["gửi nhầm", "đã đọc", "gỡ thông báo"],
+      },
+      {
+        id: "bat-bao-tri",
+        title: "Bật và tắt bảo trì",
+        section: "maintenance",
+        when: "Khi cần tạm dừng web và app để nâng cấp hoặc sửa dữ liệu.",
+        steps: [
+          "Ghi lời nhắn mọi người sẽ thấy. Biết giờ xong thì điền ngày và giờ ở ô Dự kiến xong lúc.",
+          "Bấm **Bật bảo trì**, đọc lại rồi bấm **Bật bảo trì** để xác nhận.",
+          "Làm xong thì bấm **Tắt bảo trì** ở dải nhắc trên đầu màn bất kỳ, rồi xác nhận.",
+        ],
+        notes: [
+          "Giáo viên, học sinh và phụ huynh không dùng được web và app cho tới khi bạn tắt. Hệ thống không tự mở lại theo giờ dự kiến.",
+          "Nên bật sau 22:00, khi không còn ca học. Báo trước cho mọi người bằng mẫu Báo trước bảo trì ở mục Thông báo.",
+          "Đang bảo trì mà chưa đăng nhập thì bấm **Đăng nhập quản trị** ở cuối màn bảo trì.",
+          "Đổi lời nhắn hoặc giờ trong lúc bảo trì thì sửa rồi bấm **Lưu nội dung**.",
+          "Học phí đã chuyển qua PayOS trước lúc bật vẫn được ghi nhận.",
+        ],
+        keywords: ["tạm dừng", "khóa hệ thống", "nâng cấp", "đóng web"],
       },
     ],
   },

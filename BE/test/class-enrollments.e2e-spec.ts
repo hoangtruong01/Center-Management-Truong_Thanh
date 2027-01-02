@@ -301,7 +301,7 @@ describe('Ngày vào lớp + vắng tự động (e2e)', () => {
     let transferred: string; // dữ liệu cũ: không có dòng, duyệt chuyển vào 2 ngày trước
     let sOld: string; // 4 ngày trước
     let sMid: string; // 30 giờ trước (sau mốc đoán / mốc duyệt, trước khi "joined" vào)
-    let sRecent: string; // vừa hết khoảng chờ 2 giờ (trong cửa sổ 60 phút của cron)
+    let sRecent: string; // vừa khoá điểm danh 30 phút trước (trong cửa sổ 60 phút của cron)
 
     beforeAll(async () => {
       joined = await mkStudent(365);
@@ -329,7 +329,7 @@ describe('Ngày vào lớp + vắng tự động (e2e)', () => {
       const now = Date.now();
       sOld = await mkSession(classId, now - 4 * DAY);
       sMid = await mkSession(classId, now - 30 * HOUR);
-      sRecent = await mkSession(classId, now - 210 * MIN);
+      sRecent = await mkSession(classId, now - 120 * MIN);
     });
 
     it('GET (bản ghi tạm) và thống kê chỉ tính buổi sau khi vào lớp', async () => {

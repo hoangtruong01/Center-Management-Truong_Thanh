@@ -10,7 +10,7 @@ export interface Notification {
   title: string;
   content: string;
   /** "assignment": new homework; "grade": homework graded. */
-  type: "info" | "warning" | "success" | "error" | "assignment" | "grade" | "urgent" | "class_transfer";
+  type: "info" | "warning" | "success" | "error" | "assignment" | "grade" | "urgent" | "class_transfer" | "announcement";
   userId: string | null;
   /** Set when the notification is about one student (e.g. a parent's child). */
   studentId: string | null;

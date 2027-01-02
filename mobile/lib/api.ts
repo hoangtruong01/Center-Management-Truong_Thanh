@@ -6,6 +6,7 @@ import { createAuthStorage } from "./auth/auth-storage";
 import { copyRoute } from "./offline/saved-copies";
 import { savedCopies, setCopyState } from "./offline/saved-copy-status";
 import { reportNetworkFailure, reportNetworkSuccess } from "./network-status";
+import { isMaintenanceError, reportMaintenance, whenOpen } from "./app-config/gate-store";
 import {
   isSessionRevoked,
   MSG_SESSION_REVOKED,
@@ -135,6 +136,31 @@ api.interceptors.request.use(
     return Promise.reject(error);
   }
 );
+
+// --- Maintenance (PLT-20) ------------------------------------------------------
+// Refused with 503 MAINTENANCE: the app is covered by the maintenance screen, so
+// the caller waits instead of showing an error under it. Once it is over,
+// reading is asked again and the screen fills itself; anything else is handed
+// back as failed, never sent again on its own.
+const waitingReads = new Map<string, Promise<unknown>>();
+
+const afterMaintenance = (error: any, request: any): Promise<unknown> => {
+  const wait = async () => {
+    await whenOpen();
+    if (isStaleRequest(request)) return dropForEndedSession();
+    if (request.method !== "get") throw error;
+    delete request._retry;
+    return api(request);
+  };
+  if (request.method !== "get") return wait();
+  // Screens that keep asking must not all ask at once when it is over
+  const key = JSON.stringify([request._session, request.url, request.params]);
+  const same = waitingReads.get(key);
+  if (same) return same;
+  const first = wait().finally(() => waitingReads.delete(key));
+  waitingReads.set(key, first);
+  return first;
+};
 
 // --- Session listeners -------------------------------------------------------
 // auth-store registers these so the interceptor can keep the in-memory session
@@ -282,6 +308,7 @@ export const refreshAccessTokenForDownload = async (): Promise<string | null> =>
   try {
     return await refreshAccessToken();
   } catch (error: any) {
+    if (isMaintenanceError(error)) reportMaintenance(error.response.data);
     if (isRefreshRejected(error) && error?.message !== SESSION_CHANGED) {
       await clearAuthData();
       sessionListeners.onSessionExpired?.(
@@ -331,6 +358,15 @@ api.interceptors.response.use(
       } else if (!isMustChangePassword(error) && (status === 403 || status === 404)) {
         void savedCopies.remove(copyOwner, originalRequest);
       }
+    }
+
+    if (isMaintenanceError(error)) {
+      const admin = (await getAuthData())?.state?.user?.role === "admin";
+      if (isStaleRequest(originalRequest)) return dropForEndedSession();
+      reportMaintenance(error.response.data);
+      // The login screen says so itself; an admin is not behind the cover
+      if (!originalRequest || admin || isAuthEndpoint(originalRequest.url)) return Promise.reject(error);
+      return afterMaintenance(error, originalRequest);
     }
 
     if (isMustChangePassword(error)) {
@@ -384,6 +420,11 @@ api.interceptors.response.use(
           return isStaleRequest(originalRequest)
             ? dropForEndedSession()
             : Promise.reject(error);
+        }
+        if (isMaintenanceError(refreshError)) {
+          if (isStaleRequest(originalRequest)) return dropForEndedSession();
+          reportMaintenance(refreshError.response.data);
+          return afterMaintenance(refreshError, originalRequest);
         }
         // Offline, 5xx, 429…: temporary, keep the session.
         if (!isRefreshRejected(refreshError)) {

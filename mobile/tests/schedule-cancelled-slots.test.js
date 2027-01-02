@@ -117,7 +117,7 @@ const atest = async (name, fn) => {
         setShowAttendanceModal: (v) => log.push(`sheet ${v}`),
         loadSchedule: async (force) => log.push(`reload ${force}`),
         Alert: { alert: (...args) => alerts.push(args) },
-        ATTENDANCE_LOCKED: "ATTENDANCE_LOCKED", EXCUSED_BY_LEAVE_ONLY: "ATTENDANCE_EXCUSED_BY_LEAVE_ONLY",
+        isLockedRefusal: (e) => E.errorCode(e) === "ATTENDANCE_LOCKED", EXCUSED_BY_LEAVE_ONLY: "ATTENDANCE_EXCUSED_BY_LEAVE_ONLY",
         showLocked: async () => (log.push("locked"), true), askAgain: async () => "Chọn lại cho An",
         attendanceErrorMessage: E.firstServerText, errorCode: E.errorCode, console: { error() {} },
       };

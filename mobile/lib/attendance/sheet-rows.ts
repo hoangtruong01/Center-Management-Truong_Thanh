@@ -9,7 +9,7 @@ import { isAutoRecord } from "@/lib/attendance/auto";
 import { toLocalNoonISO } from "@/lib/date";
 import { friendlyError } from "@/lib/errors";
 import { withLeave, type RowLeave } from "@/lib/leave/attendance";
-import { readLock, type SheetLock } from "./sheet-lock";
+import { readMarking, type Marking } from "./marking-time";
 import { recordsOfRow } from "@/lib/schedule/match-slots";
 
 export interface SheetRow {
@@ -72,7 +72,7 @@ export async function classSheetRows(
 const kept = new Map<string, SheetRow[]>();
 export const clearKeptSheets = () => kept.clear();
 
-export async function sessionSheet(sessionId: string): Promise<{ rows: SheetRow[]; lock: SheetLock | null }> {
+export async function sessionSheet(sessionId: string): Promise<{ rows: SheetRow[]; marking: Marking | null }> {
   try {
     const { data } = await api.get(`/attendance/session/${sessionId}/students`);
     const rows: SheetRow[] = (data?.students ?? []).map((s: any) =>
@@ -89,10 +89,10 @@ export async function sessionSheet(sessionId: string): Promise<{ rows: SheetRow[
       ),
     );
     kept.set(sessionId, rows);
-    return { rows, lock: readLock(data) };
+    return { rows, marking: readMarking(data) };
   } catch (error) {
     const saved = isNetworkError(error) ? kept.get(sessionId) : undefined;
-    if (saved) return { rows: saved, lock: null };
+    if (saved) return { rows: saved, marking: null };
     throw error;
   }
 }

@@ -44,7 +44,9 @@ export async function openNotificationTarget(target: {
     router.push("/(tabs)" as any);
     return;
   }
-  const route = routeForPush({ route: target.route ?? undefined });
+  const screen = routeForPush({ route: target.route ?? undefined });
+  // A day of the timetable: gone to again even when it was the last one asked for
+  const route = screen.includes("/schedule?date=") ? `${screen}&at=${Date.now()}` : screen;
   try {
     router.push(route as any);
   } catch {

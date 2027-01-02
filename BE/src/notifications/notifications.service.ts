@@ -24,6 +24,10 @@ import {
   pageSizeOf,
   toPage,
 } from '../common/pagination/cursor';
+import {
+  Announcement,
+  AnnouncementDocument,
+} from '../announcements/schemas/announcement.schema';
 import { User, UserDocument, UserSchema } from '../users/schemas/user.schema';
 import { NOT_ARCHIVED } from '../common/archive/archive';
 import { UserRole } from '../common/enums/role.enum';
@@ -82,8 +86,11 @@ const clip = (s: string, max: number) => {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 };
 
-/** Dữ liệu tạo thông báo từ server: như DTO của client, thêm link do server đặt. */
-export type NotificationInput = CreateNotificationDto & { link?: string };
+/** Dữ liệu tạo thông báo từ server: như DTO của client, thêm phần chỉ server được đặt. */
+export type NotificationInput = CreateNotificationDto & {
+  link?: string;
+  announcementId?: string;
+};
 
 /** Thông báo chỉ tạo 1 lần cho mỗi (userId, dedupeKey). */
 export interface OnceNotification {
@@ -107,6 +114,8 @@ export class NotificationsService {
     private readonly userModel: Model<UserDocument>,
     @InjectModel(ClassEntity.name)
     private readonly classModel: Model<ClassDocument>,
+    @InjectModel(Announcement.name)
+    private readonly announcements: Model<AnnouncementDocument>,
     private readonly policy: AccessPolicyService,
     @Optional() private readonly gateway?: ChatGateway,
     @Optional() private readonly push?: PushService,
@@ -148,6 +157,9 @@ export class NotificationsService {
           userId: doc.userId ? doc.userId.toString() : null,
           ...(doc.studentId ? { studentId: doc.studentId.toString() } : {}),
           ...(doc.link ? { link: doc.link } : {}),
+          ...(doc.announcementId
+            ? { announcementId: doc.announcementId.toString() }
+            : {}),
           read: false,
           createdAt: (createdAt ?? new Date()).toISOString(),
         };
@@ -203,6 +215,9 @@ export class NotificationsService {
             ? { studentId: new Types.ObjectId(dto.studentId) }
             : {}),
           ...(dto.link ? { link: dto.link } : {}),
+          ...(dto.announcementId
+            ? { announcementId: new Types.ObjectId(dto.announcementId) }
+            : {}),
         },
       },
     };
@@ -240,6 +255,21 @@ export class NotificationsService {
     return created;
   }
 
+  /** Gỡ thông báo đã tạo bằng createManyOnce khỏi những người này. */
+  async removeOnce(
+    userIds: Types.ObjectId[],
+    dedupeKey: string,
+  ): Promise<void> {
+    for (let i = 0; i < userIds.length; i += BULK_CREATE_SIZE) {
+      await this.model
+        .deleteMany({
+          userId: { $in: userIds.slice(i, i + BULK_CREATE_SIZE) },
+          dedupeKey,
+        })
+        .exec();
+    }
+  }
+
   /** Người dùng đã nhận thông báo có dedupeKey này chưa. */
   async hasDeduped(userId: string, dedupeKey: string): Promise<boolean> {
     const found = await this.model
@@ -257,6 +287,8 @@ export class NotificationsService {
    */
   async createFromRequest(dto: CreateNotificationDto, sender: UserDocument) {
     const senderId = sender._id.toString();
+    // App hiện loại này là "Thông báo từ trung tâm": chỉ POST /admin/announcements tạo được.
+    if (dto.type === 'announcement') dto = { ...dto, type: 'info' };
 
     switch (sender.role) {
       case UserRole.Admin:
@@ -439,14 +471,45 @@ export class NotificationsService {
       return this.viewFor(updated, user._id);
     }
     if (!doc.read) {
+      if (doc.announcementId) {
+        await this.recordAnnouncementRead(user, [doc.announcementId]);
+      }
       doc.read = true;
       await doc.save();
     }
     return this.viewFor(doc.toObject(), user._id);
   }
 
+  /** Ghi trước khi đánh dấu thông báo đã đọc: dừng giữa chừng thì lần đọc sau vẫn ghi bù được. */
+  private async recordAnnouncementRead(
+    user: UserDocument,
+    announcementIds: Types.ObjectId[],
+  ): Promise<void> {
+    await this.announcements
+      .updateMany(
+        { _id: { $in: announcementIds } },
+        { $addToSet: { readBy: user._id } },
+        { timestamps: false },
+      )
+      .exec();
+  }
+
   async markAllRead(user: UserDocument, studentId?: string) {
     const scope = this.aboutStudent(studentId);
+    const unread = await this.model
+      .find({
+        userId: user._id,
+        read: { $ne: true },
+        type: 'announcement',
+        ...scope,
+      })
+      .select('announcementId')
+      .lean()
+      .exec();
+    const announcementIds = unread.flatMap((n) => n.announcementId ?? []);
+    if (announcementIds.length > 0) {
+      await this.recordAnnouncementRead(user, announcementIds);
+    }
     // Thông báo riêng của người gọi + đánh dấu riêng người gọi đã đọc mọi thông báo chung.
     await Promise.all([
       this.model

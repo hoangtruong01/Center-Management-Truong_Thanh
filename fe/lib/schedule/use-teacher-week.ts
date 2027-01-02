@@ -36,6 +36,11 @@ export function useTeacherWeek(weekStart: Date, classes: readonly ScheduleClass[
       (list) => {
         if (ignore) return;
         setSessions(list);
+        // Buổi vừa dời sang tuần xa hơn: ô chọn tuần phải có tuần đó.
+        setLastDate((last) => {
+          const date = lastScheduleDate(list, new Date());
+          return date > last ? date : last;
+        });
         setFailed(false);
         setLoaded({ weekStart, reloadKey });
       },
@@ -55,7 +60,9 @@ export function useTeacherWeek(weekStart: Date, classes: readonly ScheduleClass[
     const now = new Date();
     fetchSessions(now, addDays(now, LOOKAHEAD_DAYS), "approved").then(
       (list) => {
-        if (!ignore) setLastDate(lastScheduleDate(list, now));
+        if (ignore) return;
+        const date = lastScheduleDate(list, now);
+        setLastDate((last) => (date > last ? date : last));
       },
       (err: unknown) => logWarn("Không tải được các buổi sắp tới:", err),
     );

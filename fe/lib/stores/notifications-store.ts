@@ -6,7 +6,7 @@ import { notificationService } from "@/lib/services/notificationService.service"
 import type { NotificationRealtimePayload } from "@/lib/socket";
 import { translateErrorMessage } from "@/lib/stores/auth-store";
 
-const KNOWN_TYPES = ["info", "success", "warning", "error", "reminder"] as const;
+const KNOWN_TYPES = ["info", "success", "warning", "error", "reminder", "announcement"] as const;
 type NotificationType = (typeof KNOWN_TYPES)[number];
 const toType = (t?: string): NotificationType =>
   (KNOWN_TYPES as readonly string[]).includes(t ?? "") ? (t as NotificationType) : "info";

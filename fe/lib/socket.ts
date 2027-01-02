@@ -245,6 +245,13 @@ class SocketService {
     };
   }
 
+  /** Hết bảo trì: server đã ngắt nên socket.io không tự nối lại. */
+  resume() {
+    if (!this.socket || this.socket.active) return;
+    this.reauthAttempts = 0;
+    void this.reconnectFresh();
+  }
+
   disconnect() {
     if (this.socket) {
       const socket = this.socket;

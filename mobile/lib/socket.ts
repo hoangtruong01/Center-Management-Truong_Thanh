@@ -134,6 +134,13 @@ class SocketService {
         return this.recovering;
     }
 
+    /** Maintenance is over: back after the server closed or refused the connection. */
+    resume(): void {
+        if (!this.socket || this.socket.connected) return;
+        this.kicks = [];
+        this.reconnectWithFreshToken().catch(() => {});
+    }
+
     disconnect(): void {
         if (this.socket) {
             this.socket.disconnect();

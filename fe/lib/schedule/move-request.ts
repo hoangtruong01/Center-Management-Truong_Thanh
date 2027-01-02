@@ -31,18 +31,19 @@ export interface ReviewNotice {
 
 /**
  * Câu báo theo buổi mà API trả về, không theo thao tác đã gửi: từ chối yêu cầu dời thì buổi có thể
- * về giờ đã duyệt hoặc chuyển thành nghỉ.
+ * về giờ đã duyệt hoặc chuyển thành nghỉ. `notified`: số người được báo lịch mới, nếu biết.
  */
 export function reviewNotice(
   sent: SessionStatus.Approved | SessionStatus.Cancelled,
   before: PendingSession,
   after: Session,
+  notified?: number,
 ): ReviewNotice {
   if (sent === SessionStatus.Approved) {
     return {
       kind: "success",
       message: before.moveRequest
-        ? `Đã duyệt. Buổi học dời sang ${formatSlot(after)}.`
+        ? `Đã duyệt${notified ? ` và báo cho ${notified} người` : ""}. Buổi học dời sang ${formatSlot(after)}.`
         : "Đã duyệt buổi học",
     };
   }

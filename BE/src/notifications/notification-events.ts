@@ -23,6 +23,8 @@ export interface NotificationRealtimePayload {
   studentId?: string;
   /** Màn hình app mở khi bấm vào, vd "/assignments/<id>". */
   link?: string;
+  /** Chỉ có ở thông báo từ trung tâm (type 'announcement'). */
+  announcementId?: string;
   read: boolean;
   createdAt: string;
 }

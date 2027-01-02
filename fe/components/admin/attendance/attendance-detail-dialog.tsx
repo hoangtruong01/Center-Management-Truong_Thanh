@@ -20,7 +20,7 @@ import { withLeaves } from "@/lib/leave/attendance";
 import { useSheetLeaves } from "@/lib/leave/use-sheet-leaves";
 import { logError } from "@/lib/log";
 import { notify } from "@/lib/notify";
-import { hasEnded, markingTime } from "@/lib/schedule/class-time";
+import { hasEnded, hasStarted } from "@/lib/schedule/class-time";
 import { cancelledSlotLabel } from "@/lib/schedule/cancelled-slots";
 import type { Lesson } from "@/lib/schedule/week-schedule";
 import { lessonKindText } from "@/lib/schedule/week-schedule";
@@ -48,11 +48,10 @@ const toDate = (day: string) => {
 };
 
 const isCancelled = (lesson: Lesson) => lesson.attendance === "cancelled";
-const hasStarted = (date: Date, lesson: Lesson) => markingTime(date, lesson, 0) !== "early";
 
 /** Buổi gần nhất đã bắt đầu; chưa có buổi nào bắt đầu thì buổi đầu tiên. */
 const defaultLesson = (date: Date, lessons: Lesson[]) =>
-  lessons.findLast((l) => !isCancelled(l) && hasStarted(date, l)) ??
+  lessons.findLast((l) => !isCancelled(l) && hasStarted(date, l.startTime)) ??
   lessons.find((l) => !isCancelled(l)) ??
   lessons[0];
 
@@ -282,7 +281,7 @@ function LessonSheet({
     return <p className="py-8 text-center text-sm text-gray-600">Lớp học chưa có học sinh nào.</p>;
   }
 
-  const canEdit = hasStarted(date, lesson);
+  const canEdit = hasStarted(date, lesson.startTime);
   const phones = new Map(
     (classData.students as { _id: string; parentPhone?: string }[] | undefined)?.map((s) => [
       s._id,

@@ -1,5 +1,7 @@
 /** Học sinh của một buổi để điểm danh, kèm trạng thái đã lưu của đúng buổi đó. */
 import api from "@/lib/api";
+import { toWindows, type ServerMarking } from "@/lib/attendance/marking";
+import type { MarkingWindow } from "@/lib/schedule/class-time";
 import type { Class } from "@/lib/stores/classes-store";
 
 export type AttendanceMark = "present" | "absent" | "late" | "excused";
@@ -18,10 +20,10 @@ export interface SessionRoster {
   students: RosterStudent[];
   /** Lúc hệ thống ghi vắng em chưa điểm danh; null khi buổi không tự ghi vắng hoặc BE cũ. */
   autoAbsentAt: string | null;
-  /** Người đang xem không sửa được buổi này nữa. */
-  locked: boolean;
-  /** 0 giờ của ngày đầu tiên giáo viên không sửa được; null khi BE cũ. */
+  /** Lúc giáo viên bắt đầu không sửa được; null khi BE cũ. */
   lockedAt: string | null;
+  /** Các lượt mở điểm danh của giáo viên; null khi BE cũ. */
+  windows: MarkingWindow[] | null;
 }
 
 interface SessionStudent {
@@ -48,9 +50,12 @@ export async function fetchSessionRoster(
   sessionId: string,
   classData: Class | undefined,
 ): Promise<SessionRoster> {
-  const { data } = await api.get<{ students?: SessionStudent[] } & Partial<Omit<SessionRoster, "students">>>(
-    `/attendance/session/${sessionId}/students`,
-  );
+  const { data } = await api.get<{
+    students?: SessionStudent[];
+    autoAbsentAt?: string | null;
+    lockedAt?: string | null;
+    marking?: ServerMarking;
+  }>(`/attendance/session/${sessionId}/students`);
   const emails = new Map(classData?.students?.map((s) => [s._id, s.email]));
   const students = (data.students ?? []).map((s) => ({
     studentId: s._id,
@@ -62,7 +67,7 @@ export async function fetchSessionRoster(
   return {
     students,
     autoAbsentAt: data.autoAbsentAt ?? null,
-    locked: data.locked ?? false,
     lockedAt: data.lockedAt ?? null,
+    windows: toWindows(data.marking),
   };
 }

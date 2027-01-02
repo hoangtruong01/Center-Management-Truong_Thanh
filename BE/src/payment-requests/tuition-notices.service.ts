@@ -7,6 +7,7 @@ import {
   NotificationsService,
   type OnceNotification,
 } from '../notifications/notifications.service';
+import { MaintenanceService } from '../maintenance/maintenance.service';
 import { findStudentParentRecipients } from '../notifications/student-parent-recipients';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { formatVnd } from '../utils/format-vnd';
@@ -96,6 +97,7 @@ export class TuitionNoticesService {
     private readonly charges: Model<StudentPaymentRequestDocument>,
     @InjectModel(User.name) private readonly users: Model<UserDocument>,
     private readonly notifications: NotificationsService,
+    private readonly maintenance: MaintenanceService,
   ) {}
 
   /**
@@ -305,6 +307,7 @@ export class TuitionNoticesService {
   @Cron('0 0 8-19 * * *', { name: 'tuition-reminder', timeZone: VN_TIME_ZONE })
   async handleReminders(now: Date = new Date()): Promise<void> {
     if (process.env.DISABLE_CRON === 'true') return;
+    if ((await this.maintenance.current()).enabled) return; // PLT-20: giờ sau chạy bù
     const { db } = this.charges;
     await runWithJobLock(db, 'tuition-reminder', 10 * 60_000, async () => {
       const today = vnDateTime(vnDateKey(now));

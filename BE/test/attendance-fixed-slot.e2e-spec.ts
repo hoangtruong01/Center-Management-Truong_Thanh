@@ -2,6 +2,7 @@
  * Điểm danh theo thời khoá biểu vào đúng giờ một ô lịch cố định, trong ngày lớp còn buổi khác:
  * ghi vào buổi của đúng ô đó (chưa có thì tạo), không ghi nhầm sang buổi khác.
  */
+import './marking-always-open';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';

@@ -55,7 +55,7 @@ import { isLearning } from "@/lib/learning/family";
 import { usePastClasses } from "@/lib/learning/use-past-classes";
 import { logError } from "@/lib/log";
 import { ALL_ITEMS, GUIDE, pathOf } from "@/lib/navigation";
-import { dayAnchor, ScheduleDayLink } from "@/lib/schedule/day-link";
+import { dayAnchor, ScheduleDayLink, useChangedDayLink } from "@/lib/schedule/day-link";
 import {
   LeaveActions,
   LessonLeaveBadge,
@@ -537,6 +537,12 @@ export default function ParentDashboard({
     setSelectedYear(currentDateMemo.getFullYear());
     setSelectedWeekStart(currentWeekStartMemo);
   };
+
+  useChangedDayLink(() => {
+    const parentId = authUser?._id || user.id;
+    // Chưa có dữ liệu thì lần tải đầu đang chạy.
+    if (dashboardData && parentId) fetchDashboardData(parentId).catch(logError);
+  });
 
   // Chỉ dùng dữ liệu thật; chưa có thì để trống (không dùng dữ liệu mẫu).
   const childData = dashboardData?.child ?? null;

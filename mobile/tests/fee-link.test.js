@@ -53,6 +53,10 @@ test("no child in the notification: the one in the link is selected", async () =
   await openNotificationTarget({ route: LINK });
   assert.equal(kids.selectedChild._id, CHILD);
   assert.deepEqual(pushed, [LINK]);
+  await openNotificationTarget({ route: "/(tabs)/schedule?date=2027-01-26" });
+  await openNotificationTarget({ route: "/(tabs)/schedule" });
+  assert.match(pushed[1], /^\/\(tabs\)\/schedule\?date=2027-01-26&at=\d+$/, "the same day can be opened again");
+  assert.equal(pushed[2], "/(tabs)/schedule");
 });
 
 test("overdue: the server's word first, the date when it does not say", () => {

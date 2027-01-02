@@ -4,6 +4,7 @@
  * Kiểm thử e2e model-registry.e2e-spec.ts báo lỗi nếu app đăng ký model mới mà quên thêm vào đây.
  */
 import type { Schema } from 'mongoose';
+import { AnnouncementSchema } from '../announcements/schemas/announcement.schema';
 import { ApprovalRequestSchema } from '../approvals/schemas/approval-request.schema';
 import { AssessmentSchema } from '../assessments/schemas/assessment.schema';
 import { AssignmentSchema } from '../assignments/schemas/assignment.schema';
@@ -23,6 +24,7 @@ import { IncidentSchema } from '../incidents/schemas/incident.schema';
 import { InviteTokenSchema } from '../invites/schemas/invite-token.schema';
 import { InvoiceSchema } from '../tuition/schemas/invoice.schema';
 import { LoginAttemptSchema } from '../auth/login-attempts/login-attempt.schema';
+import { MaintenanceSchema } from '../maintenance/schemas/maintenance.schema';
 import { MessageSchema } from '../chat/schemas/message.schema';
 import { NotificationSchema } from '../notifications/schemas/notification.schema';
 import { OrderSchema } from '../orders/schemas/order.schema';
@@ -49,6 +51,7 @@ export interface RegisteredModel {
 }
 
 export const MODEL_REGISTRY: RegisteredModel[] = [
+  { name: 'Announcement', schema: AnnouncementSchema },
   { name: 'ApprovalRequest', schema: ApprovalRequestSchema },
   { name: 'Assessment', schema: AssessmentSchema },
   { name: 'Assignment', schema: AssignmentSchema },
@@ -71,6 +74,7 @@ export const MODEL_REGISTRY: RegisteredModel[] = [
   { name: 'LeaveImage', schema: LeaveImageSchema },
   { name: 'LeaveRequest', schema: LeaveRequestSchema },
   { name: 'LoginAttempt', schema: LoginAttemptSchema },
+  { name: 'Maintenance', schema: MaintenanceSchema },
   { name: 'Message', schema: MessageSchema },
   { name: 'Notification', schema: NotificationSchema },
   { name: 'Order', schema: OrderSchema },

@@ -1,9 +1,11 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import * as Notifications from "expo-notifications";
+import { router } from "expo-router";
 import { create } from "zustand";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useNotificationsStore } from "@/lib/stores/notifications-store";
+import { ANNOUNCEMENT } from "@/lib/notifications/type-config";
 import { openNotificationTarget } from "@/lib/notifications/open-target";
 import {
   getPushPermission,
@@ -135,6 +137,12 @@ async function openFromPush(response: Notifications.NotificationResponse) {
 
   if (data.notificationId) {
     useNotificationsStore.getState().markAsRead(String(data.notificationId)).catch(() => {});
+  }
+
+  // Shown in full in the list of notifications, whatever its route
+  if (data.type === ANNOUNCEMENT && data.notificationId) {
+    router.push({ pathname: "/notifications", params: { open: String(data.notificationId) } });
+    return;
   }
 
   // Parent: switch to the child the notification is about, then open the route

@@ -1,4 +1,5 @@
 /** Đơn xin nghỉ học (ATT-01): gửi, xem, huỷ, duyệt, từ chối, ảnh kèm, chống trùng. */
+import './marking-always-open';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
@@ -936,14 +937,14 @@ describe('Đơn xin nghỉ học (e2e)', () => {
 
   describe('điểm danh', () => {
     afterEach(() => {
-      delete process.env.ATTENDANCE_GRACE_MINUTES;
+      delete process.env.ATTENDANCE_CLOSE_AFTER_END_MINUTES;
     });
     const MIN = 60_000;
     const VANG = '⚠️ Cảnh báo vắng học';
     const attendance = () => app.get(AttendanceService);
-    /** Quét lúc buổi của endedSession đã xong 125 phút, tức hết khoảng chờ 2 giờ. */
+    /** Quét lúc buổi của endedSession đã xong 35 phút, tức vừa khoá điểm danh. */
     const scan = () =>
-      attendance().runAttendanceScan(new Date(Date.now() + 115 * MIN));
+      attendance().runAttendanceScan(new Date(Date.now() + 25 * MIN));
     /** Buổi Toán hôm nay, đã xong 10 phút trước. */
     const endedSession = (extra: object = {}) => {
       const start = new Date(Date.now() - 100 * MIN);
@@ -1066,7 +1067,7 @@ describe('Đơn xin nghỉ học (e2e)', () => {
       ['còn chờ', 'pending', null, false],
       ['bị từ chối trước khi hết buổi', 'rejected', 30, true],
       ['bị từ chối khi hết buổi, còn trong khoảng chờ', 'rejected', 5, true],
-      ['bị từ chối sau khi đã tính vắng', 'rejected', -112, false],
+      ['bị từ chối sau khi đã tính vắng', 'rejected', -22, false],
       ['đã huỷ', 'cancelled', null, true],
     ])(
       'tự ghi vắng, đơn %s: báo vắng đúng quy tắc',
@@ -1128,8 +1129,8 @@ describe('Đơn xin nghỉ học (e2e)', () => {
       const sid = await endedSession();
       const requestId = await leaveFor(sid);
       await approve(requestId);
-      expect(await read('ph', `/session/${sid}`)).toEqual([]); // còn chờ 2 giờ
-      process.env.ATTENDANCE_GRACE_MINUTES = '5';
+      expect(await read('ph', `/session/${sid}`)).toEqual([]); // chưa khoá điểm danh
+      process.env.ATTENDANCE_CLOSE_AFTER_END_MINUTES = '5';
       const own = (await read('ph', `/session/${sid}`)) as any[];
       expect(own).toHaveLength(1);
       expect(own[0]).toMatchObject({
@@ -1279,7 +1280,7 @@ describe('Đơn xin nghỉ học (e2e)', () => {
 
   describe('thông báo', () => {
     afterEach(() => {
-      delete process.env.ATTENDANCE_GRACE_MINUTES;
+      delete process.env.ATTENDANCE_CLOSE_AFTER_END_MINUTES;
     });
     const MIN = 60_000;
     const notices = (who: string) =>
@@ -1361,7 +1362,7 @@ describe('Đơn xin nghỉ học (e2e)', () => {
     });
 
     it.each([
-      ['buổi đã xong, còn trong khoảng chờ 2 giờ', 100, 10, null, false],
+      ['buổi đã xong, còn trong khoảng chờ', 100, 10, null, false],
       ['hết khoảng chờ mà chưa điểm danh', 100, 10, null, true, '5'],
       ['buổi đã xong, đã ghi vắng', 100, 10, 'absent', true],
       ['buổi đã xong nhưng em có mặt', 100, 10, 'present', false],
@@ -1372,7 +1373,7 @@ describe('Đơn xin nghỉ học (e2e)', () => {
     >)(
       'từ chối khi %s: câu "tính là vắng" đúng thực tế',
       async (_, startAgo, endAgo, status, absent, grace = '120') => {
-        process.env.ATTENDANCE_GRACE_MINUTES = grace;
+        process.env.ATTENDANCE_CLOSE_AFTER_END_MINUTES = grace;
         const { sid, requestId } = await todayLeave(startAgo, endAgo);
         if (status) {
           await m('Attendance').create({

@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import { router } from "expo-router";
+import { closeAdminSignIn, useGate } from "@/lib/app-config/gate-store";
 import { useAuthStore, useBranchesStore } from "@/lib/stores";
 import { Ionicons } from "@expo/vector-icons";
 import { formatRetryWait, loginInput } from "@/lib/auth/login-input";
@@ -89,6 +90,12 @@ export default function LoginScreen() {
     };
   }, [clearError]);
 
+  // Opened from "Đăng nhập quản trị" on the maintenance screen
+  const adminSignIn = useGate((s) => s.adminSignIn);
+  useEffect(() => {
+    if (adminSignIn) setSelectedRole("admin");
+  }, [adminSignIn]);
+
   // SEC-03 (3.3): đăng nhập sai nhiều lần → server khoá tạm (429 + retryAfter).
   // Khoá nút trong thời gian đó và đếm ngược.
   const [retryUntil, setRetryUntil] = useState<number | null>(null);
@@ -123,6 +130,9 @@ export default function LoginScreen() {
       Alert.alert("Thiếu thông tin", message);
       return;
     }
+
+    // Only admins may sign in during maintenance
+    if (adminSignIn && selectedRole !== "admin") return closeAdminSignIn();
 
     if (!selectedBranch && selectedRole !== "admin") {
       const message = "Vui lòng chọn cơ sở của bạn";
@@ -184,6 +194,7 @@ export default function LoginScreen() {
         router.replace("/(tabs)");
       }
     } catch (err: any) {
+      if (err?.maintenance) return;
       const message =
         err?.message || "Đăng nhập thất bại. Vui lòng thử lại sau.";
       if (typeof err?.retryAfter === "number" && err.retryAfter > 0) {

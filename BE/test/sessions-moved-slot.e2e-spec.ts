@@ -200,7 +200,10 @@ describe('Dời buổi khỏi lịch cố định (e2e)', () => {
         );
       }
     }
-    expect(await m('Notification').countDocuments()).toBe(0);
+    // Chỉ báo đổi lịch cho HS và GV, không báo lớp nghỉ.
+    expect(
+      (await m('Notification').find().lean<any[]>()).map((n) => n.title),
+    ).toEqual(['Đổi lịch học', 'Đổi lịch học']);
   });
 
   it('thống kê buổi học không đếm ô cũ của buổi đã dời', async () => {

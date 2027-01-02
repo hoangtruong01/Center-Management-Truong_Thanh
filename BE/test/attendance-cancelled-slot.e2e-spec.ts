@@ -2,6 +2,7 @@
  * Điểm danh theo thời khoá biểu vào đúng giờ của buổi đã nghỉ: từ chối, không ghi nhầm sang buổi
  * khác trong ngày và không tạo lại buổi.
  */
+import './marking-always-open';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';

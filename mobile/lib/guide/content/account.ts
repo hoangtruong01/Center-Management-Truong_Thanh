@@ -53,6 +53,23 @@ export const accountTopic: GuideTopic = {
       open: PROFILE,
     },
     {
+      id: "xem-thong-bao",
+      title: "Xem thông báo của trung tâm",
+      where: "Thông báo",
+      when: "Khi trung tâm báo lịch nghỉ, họp, hoặc lớp đổi lịch học.",
+      steps: [
+        "Mở tab **Thông báo**. Thông báo chưa đọc có chấm tròn bên cạnh.",
+        "Bấm vào một thông báo để xem đủ nội dung.",
+      ],
+      notes: [
+        "Lớp đổi lịch thì thông báo ghi cả giờ cũ và giờ mới. Bấm vào để mở lịch.",
+        "Trung tâm thu hồi thông báo nào thì thông báo đó không còn trong danh sách.",
+        "Khi hệ thống bảo trì, ứng dụng hiện màn báo kèm số hotline và tự mở lại khi xong. Bạn không phải đăng nhập lại.",
+      ],
+      keywords: "nghỉ lễ, họp phụ huynh, đổi lịch, dời buổi, bảo trì, không vào được",
+      open: { label: "Mở Thông báo", to: "/(tabs)/notifications" },
+    },
+    {
       id: "dang-xuat-het",
       title: "Đăng xuất khỏi mọi thiết bị",
       where: "Tài khoản",

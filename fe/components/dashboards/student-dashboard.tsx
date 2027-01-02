@@ -49,7 +49,7 @@ import {
   getWeeksInYear,
   isSameWeek,
 } from "@/lib/schedule/week";
-import { useScheduleDayLink } from "@/lib/schedule/day-link";
+import { useChangedDayLink, useScheduleDayLink } from "@/lib/schedule/day-link";
 import {
   LessonLeaveBadge,
   LessonLeaveButtons,
@@ -664,6 +664,12 @@ export default function StudentDashboard({
     const week = getStartOfWeek(day);
     setSelectedWeekStart(week);
     setSelectedYear(day.getFullYear());
+  });
+
+  useChangedDayLink(() => {
+    const studentId = authUser?._id || user.id;
+    // Chưa có dữ liệu thì lần tải đầu đang chạy.
+    if (dashboardData && studentId) fetchDashboardData(studentId).catch(logError);
   });
 
   const weekSchedule = useMemo(

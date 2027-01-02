@@ -13,8 +13,8 @@ import { vnDateKey } from '../src/utils/vn-time';
 type Json = any;
 const MIN = 60_000;
 
-/** ATT-02 phần 1: chờ 2 giờ mới tính vắng, nhắc GV điểm danh. */
-describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
+/** Khoá điểm danh (30 phút sau giờ tan) mới tính vắng; nhắc GV điểm danh. */
+describe('ATT-06: tự ghi vắng và nhắc điểm danh (e2e)', () => {
   let app: INestApplication;
   let mongo: MongoMemoryServer;
   const id: Record<string, string> = {};
@@ -67,6 +67,8 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
     m('Attendance').create({ sessionId, studentId, status, source: 'manual' });
   const notes = (who: string): Promise<Json[]> =>
     m('Notification').find({ userId: id[who] }).sort({ _id: 1 }).lean();
+  const remind = (now: Date) =>
+    app.get(AttendanceService).remindTeachers(now);
   const reminders = async (who = 'gv') =>
     (await notes(who)).filter((n) => n.dedupeKey.startsWith('attendance:remind:'));
 
@@ -120,7 +122,12 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
     toan = await newClass();
   });
   afterEach(() => {
-    for (const key of ['REMIND_MINUTES', 'GRACE_MINUTES', 'EDIT_DAYS']) {
+    for (const key of [
+      'REMIND_MINUTES',
+      'FIRST_WINDOW_MINUTES',
+      'REOPEN_BEFORE_END_MINUTES',
+      'CLOSE_AFTER_END_MINUTES',
+    ]) {
       delete process.env[`ATTENDANCE_${key}`];
     }
   });
@@ -129,7 +136,7 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
     if (mongo) await mongo.stop();
   });
 
-  describe('chờ 2 giờ mới tính vắng', () => {
+  describe('khoá điểm danh mới tính vắng', () => {
     /** Số lượt vắng mà từng API đang tính, sau khi Bình đã có mặt, An chưa điểm danh. */
     const absences = async (sid: string) => {
       const day = vnDateKey((await m('Session').findById(sid).lean<Json>()).startTime);
@@ -160,8 +167,8 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
       alerts: n,
     });
 
-    it('chưa hết 2 giờ: không nơi nào tính vắng, không ghi, không báo; em đã điểm danh vẫn được tính', async () => {
-      const sid = await session(Date.now() - 118 * MIN);
+    it('chưa khoá: không nơi nào tính vắng, không ghi, không báo; em đã điểm danh vẫn được tính', async () => {
+      const sid = await session(Date.now() - 28 * MIN);
       await mark(sid, id.binh);
       expect(await absences(sid)).toEqual(all(0));
       const [item] = (await get('admin', `/attendance/class-summary?classId=${toan}`)).items;
@@ -171,11 +178,11 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
       expect(await notes('ph')).toEqual([]);
     });
 
-    it('hết 2 giờ: mọi nơi tính vắng như nhau, kể cả trước lượt quét', async () => {
+    it('khoá rồi: mọi nơi tính vắng như nhau, kể cả trước lượt quét', async () => {
       const old = await session(Date.now() - 5 * 24 * 60 * MIN);
       await mark(old, id.an, 'absent');
       await mark(old, id.binh);
-      const sid = await session(Date.now() - 121 * MIN);
+      const sid = await session(Date.now() - 31 * MIN);
       await mark(sid, id.binh);
       expect(await absences(sid)).toEqual({
         ...all(2),
@@ -186,7 +193,7 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
       // Buổi cũ cộng buổi còn trong khoảng chờ thì chưa đủ 2 buổi để cảnh báo.
       await m('Session').updateOne(
         { _id: sid },
-        { endTime: new Date(Date.now() - 118 * MIN) },
+        { endTime: new Date(Date.now() - 28 * MIN) },
       );
       expect((await get('admin', `/attendance/alerts?classId=${toan}`)).total).toBe(0);
     });
@@ -196,10 +203,10 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
       const sid = await session(end);
       await mark(sid, id.binh);
       const at = (minutes: number) => new Date(end + minutes * MIN);
-      for (const minutes of [0, 15, 60, 119]) await scan(at(minutes));
+      for (const minutes of [0, 15, 29]) await scan(at(minutes));
       expect(await m('Attendance').countDocuments({ sessionId: sid })).toBe(1);
       expect(await notes('ph')).toEqual([]);
-      for (const minutes of [120, 135, 180]) await scan(at(minutes));
+      for (const minutes of [30, 45, 89]) await scan(at(minutes));
       expect(
         await m('Attendance').findOne({ sessionId: sid, studentId: id.an }).lean(),
       ).toMatchObject({ status: 'absent', source: 'auto' });
@@ -207,11 +214,11 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
     });
 
     it('danh sách điểm danh trả lúc bắt đầu tính vắng; buổi chờ duyệt thì null', async () => {
-      const end = Date.now() - 30 * MIN;
+      const end = Date.now() - 10 * MIN;
       const open = await session(end);
       expect(
         (await get('gv', `/attendance/session/${open}/students`)).autoAbsentAt,
-      ).toBe(new Date(end + 120 * MIN).toISOString());
+      ).toBe(new Date(end + 30 * MIN).toISOString());
       const waiting = await session(end - 24 * 60 * MIN, { status: 'pending' });
       expect(
         (await get('gv', `/attendance/session/${waiting}/students`)).autoAbsentAt,
@@ -225,17 +232,26 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
     const at = (minutes: number) => new Date(END + minutes * MIN);
     const weekly = { dayOfWeek: 1, startTime: '18:00', endTime: '19:30', room: 'P1' };
 
-    it('sau 10 phút nhắc một lần, nêu số em còn thiếu và giờ tự ghi vắng', async () => {
+    it('nhắc hai lần: 45 phút sau khi vào học và lúc mở lại, mỗi lúc một lần', async () => {
       await session(END);
-      await scan(at(9));
+      for (const minutes of [-90, -46]) await remind(at(minutes));
       expect(await reminders()).toEqual([]);
-      for (const minutes of [10, 15, 30, 119]) await scan(at(minutes));
-      const [note, ...more] = await reminders();
+      for (const minutes of [-45, -40, -31]) await remind(at(minutes));
+      const [first, ...extra] = await reminders();
+      expect(extra).toEqual([]);
+      expect(first.body).toBe(
+        'Buổi 18:00 - 19:30 ngày 04/01/2027 còn 2 em chưa điểm danh. Điểm danh đóng lúc 19:00, mở lại lúc 19:15.',
+      );
+      await remind(at(-30)); // 19:00, đã đóng
+      await remind(at(-16));
+      expect(await reminders()).toHaveLength(1);
+      for (const minutes of [-15, 0, 29, 30, 45]) await remind(at(minutes));
+      const [, note, ...more] = await reminders();
       expect(more).toEqual([]);
       expect(note).toMatchObject({
         type: 'reminder',
         title: 'Chưa điểm danh xong lớp Toán 9A',
-        body: 'Buổi 18:00 - 19:30 ngày 04/01/2027 đã kết thúc, còn 2 em chưa điểm danh. Sau 21:30 hệ thống tự ghi vắng những em này.',
+        body: 'Buổi 18:00 - 19:30 ngày 04/01/2027 còn 2 em chưa điểm danh. Điểm danh khoá lúc 20:00, sau đó hệ thống tự ghi vắng những em này.',
         link: `/(tabs)/schedule?classId=${toan}&date=2027-01-04&startTime=18%3A00`,
       });
       for (const who of ['admin', 'ph', 'an', 'thay']) {
@@ -250,7 +266,7 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
     it('điểm danh một phần vẫn nhắc; đủ rồi, đã huỷ, chờ duyệt, lớp không có em nào thì không', async () => {
       const part = await session(END);
       await mark(part, id.an);
-      await scan(at(15));
+      await remind(at(15));
       expect((await reminders())[0].body).toContain('còn 1 em chưa điểm danh');
       await m('Notification').deleteMany({});
 
@@ -259,19 +275,19 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
       await session(END, { status: 'pending' });
       const empty = await newClass({ studentIds: [], enrollments: [] });
       await session(END, { classId: empty });
-      await scan(at(15));
+      await remind(at(15));
       expect(await reminders()).toEqual([]);
     });
 
     it('có GV dạy thay thì nhắc người dạy thay', async () => {
       await session(END, { teacherId: id.thay });
-      await scan(at(15));
+      await remind(at(15));
       expect(await reminders('thay')).toHaveLength(1);
       expect(await reminders('gv')).toEqual([]);
     });
 
     it('lần đầu chạy: buổi cũ không bị nhắc dồn', async () => {
-      for (const hours of [2, 3, 24, 48, 24 * 20]) {
+      for (const hours of [1, 2, 3, 24, 48, 24 * 20]) {
         await session(END - hours * 60 * MIN);
       }
       await newClass({
@@ -283,21 +299,21 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
           endTime: '09:30',
         })),
       });
-      await scan(at(0));
+      for (const minutes of [-15, 0, 15]) await remind(at(minutes));
       expect(await reminders()).toEqual([]);
     });
 
     it('ô lịch tuần chưa có bản ghi buổi: vẫn nhắc, không nói tự ghi vắng; có bản ghi sau đó không nhắc lại', async () => {
       await m('ClassEntity').updateOne({ _id: toan }, { schedule: [weekly] });
-      await scan(at(15));
+      await remind(at(15));
       const [note] = await reminders();
       expect(note.body).toBe(
-        'Buổi 18:00 - 19:30 ngày 04/01/2027 đã kết thúc, còn 2 em chưa điểm danh.',
+        'Buổi 18:00 - 19:30 ngày 04/01/2027 còn 2 em chưa điểm danh. Điểm danh khoá lúc 20:00.',
       );
       expect(await m('Session').countDocuments()).toBe(0);
       const sid = await session(END, { type: 'regular' });
       await mark(sid, id.an);
-      await scan(at(30));
+      await remind(at(20));
       expect(await reminders()).toHaveLength(1);
     });
 
@@ -321,29 +337,57 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
         } as never);
       await leave(id.an, 'approved');
       await leave(id.binh, 'pending');
-      await scan(at(15));
+      await remind(at(15));
       expect((await reminders())[0].body).toContain('còn 1 em chưa điểm danh');
 
       await m('Notification').deleteMany({});
       await m('LeaveRequest').updateMany({}, { status: 'approved' });
-      await scan(at(30));
+      await remind(at(20));
       await session(END, { type: 'regular' });
-      await scan(at(45));
+      await remind(at(25));
       expect(await reminders()).toEqual([]);
+    });
+
+    it('ca ngắn, hai lượt liền một mạch: chỉ nhắc một lần', async () => {
+      await session(END, { startTime: at(-60) });
+      for (let minutes = -60; minutes <= 40; minutes += 5) await remind(at(minutes));
+      expect((await reminders()).map((n) => n.body)).toEqual([
+        'Buổi 18:30 - 19:30 ngày 04/01/2027 còn 2 em chưa điểm danh. Điểm danh khoá lúc 20:00, sau đó hệ thống tự ghi vắng những em này.',
+      ]);
+    });
+
+    it('buổi dời sang giờ khác sau khi đã nhắc: nhắc lại theo giờ mới', async () => {
+      const sid = await session(END);
+      await remind(at(-45));
+      await m('Session').updateOne(
+        { _id: sid },
+        { startTime: at(24 * 60 - 90), endTime: at(24 * 60) },
+      );
+      await remind(at(0));
+      expect(await reminders()).toHaveLength(1);
+      await remind(at(24 * 60 - 45));
+      expect(await reminders()).toHaveLength(2);
     });
 
     it('buổi kết thúc sát nửa đêm: nhắc sau nửa đêm vẫn đúng ngày học', async () => {
       const late = Date.parse('2027-01-04T16:55:00Z'); // 23:55
       await session(late);
-      await scan(new Date(late + 15 * MIN));
+      await remind(new Date(late + 15 * MIN));
       expect((await reminders())[0].body).toBe(
-        'Buổi 22:25 - 23:55 ngày 04/01/2027 đã kết thúc, còn 2 em chưa điểm danh. Sau 01:55 hệ thống tự ghi vắng những em này.',
+        'Buổi 22:25 - 23:55 ngày 04/01/2027 còn 2 em chưa điểm danh. Điểm danh khoá lúc 00:25, sau đó hệ thống tự ghi vắng những em này.',
       );
     });
   });
 
   it('GET /attendance/rules: admin và GV đọc được; đổi bằng biến môi trường, sai thì dùng mặc định', async () => {
-    const defaults = { remindMinutes: 10, graceMinutes: 120, editDays: 7 };
+    const defaults = {
+      firstWindowMinutes: 60,
+      reopenBeforeEndMinutes: 15,
+      closeAfterEndMinutes: 30,
+      remindMinutes: 45,
+      graceMinutes: 30,
+      editDays: 0,
+    };
     for (const who of ['admin', 'gv']) {
       expect(await get(who, '/attendance/rules')).toEqual(defaults);
     }
@@ -353,9 +397,13 @@ describe('ATT-02: khoảng chờ và nhắc điểm danh (e2e)', () => {
         .auth(token[who], { type: 'bearer' })
         .expect(403);
     }
-    process.env.ATTENDANCE_GRACE_MINUTES = '90';
+    process.env.ATTENDANCE_CLOSE_AFTER_END_MINUTES = '20';
     process.env.ATTENDANCE_REMIND_MINUTES = '-5';
-    process.env.ATTENDANCE_EDIT_DAYS = 'bảy';
-    expect(await get('gv', '/attendance/rules')).toEqual({ ...defaults, graceMinutes: 90 });
+    process.env.ATTENDANCE_FIRST_WINDOW_MINUTES = 'bảy';
+    expect(await get('gv', '/attendance/rules')).toEqual({
+      ...defaults,
+      closeAfterEndMinutes: 20,
+      graceMinutes: 20,
+    });
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import MaintenanceStrip from "@/components/admin/maintenance/maintenance-strip";
 import GuideInvite from "@/components/guide/guide-invite";
 import GuideView from "@/components/guide/guide-view";
 import HelpButton from "@/components/guide/help-button";
@@ -66,6 +67,7 @@ export default function AppShell({
               />
             </div>
           </header>
+          {role === "admin" && <MaintenanceStrip />}
           {subheader}
         </div>
         <main

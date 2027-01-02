@@ -13,7 +13,7 @@ export const teacherTopics: GuideTopic[] = [
         id: "diem-danh",
         title: "Điểm danh một buổi",
         where: "Lịch dạy",
-        when: "Từ 15 phút trước giờ học đến hết 7 ngày sau buổi học.",
+        when: "Trong 60 phút đầu buổi học. Mở lại từ 15 phút trước giờ tan đến 30 phút sau giờ tan.",
         steps: [
           "Mở tab **Lịch dạy**, chọn ngày, rồi bấm **Điểm danh** ở buổi học.",
           "Bấm **Tất cả có mặt**. Em nào vắng thì bấm dấu X, em nào đi muộn thì bấm hình đồng hồ.",
@@ -22,10 +22,12 @@ export const teacherTopics: GuideTopic[] = [
         ],
         notes: [
           "Mất mạng vẫn lưu được. Điểm danh nằm trên máy và tự gửi khi có mạng lại.",
-          "Sửa được trong 7 ngày: mở lại buổi đó rồi lưu lần nữa. Quá 7 ngày thì nhờ admin sửa.",
+          "Ví dụ buổi 18:00 đến 20:00: điểm danh từ 18:00 đến 19:00, mở lại để sửa từ 19:45 đến 20:30. Ở giữa chỉ xem được.",
+          "Hết giờ mở lại thì buổi bị khoá, em chưa điểm danh bị ghi vắng. Cần sửa thì báo admin.",
+          "Mất mạng đến lúc buổi đã tạm đóng: app giữ điểm danh trên máy và tự gửi khi mở lại. Bạn nhớ mở app lúc đó.",
           "Em có đơn đã duyệt hiện **Có phép**.",
         ],
-        keywords: "vắng, có mặt, sửa điểm danh, mất mạng",
+        keywords: "vắng, có mặt, sửa điểm danh, mất mạng, giờ điểm danh, khoá, mở lại",
         open: SCHEDULE,
       },
       {

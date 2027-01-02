@@ -93,6 +93,13 @@ import {
 } from '../common/authz';
 import { findClassRecipients } from '../notifications/student-parent-recipients';
 import {
+  NotifyPreview,
+  SESSION_MOVED_TITLE,
+  countTargets,
+  scheduleNoticeTargets,
+  sessionMovedBody,
+} from '../notifications/schedule-change';
+import {
   ClassForEnrollment,
   loadEnrollmentMarks,
 } from '../classes/enrollment-dates';
@@ -238,6 +245,9 @@ export const sessionNotificationKey = {
   /** Mỗi người nhận (theo HS hoặc GV) 1 lần cho mỗi buổi bị huỷ. */
   cancelled: (sessionId: string, recipientKey: string) =>
     `session:cancelled:${sessionId}:${recipientKey}`,
+  /** Có lúc ghi nên dời đi, dời về rồi lại dời đi thì lần nào cũng báo. */
+  moved: (sessionId: string, savedAt: Date, recipientKey: string) =>
+    `session:moved:${sessionId}:${savedAt.toISOString()}:${recipientKey}`,
 };
 
 /** Trường của buổi học chỉ admin được đổi. */
@@ -2246,9 +2256,26 @@ export class SessionsService {
     }
     if (!updated) return null;
 
-    // Buổi bù vừa được duyệt, hoặc admin dời giờ / đổi sang buổi bù: báo HS/PH.
+    // NTF-21: giờ HS, PH đang thấy vừa đổi. Yêu cầu dời chưa duyệt thì họ vẫn thấy giờ đã duyệt.
+    const shownBefore =
+      current.status === SessionStatus.Approved ? current : request;
+    const isMoved =
+      this.authz.isAdmin(actor) &&
+      updated.status === SessionStatus.Approved &&
+      !undone &&
+      !classChanged &&
+      !!shownBefore &&
+      (shownBefore.startTime.getTime() !== updated.startTime.getTime() ||
+        shownBefore.endTime.getTime() !== updated.endTime.getTime());
+    if (isMoved) {
+      // GV của buổi nhận kết quả yêu cầu dời rồi.
+      await this.notifySessionMoved(updated, shownBefore, !!request);
+    }
+
+    // Buổi bù vừa được duyệt, hoặc admin đổi sang buổi bù: báo HS/PH.
     // Khoá có giờ bắt đầu nên duyệt lại cùng giờ không báo trùng.
     if (
+      !isMoved &&
       this.authz.isAdmin(actor) &&
       (current.status !== SessionStatus.Approved ||
         current.type !== SessionType.Makeup ||
@@ -2917,6 +2944,86 @@ export class SessionsService {
       );
     }
     return created;
+  }
+
+  /**
+   * NTF-21: buổi đã duyệt, sắp học, vừa đổi ngày giờ: báo HS, PH của lớp và GV của buổi.
+   * Lỗi chỉ ghi log, không làm hỏng thao tác dời.
+   */
+  private async notifySessionMoved(
+    session: SessionDocument,
+    from: TimeRange,
+    skipTeacher: boolean,
+  ): Promise<void> {
+    const classId = toIdString(session.classId);
+    if (!classId || session.startTime.getTime() <= Date.now()) return;
+    try {
+      const sessionId = session._id.toString();
+      const savedAt =
+        (session.get('updatedAt') as Date | undefined) ?? new Date();
+      const cls = await this.classModel
+        .findById(classId, { name: 1 })
+        .lean()
+        .exec();
+      const body = sessionMovedBody(cls?.name, from, session, session.room);
+      // Mở lịch đúng ngày mới, kể cả khi buổi dời sang tuần khác.
+      const link = `${SCHEDULE_LINK}?date=${vnDateKey(session.startTime)}`;
+      const targets = await this.movedTargets(session, skipTeacher);
+      await this.notifications.createManyOnce(
+        targets.map(({ userId, studentId, key }) => ({
+          dto: {
+            userId,
+            ...(studentId ? { studentId } : {}),
+            title: SESSION_MOVED_TITLE,
+            body,
+            type: 'info',
+            link,
+          },
+          dedupeKey: sessionNotificationKey.moved(sessionId, savedAt, key),
+        })),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Không gửi được thông báo đổi lịch: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  private async movedTargets(
+    session: { classId?: unknown; teacherId?: unknown },
+    skipTeacher: boolean,
+  ) {
+    const classId = toIdString(session.classId)!;
+    const [recipients, cls] = await Promise.all([
+      findClassRecipients(this.classModel, this.userModel, classId),
+      this.classModel.findById(classId, { teacherId: 1 }).lean().exec(),
+    ]);
+    return scheduleNoticeTargets(
+      recipients,
+      skipTeacher
+        ? null
+        : (toIdString(session.teacherId) ?? toIdString(cls?.teacherId)),
+    );
+  }
+
+  /**
+   * Số người sẽ nhận nếu dời buổi này, hoặc duyệt yêu cầu dời của GV (GV đã nhận kết quả riêng nên
+   * không tính). Buổi đã nghỉ hoặc chưa từng được duyệt thì không báo ai.
+   */
+  async notifyPreview(id: string): Promise<NotifyPreview> {
+    if (!isObjectIdString(id)) this.notFound();
+    const session = await this.model
+      .findById(id)
+      .select('classId teacherId status +moveRequest')
+      .lean()
+      .exec();
+    if (!session) this.notFound();
+    const asked =
+      session.status === SessionStatus.Pending && !!session.moveRequest;
+    const isShown = session.status === SessionStatus.Approved || asked;
+    return countTargets(
+      isShown && session.classId ? await this.movedTargets(session, asked) : [],
+    );
   }
 
   /** GET /sessions/:id: admin, GV của lớp/GV dạy thay, HS/PH thuộc lớp (HS/PH chỉ thấy tên). */

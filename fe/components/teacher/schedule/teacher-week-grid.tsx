@@ -1,14 +1,16 @@
 "use client";
 
 /** Lịch dạy một tuần của giáo viên. Bấm vào buổi, kể cả buổi dạy thay, để mở điểm danh. */
-import { CircleCheck, ClipboardCheck, Lock, MapPin, Users } from "lucide-react";
+import { CircleCheck, ClipboardCheck, Clock, Lock, MapPin, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InlineIcon } from "@/components/ui/icon";
-import { useAttendanceRules } from "@/lib/attendance/use-rules";
+import { useMarkingRules } from "@/lib/attendance/use-rules";
+import { clockText } from "@/lib/attendance/marking";
+import { useNow } from "@/lib/overview/use-now";
 import { cn } from "@/lib/utils";
 import { cancelledSlotLabel, localDateKey } from "@/lib/schedule/cancelled-slots";
 import { dayAnchor } from "@/lib/schedule/day-link";
-import { DEFAULT_EDIT_DAYS, markingTime } from "@/lib/schedule/class-time";
+import { hasEnded, hasStarted, lessonWindows, markingTime, type MarkingRules } from "@/lib/schedule/class-time";
 import { formatDayMonth } from "@/lib/schedule/week";
 import { canOpenAttendance, substituteOf } from "@/lib/schedule/substitute";
 import { lessonKindText, type Lesson, type ScheduleDay } from "@/lib/schedule/week-schedule";
@@ -39,7 +41,8 @@ export default function TeacherWeekGrid({
   onRetry,
   onOpen,
 }: TeacherWeekGridProps) {
-  const editDays = useAttendanceRules()?.editDays ?? DEFAULT_EDIT_DAYS;
+  const rules = useMarkingRules();
+  const now = useNow();
   return (
     <div className="space-y-3">
       {failed && (
@@ -81,7 +84,8 @@ export default function TeacherWeekGrid({
                       date={day.date}
                       classData={classData}
                       teacherId={teacherId}
-                      editDays={editDays}
+                      rules={rules}
+                      now={now}
                       onOpen={onOpen}
                     />
                   );
@@ -100,20 +104,25 @@ function LessonCard({
   date,
   classData,
   teacherId,
-  editDays,
+  rules,
+  now,
   onOpen,
 }: {
   lesson: Lesson;
   date: Date;
   classData: Class | undefined;
   teacherId: string;
-  editDays: number;
+  rules: MarkingRules;
+  /** Đồng hồ Việt Nam. */
+  now: Date;
   onOpen: (open: OpenLesson) => void;
 }) {
   const isCancelled = lesson.attendance === "cancelled";
   const isOpenable = canOpenAttendance(lesson);
-  const time = isOpenable ? markingTime(date, lesson, editDays) : null;
-  const isNow = time === "live";
+  // Ô lịch chỉ tính theo giờ buổi; hộp điểm danh mới hỏi máy chủ, gồm cả thời gian bảo trì.
+  const marking = isOpenable ? markingTime(lessonWindows(date, lesson, rules), now) : null;
+  const isNow =
+    isOpenable && hasStarted(date, lesson.startTime, now) && !hasEnded(date, lesson.endTime, now);
   const kind = lessonKindText(lesson);
   const substitute = substituteOf(lesson, teacherId);
 
@@ -165,13 +174,19 @@ function LessonCard({
       {isNow && (
         <span className="block text-xs text-green-700 font-medium"><InlineIcon icon={CircleCheck} />Đang trong giờ học</span>
       )}
-      {time === "over" && (
+      {marking?.state === "open" && (
         <span className="block text-xs font-semibold text-blue-700">
           <InlineIcon icon={ClipboardCheck} />
-          Điểm danh
+          Điểm danh, đóng lúc {clockText(marking.until)}
         </span>
       )}
-      {time === "locked" && (
+      {marking?.state === "paused" && (
+        <span className="block text-xs font-medium text-gray-600">
+          <InlineIcon icon={Clock} />
+          Mở lại lúc {clockText(marking.until)} để sửa
+        </span>
+      )}
+      {marking?.state === "locked" && (
         <span className="block text-xs font-medium text-gray-600">
           <InlineIcon icon={Lock} />
           Đã khóa sửa

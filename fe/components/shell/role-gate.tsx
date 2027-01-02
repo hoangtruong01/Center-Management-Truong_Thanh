@@ -38,7 +38,7 @@ export default function RoleGate({ role, children }: RoleGateProps) {
     if (isClient && isOtherRole) router.replace("/");
   }, [isClient, isOtherRole, router]);
 
-  if (!isClient || isLoading || isOtherRole) {
+  if (!isClient || (isLoading && !signedIn) || isOtherRole) {
     return <PageLoading />;
   }
   if (!dashboardUser) return <LoginPage />;

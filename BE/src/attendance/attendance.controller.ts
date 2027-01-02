@@ -144,6 +144,23 @@ export class AttendanceController {
     return attendanceRules();
   }
 
+  /** Giờ điểm danh của ô lịch tuần chưa có bản ghi buổi. Buổi đã có thì xem ở session/:id/students. */
+  @Get('marking')
+  @Roles(UserRole.Admin, UserRole.Teacher)
+  getMarking(
+    @CurrentActor() actor: Actor,
+    @Query('classId') classId: string,
+    @Query('date') date: string,
+    @Query('startTime') startTime: string,
+  ) {
+    return this.attendanceService.markingForSlot(
+      actor,
+      classId,
+      date,
+      startTime,
+    );
+  }
+
   /** Lịch sử sửa của một em ở một buổi, cũ trước. Em chưa có bản ghi thì là mảng rỗng. */
   @Get('history')
   @Roles(UserRole.Admin)

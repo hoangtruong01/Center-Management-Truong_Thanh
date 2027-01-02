@@ -12,9 +12,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { fullDaysOfWeek } from "@/lib/schedule/constants";
 import { ATTENDANCE_NOTE_MAX } from "@/lib/offline/attendance-queue";
 import { autoAbsentLabel } from "@/lib/attendance/auto";
+import { autoAbsentTime, markingText, stateOf, type Marking } from "@/lib/attendance/marking-time";
+import { withUnsaved } from "@/lib/attendance/sheet-lock";
+import { useNow } from "@/lib/home/use-now";
 import { markedKinds, markedText } from "@/lib/done-text";
 import { canFill, leaveLabel, type RowLeave } from "@/lib/leave/attendance";
-import { EditUntilNote, LockNote, SavedMark, UnsavedMark } from "./SheetLockNote";
+import { ClosingNote, LockNote, SavedMark, UnsavedMark } from "./SheetLockNote";
 import { colors } from "@/lib/theme/colors";
 
 /**
@@ -53,25 +56,28 @@ interface Props {
   visible: boolean;
   onClose: () => void;
   /** class / session being marked (header) */
-  item: { className: string; startTime: string; endTime: string } | null;
+  item: { className: string; startTime: string; endTime: string; sessionId?: string; sessionStatus?: string } | null;
   date: Date;
+  /** What the teacher has chosen. */
   records: AttendanceRecordRow[];
+  /** What the server has: shown while the lesson is closed, the choices beside it. */
+  saved: AttendanceRecordRow[];
+  /** When the lesson can be marked. */
+  marking: Marking;
+  /** Closed while saving. */
+  refused: boolean;
+  /** The choices are on the phone, waiting to be sent. */
+  kept: boolean;
   note: string;
   onChangeNote: (text: string) => void;
   onSetStatus: (studentId: string, status: AttendanceStatus | null) => void;
   onMarkRemainingPresent: () => void;
   onSave: () => void;
   saving: boolean;
-  /** "21:30": when the server marks the students left out absent; null when it does not. */
-  autoAbsentAt?: string | null;
   /** The leave requests of the lesson could not be loaded. */
   leavesFailed?: boolean;
   /** Opens a waiting request to answer it. */
   onOpenLeave?: (requestId: string) => void;
-  /** Too old to be changed: the sheet is only shown. `refused`: closed while saving. */
-  locked?: { days: number; refused: boolean } | null;
-  /** "01/01/2027": last day to change a lesson that is over. */
-  editUntil?: string | null;
 }
 
 export default function AttendanceModal({
@@ -79,19 +85,30 @@ export default function AttendanceModal({
   onClose,
   item,
   date,
-  records,
+  records: chosen,
+  saved,
+  marking,
+  refused,
+  kept,
   note,
   onChangeNote,
   onSetStatus,
   onMarkRemainingPresent,
   onSave,
   saving,
-  autoAbsentAt,
   leavesFailed,
   onOpenLeave,
-  locked,
-  editUntil,
 }: Props) {
+  // Every minute: the lesson closes and opens again while the sheet is on screen
+  useNow();
+  const now = new Date();
+  const state = stateOf(marking, now);
+  const closed = state !== "open";
+  const records = closed ? withUnsaved(saved, chosen) : chosen;
+  const unsaved = records.filter((r) => r.unsaved).length;
+  const canKeep = state === "paused" && !kept && (unsaved > 0 || !!note);
+  const autoAbsentAt = item && autoAbsentTime(date, item, now, marking);
+
   const renderRow = ({ item: record }: { item: AttendanceRecordRow }) => {
     const autoLabel = autoAbsentLabel(record);
     const { leave } = record;
@@ -112,14 +129,14 @@ export default function AttendanceModal({
               <Text style={styles.autoAbsentText}>{autoLabel}</Text>
             </View>
           ) : null}
-          {waiting || (excused && !locked) ? (
+          {waiting || (excused && !closed) ? (
             <View style={[styles.autoAbsentPill, !waiting && styles.excusedPill]}>
               <Text style={[styles.autoAbsentText, !waiting && styles.excusedText]}>{leave ? leaveLabel(leave) : "Có phép"}</Text>
             </View>
           ) : autoLabel ? null : (
             <Text style={styles.attendanceStudentEmail}>{record.code || record.email}</Text>
           )}
-          <UnsavedMark record={record} />
+          <UnsavedMark record={record} kept={state === "paused" && kept} />
           {waiting && leave?.requestId && onOpenLeave && (
             <TouchableOpacity
               style={styles.leaveLink}
@@ -133,7 +150,7 @@ export default function AttendanceModal({
           )}
         </View>
       </View>
-      {locked ? <SavedMark status={record.status} /> : (
+      {closed ? <SavedMark status={record.status} /> : (
       <View style={styles.attendanceButtons}>
         {CHOICES.map(({ status, label, icon, color }) => {
           const selected = record.status === status;
@@ -198,10 +215,8 @@ export default function AttendanceModal({
           </View>
         )}
 
-        {locked && (
-          <LockNote {...locked} unsaved={records.filter((r) => r.unsaved).length} />
-        )}
-        {!locked && !autoAbsentAt && !!editUntil && <EditUntilNote day={editUntil} />}
+        {closed && <LockNote marking={marking} now={now} refused={refused} unsaved={unsaved} kept={kept} />}
+        {!closed && !(autoAbsentAt && leftOut) && !!markingText(marking, now) && <ClosingNote text={markingText(marking, now)} />}
 
         {records.length > 0 && (
           <View style={styles.attendanceBulkRow}>
@@ -209,7 +224,7 @@ export default function AttendanceModal({
               <Text style={styles.attendanceCountText}>{markedText(records)}</Text>
               {!!kinds && <Text style={styles.attendanceKinds}>{kinds}</Text>}
             </View>
-            {!locked && (
+            {!closed && (
             <TouchableOpacity
               style={[
                 styles.attendanceBulkBtn,
@@ -228,7 +243,7 @@ export default function AttendanceModal({
           </View>
         )}
 
-        {!locked && !!autoAbsentAt && leftOut > 0 && (
+        {!closed && !!autoAbsentAt && leftOut > 0 && (
           <View style={styles.autoNote}>
             <Ionicons name="time-outline" size={18} color={colors.amber} />
             <Text style={styles.autoNoteText}>
@@ -255,9 +270,9 @@ export default function AttendanceModal({
             </View>
           }
           ListFooterComponent={
-            locked ? (note ? (
+            closed ? (note ? (
             <View style={styles.attendanceNoteSection}>
-              <Text style={styles.attendanceNoteLabel}>Ghi chú chưa lưu</Text>
+              <Text style={styles.attendanceNoteLabel}>{kept ? "Ghi chú chờ gửi" : "Ghi chú chưa lưu"}</Text>
               <Text style={styles.attendanceNoteKept} selectable>{note}</Text>
             </View>
             ) : null) : (
@@ -285,12 +300,12 @@ export default function AttendanceModal({
               styles.attendanceSaveBtn,
               saving && styles.attendanceSaveBtnDisabled,
             ]}
-            onPress={locked ? onClose : onSave}
+            onPress={closed && !canKeep ? onClose : onSave}
             accessibilityRole="button"
             disabled={saving}
           >
             <View style={styles.attendanceSaveBtnBody}>
-              {locked ? (
+              {closed && !canKeep ? (
                 <Text style={styles.attendanceSaveBtnText}>Đóng</Text>
               ) : saving ? (
                 <Text style={styles.attendanceSaveBtnText}>Đang lưu...</Text>
@@ -298,7 +313,7 @@ export default function AttendanceModal({
                 <>
                   <Ionicons name="checkmark-circle" size={20} color={colors.white} />
                   <Text style={styles.attendanceSaveBtnText}>
-                    Lưu điểm danh
+                    {canKeep ? "Lưu trên máy" : "Lưu điểm danh"}
                   </Text>
                 </>
               )}

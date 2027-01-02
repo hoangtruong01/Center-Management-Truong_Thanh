@@ -1,9 +1,10 @@
 import { StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { markingText, stateOf, type Marking } from "@/lib/attendance/marking-time";
 import { colors, tones, type Tone } from "@/lib/theme/colors";
 import type { AttendanceRecordRow, AttendanceStatus } from "./AttendanceModal";
 
-/** Read-only parts of the attendance sheet (ATT-02). */
+/** Read-only parts of the attendance sheet (ATT-02, ATT-06). */
 
 const MARKS: Record<AttendanceStatus, { label: string; tone: Tone; icon: keyof typeof Ionicons.glyphMap }> = {
   present: { label: "Có mặt", tone: "green", icon: "checkmark" },
@@ -12,19 +13,33 @@ const MARKS: Record<AttendanceStatus, { label: string; tone: Tone; icon: keyof t
   excused: { label: "Có phép", tone: "violet", icon: "document-text-outline" },
 };
 
-/** `refused`: the lesson was closed while the teacher was saving. */
-export function LockNote({ refused, days, unsaved }: { refused: boolean; days: number; unsaved: number }) {
+interface NoteProps {
+  marking: Marking;
+  now: Date;
+  /** The lesson was closed while the teacher was saving. */
+  refused: boolean;
+  /** Students whose choice is not saved. */
+  unsaved: number;
+  /** Those choices are on the phone, sent when the lesson is open again. */
+  kept: boolean;
+}
+
+export function LockNote({ marking, now, refused, unsaved, kept }: NoteProps) {
+  const paused = stateOf(marking, now) === "paused";
+  const title = markingText(marking, now);
   return (
     <View style={styles.note} accessibilityRole="alert">
-      <Ionicons name="lock-closed" size={18} color={colors.ink} />
+      <Ionicons name={paused ? "time-outline" : "lock-closed"} size={18} color={colors.ink} />
       <View style={styles.noteBody}>
-        <Text style={styles.noteTitle}>
-          {refused ? "Chưa lưu được. Buổi này vừa bị khoá sửa" : "Điểm danh buổi này đã khoá sửa"}
-        </Text>
-        <Text style={styles.noteText}>Buổi học đã quá {days} ngày. Liên hệ admin để sửa.</Text>
+        <Text style={styles.noteTitle}>{refused ? `Chưa lưu được. ${title}` : title}</Text>
+        {!paused && <Text style={styles.noteText}>Cần sửa thì báo admin.</Text>}
         {unsaved > 0 && (
           <Text style={styles.noteText}>
-            Lựa chọn của bạn cho {unsaved} em chưa được lưu, ghi ở dưới tên từng em để bạn báo admin.
+            {!paused
+              ? `Lựa chọn của bạn cho ${unsaved} em chưa được lưu, ghi ở dưới tên từng em để bạn báo admin.`
+              : kept
+                ? `Lựa chọn của bạn cho ${unsaved} em đã lưu trên máy và tự gửi khi mở lại. Bạn nhớ mở app lúc đó.`
+                : `Lựa chọn của bạn cho ${unsaved} em vẫn giữ ở đây nhưng chưa lưu. Bấm "Lưu trên máy" để app tự gửi khi mở lại.`}
           </Text>
         )}
       </View>
@@ -32,11 +47,11 @@ export function LockNote({ refused, days, unsaved }: { refused: boolean; days: n
   );
 }
 
-export function EditUntilNote({ day }: { day: string }) {
+export function ClosingNote({ text }: { text: string }) {
   return (
     <View style={styles.until}>
       <Ionicons name="lock-open-outline" size={16} color={colors.brandDark} />
-      <Text style={styles.untilText}>Sửa được đến hết ngày {day}.</Text>
+      <Text style={styles.untilText}>{text}</Text>
     </View>
   );
 }
@@ -53,9 +68,9 @@ export function SavedMark({ status }: { status: AttendanceStatus | null }) {
   );
 }
 
-export function UnsavedMark({ record }: { record: AttendanceRecordRow }) {
+export function UnsavedMark({ record, kept }: { record: AttendanceRecordRow; kept: boolean }) {
   if (!record.unsaved) return null;
-  return <Text style={styles.unsaved}>Bạn chọn: {MARKS[record.unsaved].label} (chưa lưu)</Text>;
+  return <Text style={styles.unsaved}>Bạn chọn: {MARKS[record.unsaved].label} ({kept ? "chờ gửi" : "chưa lưu"})</Text>;
 }
 
 const styles = StyleSheet.create({

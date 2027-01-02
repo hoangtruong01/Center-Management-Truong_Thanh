@@ -13,19 +13,23 @@ import {
 } from "@/components/overview/overview-ui";
 import type { OpenLesson } from "@/components/teacher/schedule/teacher-week-grid";
 import { SubjectTile } from "@/components/ui/icon";
+import { clockText } from "@/lib/attendance/marking";
+import { useMarkingRules } from "@/lib/attendance/use-rules";
 import { pathOf } from "@/lib/navigation";
 import { lessonTag, type DatedLesson } from "@/lib/overview/lessons";
 import { fetchMarkedSessions } from "@/lib/overview/marked-lessons";
 import { roomName } from "@/lib/overview/today";
 import { useLoad, useOnChange } from "@/lib/overview/use-load";
+import { useNow } from "@/lib/overview/use-now";
 import { localDateKey } from "@/lib/schedule/cancelled-slots";
+import { lessonWindows, markingTime } from "@/lib/schedule/class-time";
 import { canOpenAttendance, substituteOf } from "@/lib/schedule/substitute";
 import type { Lesson } from "@/lib/schedule/week-schedule";
 import type { Class } from "@/lib/stores/classes-store";
 
-const hasStarted = (lesson: Lesson) => canOpenAttendance(lesson) && lesson.phase !== "upcoming";
+const isStarted = (lesson: Lesson) => canOpenAttendance(lesson) && lesson.phase !== "upcoming";
 
-/** Buổi dạy hôm nay và nút Điểm danh cho buổi đang dạy hoặc đã qua mà chưa điểm danh. */
+/** Buổi dạy hôm nay và nút Điểm danh cho buổi đang mở điểm danh mà chưa điểm danh. */
 export default function TeacherLessonsCard({
   lessons,
   isReady,
@@ -48,13 +52,15 @@ export default function TeacherLessonsCard({
 }) {
   // Buổi theo lịch cố định chưa mở thì chưa thể có điểm danh, không cần hỏi server
   const classIds = lessons
-    .filter(({ lesson }) => lesson.sessionId && hasStarted(lesson))
+    .filter(({ lesson }) => lesson.sessionId && isStarted(lesson))
     .map(({ lesson }) => lesson.classId)
     .join();
   const day = lessons[0] && localDateKey(lessons[0].date);
   const load = useCallback(() => fetchMarkedSessions(classIds.split(","), day), [classIds, day]);
   const marked = useLoad(classIds ? load : null);
   useOnChange(version, marked.retry);
+  const rules = useMarkingRules();
+  const now = useNow();
 
   return (
     <OverviewCard
@@ -79,11 +85,16 @@ export default function TeacherLessonsCard({
             const isKnown = !lesson.sessionId || !!marked.data || marked.failed;
             const isMarked = !!lesson.sessionId && !!marked.data?.has(lesson.sessionId);
             const canAttend = canOpenAttendance(lesson);
+            const marking = markingTime(lessonWindows(date, lesson, rules), now);
             // Nhãn nằm dưới tên lớp: đặt ở mép phải thì trên điện thoại bị nút chat che
-            const status = !canAttend ? null : !hasStarted(lesson) ? (
+            const status = !canAttend ? null : !isStarted(lesson) ? (
               <Tag tone="gray">Sắp tới</Tag>
             ) : isMarked ? (
               <Tag tone="green">Đã điểm danh</Tag>
+            ) : !isKnown ? null : marking.state === "paused" ? (
+              <Tag tone="amber">Chưa điểm danh, mở lại lúc {clockText(marking.until)}</Tag>
+            ) : marking.state === "locked" ? (
+              <Tag tone="gray">Đã khóa điểm danh</Tag>
             ) : null;
             return (
               <OverviewRow

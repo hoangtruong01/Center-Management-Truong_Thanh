@@ -21,8 +21,8 @@ const REASON = 'Lý do riêng chỉ admin xem';
 const TODAY = vnDateKey(new Date());
 const daysAgo = (n: number) => addDaysToDateKey(TODAY, -n);
 
-/** ATT-02 phần 2: khoá sau 7 ngày, lý do bắt buộc với admin, lịch sử sửa. */
-describe('ATT-02: khoá sửa, lý do và lịch sử điểm danh (e2e)', () => {
+/** ATT-02 phần 2: lý do bắt buộc với admin, lịch sử sửa. Giờ điểm danh: attendance-windows. */
+describe('ATT-02: lý do và lịch sử điểm danh (e2e)', () => {
   let app: INestApplication;
   let mongo: MongoMemoryServer;
   const id: Record<string, string> = {};
@@ -63,11 +63,11 @@ describe('ATT-02: khoá sửa, lý do và lịch sử điểm danh (e2e)', () =>
       )._id,
     );
   };
-  /** Buổi vừa xong 30 phút trước, còn trong khoảng chờ. */
+  /** Buổi vừa xong 5 phút trước, giáo viên còn điểm danh được. */
   const freshSession = () =>
     session(TODAY, {
-      startTime: new Date(Date.now() - 120 * MIN),
-      endTime: new Date(Date.now() - 30 * MIN),
+      startTime: new Date(Date.now() - 95 * MIN),
+      endTime: new Date(Date.now() - 5 * MIN),
     });
   const mark = (who: string, sessionId: string, status: string, extra = {}) =>
     send(who, 'post', '', { sessionId, studentId: id.an, status, ...extra });
@@ -169,100 +169,7 @@ describe('ATT-02: khoá sửa, lý do và lịch sử điểm danh (e2e)', () =>
     await mongo?.stop();
   });
 
-  describe('khoá sau 7 ngày', () => {
-    it('ngày thứ 7 sau ngày học giáo viên còn sửa được, ngày thứ 8 thì khoá', async () => {
-      const open = await session(daysAgo(7));
-      const locked = await session(daysAgo(8));
-      for (const sid of [open, locked]) await stored(sid, 'absent');
-      expect((await mark('gv', open, 'present')).status).toBe(201);
-
-      const res = await mark('gv', locked, 'present');
-      expectError(res, 403, 'ATTENDANCE_LOCKED');
-      expect(res.body.lockedAt).toBe(vnDateTime(TODAY).toISOString());
-      expect(await statusOf(locked)).toBe('absent');
-      expect(await history(locked)).toEqual([]);
-
-      const view = (who: string, sid: string) =>
-        read(who, `/session/${sid}/students`);
-      expect(await view('gv', locked)).toMatchObject({
-        locked: true,
-        lockedAt: vnDateTime(TODAY).toISOString(),
-      });
-      expect(await view('admin', locked)).toMatchObject({ locked: false });
-      expect(await view('gv', open)).toMatchObject({
-        locked: false,
-        lockedAt: vnDateTime(addDaysToDateKey(TODAY, 1)).toISOString(),
-      });
-    });
-
-    it('PATCH cũng khoá, kể cả chỉ sửa ghi chú; gửi lại y nguyên thì không báo lỗi, không ghi gì', async () => {
-      const sid = await session(daysAgo(9));
-      const before = (await stored(sid, 'late')).toObject() as Json;
-      const path = `/${String(before._id)}`;
-      expectError(
-        await send('gv', 'patch', path, { status: 'present' }),
-        403,
-        'ATTENDANCE_LOCKED',
-      );
-      expectError(
-        await send('gv', 'patch', path, { note: 'Ghi chú mới' }),
-        403,
-        'ATTENDANCE_LOCKED',
-      );
-      expect((await mark('gv', sid, 'late')).body.status).toBe('late');
-      const after = await m('Attendance').findById(before._id).lean<Json>();
-      expect(after.updatedAt).toEqual(before.updatedAt);
-      expect(after.markedBy).toBeUndefined();
-      expect(
-        (await send('admin', 'patch', path, { note: 'Ghi chú mới' })).status,
-      ).toBe(200);
-    });
-
-    it('điểm danh lần đầu cũng khoá, và không tạo buổi cho ô lịch tuần cũ', async () => {
-      expectError(
-        await mark('gv', await session(daysAgo(10)), 'present'),
-        403,
-        'ATTENDANCE_LOCKED',
-      );
-      const date = daysAgo(12);
-      await m('ClassEntity').updateOne(
-        { _id: toan },
-        {
-          schedule: [
-            { dayOfWeek: vnDayOfWeek(date), startTime: '18:00', endTime: '19:30' },
-          ],
-        },
-      );
-      const count = await m('Session').countDocuments();
-      const body = {
-        classId: toan,
-        date,
-        startTime: '18:00',
-        records: [{ studentId: id.an, status: 'present' }],
-      };
-      expectError(
-        await send('gv', 'post', '/timetable', body),
-        403,
-        'ATTENDANCE_LOCKED',
-      );
-      expect(await m('Session').countDocuments()).toBe(count);
-
-      // Admin điểm danh ô chưa từng có bản ghi: không nơi nào đang tính vắng nên không cần lý do.
-      const res = await send('admin', 'post', '/timetable', body);
-      expect(res.status).toBe(201);
-      expect(await history(res.body.sessionId)).toEqual([]);
-      // App của giáo viên gửi lại đúng như đã lưu thì vẫn nhận.
-      expect((await send('gv', 'post', '/timetable', body)).status).toBe(201);
-      expectError(
-        await send('gv', 'post', '/timetable', {
-          ...body,
-          records: [{ studentId: id.an, status: 'late' }],
-        }),
-        403,
-        'ATTENDANCE_LOCKED',
-      );
-    });
-
+  describe('buổi đã khoá', () => {
     it('duyệt đơn nghỉ cho buổi đã khoá vẫn thành có phép, có dòng lịch sử của hệ thống', async () => {
       const sid = await session(daysAgo(9));
       await stored(sid, 'absent');
@@ -359,7 +266,7 @@ describe('ATT-02: khoá sửa, lý do và lịch sử điểm danh (e2e)', () =>
     });
 
     it('giáo viên sửa trong hạn: không bắt buộc lý do, vẫn có lịch sử', async () => {
-      const sid = await session(daysAgo(1));
+      const sid = await freshSession();
       await stored(sid, 'present');
       expect((await mark('gv', sid, 'late')).status).toBe(201);
       expect(await history(sid)).toMatchObject([
@@ -368,7 +275,7 @@ describe('ATT-02: khoá sửa, lý do và lịch sử điểm danh (e2e)', () =>
     });
 
     it('nhiều người sửa cùng lúc: một bản ghi, không mất dòng lịch sử, các dòng nối tiếp nhau', async () => {
-      const sid = await session(daysAgo(1));
+      const sid = await freshSession();
       const wanted = ['present', 'late', 'absent', 'present', 'late'];
       await Promise.all(
         wanted.map((status, i) =>
@@ -377,7 +284,7 @@ describe('ATT-02: khoá sửa, lý do và lịch sử điểm danh (e2e)', () =>
       );
       expect(await m('Attendance').countDocuments({ sessionId: sid })).toBe(1);
       const lines = await history(sid);
-      let current = 'absent';
+      let current = lines[0].from;
       for (const line of lines) {
         expect(line.from).toBe(current);
         expect(line.to).not.toBe(line.from);
@@ -404,7 +311,7 @@ describe('ATT-02: khoá sửa, lý do và lịch sử điểm danh (e2e)', () =>
 
   describe('có phép chỉ từ đơn đã duyệt', () => {
     it.each(['admin', 'gv'])('%s không tự chọn được Có phép', async (who) => {
-      const sid = await session(daysAgo(1));
+      const sid = await freshSession();
       const extra = { reason: REASON };
       expectError(
         await mark(who, sid, 'excused', extra),
@@ -453,7 +360,7 @@ describe('ATT-02: khoá sửa, lý do và lịch sử điểm danh (e2e)', () =>
         ],
       };
       expectError(
-        await send('gv', 'post', '/timetable', body),
+        await send('admin', 'post', '/timetable', body),
         400,
         'ATTENDANCE_EXCUSED_BY_LEAVE_ONLY',
       );
@@ -477,7 +384,7 @@ describe('ATT-02: khoá sửa, lý do và lịch sử điểm danh (e2e)', () =>
         reason: 'sick',
         status: 'approved',
       });
-      const res = await send('gv', 'post', '/timetable', body);
+      const res = await send('admin', 'post', '/timetable', body);
       expect(res.status).toBe(201);
       expect(await statusOf(res.body.sessionId)).toBe('excused');
     });

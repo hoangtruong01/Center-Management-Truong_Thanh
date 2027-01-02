@@ -24,8 +24,8 @@ export const MARK_CHOICES: {
 
 /** Mã lỗi của BE khi lưu điểm danh. */
 export const ATTENDANCE_ERROR = {
-  /** 403: giáo viên quá hạn sửa. */
-  locked: "ATTENDANCE_LOCKED",
+  /** 409: giáo viên ghi ngoài giờ mở, kèm state, nextOpenAt, lockedAt. */
+  closed: "ATTENDANCE_CLOSED",
   /** 400: admin đổi trạng thái đã có mà không ghi lý do. */
   reasonRequired: "ATTENDANCE_REASON_REQUIRED",
   /** 400: "Có phép" mà không có đơn đã duyệt. */
