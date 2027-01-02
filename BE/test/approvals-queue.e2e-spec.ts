@@ -128,6 +128,17 @@ describe('ACC-02: hàng duyệt (e2e)', () => {
     }
   });
 
+  it('mỗi yêu cầu ở một cơ sở khác nhau: dòng nào cũng có tên cơ sở', async () => {
+    const branches = await app.get<Model<any>>(getModelToken('Branch')).create(
+      [1, 2, 3, 4, 5, 6].map((i) => ({ name: `Cơ sở ${i}` })),
+    );
+    for (const [i, b] of branches.entries()) {
+      await users.updateOne({ _id: await pendingStudent(`hs${i}`) }, { branchId: String(b._id) });
+    }
+    const { body } = await list();
+    expect(body.items.map((i: any) => i.branchName).sort()).toEqual(branches.map((b: any) => b.name));
+  });
+
   it('cơ sở của tài khoản: có tên; chưa gán, đã xoá hoặc id cũ sai dạng thì null, không lỗi', async () => {
     const branches: Model<any> = app.get(getModelToken('Branch'));
     const [a, gone] = await branches.create([{ name: 'Cơ sở A' }, { name: 'Cơ sở đã xoá' }]);
