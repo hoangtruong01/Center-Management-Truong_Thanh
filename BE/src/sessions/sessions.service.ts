@@ -2966,6 +2966,8 @@ export class SessionsService {
         .lean()
         .exec();
       const body = sessionMovedBody(cls?.name, from, session, session.room);
+      // Mở lịch đúng ngày mới, kể cả khi buổi dời sang tuần khác.
+      const link = `${SCHEDULE_LINK}?date=${vnDateKey(session.startTime)}`;
       const targets = await this.movedTargets(session, skipTeacher);
       await this.notifications.createManyOnce(
         targets.map(({ userId, studentId, key }) => ({
@@ -2975,7 +2977,7 @@ export class SessionsService {
             title: SESSION_MOVED_TITLE,
             body,
             type: 'info',
-            link: SCHEDULE_LINK,
+            link,
           },
           dedupeKey: sessionNotificationKey.moved(sessionId, savedAt, key),
         })),

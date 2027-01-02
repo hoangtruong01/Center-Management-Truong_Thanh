@@ -9,6 +9,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { AppValidationPipe } from '../src/common/validation';
 import { NotificationsService } from '../src/notifications/notifications.service';
+import { PushService, pushRouteFor } from '../src/push/push.service';
 import { formatVnDate, vnDateTime } from '../src/utils/vn-time';
 
 type Json = any;
@@ -147,9 +148,22 @@ describe('NTF-21: báo đổi lịch (e2e)', () => {
       );
       expect(rows[0]).toMatchObject({
         body: 'Lớp Demo 1. Buổi thứ năm 15/01 lúc 18:00 chuyển sang thứ bảy 17/01 lúc 08:00. Phòng 201.',
-        link: '/(tabs)/schedule',
+        link: `/(tabs)/schedule?date=${SAT}`,
         read: false,
       });
+    });
+
+    it('dời sang 06:00 sáng, còn là hôm trước theo giờ UTC: link lưu và link push đều ghi ngày mới theo giờ Việt Nam', async () => {
+      const enqueue = jest.spyOn(app.get(PushService), 'enqueue');
+      const sid = await session();
+      const to = times(SAT, '06:00', '07:30');
+      expect(to.startTime.slice(0, 10)).not.toBe(SAT);
+      await patch('admin', sid, to);
+      const link = `/(tabs)/schedule?date=${SAT}`;
+      const notes = await m('Notification').find().lean<Json[]>();
+      expect(notes.map((n) => n.link)).toEqual(Array(5).fill(link));
+      const pushed = enqueue.mock.calls.flatMap(([list]) => list as Json[]);
+      expect(pushed.map((n) => pushRouteFor(n))).toEqual(Array(5).fill(link));
     });
 
     it('dời tiếp, dời về rồi dời lại: lần nào cũng báo; gửi lại đúng giờ cũ hoặc chỉ sửa ghi chú, phòng thì không', async () => {
