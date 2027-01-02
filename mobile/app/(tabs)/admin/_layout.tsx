@@ -128,6 +128,30 @@ export default function AdminLayout() {
         }}
       />
       <Stack.Screen
+        name="announcements"
+        options={{
+          headerShown: true,
+          title: "Thông báo",
+          headerLeft: () => <BackButton />,
+        }}
+      />
+      <Stack.Screen
+        name="announcement-form"
+        options={{
+          headerShown: true,
+          title: "Soạn thông báo",
+          headerLeft: () => <BackButton />,
+        }}
+      />
+      <Stack.Screen
+        name="announcement"
+        options={{
+          headerShown: true,
+          title: "Chi tiết thông báo",
+          headerLeft: () => <BackButton />,
+        }}
+      />
+      <Stack.Screen
         name="maintenance"
         options={{
           headerShown: true,

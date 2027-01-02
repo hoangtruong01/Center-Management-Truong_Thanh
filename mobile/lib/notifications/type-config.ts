@@ -6,6 +6,8 @@ import type { Tone } from "@/lib/theme/colors";
  * attendance.service.ts) and class_transfer (approvals.service.ts).
  * Unknown types fall back to "Thông tin".
  */
+export const ANNOUNCEMENT = "announcement";
+
 export interface NotificationTypeConfig {
   icon:
     | "checkmark-circle"
@@ -16,6 +18,7 @@ export interface NotificationTypeConfig {
     | "alert-circle"
     | "swap-horizontal"
     | "alarm"
+    | "megaphone"
     | "information-circle";
   tone: Tone;
   label: string;
@@ -42,6 +45,8 @@ export function notificationTypeConfig(type: string | undefined | null, link?: s
       return { icon: "alert-circle", tone: "amber", label: "Sự cố" };
     case "class_transfer":
       return { icon: "swap-horizontal", tone: "brand", label: "Chuyển lớp" };
+    case ANNOUNCEMENT:
+      return { icon: "megaphone", tone: "brand", label: "Thông báo từ trung tâm" };
     default:
       return { icon: "information-circle", tone: "brand", label: "Thông tin" };
   }

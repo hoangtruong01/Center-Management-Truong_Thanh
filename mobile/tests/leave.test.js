@@ -21,6 +21,7 @@ const stubs = {
   "react-native": { Platform: { OS: "android" }, Alert: { alert: (...a) => told.push(a) }, Linking: {}, StyleSheet: { create: (x) => x }, View: "View", Text: "Text" },
   "expo-file-system/legacy": {},
   "expo-sharing": {},
+  "@/lib/app-config/gate-store": { isMaintenanceError: (e) => e.response.data?.code === "MAINTENANCE", reportMaintenance: (d) => (globalThis.reported = d) },
   "expo-intent-launcher": {},
   react: { useEffect: (fn) => effects.push(fn), useState: (v) => [v, (x) => states.push(x)] },
   "react/jsx-runtime": { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },

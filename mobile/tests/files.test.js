@@ -13,6 +13,7 @@ const stubs = {
   "react-native": { Linking: {}, Platform: { OS: "android" } },
   "expo-file-system/legacy": {},
   "expo-sharing": {},
+  "@/lib/app-config/gate-store": { isMaintenanceError: (e) => e.response.data?.code === "MAINTENANCE", reportMaintenance: (d) => (globalThis.reported = d) },
   "expo-intent-launcher": {},
   "@/lib/api": {
     __esModule: true,

@@ -32,6 +32,7 @@ const fsOps = [];
 let nextDownloads = [];
 let token = "old-token";
 let refreshed = "new-token";
+let savedText = "";
 const FileSystem = {
   cacheDirectory: "file:///cache/",
   makeDirectoryAsync: async (p) => fsOps.push(["mkdir", p]),
@@ -41,6 +42,7 @@ const FileSystem = {
   },
   deleteAsync: async (p) => fsOps.push(["delete", p]),
   moveAsync: async ({ from, to }) => fsOps.push(["move", from, to]),
+  readAsStringAsync: async () => savedText,
   getContentUriAsync: async (p) => `content://${p}`,
 };
 const intents = [];
@@ -49,6 +51,7 @@ const F = load("lib/assignments/files.ts", {
   "react-native": { Linking: { openURL: async () => {} }, Platform: { OS: "android" } },
   "expo-file-system/legacy": FileSystem,
   "expo-sharing": { isAvailableAsync: async () => true, shareAsync: async () => {} },
+  "@/lib/app-config/gate-store": { isMaintenanceError: (e) => e.response.data?.code === "MAINTENANCE", reportMaintenance: (d) => (globalThis.reported = d) },
   "expo-intent-launcher": { startActivityAsync: async (action, p) => intents.push([action, p]) },
   "@/lib/api": {
     __esModule: true,
@@ -78,6 +81,19 @@ const reset = () => { downloads.length = 0; fsOps.length = 0; intents.length = 0
     assert.equal(D.documentTarget({ _id: ID, fileUrl: "javascript:alert(1)", title: "t" }), null);
     assert.equal(D.documentTarget({ _id: ID, fileUrl: "", title: "t" }), null);
     assert.equal(D.documentTarget({ _id: "../x", fileUrl: "/uploads/documents/a.pdf", title: "t" }), null);
+  });
+
+  await test("refused during maintenance: said so, and the app is covered; another 503 is not maintenance", async () => {
+    const open = () => F.openPrivateFile(`/documents/${ID}/file`, { cacheFolder: "x", key: ID });
+    for (const [text, says, covered] of [['{"code":"MAINTENANCE","message":"m"}', /đang bảo trì/, "m"], ["<html>", /Vui lòng thử lại/, undefined]]) {
+      reset();
+      globalThis.reported = undefined;
+      savedText = text;
+      nextDownloads = [{ status: 503, headers: {} }];
+      await assert.rejects(open(), says);
+      assert.equal(globalThis.reported?.message, covered);
+      assert.equal(fsOps.at(-1)[0], "delete");
+    }
   });
 
   await test("upload goes to /documents/upload with classIds as repeated fields", async () => {

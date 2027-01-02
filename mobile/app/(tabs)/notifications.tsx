@@ -10,6 +10,7 @@ import {
   Modal,
   ScrollView,
 } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -28,7 +29,8 @@ import {
   inAppRouteFor,
   openNotificationTarget,
 } from "@/lib/notifications/open-target";
-import { notificationTypeConfig } from "@/lib/notifications/type-config";
+import { AnnouncementDetail } from "@/components/notifications/AnnouncementDetail";
+import { ANNOUNCEMENT, notificationTypeConfig } from "@/lib/notifications/type-config";
 import { colors, tones } from "@/lib/theme/colors";
 import { unreadFor } from "@/lib/notifications/unread";
 
@@ -146,14 +148,37 @@ export default function NotificationsScreen() {
     }
     // Has an in-app link (e.g. "/assignments/<id>"): open it, switching the
     // parent to that child first. Unsafe/unknown links show the detail instead.
-    const route = inAppRouteFor(notification.link);
+    const route = notification.type === ANNOUNCEMENT ? null : inAppRouteFor(notification.link);
     if (route) {
       openNotificationTarget({ studentId: notification.studentId, route });
       return;
     }
+    showDetail(notification);
+  };
+
+  const showDetail = (notification: Notification) => {
     setSelectedNotification(notification);
     setIsDetailVisible(true);
   };
+
+  // A tapped push about an announcement: opened once the newest list is there
+  const { open } = useLocalSearchParams<{ open?: string }>();
+  const [wanted, setWanted] = useState<{ id: string; asked: boolean } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    setWanted({ id: open, asked: false });
+    // Cleared: the same one can be opened again
+    router.setParams({ open: undefined });
+    void fetchNotifications().then(() => setWanted((w) => (w?.id === open ? { ...w, asked: true } : w)));
+  }, [open]);
+  useEffect(() => {
+    if (!wanted) return;
+    const found = notifications.find((n) => n._id === wanted.id);
+    if (!found && (!wanted.asked || isLoading)) return;
+    setWanted(null);
+    if (found) showDetail(found);
+    else if (!error) Alert.alert("Không thấy thông báo này", "Trung tâm có thể đã thu hồi thông báo, hoặc bạn đã xoá.");
+  }, [wanted, notifications, isLoading, error]);
 
   const closeDetail = () => {
     setIsDetailVisible(false);
@@ -439,7 +464,16 @@ export default function NotificationsScreen() {
             <View style={{ width: 40 }} />
           </View>
 
-          {selectedNotification && (
+          {selectedNotification?.type === ANNOUNCEMENT ? (
+            <ScrollView style={styles.modalContent}>
+              <AnnouncementDetail
+                title={selectedNotification.title}
+                content={selectedNotification.content}
+                sentAt={selectedNotification.createdAt}
+                onBack={closeDetail}
+              />
+            </ScrollView>
+          ) : selectedNotification && (
             <ScrollView
               style={styles.modalContent}
               showsVerticalScrollIndicator={false}

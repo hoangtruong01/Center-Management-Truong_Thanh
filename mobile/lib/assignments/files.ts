@@ -7,6 +7,7 @@ import api, {
   getAccessToken,
   refreshAccessTokenForDownload,
 } from "@/lib/api";
+import { isMaintenanceError, reportMaintenance } from "@/lib/app-config/gate-store";
 
 /**
  * Submission files (BE/src/submissions: upload, private download, delete).
@@ -205,6 +206,18 @@ export const nameFromDisposition = (value?: string): string | null => {
 const safeFileName = (name: string) =>
   name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 120) || "tep";
 
+/** The refusal was saved as the file: covers the app as any other request does. */
+async function isMaintenance(saved: string): Promise<boolean> {
+  try {
+    const data = JSON.parse(await FileSystem.readAsStringAsync(saved));
+    if (!isMaintenanceError({ response: { status: 503, data } })) return false;
+    reportMaintenance(data);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function download(url: string, target: string) {
   let token = await getAccessToken();
   const run = (t: string | null) =>
@@ -283,9 +296,12 @@ export async function downloadPrivateFile(
   }
 
   if (res.status !== 200) {
+    const maintenance = res.status === 503 && (await isMaintenance(temp));
     await FileSystem.deleteAsync(temp, { idempotent: true }).catch(() => {});
     throw new Error(
-      res.status === 404
+      maintenance
+        ? "Hệ thống đang bảo trì nên chưa tải được tệp. Vui lòng tải lại sau khi bảo trì xong."
+        : res.status === 404
         ? "Không tìm thấy tệp, hoặc bạn không có quyền xem tệp này."
         : "Không tải được tệp. Vui lòng thử lại.",
     );

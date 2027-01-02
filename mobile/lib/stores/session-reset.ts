@@ -1,5 +1,6 @@
 import type { StoreApi, UseBoundStore } from "zustand";
 import { abortSessionRequests } from "../api";
+import { useAnnouncementsStore } from "./announcements-store";
 import { useAttendanceStore } from "./attendance-store";
 import { useChatStore } from "./chat-store";
 import { useChildrenStore } from "./children-store";
@@ -51,6 +52,7 @@ export function resetSessionStores() {
   }
 
   const stores: AnyStore[] = [
+    useAnnouncementsStore,
     useArchivedSessionsStore,
     useAttendanceStore,
     useChildrenStore,
