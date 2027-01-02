@@ -451,7 +451,7 @@ const topics: GuideTopic[] = [
         id: "sua-diem-danh",
         title: "Sửa điểm danh và xem lịch sử sửa",
         section: "attendance",
-        when: "Khi giáo viên chọn nhầm, hoặc buổi học đã quá 7 ngày nên giáo viên không sửa được.",
+        when: "Khi giáo viên chọn nhầm, hoặc đã hết giờ nên giáo viên không sửa được.",
         steps: [
           "Chọn ngày ở đầu màn, rồi bấm **Điểm danh** ở lớp cần sửa.",
           "Ở em cần sửa, bấm **Sửa** và chọn trạng thái đúng.",
@@ -459,10 +459,11 @@ const topics: GuideTopic[] = [
           "Bấm **Lịch sử** ở em đó để xem ai đã sửa, sửa lúc nào và vì sao.",
         ],
         notes: [
+          "Giáo viên sửa được trong 60 phút đầu buổi, và từ 15 phút trước đến 30 phút sau khi tan học. Ngoài giờ đó chỉ admin sửa được.",
           "Không chọn được Có phép ở đây. Trạng thái này tự ghi khi đơn xin nghỉ của em được duyệt.",
           "Lịch sử sửa không xóa được.",
         ],
-        keywords: ["chấm công học sinh", "vắng", "đi muộn", "quá hạn"],
+        keywords: ["chấm công học sinh", "vắng", "đi muộn", "quá hạn", "đã khóa"],
       },
       {
         id: "goi-hoc-sinh-vang",
@@ -475,7 +476,7 @@ const topics: GuideTopic[] = [
         ],
         notes: [
           "Không thấy nút gọi là hồ sơ chưa có số phụ huynh. Bổ sung ở mục Tài khoản.",
-          "Buổi chưa điểm danh cũng tính là vắng. Kiểm tra giáo viên đã điểm danh chưa trước khi gọi.",
+          "Quá 30 phút sau khi tan học mà giáo viên chưa điểm danh thì các em bị tính là vắng. Kiểm tra giáo viên đã điểm danh chưa trước khi gọi.",
         ],
         keywords: ["nghỉ nhiều", "nguy cơ", "chuyên cần"],
       },

@@ -16,7 +16,7 @@ const topics: GuideTopic[] = [
         id: "diem-danh",
         title: "Điểm danh buổi học",
         section: "schedule",
-        when: "Đầu mỗi buổi dạy. Mở được từ 15 phút trước giờ học.",
+        when: "Trong giờ đầu của buổi dạy. Ví dụ ca 18:00 đến 20:00 thì điểm danh từ 18:00 đến 19:00.",
         steps: [
           "Trên lịch tuần, bấm vào buổi học cần điểm danh.",
           "Chọn **Có mặt**, **Vắng** hoặc **Đi muộn** cho từng em.",
@@ -24,10 +24,11 @@ const topics: GuideTopic[] = [
           "Bấm **Lưu điểm danh**.",
         ],
         notes: [
-          "Quá 2 giờ sau khi tan học mà chưa điểm danh thì cả lớp bị tính là vắng.",
+          "Quên điểm danh đầu giờ thì làm ở lượt cuối buổi, từ 15 phút trước khi tan học đến 30 phút sau khi tan học.",
+          "Hết lượt cuối buổi mà em nào chưa được điểm danh thì em đó bị tính là vắng.",
           "Em có đơn nghỉ đã duyệt thì tự ghi là Có phép.",
         ],
-        keywords: ["chấm vắng", "sĩ số"],
+        keywords: ["chấm vắng", "sĩ số", "quên điểm danh", "chưa mở", "mấy giờ"],
       },
       {
         id: "sua-diem-danh",
@@ -35,12 +36,16 @@ const topics: GuideTopic[] = [
         section: "schedule",
         when: "Khi chọn nhầm, hoặc em đến sau khi bạn đã lưu.",
         steps: [
-          "Trên lịch tuần, bấm vào buổi học cần sửa. Buổi của tuần trước thì chọn lại tuần ở đầu màn.",
+          "Trên lịch tuần, bấm vào buổi học cần sửa.",
           "Chọn lại trạng thái đúng cho em đó.",
           "Bấm **Lưu điểm danh**.",
         ],
-        notes: ["Sửa được đến hết ngày thứ 7 sau buổi học. Quá hạn thì nhờ trung tâm sửa giúp."],
-        keywords: ["điểm danh nhầm", "đi muộn", "quá hạn"],
+        notes: [
+          "Mỗi buổi có hai lượt sửa. Lượt đầu kéo dài 60 phút từ giờ vào học. Lượt cuối từ 15 phút trước khi tan học đến 30 phút sau khi tan học.",
+          "Ví dụ ca 18:00 đến 20:00: sửa được từ 18:00 đến 19:00 và từ 19:45 đến 20:30. Giữa hai lượt chỉ xem được.",
+          "Hết lượt cuối thì điểm danh bị khóa. Cần sửa thì nhờ trung tâm.",
+        ],
+        keywords: ["điểm danh nhầm", "đi muộn", "quá hạn", "đã khóa", "mở lại"],
       },
       {
         id: "duyet-don-nghi",
