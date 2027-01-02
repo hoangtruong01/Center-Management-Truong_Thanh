@@ -24,6 +24,7 @@ import { searchIn } from '../common/pagination/search';
 import { NotificationsService } from '../notifications/notifications.service';
 import { findStudentParentRecipients } from '../notifications/student-parent-recipients';
 import { User, UserDocument } from '../users/schemas/user.schema';
+import { FINISHED_STUDYING } from '../users/learning-status';
 import { isDuplicateKeyError } from '../utils/mongo-errors';
 import {
   AnnouncementAudienceDto,
@@ -71,6 +72,14 @@ interface Recipient {
   _id: Types.ObjectId;
   role: UserRole;
 }
+
+interface Person extends Recipient {
+  childrenIds?: string[];
+  childEmail?: string;
+}
+
+/** Em chưa có trạng thái là đang học. Giáo viên, phụ huynh không có trường này nên không bị lọc. */
+const STILL_HERE = { learningStatus: { $nin: FINISHED_STUDYING } };
 
 interface Named {
   id: string;
@@ -341,21 +350,52 @@ export class AnnouncementsService {
     return {};
   }
 
-  /** Tài khoản đang hoạt động thuộc các nhóm và phạm vi đã chọn, mỗi người một lần. */
+  /**
+   * Tài khoản đang hoạt động thuộc các nhóm và phạm vi đã chọn, mỗi người một lần. Gửi tất cả hoặc
+   * theo cơ sở thì bỏ em đã nghỉ học, đã hoàn thành và phụ huynh chỉ có các em như vậy.
+   */
   private async recipientsOf(target: Target): Promise<Recipient[]> {
     const ids =
       target.scope === 'all' ? undefined : await this.peopleIn(target);
-    return this.users
+    const people = await this.users
       .find({
         ...(ids ? { _id: { $in: ids } } : {}),
         role: { $in: target.roles },
         // Tài khoản cũ thiếu trường này được đăng nhập như đang hoạt động.
         status: { $in: [UserStatus.Active, null] },
         ...NOT_ARCHIVED,
+        ...(target.scope === 'class' ? {} : STILL_HERE),
       })
-      .select('role')
-      .lean<Recipient[]>()
+      .select('role childrenIds childEmail')
+      .lean<Person[]>()
       .exec();
+    return target.scope === 'all' && target.roles.includes(UserRole.Parent)
+      ? this.withoutFormerParents(people)
+      : people;
+  }
+
+  /** Bỏ phụ huynh có con mà em nào cũng đã nghỉ học hoặc hoàn thành. */
+  private async withoutFormerParents(people: Person[]): Promise<Person[]> {
+    const students = await this.users
+      .find({ role: UserRole.Student })
+      .select('email learningStatus')
+      .lean()
+      .exec();
+    const isHere = new Map<string, boolean>();
+    for (const { _id, email, learningStatus } of students) {
+      const here =
+        !learningStatus || !FINISHED_STUDYING.includes(learningStatus);
+      isHere.set(_id.toString(), here);
+      if (email) isHere.set(email.toLowerCase().trim(), here);
+    }
+    return people.filter(({ role, childrenIds, childEmail }) => {
+      if (role !== UserRole.Parent) return true;
+      const children = [
+        ...toIdSet(childrenIds),
+        childEmail?.toLowerCase().trim() ?? '',
+      ].flatMap((key) => isHere.get(key) ?? []);
+      return children.length === 0 || children.includes(true);
+    });
   }
 
   /** GV, HS và phụ huynh của các HS ấy trong một lớp, hoặc trong một cơ sở. */
@@ -399,10 +439,18 @@ export class AnnouncementsService {
       ...teachers.map((m) => m._id),
       ...classes.map((c) => c.teacherId),
     ]);
-    const studentIds = idsOf([
+    let studentIds = idsOf([
       ...pupils.map((m) => m._id),
       ...classes.flatMap((c) => c.studentIds ?? []),
     ]);
+    if (scope === 'branch') {
+      const here = await this.users
+        .find({ _id: { $in: studentIds }, ...STILL_HERE })
+        .select('_id')
+        .lean()
+        .exec();
+      studentIds = idsOf(here);
+    }
     const families = roles.includes(UserRole.Parent)
       ? await findStudentParentRecipients(this.users, studentIds)
       : [];

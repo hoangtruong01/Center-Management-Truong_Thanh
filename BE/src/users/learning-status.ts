@@ -5,6 +5,9 @@ import { LEARNING_STATUSES } from './schemas/user.schema';
 /** Các trạng thái không còn học. Tài khoản thiếu `learningStatus` coi là đang học. */
 export const NOT_STUDYING = LEARNING_STATUSES.filter((s) => s !== 'active');
 
+/** Đã rời trung tâm. Bảo lưu không tính vì em còn quay lại. */
+export const FINISHED_STUDYING: LearningStatus[] = ['left', 'graduated'];
+
 export interface LearningStatusView {
   learningStatus: LearningStatus;
   learningStatusAt: Date | null;

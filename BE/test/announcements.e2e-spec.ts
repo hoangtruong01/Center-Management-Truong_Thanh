@@ -191,6 +191,67 @@ describe('NTF-20: thông báo từ trung tâm (e2e)', () => {
       }
     });
 
+    it('tất cả và cơ sở: bỏ em đã nghỉ học, đã hoàn thành và phụ huynh chỉ có các em đó; bảo lưu vẫn nhận', async () => {
+      const users = m('User');
+      const own = Object.keys(id);
+      const add = async (name: string, role: string, extra: object) => {
+        const user = await users.create({
+          name,
+          email: `${name.toLowerCase()}@ntf20.test`,
+          role,
+          status: 'active',
+          passwordHash: 'x',
+          ...extra,
+        });
+        id[name] = String(user._id);
+      };
+      for (const [name, learningStatus] of [
+        ['nghi', 'left'],
+        ['xong', 'graduated'],
+        ['baoLuu', 'paused'],
+      ]) {
+        await add(name, 'student', { branchId: q1, learningStatus });
+      }
+      await add('phNghi', 'parent', { childrenIds: [id.nghi, id.xong] });
+      await add('phXong', 'parent', { childEmail: 'xong@ntf20.test' });
+      await add('phBaoLuu', 'parent', { childrenIds: [id.nghi, id.baoLuu] });
+      await add('phChuaGan', 'parent', {});
+      const added = Object.keys(id).filter((n) => !own.includes(n));
+      const cls = await m('ClassEntity').create({
+        name: 'Văn',
+        status: 'active',
+        branchId: q1,
+        studentIds: [id.nghi],
+      });
+      try {
+        for (const [target, names] of [
+          [{ scope: 'all' }, ['baoLuu', 'phBaoLuu', 'phChuaGan']],
+          [{ scope: 'branch', branchId: q1 }, ['baoLuu', 'phBaoLuu']],
+          // Theo lớp: danh sách lớp là người đang học, không xét trạng thái.
+          [
+            { scope: 'class', classId: String(cls._id) },
+            ['nghi', 'phBaoLuu', 'phNghi'],
+          ],
+        ] as Array<[Record<string, string>, string[]]>) {
+          const query = new URLSearchParams({ roles: ALL.join(), ...target });
+          const audience = await send(
+            'admin',
+            'get',
+            `${PATH}/audience?${query}`,
+          );
+          const res = await publish(target);
+          expect(audience.body.total).toBe(res.body.recipientCount);
+          const got = await holders(res.body.id);
+          expect(got).toHaveLength(res.body.recipientCount);
+          expect(got.filter((n) => added.includes(n))).toEqual(names);
+        }
+      } finally {
+        await users.deleteMany({ _id: { $in: added.map((n) => id[n]) } });
+        await cls.deleteOne();
+        for (const n of added) delete id[n];
+      }
+    });
+
     it('chỉ gửi nhóm đã chọn', async () => {
       const target = { scope: 'class', classId: toan };
       const parents = await publish({ ...target, roles: ['parent'] });
