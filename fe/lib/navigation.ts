@@ -16,6 +16,7 @@ import {
   FolderOpen,
   House,
   Inbox,
+  Megaphone,
   MessageCircle,
   NotebookPen,
   Star,
@@ -23,6 +24,7 @@ import {
   TriangleAlert,
   Trophy,
   UserRound,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 
@@ -101,6 +103,8 @@ export const NAV: Record<NavRole, RoleNav> = {
         items: [
           { section: "branches", label: "Cơ sở", icon: Building2 },
           { section: "incidents", label: "Sự cố", icon: TriangleAlert },
+          { section: "announcements", label: "Thông báo", icon: Megaphone },
+          { section: "maintenance", label: "Bảo trì", icon: Wrench },
         ],
       },
       GUIDE_GROUP,

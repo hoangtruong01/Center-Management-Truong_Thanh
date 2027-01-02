@@ -6,10 +6,12 @@ import { Icon } from "@/components/ui/icon";
 import { ModalHeader } from "@/components/ui/modal-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NotifyCallout, useNotifyPreview } from "@/components/admin/notify/notify-preview";
 import ArchiveDialog from "@/components/admin/archive-dialog";
 import {
   useScheduleStore,
   Session,
+  SessionStatus,
   SessionType,
   CreateSessionData,
   UpdateSessionData,
@@ -25,6 +27,7 @@ import { toast } from "react-toastify";
 import { toLocalDateString } from "@/lib/date";
 import { logError } from "@/lib/log";
 import { toHHMM } from "@/lib/schedule/match-slots";
+import { hasStarted } from "@/lib/schedule/move-request";
 import { sessionHoursErrors } from "@/lib/schedule/session-hours";
 
 interface SessionFormModalProps {
@@ -338,6 +341,19 @@ export default function SessionFormModal({
     checkConflict,
   ]);
 
+  // Buổi đã duyệt, chưa diễn ra mà đổi ngày hoặc giờ: lưu xong máy chủ tự báo lịch mới.
+  const movesSession =
+    !!session &&
+    session.status === SessionStatus.Approved &&
+    !hasStarted(session) &&
+    !!formData.date &&
+    !!formData.startTime &&
+    !!formData.endTime &&
+    (formData.date !== toLocalDateString(new Date(session.startTime)) ||
+      formData.startTime !== toHHMM(new Date(session.startTime)) ||
+      formData.endTime !== toHHMM(new Date(session.endTime)));
+  const notifyCount = useNotifyPreview(movesSession ? `/sessions/${session._id}/notify-preview` : null);
+
   // Validate form
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
@@ -438,7 +454,13 @@ export default function SessionFormModal({
       }
 
       // Buổi học bù đã duyệt: server tự báo HS và PH (không gọi notify-makeup để tránh báo hai lần).
-      toast.success(session ? "Cập nhật thành công" : "Tạo buổi học thành công");
+      toast.success(
+        !session
+          ? "Tạo buổi học thành công"
+          : movesSession && notifyCount?.total
+            ? `Đã đổi lịch và báo cho ${notifyCount.total} người`
+            : "Cập nhật thành công",
+      );
       onSaved?.();
       onClose();
     } catch (error) {
@@ -845,6 +867,8 @@ export default function SessionFormModal({
               placeholder="Thêm ghi chú cho buổi học..."
             />
           </div>
+
+          {movesSession && <NotifyCallout after="Lưu xong" count={notifyCount} />}
 
           {/* Actions */}
           <div className="flex flex-wrap gap-3 pt-4">

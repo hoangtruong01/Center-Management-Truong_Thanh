@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle, ChevronDown, ChevronUp, Loader2 } from "lucide-react";
+import ApproveMoveDialog from "@/components/admin/notify/approve-move-dialog";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useModalFocus } from "@/components/ui/use-modal-focus";
@@ -107,6 +108,7 @@ export default function PendingSessionsPanel({
   const [collapsed, setCollapsed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   /** Cơ sở vừa xử lý xong buổi cuối cùng. */
@@ -115,6 +117,8 @@ export default function PendingSessionsPanel({
   const clearedRef = useRef<HTMLDivElement>(null);
   // Lấy từ danh sách để hộp từ chối theo dữ liệu mới, và tự đóng khi buổi đã được người khác xử lý.
   const rejecting = items.find((s) => s._id === rejectingId);
+
+  const approving = items.find((s) => s._id === approvingId);
 
   /** Trả danh sách mới; lỗi thì trả null. `keepOnError`: tải lại bị lỗi thì giữ danh sách đang hiện. */
   const load = useCallback(async (keepOnError = false): Promise<PendingSession[] | null> => {
@@ -151,7 +155,7 @@ export default function PendingSessionsPanel({
   const decide = async (
     s: PendingSession,
     status: SessionStatus.Approved | SessionStatus.Cancelled,
-    reason?: string,
+    { reason, notified }: { reason?: string; notified?: number } = {},
   ) => {
     if (busyId) return;
     setBusyId(s._id);
@@ -159,9 +163,10 @@ export default function PendingSessionsPanel({
       const body: Record<string, unknown> = { status };
       if (reason) body.cancelReason = reason;
       const { data } = await api.patch<Session>(`/sessions/${s._id}`, body);
-      const notice = reviewNotice(status, s, data);
+      const notice = reviewNotice(status, s, data, notified);
       notify[notice.kind](notice.message, NOTICE_MS);
       setRejectingId(null);
+      setApprovingId(null);
       await removeRow(
         listRef.current?.querySelector<HTMLElement>(`[data-session="${s._id}"]`),
         () => {
@@ -288,7 +293,7 @@ export default function PendingSessionsPanel({
                       size="sm"
                       // Không dùng disabled: nút đang đứng mà bị khoá thì mất vị trí bàn phím.
                       aria-disabled={busy}
-                      onClick={() => decide(s, SessionStatus.Approved)}
+                      onClick={() => (move ? setApprovingId(s._id) : decide(s, SessionStatus.Approved))}
                       className="bg-blue-600 text-white hover:bg-blue-700 aria-disabled:opacity-60"
                     >
                       {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-label="Đang duyệt" /> : "Duyệt"}
@@ -301,12 +306,28 @@ export default function PendingSessionsPanel({
         </ul>
       )}
 
+      {approving?.moveRequest && (
+        <ApproveMoveDialog
+          session={approving}
+          move={approving.moveRequest}
+          teacherId={teacherIdOf(approving)}
+          classId={classIdOf(approving)}
+          busy={busyId === approving._id}
+          onClose={() => setApprovingId(null)}
+          onReject={() => {
+            setApprovingId(null);
+            setRejectingId(approving._id);
+          }}
+          onApprove={(notified) => decide(approving, SessionStatus.Approved, { notified })}
+        />
+      )}
+
       {rejecting && (
         <RejectDialog
           session={rejecting}
           busy={busyId === rejecting._id}
           onCancel={() => setRejectingId(null)}
-          onConfirm={(reason) => decide(rejecting, SessionStatus.Cancelled, reason)}
+          onConfirm={(reason) => decide(rejecting, SessionStatus.Cancelled, { reason })}
         />
       )}
     </Card>
