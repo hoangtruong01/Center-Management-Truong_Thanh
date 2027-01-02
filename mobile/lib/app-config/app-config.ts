@@ -10,7 +10,7 @@
 export type Gate =
   | { kind: "open" }
   | { kind: "update"; storeUrl: string | null }
-  | { kind: "maintenance"; message: string };
+  | { kind: "maintenance"; message: string; expectedEndAt: string | null };
 
 export const OPEN: Gate = { kind: "open" };
 export const MSG_MAINTENANCE =
@@ -32,6 +32,21 @@ export function isOlder(current: unknown, minimum: unknown): boolean {
   return false;
 }
 
+/** From /app/config, a refused request (503) or the chat connection: the same fields. */
+export function maintenanceOf(info: any): Gate {
+  const text = info?.message;
+  const end = info?.expectedEndAt;
+  return {
+    kind: "maintenance",
+    message: typeof text === "string" && text.trim() ? text.trim() : MSG_MAINTENANCE,
+    expectedEndAt: typeof end === "string" && !Number.isNaN(Date.parse(end)) ? end : null,
+  };
+}
+
+/** Admins keep working during maintenance; nobody works with a version that is too old. */
+export const isCovered = (gate: Gate, { admin, signingIn }: { admin: boolean; signingIn: boolean }): boolean =>
+  gate.kind === "update" || (gate.kind === "maintenance" && !admin && !signingIn);
+
 export function gateFor(config: any, platform: string, version: unknown): Gate {
   if (platform === "ios" || platform === "android") {
     if (isOlder(version, config?.minAppVersion?.[platform])) {
@@ -40,13 +55,7 @@ export function gateFor(config: any, platform: string, version: unknown): Gate {
       return { kind: "update", storeUrl: safe ? url : null };
     }
   }
-  if (config?.maintenance?.enabled === true) {
-    const text = config.maintenance.message;
-    return {
-      kind: "maintenance",
-      message: typeof text === "string" && text.trim() ? text.trim() : MSG_MAINTENANCE,
-    };
-  }
+  if (config?.maintenance?.enabled === true) return maintenanceOf(config.maintenance);
   return OPEN;
 }
 

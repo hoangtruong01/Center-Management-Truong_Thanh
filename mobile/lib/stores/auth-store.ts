@@ -12,6 +12,7 @@ import api, {
 import { resetSessionStores } from "./session-reset";
 import socketService from "@/lib/socket";
 import { router } from "expo-router";
+import { closeAdminSignIn, isMaintenanceError, MAINTENANCE } from "@/lib/app-config/gate-store";
 import { serverText } from "@/lib/errors";
 import { forgetPushRegistration, unregisterPushToken } from "@/lib/push/push";
 import {
@@ -201,9 +202,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         mustChangePassword,
         isLoading: false,
       });
+      closeAdminSignIn();
 
       return user;
     } catch (error: any) {
+      // Right password but not an admin: back to the maintenance screen, no message
+      if (isMaintenanceError(error)) {
+        closeAdminSignIn();
+        set({ error: null, isLoading: false, isAuthenticated: false });
+        throw Object.assign(new Error(MAINTENANCE), { maintenance: true });
+      }
       // 400 (input refused by LoginDto) / 401 → sai email hoặc mật khẩu, bị khoá, chờ duyệt;
       // 403 sai vai trò / sai cơ sở → câu của BE
       const errorMessage =

@@ -128,6 +128,14 @@ export default function AdminLayout() {
         }}
       />
       <Stack.Screen
+        name="maintenance"
+        options={{
+          headerShown: true,
+          title: "Bảo trì",
+          headerLeft: () => <BackButton />,
+        }}
+      />
+      <Stack.Screen
         name="payroll"
         options={{
           headerShown: true,

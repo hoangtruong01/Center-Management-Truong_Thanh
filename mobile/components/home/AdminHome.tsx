@@ -116,6 +116,7 @@ export function AdminHome() {
     { icon: "wallet", tone: "green", label: "Tài chính", onPress: openFinance },
     { icon: "trophy", tone: "amber", label: "Bảng xếp hạng", onPress: () => router.push("/(tabs)/admin/leaderboard") },
     { icon: "star", tone: "violet", label: "Đánh giá GV", onPress: () => router.push("/(tabs)/admin/evaluations") },
+    { icon: "construct", tone: "amber", label: "Bảo trì", onPress: () => router.push("/(tabs)/admin/maintenance") },
   ];
   // Hidden while there is no server route for it
   if (ADMIN_PAYROLL_ENABLED) manage.push({ icon: "cash", tone: "green", label: "Tính lương", onPress: () => router.push("/(tabs)/admin/payroll") });

@@ -50,8 +50,23 @@ test("below the minimum → update, per platform, https store link only", () => 
 });
 
 test("maintenance → server's message, or a default one", () => {
-  assert.deepEqual(A.gateFor(cfg({ maintenance: { enabled: true, message: "Bảo trì tới 22h" } }), "ios", "1.0.0"), { kind: "maintenance", message: "Bảo trì tới 22h" });
+  assert.deepEqual(A.gateFor(cfg({ maintenance: { enabled: true, message: "Bảo trì tới 22h" } }), "ios", "1.0.0"), { kind: "maintenance", message: "Bảo trì tới 22h", expectedEndAt: null });
+  const end = "2027-01-13T16:00:00.000Z";
+  assert.equal(A.gateFor(cfg({ maintenance: { enabled: true, message: null, expectedEndAt: end } }), "ios", "1.0.0").expectedEndAt, end);
+  assert.equal(A.gateFor(cfg({ maintenance: { enabled: true, message: null, expectedEndAt: "tối nay" } }), "ios", "1.0.0").expectedEndAt, null);
   assert.equal(A.gateFor(cfg({ maintenance: { enabled: true, message: null } }), "ios", "1.0.0").message, A.MSG_MAINTENANCE);
+});
+
+test("an update comes before maintenance, and covers admins too; maintenance does not", () => {
+  const both = cfg({ minAppVersion: { ios: "2.0.0", android: "2.0.0" }, maintenance: { enabled: true, message: "x" } });
+  const update = A.gateFor(both, "ios", "1.0.0");
+  assert.equal(update.kind, "update");
+  const maintenance = A.maintenanceOf({});
+  for (const [admin, signingIn, under, old] of [[false, false, true, true], [true, false, false, true], [false, true, false, true]]) {
+    assert.equal(A.isCovered(maintenance, { admin, signingIn }), under);
+    assert.equal(A.isCovered(update, { admin, signingIn }), old);
+    assert.equal(A.isCovered(A.OPEN, { admin, signingIn }), false);
+  }
 });
 
 test("default server answer → open; offline / odd answers → null (nothing blocked)", async () => {
