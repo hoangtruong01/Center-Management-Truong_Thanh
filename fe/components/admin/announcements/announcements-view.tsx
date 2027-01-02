@@ -60,7 +60,7 @@ export default function AnnouncementsView() {
               onChange={(e) => setText(e.target.value)}
               maxLength={MAX_SEARCH}
               aria-label="Tìm thông báo"
-              placeholder="Tìm theo tiêu đề"
+              placeholder="Tìm theo tiêu đề, nội dung"
               className={cn(FIELD, "w-auto min-w-0 flex-1 basis-52")}
             />
             {composeButton}
