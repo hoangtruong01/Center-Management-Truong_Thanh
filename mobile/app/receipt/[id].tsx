@@ -114,6 +114,7 @@ function Paper({ receipt: r }: { receipt: Receipt }) {
         <Text style={styles.totalMoney}>{moneyText(r.amount)}</Text>
       </View>
       {!!r.amountInWords && <Text style={styles.small}>Bằng chữ: {r.amountInWords}</Text>}
+      <Text style={[styles.small, styles.note]}>Biên lai nội bộ, không thay hóa đơn thuế.</Text>
     </View>
   );
 }
@@ -128,6 +129,7 @@ const styles = StyleSheet.create({
   words: { flex: 1, gap: 2 },
   name: { fontSize: 15, fontWeight: "800", color: colors.ink },
   small: { fontSize: 13, lineHeight: 18, color: colors.muted },
+  note: { textAlign: "center" },
   title: { fontSize: 19, fontWeight: "800", color: colors.ink, textAlign: "center" },
   number: { fontSize: 15, fontWeight: "700", color: colors.ink, textAlign: "center", marginTop: -8 },
   refund: { alignSelf: "center", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, overflow: "hidden", fontSize: 14, fontWeight: "700", color: colors.amber, backgroundColor: colors.amberSoft },
