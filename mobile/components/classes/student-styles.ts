@@ -18,6 +18,12 @@ export const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.ink,
   },
+  fee: {
+    flex: 1,
+    backgroundColor: colors.page,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
   list: {
     paddingHorizontal: 16,
     paddingBottom: 40,

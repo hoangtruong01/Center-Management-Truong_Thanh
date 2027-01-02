@@ -7,8 +7,24 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, Types } from 'mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { ClassEntity, ClassDocument } from './schemas/class.schema';
+import {
+  ClassEntity,
+  ClassDocument,
+  type MidTermFeePolicy,
+} from './schemas/class.schema';
 import { exactEnrollment } from './enrollment-dates';
+import {
+  EnrollmentFeesService,
+  type FeeResult,
+  type LeaveResult,
+} from './enrollment-fees.service';
+import type { LeaveClassDto } from './dto/enroll-students.dto';
+import type { LeaveReason } from './schemas/enrollment-history.schema';
+import type {
+  LeaveCharge,
+  LeaveChoice,
+} from '../payment-requests/enrollment-charges.service';
+import { reactivateStudents } from '../users/learning-status';
 import {
   CLASS_BUSY,
   CLASS_BUSY_MESSAGE,
@@ -66,6 +82,10 @@ import {
 } from '../common/authz';
 
 export const STUDENT_SCHEDULE_CONFLICT = 'STUDENT_SCHEDULE_CONFLICT';
+/** Lý do ghi khi gỡ học sinh bằng đường không hỏi lý do. */
+const NO_REASON = 'Không ghi lý do';
+/** Chỉ admin được đọc. */
+const ADMIN_FIELDS = '+midTermFeePolicy';
 /** Số lần thử ghi lại khi danh sách lớp bị sửa giữa chừng. */
 const ENROLL_MAX_ATTEMPTS = 20;
 
@@ -96,6 +116,14 @@ export interface AddStudentsResult {
   added: string[];
   alreadyInClass: string[];
   rejected: RejectedStudent[];
+  feeResult: FeeResult;
+}
+
+/** Khoản chưa đóng theo từng lớp nếu em rời mọi lớp (ACC-06). */
+export interface ClassLeavePreview {
+  blocked: boolean;
+  classes: Array<{ classId: string; className: string; unpaid: LeaveCharge[] }>;
+  remainingTotal: number;
 }
 
 /** Lớp trong danh sách theo trang: số học sinh thay cho danh sách học sinh. */
@@ -123,6 +151,7 @@ export class ClassesService {
     @InjectModel(Branch.name)
     private readonly branchModel: Model<BranchDocument>,
     private readonly authz: AccessPolicyService,
+    private readonly fees: EnrollmentFeesService,
   ) {}
 
   private populateFor(actor: Actor) {
@@ -244,6 +273,7 @@ export class ClassesService {
     if (!visible) return [];
     return this.classModel
       .find(visible)
+      .select(this.authz.isAdmin(actor) ? ADMIN_FIELDS : '')
       .populate(this.populateFor(actor))
       .exec();
   }
@@ -258,6 +288,7 @@ export class ClassesService {
     const page = await paginate(
       this.classModel
         .find(visible)
+        .select(this.authz.isAdmin(actor) ? ADMIN_FIELDS : '')
         .and([
           branchId ? { branchId } : {},
           teacherId ? { teacherId } : {},
@@ -306,7 +337,9 @@ export class ClassesService {
       .findById(id)
       // Lý do và người lưu trữ là ghi chú nội bộ của admin.
       .select(
-        this.authz.isAdmin(actor) ? {} : { archivedBy: 0, archiveReason: 0 },
+        this.authz.isAdmin(actor)
+          ? ADMIN_FIELDS
+          : { archivedBy: 0, archiveReason: 0 },
       )
       .populate(this.populateFor(actor))
       .exec();
@@ -405,6 +438,10 @@ export class ClassesService {
     ]);
     await this.assertTeacherFree(null, doc.toObject());
     await doc.save();
+    await reactivateStudents(
+      this.userModel,
+      (dto.studentIds ?? []).map((studentId) => ({ studentId, joinedAt: now })),
+    );
     await doc.populate([
       { path: 'teacherId', select: 'name email' },
       { path: 'branchId', select: 'name' },
@@ -419,6 +456,7 @@ export class ClassesService {
       throw new NotFoundException('Không tìm thấy lớp học');
     const doc = await this.classModel
       .findById(id)
+      .select(ADMIN_FIELDS)
       .populate('teacherId', 'name email')
       .populate('branchId', 'name')
       .populate('studentIds', 'name email role branchId')
@@ -427,7 +465,11 @@ export class ClassesService {
     return doc;
   }
 
-  async update(id: string, dto: UpdateClassDto): Promise<ClassEntity> {
+  async update(
+    id: string,
+    dto: UpdateClassDto,
+    adminId?: string,
+  ): Promise<ClassEntity> {
     if (!isObjectIdString(id))
       throw new NotFoundException('Không tìm thấy lớp học');
     const existing = await this.classModel
@@ -501,6 +543,9 @@ export class ClassesService {
     }
     delete data.enrollments;
     if (dto.studentIds !== undefined) {
+      await this.leaveRemoved(id, members, new Set(dto.studentIds), adminId);
+    }
+    if (dto.studentIds !== undefined) {
       // Thay cả danh sách: HS mới nhận ngày hôm nay, HS giữ nguyên giữ ngày cũ (dữ liệu cũ
       // chưa có dòng thì để trống, vẫn suy như trước), HS bị bỏ ra thì xoá dòng.
       const current = await this.classModel
@@ -516,7 +561,9 @@ export class ClassesService {
       const now = new Date();
       const enrollments: ClassEntity['enrollments'] = [];
       for (const sid of new Set(dto.studentIds)) {
-        if (!before.has(sid)) enrollments.push(exactEnrollment(sid, now));
+        if (!before.has(sid)) {
+          enrollments.push({ ...exactEnrollment(sid, now), feePending: true });
+        }
         else if (rowOf.has(sid)) enrollments.push(rowOf.get(sid)!);
       }
       data.enrollments = enrollments;
@@ -539,12 +586,33 @@ export class ClassesService {
 
     const updated = await this.classModel
       .findByIdAndUpdate(id, data, { new: true })
+      .select(ADMIN_FIELDS)
       .populate('teacherId', 'name email')
       .populate('branchId', 'name')
       .populate('studentIds', 'name email role branchId')
       .exec();
     if (!updated) throw new NotFoundException('Không tìm thấy lớp học');
+    if (dto.studentIds !== undefined) await this.fees.settleJoins(id);
     return updated;
+  }
+
+  /** Em không còn trong danh sách mới: rời lớp như bấm gỡ từng em. */
+  private async leaveRemoved(
+    classId: string,
+    members: Set<string>,
+    wanted: Set<string>,
+    adminId?: string,
+  ): Promise<void> {
+    const removed = [...members].filter(
+      (id) => !wanted.has(id) && isObjectIdString(id),
+    );
+    await this.fees.assertNoCashPending(classId, removed);
+    for (const studentId of removed) {
+      await this.fees.leave(
+        { classId, studentId, reason: 'other', note: NO_REASON, adminId },
+        () => this.pullStudent(classId, studentId),
+      );
+    }
   }
 
   /**
@@ -687,6 +755,7 @@ export class ClassesService {
   private async enroll(
     classId: string,
     studentIds: string[],
+    feePolicy?: MidTermFeePolicy,
   ): Promise<{ added: string[]; left: string[]; reason: EnrollFailure }> {
     let waiting = studentIds;
     for (let attempt = 0; attempt < ENROLL_MAX_ATTEMPTS; attempt++) {
@@ -743,7 +812,12 @@ export class ClassesService {
                       },
                     },
                   },
-                  batch.map((id) => exactEnrollment(id, now)),
+                  // feePending: bước tạo khoản thu ngay sau đây chưa xong (settleJoins).
+                  batch.map((id) => ({
+                    ...exactEnrollment(id, now),
+                    feePending: true,
+                    ...(feePolicy ? { feePolicy } : {}),
+                  })),
                 ],
               },
               updatedAt: now,
@@ -777,8 +851,13 @@ export class ClassesService {
   private async enrollOne(
     classId: string,
     studentId: string,
+    feePolicy?: MidTermFeePolicy,
   ): Promise<boolean> {
-    const { added, left, reason } = await this.enroll(classId, [studentId]);
+    const { added, left, reason } = await this.enroll(
+      classId,
+      [studentId],
+      feePolicy,
+    );
     if (left.length === 0) return added.length > 0;
     if (reason === CLASS_BUSY) throw classBusyError();
     const cls = await this.classModel
@@ -793,11 +872,15 @@ export class ClassesService {
   async addStudentToClass(
     classId: string,
     rawStudentId: string,
-  ): Promise<ClassEntity> {
+    feePolicy?: MidTermFeePolicy,
+  ): Promise<ClassEntity & { feeResult: FeeResult }> {
     const studentId = rawStudentId.toLowerCase();
     if (!isObjectIdString(classId))
       throw new NotFoundException('Không tìm thấy lớp học');
-    const classDoc = await this.classModel.findById(classId).exec();
+    const classDoc = await this.classModel
+      .findById(classId)
+      .select('+enrollments')
+      .exec();
     if (!classDoc) throw new NotFoundException('Không tìm thấy lớp học');
     assertNotArchived('class', classDoc);
     await this.assertAllStudents([studentId]);
@@ -808,21 +891,149 @@ export class ClassesService {
       (id) => id.toString() === studentId,
     );
 
-    if (isAlreadyInClass) {
+    // Lần thêm trước dừng khi chưa tạo xong khoản thu: làm nốt thay vì báo đã có.
+    const unfinished = classDoc.enrollments?.some(
+      (r) => r.feePending && sameId(r.studentId, studentId),
+    );
+    if (isAlreadyInClass && !unfinished) {
       throw new BadRequestException('Học sinh đã có trong lớp này');
     }
 
-    await this.assertNoScheduleConflict(classDoc, [studentId]);
+    if (!isAlreadyInClass) {
+      await this.assertNoScheduleConflict(classDoc, [studentId]);
+      await this.enrollOne(classId, studentId, feePolicy);
+    }
+    const fees = await this.fees.settleJoins(classId);
 
-    await this.enrollOne(classId, studentId);
+    const updated = (await this.findOne(classId)) as ClassDocument;
+    return {
+      ...updated.toObject<ClassEntity>(),
+      feeResult: fees.get(studentId) ?? { createdCount: 0, total: 0 },
+    };
+  }
 
-    return this.findOne(classId);
+  // ---------- Học phí khi vào, rời lớp (FIN-05) ----------
+
+  async previewJoinFees(
+    classId: string,
+    studentId: string,
+    policy?: MidTermFeePolicy,
+  ) {
+    if (!isObjectIdString(studentId)) {
+      throw new NotFoundException(NOT_FOUND_MESSAGE);
+    }
+    await this.assertAllStudents([studentId]);
+    return this.fees.previewJoin(classId, studentId.toLowerCase(), policy);
+  }
+
+  async previewLeave(classId: string, studentId: string, leftAt?: string) {
+    if (!isObjectIdString(studentId)) {
+      throw new NotFoundException(NOT_FOUND_MESSAGE);
+    }
+    return this.fees.previewLeave(classId, studentId.toLowerCase(), leftAt);
+  }
+
+  async leaveClass(
+    classId: string,
+    rawStudentId: string,
+    { charges, ...dto }: LeaveClassDto,
+    adminId: string,
+  ): Promise<LeaveResult> {
+    if (!isObjectIdString(rawStudentId)) {
+      throw new NotFoundException(NOT_FOUND_MESSAGE);
+    }
+    const studentId = rawStudentId.toLowerCase();
+    return this.fees.leaveClass(
+      { ...dto, classId, studentId, choices: charges, adminId },
+      () => this.pullStudent(classId, studentId),
+    );
+  }
+
+  // ---------- Rời mọi lớp đang học (ACC-06) ----------
+
+  /** Lớp em đang học. Lớp đã kết thúc hoặc đã lưu trữ thì để nguyên. */
+  private studyingClasses(studentId: string) {
+    return this.classModel.collection
+      .find<{ _id: Types.ObjectId; name: string }>(
+        {
+          studentIds: { $in: idVariants(studentId) },
+          status: { $ne: 'completed' },
+          archivedAt: null,
+        },
+        { projection: { name: 1 } },
+      )
+      .sort({ _id: 1 })
+      .toArray();
+  }
+
+  async previewLeaveAll(
+    studentId: string,
+    leftAt?: string,
+  ): Promise<ClassLeavePreview> {
+    const result: ClassLeavePreview = {
+      blocked: false,
+      classes: [],
+      remainingTotal: 0,
+    };
+    for (const { _id, name } of await this.studyingClasses(studentId)) {
+      const classId = String(_id);
+      const one = await this.fees.previewLeave(classId, studentId, leftAt);
+      result.blocked ||= one.blocked;
+      result.remainingTotal += one.remainingTotal;
+      result.classes.push({ classId, className: name, unpaid: one.unpaid });
+    }
+    return result;
+  }
+
+  /**
+   * Rời mọi lớp đang học. Kiểm hết các lớp trước khi đổi lớp đầu tiên. Dừng giữa chừng thì gọi lại
+   * chỉ làm các lớp còn lại; lựa chọn của lớp đã rời được bỏ qua.
+   */
+  async leaveAll(
+    input: {
+      studentId: string;
+      leftAt: string;
+      reason: LeaveReason;
+      note?: string;
+      adminId: string;
+    },
+    choices: LeaveChoice[] = [],
+  ): Promise<Array<LeaveResult & { classId: string; className: string }>> {
+    const { studentId } = input;
+    const classes = await this.studyingClasses(studentId);
+    const plans: Array<{
+      classId: string;
+      className: string;
+      own: LeaveChoice[];
+    }> = [];
+    for (const { _id, name } of classes) {
+      const classId = String(_id);
+      const own = await this.fees.checkLeave({ ...input, classId }, choices);
+      plans.push({ classId, className: name, own });
+    }
+    await this.fees.assertChoicesSettled(
+      choices.filter((c) => !plans.some((p) => p.own.includes(c))),
+      studentId,
+      classes.map((c) => c._id),
+    );
+
+    const left: Array<LeaveResult & { classId: string; className: string }> =
+      [];
+    for (const { classId, className, own } of plans) {
+      const result = await this.fees.leave(
+        { ...input, classId, choices: own },
+        () => this.pullStudent(classId, studentId),
+      );
+      if (result) left.push({ ...result, classId, className });
+    }
+    return left;
   }
 
   // Xóa học sinh khỏi lớp
   async removeStudentFromClass(
     classId: string,
     studentId: string,
+    adminId?: string,
   ): Promise<ClassEntity> {
     if (!isObjectIdString(classId))
       throw new NotFoundException('Không tìm thấy lớp học');
@@ -830,7 +1041,13 @@ export class ClassesService {
     if (!classDoc) throw new NotFoundException('Không tìm thấy lớp học');
     assertNotArchived('class', classDoc);
 
-    await this.pullStudent(classId, studentId);
+    if (isObjectIdString(studentId)) {
+      const id = studentId.toLowerCase();
+      await this.fees.leave(
+        { classId, studentId: id, reason: 'other', note: NO_REASON, adminId },
+        () => this.pullStudent(classId, id),
+      );
+    }
 
     return this.findOne(classId);
   }
@@ -859,6 +1076,14 @@ export class ClassesService {
       classId,
       newIds.filter((id) => !rejectedIds.has(id)),
     );
+    const fees = await this.fees.settleJoins(classId);
+    const feeResult = ids.reduce<FeeResult>(
+      (sum, id) => ({
+        createdCount: sum.createdCount + (fees.get(id)?.createdCount ?? 0),
+        total: sum.total + (fees.get(id)?.total ?? 0),
+      }),
+      { createdCount: 0, total: 0 },
+    );
     const updated = await this.findOne(classId);
     if (left.length > 0) {
       const users = await this.userModel
@@ -885,6 +1110,7 @@ export class ClassesService {
       added,
       alreadyInClass,
       rejected,
+      feeResult,
     };
   }
 
@@ -913,6 +1139,7 @@ export class ClassesService {
     toClassId: string,
     studentId: string,
     beforeEnroll?: () => Promise<void>,
+    adminId?: string,
   ): Promise<ClassEntity> {
     const fromClass = await this.classModel.findById(fromClassId).exec();
     if (!fromClass) throw new NotFoundException('Lớp hiện tại không tồn tại');
@@ -927,21 +1154,35 @@ export class ClassesService {
     );
     const inToClass = this.memberIds(toClass).has(studentId);
     // Lần trước đã chuyển xong nhưng dừng trước khi ghi kết quả: không còn gì phải làm.
-    if (!inFromClass && inToClass) return this.findOne(toClassId);
+    if (!inFromClass && inToClass) {
+      await this.fees.settleJoins(toClassId, { transfer: true });
+      return this.findOne(toClassId);
+    }
     assertNotArchived('class', fromClass);
     if (!inFromClass) {
       throw new BadRequestException('Học sinh không thuộc lớp hiện tại');
     }
 
     await this.assertNoScheduleConflict(toClass, [studentId], fromClassId);
+    await this.fees.assertNoCashPending(fromClassId, [studentId]);
 
     // Chỉ hoàn tác phần do chính lần gọi này thêm vào.
     if (!inToClass) await beforeEnroll?.();
     const added = !inToClass && (await this.enrollOne(toClassId, studentId));
 
-    let pulled: boolean;
+    let left: LeaveResult | null;
     try {
-      pulled = await this.pullStudent(fromClassId, studentId);
+      left = await this.fees.leave(
+        {
+          classId: fromClassId,
+          studentId,
+          reason: 'other',
+          note: `Chuyển sang lớp ${toClass.name}`,
+          adminId,
+          transfer: true,
+        },
+        () => this.pullStudent(fromClassId, studentId),
+      );
     } catch (error) {
       // Câu gỡ có thể đã chạy mà mất phản hồi: chỉ hoàn tác khi HS chắc chắn còn ở lớp cũ.
       // Không đọc lại được thì để HS ở cả hai lớp, duyệt lại sẽ làm nốt.
@@ -951,15 +1192,16 @@ export class ClassesService {
         .lean()
         .exec();
       if (added && source && this.memberIds(source).has(studentId)) {
-        await this.pullStudent(toClassId, studentId);
+        await this.undoTransferEnrollment(toClassId, studentId);
       }
       throw error;
     }
-    if (!pulled) {
+    if (!left) {
       // HS vừa bị gỡ khỏi lớp cũ bởi thao tác khác (vd. một yêu cầu chuyển lớp khác).
-      if (added) await this.pullStudent(toClassId, studentId);
+      if (added) await this.undoTransferEnrollment(toClassId, studentId);
       throw new BadRequestException('Học sinh không thuộc lớp hiện tại');
     }
+    await this.fees.settleJoins(toClassId, { transfer: true });
 
     return this.findOne(toClassId);
   }
@@ -987,6 +1229,7 @@ export class ClassesService {
     toClassId: string,
     studentId: string,
   ): Promise<void> {
+    await this.fees.undoJoin(toClassId, studentId);
     await this.pullStudent(toClassId, studentId);
   }
 }

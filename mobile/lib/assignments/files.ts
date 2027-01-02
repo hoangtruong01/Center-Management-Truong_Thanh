@@ -250,12 +250,23 @@ export interface PrivateFileOptions {
   inlineImages?: boolean;
 }
 
+/** Downloads a private file (below), then opens it. */
+export async function openPrivateFile(path: string, options: PrivateFileOptions): Promise<OpenResult> {
+  const { uri, name, mimeType } = await downloadPrivateFile(path, options);
+  if (options.inlineImages && VIEWABLE_IMAGES.has(mimeType)) return { kind: "image", uri, name };
+  await openLocalFile(uri, mimeType);
+  return { kind: "opened", name };
+}
+
 /**
  * Downloads an API path that needs the Bearer header (never a token in the
- * URL) into the app cache, then opens it. Name from Content-Disposition,
- * else nameHint. Throws an Error with a Vietnamese message on failure.
+ * URL) into the app cache. Name from Content-Disposition, else nameHint.
+ * Throws an Error with a Vietnamese message on failure.
  */
-export async function openPrivateFile(path: string, options: PrivateFileOptions): Promise<OpenResult> {
+export async function downloadPrivateFile(
+  path: string,
+  options: PrivateFileOptions,
+): Promise<{ uri: string; name: string; mimeType: string }> {
   const { key, nameHint } = options;
   const root = `${FileSystem.cacheDirectory}${options.cacheFolder}/`;
   const folder = `${root}${key}/`;
@@ -303,10 +314,7 @@ export async function openPrivateFile(path: string, options: PrivateFileOptions)
     throw new Error(MSG_SAVE_FAILED);
   }
 
-  if (options.inlineImages && VIEWABLE_IMAGES.has(mimeType)) return { kind: "image", uri: target, name };
-
-  await openLocalFile(target, mimeType);
-  return { kind: "opened", name };
+  return { uri: target, name, mimeType };
 }
 
 async function openLocalFile(uri: string, mimeType: string) {

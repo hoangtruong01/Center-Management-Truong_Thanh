@@ -13,6 +13,8 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { PaymentRequestsService } from './payment-requests.service';
+import { EnrollmentChargesService } from './enrollment-charges.service';
+import { ClassPaymentRequestStatus } from './schemas/class-payment-request.schema';
 import { TuitionNoticesService } from './tuition-notices.service';
 import { CreateClassPaymentRequestDto } from './dto/create-class-payment-request.dto';
 import { ListClassPaymentRequestsDto } from './dto/list-class-payment-requests.dto';
@@ -32,6 +34,7 @@ export class PaymentRequestsController {
   constructor(
     private readonly service: PaymentRequestsService,
     private readonly notices: TuitionNoticesService,
+    private readonly enrollmentCharges: EnrollmentChargesService,
   ) {}
 
   // ==================== ADMIN ENDPOINTS ====================
@@ -91,7 +94,15 @@ export class PaymentRequestsController {
   @Patch('class/:id/exception/approve')
   @Roles(UserRole.Admin)
   async approveClassRequestException(@Param('id') id: string, @Request() req) {
+    await this.enrollmentCharges.addLateJoiners(
+      id,
+      ClassPaymentRequestStatus.PENDING_EXCEPTION,
+    );
     const request = await this.service.approveException(id, req.user._id);
+    await this.enrollmentCharges.addLateJoiners(
+      id,
+      ClassPaymentRequestStatus.ACTIVE,
+    );
     await this.notices.chargeOpened(request);
     return request;
   }

@@ -13,6 +13,8 @@ import { Ionicons } from "@expo/vector-icons";
 import ChildSelector from "@/components/ChildSelector";
 import LoadMoreFooter from "@/components/LoadMoreFooter";
 import SearchBar from "@/components/SearchBar";
+import { LearningCard } from "@/components/learning/LearningCard";
+import { PastClasses } from "@/components/learning/PastClasses";
 import { ClassCard } from "@/components/classes/ClassCard";
 import { ClassDetailModal } from "@/components/classes/ClassDetailModal";
 import { CreateClassModal } from "@/components/classes/CreateClassModal";
@@ -20,6 +22,8 @@ import { styles } from "@/components/classes/list-styles";
 import { countText } from "@/lib/admin/overview";
 import { useAdminClassList } from "@/lib/classes/admin-class-list";
 import type { ClassFilter } from "@/lib/classes/admin-class-list";
+import { learningNow } from "@/lib/learning/status";
+import { useOwnLearning } from "@/lib/learning/use-own-learning";
 import { useClassDetail } from "@/lib/classes/use-class-detail";
 import { useCreateClass } from "@/lib/classes/use-create-class";
 import {
@@ -28,11 +32,12 @@ import {
   useChildrenStore,
   useClassesStore,
   useUsersStore,
+  getUserDisplayName,
 } from "@/lib/stores";
 import { colors } from "@/lib/theme/colors";
 
 export default function ClassesScreen() {
-  const { classes, isLoading, fetchClasses } = useClassesStore();
+  const { classes, isLoading, error, fetchClasses } = useClassesStore();
   const { fetchBranches } = useBranchesStore();
   const { fetchUsers } = useUsersStore();
   const { user } = useAuthStore();
@@ -40,6 +45,9 @@ export default function ClassesScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const isAdmin = user?.role === "admin";
   const isParent = user?.role === "parent";
+  const isFamily = isParent || user?.role === "student";
+  const [loaded, setLoaded] = useState(false);
+  const [version, setVersion] = useState(0);
   // Admin: loaded page by page. Other roles: the full list of the store.
   const adminList = useAdminClassList(isAdmin, activeFilter, searchQuery);
 
@@ -59,6 +67,7 @@ export default function ClassesScreen() {
       } else if (!isAdmin) {
         await fetchClasses();
       }
+      setLoaded(true);
       fetchBranches();
       // Only the admin's "create class" form needs the teacher list. Teachers
       // do not need it, and students/parents get a 403 from GET /users.
@@ -79,9 +88,11 @@ export default function ClassesScreen() {
   };
 
   const onRefresh = async () => {
+    setVersion((v) => v + 1);
     if (isAdmin) {
       await reloadAdminList();
     } else if (isParent && selectedChild?._id) {
+      if (user?._id) void fetchChildren(user._id);
       await fetchClasses(undefined, selectedChild._id);
     } else {
       await fetchClasses();
@@ -102,6 +113,10 @@ export default function ClassesScreen() {
     if (activeFilter === "inactive") return !c.isActive;
     return true;
   });
+
+  const learnerId = isParent ? selectedChild?._id : isFamily ? user?._id : undefined;
+  const noClass = loaded && !isLoading && !error && classes.length === 0;
+  const ownLearning = useOwnLearning(isFamily && !isParent ? user?._id : undefined, noClass, version);
 
   const filters = [
     { key: "all" as const, label: "Tất cả", count: isAdmin ? adminList.counts.all : classes.length },
@@ -191,8 +206,19 @@ export default function ClassesScreen() {
         showsVerticalScrollIndicator={false}
         onEndReached={isAdmin ? adminList.loadMore : undefined}
         onEndReachedThreshold={0.5}
+        ListHeaderComponent={
+          isFamily ? (
+            <LearningCard
+              now={isParent ? learningNow(selectedChild) : ownLearning}
+              name={isParent ? (selectedChild?.name ?? "") : user ? getUserDisplayName(user) : ""}
+              parent={isParent}
+            />
+          ) : null
+        }
         ListFooterComponent={
-          isAdmin ? (
+          isFamily && activeFilter !== "active" ? (
+            <PastClasses studentId={learnerId} version={version} />
+          ) : isAdmin ? (
             <LoadMoreFooter
               loading={adminList.loadingMore}
               error={adminList.error || adminList.moreError}
@@ -206,12 +232,14 @@ export default function ClassesScreen() {
               <Ionicons name="school-outline" size={48} color={colors.muted} />
             </View>
             <Text style={styles.emptyTitle}>
-              {searchQuery.trim() ? "Không tìm thấy lớp học" : "Chưa có lớp học"}
+              {searchQuery.trim() ? "Không tìm thấy lớp học" : isFamily ? "Hiện không học lớp nào" : "Chưa có lớp học"}
             </Text>
             <Text style={styles.emptyText}>
               {searchQuery.trim()
                 ? "Thử tìm với từ khóa khác"
-                : "Bạn chưa được phân công vào lớp học nào"}
+                : isFamily
+                  ? "Được xếp vào lớp thì lớp đó hiện ở đây"
+                  : "Bạn chưa được phân công vào lớp học nào"}
             </Text>
           </View>
         }

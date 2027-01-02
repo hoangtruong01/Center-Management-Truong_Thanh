@@ -56,6 +56,12 @@ import {
   updateStatus,
 } from "@/lib/accounts/status";
 import { useAccountList } from "@/lib/accounts/account-list";
+import type { LearningFilter } from "@/lib/learning/types";
+import { LEARNING_LOOK, learningStatusOf, type LearningFields } from "@/lib/learning/status";
+import { AccountLearning } from "@/components/learning/AccountLearning";
+import { ChangeLearning } from "@/components/learning/ChangeLearning";
+import { LearningFilters } from "@/components/learning/LearningFilters";
+import { Chip } from "@/components/home/HomeCard";
 import { countText } from "@/lib/admin/overview";
 import LoadMoreFooter from "@/components/LoadMoreFooter";
 import SearchBar from "@/components/SearchBar";
@@ -66,7 +72,7 @@ import { colors } from "@/lib/theme/colors";
 
 type UserRole = "student" | "parent" | "teacher" | "admin";
 
-interface User {
+interface User extends LearningFields {
   _id: string;
   email: string;
   name?: string;
@@ -144,6 +150,9 @@ export default function AccountsManagementScreen() {
   const [isResetting, setIsResetting] = useState(false);
   const [isChangingStatus, setIsChangingStatus] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [learningFilter, setLearningFilter] = useState<LearningFilter>("all");
+  /** The form "Đổi trạng thái học" takes the place of the account details. */
+  const [isChangingLearning, setIsChangingLearning] = useState(false);
 
   // iOS cannot present a modal while another one is closing: wait for it.
   const showTempPassword = (info: TempPasswordInfo) => {
@@ -152,7 +161,7 @@ export default function AccountsManagementScreen() {
   };
 
   // Loaded page by page; role, status and search are applied by the server
-  const accounts = useAccountList<User>(selectedRole, statusFilter, searchQuery);
+  const accounts = useAccountList<User>(selectedRole, statusFilter, searchQuery, learningFilter);
 
   const reloadAccounts = async () => {
     if (!(await accounts.reload())) Alert.alert("Lỗi", "Không thể tải danh sách người dùng");
@@ -199,7 +208,14 @@ export default function AccountsManagementScreen() {
 
   const handleViewDetail = (user: User) => {
     setSelectedUser(user);
+    setIsChangingLearning(false);
     setIsDetailVisible(true);
+  };
+
+  const showLearning = (now: LearningFields) => {
+    setSelectedUser((u) => u && { ...u, learningStatusAt: undefined, expectedReturnAt: undefined, ...now });
+    setIsChangingLearning(false);
+    void reloadAccounts();
   };
 
   const handleCreateAccount = async () => {
@@ -349,6 +365,9 @@ export default function AccountsManagementScreen() {
               {status.short}
             </Text>
           </View>
+          {user.role === "student" && learningStatusOf(user.learningStatus) !== "active" && (
+            <Chip {...LEARNING_LOOK[learningStatusOf(user.learningStatus)]} />
+          )}
         </View>
       </TouchableOpacity>
     );
@@ -424,7 +443,10 @@ export default function AccountsManagementScreen() {
               styles.roleTab,
               selectedRole === tab.key && { backgroundColor: tab.color },
             ]}
-            onPress={() => setSelectedRole(tab.key)}
+            onPress={() => {
+              setSelectedRole(tab.key);
+              setLearningFilter("all");
+            }}
           >
             <Ionicons
               name={tab.icon}
@@ -472,6 +494,10 @@ export default function AccountsManagementScreen() {
           );
         })}
       </ScrollView>
+
+      {selectedRole === "student" && accounts.learningCounts && (
+        <LearningFilters counts={accounts.learningCounts} value={learningFilter} onChange={setLearningFilter} />
+      )}
 
       {/* Users List */}
       {accounts.loading && !isRefreshing ? (
@@ -524,11 +550,19 @@ export default function AccountsManagementScreen() {
             <TouchableOpacity onPress={() => setIsDetailVisible(false)} accessibilityRole="button" accessibilityLabel="Đóng">
               <Ionicons name="close" size={24} color={colors.ink} />
             </TouchableOpacity>
-            <Text style={styles.modalTitle}>Chi tiết tài khoản</Text>
+            <Text style={styles.modalTitle}>{isChangingLearning ? "Đổi trạng thái học" : "Chi tiết tài khoản"}</Text>
             <View style={{ width: 24 }} />
           </View>
 
-          {selectedUser && (
+          {selectedUser && isChangingLearning && (
+            <ChangeLearning
+              userId={selectedUser._id}
+              name={getDisplayName(selectedUser)}
+              onCancel={() => setIsChangingLearning(false)}
+              onDone={showLearning}
+            />
+          )}
+          {selectedUser && !isChangingLearning && (
             <ScrollView style={styles.modalContent}>
               <View style={styles.modalUserHeader}>
                 <View
@@ -623,6 +657,17 @@ export default function AccountsManagementScreen() {
                   </View>
                 )}
               </View>
+
+              {selectedUser.role === "student" && (
+                <AccountLearning
+                  key={selectedUser._id}
+                  userId={selectedUser._id}
+                  name={getDisplayName(selectedUser)}
+                  now={selectedUser}
+                  onChange={() => setIsChangingLearning(true)}
+                  onBack={showLearning}
+                />
+              )}
 
               <View style={styles.actionButtons}>
                 {canReset(selectedUser._id, currentUserId) && (

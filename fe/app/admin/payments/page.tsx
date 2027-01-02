@@ -553,12 +553,16 @@ export default function AdminPaymentRequestsPage() {
                 placeholder={
                   activeTab === "requests"
                     ? "Tìm kiếm theo tên khoản thu, lớp, môn..."
-                    : "Tìm kiếm theo tên, mã học sinh, email..."
+                    : activeTab === "history"
+                      ? "Tìm theo tên, mã học sinh hoặc số biên lai..."
+                      : "Tìm kiếm theo tên, mã học sinh, email..."
                 }
                 aria-label={
                   activeTab === "requests"
                     ? "Tìm kiếm theo tên khoản thu, lớp, môn"
-                    : "Tìm kiếm theo tên, mã học sinh, email"
+                    : activeTab === "history"
+                      ? "Tìm theo tên, mã học sinh hoặc số biên lai"
+                      : "Tìm kiếm theo tên, mã học sinh, email"
                 }
                 maxLength={MAX_SEARCH}
                 value={searchText}

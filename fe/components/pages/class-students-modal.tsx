@@ -1,13 +1,17 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-import { ArrowLeftRight, GraduationCap, Plus, Search, Trash2, UsersRound, X } from "lucide-react";
+import { ArrowLeftRight, GraduationCap, LogOut, Plus, Search, UsersRound, X } from "lucide-react";
 import { OverviewLoading } from "@/components/overview/overview-ui";
-import { Icon, IconTile } from "@/components/ui/icon";
+import { IconTile } from "@/components/ui/icon";
 import { ModalHeader } from "@/components/ui/modal-header";
 import { Button } from "@/components/ui/button";
-import { useConfirm } from "@/components/ui/confirm-dialog";
+import AddStudentDialog from "@/components/admin/learning/add-student-dialog";
+import LeaveClassDialog from "@/components/admin/learning/leave-class-dialog";
+import { vnd } from "@/lib/payments/charge";
+import { notify } from "@/lib/notify";
+import { conflictText, dayName } from "@/lib/schedule/conflict-text";
+import type { User } from "@/lib/stores/auth-store";
 import { Input } from "@/components/ui/input";
 import { useClassesStore, type Class } from "@/lib/stores/classes-store";
 import { useUsersStore } from "@/lib/stores/users-store";
@@ -29,17 +33,15 @@ export default function ClassStudentsModal({
   onNavigateToTransferTab,
 }: ClassStudentsModalProps) {
   const {
-    addStudentToClass,
+    reloadClass,
     classes,
     fetchClasses,
     createClassTransferRequest,
-    removeStudentFromClass,
     checkStudentScheduleConflicts,
     isLoading,
   } = useClassesStore();
   const allStudents = useUsersStore((s) => s.people.student);
   const fetchPeople = useUsersStore((s) => s.fetchPeople);
-  const confirm = useConfirm();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [addSearchQuery, setAddSearchQuery] = useState("");
@@ -48,7 +50,9 @@ export default function ClassStudentsModal({
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isLoadingStudents, setIsLoadingStudents] = useState(true);
-  const [conflictWarning, setConflictWarning] = useState<string | null>(null);
+  /** Em đang xem trước khoản thu để thêm vào lớp. */
+  const [adding, setAdding] = useState<User | null>(null);
+  const [leaving, setLeaving] = useState<{ _id: string; name: string } | null>(null);
   const [showTransferPopup, setShowTransferPopup] = useState(false);
   const [transferStudent, setTransferStudent] = useState<{
     id: string;
@@ -190,103 +194,16 @@ export default function ClassStudentsModal({
     };
   }, [fetchPeople, fetchClasses]);
 
-  useEffect(() => {
-    if (!showAddStudent || !selectedStudentId) {
-      setConflictWarning(null);
-      return;
-    }
-
-    let cancelled = false;
-    checkStudentScheduleConflicts(classData._id, selectedStudentId)
-      .then((result) => {
-        if (cancelled) return;
-        if (!result.hasConflict) {
-          setConflictWarning(null);
-          return;
-        }
-
-        const dayNames = [
-          "Chủ nhật",
-          "Thứ 2",
-          "Thứ 3",
-          "Thứ 4",
-          "Thứ 5",
-          "Thứ 6",
-          "Thứ 7",
-        ];
-        const detailText = result.conflicts
-          .map((item) => {
-            const dayLabel =
-              dayNames[item.dayOfWeek] || `Thứ ${item.dayOfWeek}`;
-            const subjectPart = item.subject ? ` - ${item.subject}` : "";
-            return `${item.className}${subjectPart} (${dayLabel} ${item.startTime}-${item.endTime})`;
-          })
-          .join("; ");
-
-        setConflictWarning(
-          `Học sinh đang trùng lịch với lớp khác: ${detailText}. Vui lòng xem lại trước khi chuyển lớp.`,
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setConflictWarning(null);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    checkStudentScheduleConflicts,
-    classData._id,
-    selectedStudentId,
-    showAddStudent,
-  ]);
-
-  // Handle add student
-  const handleAddStudent = async () => {
-    if (!selectedStudentId) {
-      setError("Vui lòng chọn học sinh");
-      return;
-    }
-
+  /** Nạp lại hộp và danh sách đang mở. Việc chính đã xong, nên lỗi ở đây chỉ báo là số đang cũ. */
+  const refresh = async () => {
     setError(null);
+    useUsersStore.getState().markChanged();
+    fetchPeople("student").catch(logError);
     try {
-      const conflict = await checkStudentScheduleConflicts(
-        classData._id,
-        selectedStudentId,
-      );
-      if (conflict.hasConflict) {
-        const dayNames = [
-          "Chủ nhật",
-          "Thứ 2",
-          "Thứ 3",
-          "Thứ 4",
-          "Thứ 5",
-          "Thứ 6",
-          "Thứ 7",
-        ];
-        const detailText = conflict.conflicts
-          .map((item) => {
-            const dayLabel =
-              dayNames[item.dayOfWeek] || `Thứ ${item.dayOfWeek}`;
-            const subjectPart = item.subject ? ` - ${item.subject}` : "";
-            return `${item.className}${subjectPart} (${dayLabel} ${item.startTime}-${item.endTime})`;
-          })
-          .join("; ");
-        setError(
-          `Học sinh bị trùng lịch, vui lòng kiểm tra lại: ${detailText}`,
-        );
-        return;
-      }
-
-      await addStudentToClass(classData._id, selectedStudentId);
-      setSuccessMessage("Đã thêm học sinh vào lớp!");
-      setSelectedStudentId("");
-      setConflictWarning(null);
-      setShowAddStudent(false);
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err: unknown) {
-      // Show the error message from backend (including schedule conflict)
-      setError((err as Error).message || "Có lỗi khi thêm học sinh");
+      await reloadClass(classData._id);
+    } catch (err) {
+      logError(err);
+      setError("Danh sách bên dưới chưa cập nhật. Hãy đóng hộp rồi mở lại.");
     }
   };
 
@@ -328,26 +245,8 @@ export default function ClassStudentsModal({
       );
 
       if (conflict.hasConflict) {
-        const dayNames = [
-          "Chủ nhật",
-          "Thứ 2",
-          "Thứ 3",
-          "Thứ 4",
-          "Thứ 5",
-          "Thứ 6",
-          "Thứ 7",
-        ];
-        const detailText = conflict.conflicts
-          .map((item) => {
-            const dayLabel =
-              dayNames[item.dayOfWeek] || `Thứ ${item.dayOfWeek}`;
-            const subjectPart = item.subject ? ` - ${item.subject}` : "";
-            return `${item.className}${subjectPart} (${dayLabel} ${item.startTime}-${item.endTime})`;
-          })
-          .join("; ");
-
         setTransferConflictWarning(
-          `Học sinh bị trùng lịch: ${detailText}. Vui lòng chọn lớp khác.`,
+          `Học sinh bị trùng lịch: ${conflictText(conflict.conflicts)}. Vui lòng chọn lớp khác.`,
         );
         return;
       }
@@ -396,26 +295,8 @@ export default function ClassStudentsModal({
           return;
         }
 
-        const dayNames = [
-          "Chủ nhật",
-          "Thứ 2",
-          "Thứ 3",
-          "Thứ 4",
-          "Thứ 5",
-          "Thứ 6",
-          "Thứ 7",
-        ];
-        const detailText = result.conflicts
-          .map((item) => {
-            const dayLabel =
-              dayNames[item.dayOfWeek] || `Thứ ${item.dayOfWeek}`;
-            const subjectPart = item.subject ? ` - ${item.subject}` : "";
-            return `${item.className}${subjectPart} (${dayLabel} ${item.startTime}-${item.endTime})`;
-          })
-          .join("; ");
-
         setTransferConflictWarning(
-          `Trùng lịch realtime: ${detailText}. Không thể gửi yêu cầu với lớp đích này.`,
+          `Trùng lịch: ${conflictText(result.conflicts)}. Không thể gửi yêu cầu với lớp đích này.`,
         );
       })
       .catch(() => {
@@ -432,29 +313,6 @@ export default function ClassStudentsModal({
     targetClassId,
     transferStudent,
   ]);
-
-  // Handle remove student
-  const handleRemoveStudent = async (
-    studentId: string,
-    studentName: string,
-  ) => {
-    const confirmed = await confirm({
-      title: `Xóa ${studentName} khỏi lớp?`,
-      description: "Học sinh sẽ không còn xem được lịch học của lớp này.",
-      confirmLabel: "Xóa khỏi lớp",
-      danger: true,
-    });
-    if (!confirmed) return;
-
-    setError(null);
-    try {
-      await removeStudentFromClass(classData._id, studentId);
-      setSuccessMessage("Đã xóa học sinh khỏi lớp!");
-      setTimeout(() => setSuccessMessage(null), 3000);
-    } catch (err: unknown) {
-      setError((err as Error).message || "Có lỗi khi xóa học sinh");
-    }
-  };
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -570,15 +428,11 @@ export default function ClassStudentsModal({
                     </div>
                     <div className="flex gap-2 shrink-0">
                       <Button
-                        onClick={handleAddStudent}
-                        disabled={
-                          isLoading ||
-                          !selectedStudentId ||
-                          Boolean(conflictWarning)
-                        }
-                        className="rounded-xl bg-blue-600 hover:bg-blue-700 whitespace-nowrap"
+                        onClick={() => setAdding(availableStudents.find((s) => s._id === selectedStudentId) ?? null)}
+                        disabled={!selectedStudentId}
+                        className="min-h-10 whitespace-nowrap"
                       >
-                        {isLoading ? "Đang thêm..." : "Thêm"}
+                        Tiếp tục
                       </Button>
                       <Button
                         variant="outline"
@@ -595,20 +449,14 @@ export default function ClassStudentsModal({
                     </div>
                   </div>
 
-                  {conflictWarning && (
-                    <div className="mt-3 p-3 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-sm">
-                      {conflictWarning}
-                    </div>
-                  )}
-
-                  {/* Quick Add - Show matching students as cards */}
+                  {/* Kết quả tìm: bấm vào một em để xem trước khoản thu */}
                   {addSearchQuery &&
                     filteredAvailableStudents.length > 0 &&
                     filteredAvailableStudents.length <= 10 && (
                       <div className="mt-3 space-y-2">
                         <p className="text-xs font-medium text-gray-600">
                           Kết quả tìm kiếm ({filteredAvailableStudents.length}{" "}
-                          học sinh):
+                          học sinh). Bấm vào một em để xem khoản thu trước khi thêm:
                         </p>
                         <div className="grid gap-2 max-h-48 overflow-y-auto">
                           {filteredAvailableStudents.map((student) => (
@@ -621,9 +469,11 @@ export default function ClassStudentsModal({
                               }`}
                             >
                               <button
-                                onClick={() =>
-                                  setSelectedStudentId(student._id)
-                                }
+                                type="button"
+                                onClick={() => {
+                                  setSelectedStudentId(student._id);
+                                  setAdding(student);
+                                }}
                                 className="flex items-center gap-3 flex-1 min-w-0 text-left"
                               >
                                 <IconTile icon={GraduationCap} className="h-8 w-8" />
@@ -635,7 +485,7 @@ export default function ClassStudentsModal({
                                         string
                                       >
                                     ).studentCode && (
-                                      <span className="text-blue-600">
+                                      <span className="text-blue-700">
                                         [
                                         {
                                           (
@@ -662,69 +512,6 @@ export default function ClassStudentsModal({
                                   </p>
                                 </div>
                               </button>
-                              {/* Quick Add Button */}
-                              <Button
-                                size="sm"
-                                onClick={async () => {
-                                  setSelectedStudentId(student._id);
-                                  setError(null);
-                                  try {
-                                    const conflict =
-                                      await checkStudentScheduleConflicts(
-                                        classData._id,
-                                        student._id,
-                                      );
-                                    if (conflict.hasConflict) {
-                                      const dayNames = [
-                                        "Chủ nhật",
-                                        "Thứ 2",
-                                        "Thứ 3",
-                                        "Thứ 4",
-                                        "Thứ 5",
-                                        "Thứ 6",
-                                        "Thứ 7",
-                                      ];
-                                      const detailText = conflict.conflicts
-                                        .map((item) => {
-                                          const dayLabel =
-                                            dayNames[item.dayOfWeek] ||
-                                            `Thứ ${item.dayOfWeek}`;
-                                          const subjectPart = item.subject
-                                            ? ` - ${item.subject}`
-                                            : "";
-                                          return `${item.className}${subjectPart} (${dayLabel} ${item.startTime}-${item.endTime})`;
-                                        })
-                                        .join("; ");
-                                      setError(
-                                        `Học sinh bị trùng lịch, vui lòng kiểm tra lại: ${detailText}`,
-                                      );
-                                      return;
-                                    }
-
-                                    await addStudentToClass(
-                                      classData._id,
-                                      student._id,
-                                    );
-                                    setSuccessMessage(
-                                      `Đã thêm ${student.name} vào lớp!`,
-                                    );
-                                    setAddSearchQuery("");
-                                    setTimeout(
-                                      () => setSuccessMessage(null),
-                                      3000,
-                                    );
-                                  } catch (err: unknown) {
-                                    setError(
-                                      (err as Error).message ||
-                                        "Có lỗi khi thêm học sinh",
-                                    );
-                                  }
-                                }}
-                                disabled={isLoading}
-                                className="min-h-10 shrink-0"
-                              >
-                                <Plus className="h-4 w-4" aria-hidden /> Thêm
-                              </Button>
                             </div>
                           ))}
                         </div>
@@ -779,7 +566,7 @@ export default function ClassStudentsModal({
                       <p className="font-medium text-gray-900 truncate">
                         {(student as unknown as Record<string, string>)
                           .studentCode && (
-                          <span className="text-blue-600">
+                          <span className="text-blue-700">
                             [
                             {
                               (student as unknown as Record<string, string>)
@@ -813,13 +600,13 @@ export default function ClassStudentsModal({
                     <Button
                       variant="outline"
                       size="sm"
-                      className="min-h-10 border-red-200 text-red-700 hover:bg-red-50"
+                      className="min-h-10"
                       onClick={() =>
-                        handleRemoveStudent(student._id, student.name)
+                        setLeaving({ _id: student._id, name: student.name })
                       }
                       disabled={isLoading}
                     >
-                      <Icon icon={Trash2} /> Xóa
+                      <LogOut className="h-4 w-4" aria-hidden /> Cho rời lớp
                     </Button>
                   </div>
                 </div>
@@ -881,17 +668,7 @@ export default function ClassStudentsModal({
                     {selectedTargetClass.schedule?.length ? (
                       <div className="space-y-1 text-sm text-blue-700">
                         {selectedTargetClass.schedule.map((item, idx) => {
-                          const dayNames = [
-                            "Chủ nhật",
-                            "Thứ 2",
-                            "Thứ 3",
-                            "Thứ 4",
-                            "Thứ 5",
-                            "Thứ 6",
-                            "Thứ 7",
-                          ];
-                          const dayLabel =
-                            dayNames[item.dayOfWeek] || `Thứ ${item.dayOfWeek}`;
+                          const dayLabel = dayName(item.dayOfWeek);
                           return (
                             <p
                               key={`${item.dayOfWeek}-${item.startTime}-${idx}`}
@@ -957,6 +734,45 @@ export default function ClassStudentsModal({
                 </div>
               </div>
             </div>
+          )}
+
+          {adding && (
+            <AddStudentDialog
+              key={adding._id}
+              classId={classData._id}
+              className={classData.name}
+              seatsLeft={Math.max((classData.maxStudents || 30) - currentStudentIds.length, 0)}
+              student={adding}
+              onClose={() => setAdding(null)}
+              onDone={(fee) => {
+                setAdding(null);
+                setSelectedStudentId("");
+                setAddSearchQuery("");
+                setShowAddStudent(false);
+                notify.success(
+                  `Đã thêm ${adding.name} vào lớp.${fee?.createdCount ? ` Đã tạo ${fee.createdCount} khoản thu, tổng ${vnd(fee.total)}.` : ""}`,
+                );
+                void refresh();
+              }}
+            />
+          )}
+          {leaving && (
+            <LeaveClassDialog
+              classId={classData._id}
+              className={classData.name}
+              student={leaving}
+              onClose={() => setLeaving(null)}
+              onDone={() => {
+                setLeaving(null);
+                notify.success(`${leaving.name} đã rời lớp.`);
+                void refresh();
+              }}
+              onGone={() => {
+                setLeaving(null);
+                notify.info(`${leaving.name} không còn trong lớp này. Danh sách đã được tải lại.`);
+                void refresh();
+              }}
+            />
           )}
 
           {/* Summary */}

@@ -48,8 +48,8 @@ test("screen: no tuition sent or shown; error goes through friendlyError", () =>
     ...fs.readdirSync(dir).map((f) => `components/classes/${f}`),
   ].map((f) => fs.readFileSync(path.join(ROOT, f), "utf8")).join("\n");
   assert.ok(!/tuitionFee/.test(src), "the class screen still mentions tuitionFee");
-  assert.ok(!src.includes("Học phí"), "the class screen still shows a tuition label");
-  assert.ok(src.includes("api.patch(`/classes/${selectedClass._id}`, body)"));
+  assert.ok(!src.replace(/^.*Học phí tháng này.*$/gm, "").includes("Học phí"), "the class screen still shows a tuition label");
+  assert.ok(src.includes("api.patch(`/classes/${classId}`, sent)"));
   assert.ok(src.includes("friendlyError(error, MSG_CLASS_UPDATE_FAILED)"));
   const store = fs.readFileSync(path.join(ROOT, "lib/stores/classes-store.ts"), "utf8");
   assert.ok(!/tuitionFee\s*:/.test(store), "Class type still has tuitionFee");

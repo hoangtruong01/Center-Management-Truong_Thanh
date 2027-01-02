@@ -13,6 +13,11 @@ import { Transform, Type } from 'class-transformer';
 import { emptyToUndefined } from '../../common/validation';
 import { toSubjectName } from '../../common/subject-codes';
 
+import {
+  MID_TERM_FEE_POLICIES,
+  type MidTermFeePolicy,
+} from '../schemas/class.schema';
+
 export const CLASS_STATUSES = ['active', 'inactive', 'completed'] as const;
 export type ClassStatus = (typeof CLASS_STATUSES)[number];
 
@@ -86,4 +91,10 @@ export class CreateClassDto {
   @IsOptional()
   @IsIn(CLASS_STATUSES, { message: 'Trạng thái lớp không hợp lệ' })
   status?: ClassStatus;
+
+  /** FIN-05: học phí tháng đang học khi em vào lớp giữa tháng. */
+  @Transform(({ value }: { value: unknown }) => value ?? undefined)
+  @IsOptional()
+  @IsIn(MID_TERM_FEE_POLICIES, { message: 'Cách tính học phí không hợp lệ' })
+  midTermFeePolicy?: MidTermFeePolicy;
 }

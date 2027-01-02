@@ -14,7 +14,7 @@ import {
   usePendingPaymentsStore,
 } from "@/lib/payments/pending-payments";
 import { refreshFeesForCurrentUser } from "@/lib/payments/refresh-fees";
-import { announcePaymentResult } from "@/lib/payments/use-pending-payments-check";
+import { announcePaymentResult, receiptAction } from "@/lib/payments/use-pending-payments-check";
 import { DoneScreen } from "@/components/ui/DoneScreen";
 import { feeReceived } from "@/lib/done-text";
 import { colors } from "@/lib/theme/colors";
@@ -84,7 +84,8 @@ export default function PaymentResultScreen() {
       const first = claimAnnouncement(paymentId);
       seen = !first || !followed;
       if (first && !mountedRef.current) {
-        announcePaymentResult(label, result.kind, result.kind === "success" ? result.amount : undefined);
+        if (result.kind === "success") announcePaymentResult(label, "success", result.amount, result.receiptNo && paymentId);
+        else announcePaymentResult(label, "cancelled");
       }
     }
     if (mountedRef.current) setState({ ...result, label, seen });
@@ -128,7 +129,7 @@ export default function PaymentResultScreen() {
         <DoneScreen
           {...feeReceived(state.label, state.amount)}
           still={state.seen}
-          actions={[{ label: "Xem khoản thu", onPress: goToFees }]}
+          actions={[{ label: "Xem khoản thu", onPress: goToFees }, ...receiptAction(state.receiptNo && paymentId)]}
         />
       );
     case "cancelled":

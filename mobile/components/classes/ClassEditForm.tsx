@@ -1,5 +1,7 @@
 import { View, Text, TextInput, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { RadioList } from "@/components/ui/Choice";
+import { FEE_POLICIES } from "@/lib/classes/fee-policy";
 import type { ClassDetail } from "@/lib/classes/use-class-detail";
 import { colors } from "@/lib/theme/colors";
 import { styles } from "./form-styles";
@@ -44,6 +46,11 @@ export function ClassEditForm({ editForm, setEditForm, handleSaveEdit }: Props) 
           multiline
           numberOfLines={4}
         />
+      </View>
+      <View style={styles.formGroup}>
+        <Text style={styles.formLabel}>Khi học sinh vào lớp giữa kỳ</Text>
+        <RadioList label="Khi học sinh vào lớp giữa kỳ" options={FEE_POLICIES} value={editForm.midTermFeePolicy} onChange={(midTermFeePolicy) => setEditForm({ ...editForm, midTermFeePolicy })} />
+        <Text style={styles.formNote}>Chỉ áp dụng cho em vào lớp từ bây giờ. Khoản thu đã có không đổi.</Text>
       </View>
       <TouchableOpacity
         style={styles.saveButton}

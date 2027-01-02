@@ -61,6 +61,23 @@ export const studentTopics: GuideTopic[] = [
         open: { label: "Mở Tài liệu", to: "/(tabs)/materials" },
       },
       {
+        id: "lop-da-hoc",
+        title: "Xem lại lớp đã học",
+        where: "Trang chủ › Lớp học",
+        when: "Khi em đã rời lớp và muốn xem lại điểm, chuyên cần.",
+        steps: [
+          "Ở **Trang chủ**, kéo xuống phần **Mục khác**, bấm **Lớp học**.",
+          "Kéo xuống phần **Lớp đã học**, bấm vào lớp cần xem.",
+        ],
+        notes: [
+          "Lớp đã học chỉ xem lại được đến ngày rời lớp.",
+          "Đang **Bảo lưu** hoặc **Đã nghỉ** mà muốn học lại thì gọi trung tâm để được xếp lớp.",
+          "Khoản học phí còn nợ vẫn đóng được ở mục **Thanh toán**.",
+        ],
+        keywords: "bảo lưu, nghỉ học, rời lớp, học lại, lớp cũ",
+        open: { label: "Mở Lớp học", to: "/(tabs)/classes" },
+      },
+      {
         id: "xin-nghi",
         title: "Xin nghỉ một buổi",
         where: "Ứng dụng của phụ huynh",
@@ -92,9 +109,9 @@ export const studentTopics: GuideTopic[] = [
         ],
         notes: [
           "Chuyển khoản xong, quay lại ứng dụng và bấm **Đã thanh toán - Kiểm tra ngay**.",
-          "Bấm **Tất cả** để xem cả các khoản đã đóng.",
+          "Bấm **Tất cả** để xem cả các khoản đã đóng. Ở phần **Đã thanh toán**, bấm **Biên lai** để xem, lưu hoặc gửi.",
         ],
-        keywords: "nộp tiền, chuyển khoản, qr, tiền mặt",
+        keywords: "nộp tiền, chuyển khoản, qr, tiền mặt, biên lai, hoá đơn",
         open: { label: "Mở Học phí", to: "/(tabs)/payments" },
       },
     ],

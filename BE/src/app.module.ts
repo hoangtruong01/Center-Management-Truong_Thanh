@@ -13,6 +13,7 @@ import { AuthModule } from './auth/auth.module';
 import { AuthzModule } from './common/authz/authz.module';
 import { UsersModule } from './users/users.module';
 import { ClassesModule } from './classes/classes.module';
+import { LearningModule } from './learning/learning.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { AttendanceModule } from './attendance/attendance.module';
 import { LeaveRequestsModule } from './leave-requests/leave-requests.module';
@@ -86,6 +87,7 @@ const isTestEnv = process.env.NODE_ENV === 'test';
     AuthModule,
     UsersModule,
     ClassesModule,
+    LearningModule,
     SessionsModule,
     AttendanceModule,
     LeaveRequestsModule,

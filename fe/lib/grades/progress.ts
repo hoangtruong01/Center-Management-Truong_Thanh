@@ -22,6 +22,10 @@ export interface SubjectProgress {
 const score10 = (grade: StudentGradeRecord) =>
   grade.maxScore > 0 ? Number(((grade.score / grade.maxScore) * 10).toFixed(1)) : 0;
 
+/** "8,5"; bài không chấm theo thang 10 thì ghi cả thang: "18/20". */
+export const scoreText = ({ score, maxScore }: Pick<StudentGradeRecord, "score" | "maxScore">) =>
+  maxScore > 0 && maxScore !== 10 ? `${decimal(score)}/${decimal(maxScore)}` : decimal(score);
+
 /** Mỗi bài đã chấm là một điểm trên biểu đồ, bài cũ trước. */
 export function gradePoints(grades: StudentGradeRecord[]): GradePoint[] {
   return [...grades]

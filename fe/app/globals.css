@@ -203,6 +203,35 @@
   }
 }
 
+/* In biên lai: chỉ tờ biên lai lên giấy. Nằm ở base vì !important ở đây thắng utilities. */
+@layer base {
+  @media print {
+    body:has(.receipt-paper) > :not(:has(.receipt-paper)),
+    :has(> .receipt-dialog) > :not(.receipt-dialog),
+    .receipt-dialog > :not(.receipt-paper) {
+      display: none !important;
+    }
+    :has(> .receipt-dialog) {
+      position: static !important;
+      display: block !important;
+    }
+    .receipt-dialog {
+      max-width: none !important;
+      max-height: none !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: visible !important;
+      box-shadow: none !important;
+      animation: none !important;
+    }
+    .receipt-paper {
+      max-width: 148mm;
+      margin: 0 auto;
+      print-color-adjust: exact;
+    }
+  }
+}
+
 @layer components {
   /* Thẻ trắng nằm trong thẻ khác: giữ viền mảnh để phân biệt */
   [data-card] [data-card].bg-white {

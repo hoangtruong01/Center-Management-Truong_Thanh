@@ -7,6 +7,7 @@ import { fetchStudentAssignments, formatDue } from "@/lib/assignments/api";
 import { averageText } from "@/lib/grades/summary";
 import { useStudentGrades } from "@/lib/grades/use-student-grades";
 import { openHomework, planDays } from "@/lib/home/cards";
+import { useOwnLearning } from "@/lib/learning/use-own-learning";
 import { onVnClock } from "@/lib/home/day-lessons";
 import { openSchedule } from "@/lib/home/open-schedule";
 import {
@@ -27,6 +28,7 @@ import { pendingSummary } from "@/lib/payments/children-summary";
 import { localDateKey } from "@/lib/schedule/cancelled-slots";
 import { loadStudentWeek } from "@/lib/schedule/student-weeks";
 import { getUserDisplayName, useAuthStore, useClassesStore, useNotificationsStore, usePaymentRequestsStore } from "@/lib/stores";
+import { LearningCard } from "@/components/learning/LearningCard";
 import { Chip, HomeCard, HomeRow } from "./HomeCard";
 import { HomePage } from "./HomePage";
 import { FeeBanner, MyClasses, StreakCard } from "./Kept";
@@ -59,6 +61,7 @@ export function StudentHome() {
   const rate = useAttendanceRate(id);
   const week = useWeekRecords(id, now);
   const grades = useStudentGrades();
+  const learning = useOwnLearning(id, schedule.data?.classes.length === 0, version);
   const loadGrades = grades.load;
 
   useEffect(() => {
@@ -108,6 +111,7 @@ export function StudentHome() {
       }
     >
       <SavedCopyNote kind="schedule" />
+      <LearningCard now={learning} name={user ? getUserDisplayName(user) : ""} parent={false} />
       <Shortcuts
         items={[
           { icon: "calendar", tone: "brand", label: "Lịch học", onPress: () => openSchedule(now) },

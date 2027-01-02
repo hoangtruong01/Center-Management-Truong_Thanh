@@ -13,6 +13,13 @@ import {
 import { PaymentRequestsModule } from '../payment-requests/payment-requests.module';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
+import {
+  StudentPaymentRequest,
+  StudentPaymentRequestSchema,
+} from '../payment-requests/schemas/student-payment-request.schema';
+import { Counter, CounterSchema } from '../common/counters/counter.schema';
+import { ReceiptNumbersService } from './receipts/receipt-numbers.service';
+import { ReceiptsService } from './receipts/receipts.service';
 import { ChatModule } from '../chat/chat.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
@@ -27,6 +34,9 @@ import { PaymentGatewayFactory } from './gateways/gateway.factory';
       { name: PaymentTransaction.name, schema: PaymentTransactionSchema },
       { name: User.name, schema: UserSchema },
       { name: Branch.name, schema: BranchSchema },
+      // FIN-07: biên lai
+      { name: Counter.name, schema: CounterSchema },
+      { name: StudentPaymentRequest.name, schema: StudentPaymentRequestSchema },
     ]),
     PaymentRequestsModule,
     ChatModule,
@@ -40,7 +50,13 @@ import { PaymentGatewayFactory } from './gateways/gateway.factory';
     ClassPaymentCancelController,
     StudentChargeController,
   ],
-  providers: [PaymentsService, PayosGateway, PaymentGatewayFactory],
+  providers: [
+    PaymentsService,
+    PayosGateway,
+    PaymentGatewayFactory,
+    ReceiptNumbersService,
+    ReceiptsService,
+  ],
   exports: [PaymentsService],
 })
 export class PaymentsModule {}

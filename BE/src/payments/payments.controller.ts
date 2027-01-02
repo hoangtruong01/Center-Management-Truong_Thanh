@@ -9,7 +9,9 @@ import {
   UseGuards,
   Request,
   Res,
+  StreamableFile,
   Ip,
+  Header,
   HttpCode,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
@@ -24,6 +26,8 @@ import {
   CancelCashPaymentDto,
   AdminPaymentsQueryDto,
 } from './dto/payment.dto';
+import { renderReceiptPdf } from './receipts/receipt-pdf';
+import { type Receipt, ReceiptsService } from './receipts/receipts.service';
 import { ListMyPaymentsDto } from './dto/list-my-payments.dto';
 import { ListAllPaymentsDto } from './dto/list-all-payments.dto';
 import { PagedQuery, UnpagedQuery } from '../common/pagination/page-query';
@@ -45,7 +49,10 @@ const DEFAULT_MOBILE_RETURN_URL = 'giaoduc-truongthanh://payment-result';
 @ApiBearerAuth()
 @Controller('payments')
 export class PaymentsController {
-  constructor(private readonly paymentsService: PaymentsService) {}
+  constructor(
+    private readonly paymentsService: PaymentsService,
+    private readonly receipts: ReceiptsService,
+  ) {}
 
   // ==================== CREATE PAYMENT ====================
 
@@ -224,5 +231,33 @@ export class PaymentsController {
   @AnyRole() // quyền xem từng giao dịch kiểm trong service (trả 404 nếu không phải của mình)
   async findById(@Request() req, @Param('id') id: string) {
     return this.paymentsService.findById(id, req.user);
+  }
+
+  // ==================== BIÊN LAI (FIN-07) ====================
+
+  @Get(':id/receipt')
+  @UseGuards(JwtAuthGuard)
+  @AnyRole() // quyền xem như GET /payments/:id
+  async getReceipt(
+    @Request() req,
+    @Param('id') id: string,
+  ): Promise<Receipt> {
+    const payment = await this.paymentsService.findById(id, req.user);
+    return this.receipts.get(payment._id);
+  }
+
+  @Get(':id/receipt.pdf')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(JwtAuthGuard)
+  @AnyRole() // quyền xem như GET /payments/:id
+  async getReceiptPdf(
+    @Request() req,
+    @Param('id') id: string,
+  ): Promise<StreamableFile> {
+    const receipt = await this.getReceipt(req, id);
+    return new StreamableFile(await renderReceiptPdf(receipt), {
+      type: 'application/pdf',
+      disposition: `attachment; filename="${receipt.receiptNo}.pdf"`,
+    });
   }
 }

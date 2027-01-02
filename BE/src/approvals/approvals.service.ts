@@ -559,6 +559,7 @@ export class ApprovalsService {
             .exec();
           if (marked.matchedCount === 0) throw alreadyProcessed();
         },
+        adminId,
       );
     } catch (error) {
       // Không đọc được lớp thì coi như HS còn ở lớp mới: giữ cờ để lúc từ chối kiểm lại.
@@ -692,6 +693,7 @@ export class ApprovalsService {
     fromClassId: string,
     toClassId: string,
     beforeEnroll: () => Promise<void>,
+    adminId: string,
   ) {
     if (!studentId || !fromClassId || !toClassId) {
       throw new BadRequestException('Dữ liệu yêu cầu chuyển lớp không hợp lệ');
@@ -723,6 +725,7 @@ export class ApprovalsService {
         toClassId,
         studentId,
         beforeEnroll,
+        adminId,
       );
     return { student, fromClass, updatedClass, conflictCheck };
   }

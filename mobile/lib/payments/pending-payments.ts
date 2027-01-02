@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api, { isMustChangePassword, isNetworkError } from "@/lib/api";
+import { receiptNoOf } from "@/lib/payments/receipts";
 
 /**
  * PayOS payments opened in the browser and not yet confirmed.
@@ -24,7 +25,7 @@ export interface PendingPayment {
 }
 
 export type PaymentCheck =
-  | { kind: "success"; amount?: number }
+  | { kind: "success"; amount?: number; /** Missing with an older server. */ receiptNo?: string }
   | { kind: "cancelled" } // cancelled or failed
   | { kind: "pending" }
   | { kind: "not_found" } // not ours / removed: stop tracking
@@ -38,7 +39,9 @@ export async function fetchPaymentStatus(paymentId: string): Promise<PaymentChec
   try {
     const res = await api.get(`/payments/${paymentId}`);
     const status = String(res.data?.status || "").toLowerCase();
-    if (status === "success") return { kind: "success", amount: Number(res.data?.amount) || undefined };
+    if (status === "success") {
+      return { kind: "success", amount: Number(res.data?.amount) || undefined, receiptNo: receiptNoOf({ status, receiptNo: res.data?.receiptNo }) || undefined };
+    }
     if (status === "cancelled" || status === "failed") return { kind: "cancelled" };
     return { kind: "pending" };
   } catch (error: any) {

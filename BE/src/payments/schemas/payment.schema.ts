@@ -117,13 +117,50 @@ export class Payment {
   /** Số tiền đã hoàn cho phụ huynh. Doanh thu = amount - refundedAmount. */
   @Prop()
   refundedAmount?: number;
+
+  /** Lúc ghi nhận đã hoàn tiền. Lần hoàn trước khi có biên lai (FIN-07) không có trường này. */
+  @Prop()
+  refundedAt?: Date;
+
+  // ===== Biên lai (FIN-07) =====
+  /** BL-<năm>-<6 số>, cấp một lần khi nhận tiền. Giao dịch cũ không có. */
+  @Prop({ unique: true, sparse: true })
+  receiptNo?: string;
+
+  /** Đã nhận tiền mà chưa cấp số. Giao dịch trước khi có biên lai không có cờ này. */
+  @Prop({ select: false })
+  receiptDue?: boolean;
+
+  /** Các khoản được trả, chụp lúc tạo giao dịch: khoản phí đổi sau này thì biên lai vẫn giữ nguyên. */
+  @Prop({
+    type: [{ _id: false, title: String, className: String, amount: Number }],
+    select: false,
+    default: undefined,
+  })
+  receiptItems?: Array<{ title: string; className?: string; amount: number }>;
 }
 
 export const PaymentSchema = SchemaFactory.createForClass(Payment);
+// API luôn trả ba trường này, chưa có thì null. Không đặt default null: index receiptNo sẽ trùng.
+PaymentSchema.set('toJSON', {
+  transform: (_doc, ret) => {
+    ret.receiptNo ??= null as never;
+    ret.refundedAmount ??= null as never;
+    ret.refundedAt ??= null as never;
+    delete ret.receiptDue;
+    delete ret.receiptItems;
+    return ret;
+  },
+});
 PaymentSchema.index({ studentId: 1, createdAt: -1 });
 // vnpTxnRef đã có unique + sparse trong @Prop, không khai báo index lần 2
 PaymentSchema.index({ requestIds: 1, status: 1 });
 PaymentSchema.index(
   { needsReconciliation: 1, updatedAt: -1 },
   { partialFilterExpression: { needsReconciliation: true } },
+);
+// FIN-07: chỉ gồm giao dịch còn thiếu số biên lai, bình thường là trống.
+PaymentSchema.index(
+  { receiptDue: 1 },
+  { partialFilterExpression: { receiptDue: true } },
 );

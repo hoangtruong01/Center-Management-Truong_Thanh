@@ -5,6 +5,7 @@ import { Tag } from "@/components/overview/overview-ui";
 import PagedList from "@/components/paged-list";
 import { Button } from "@/components/ui/button";
 import { IconTile, InlineIcon, type IconTone } from "@/components/ui/icon";
+import { LEARNING_LOOK } from "@/lib/learning/text";
 import { usePagedList } from "@/lib/paging/use-paged-list";
 import type { User } from "@/lib/stores/auth-store";
 import { useUsersStore } from "@/lib/stores/users-store";
@@ -18,11 +19,14 @@ export interface AccountFilter {
   branchId?: string;
   hasScholarship?: string;
   scholarshipTypeId?: string;
+  learningStatus?: string;
 }
 
 interface AccountListProps {
   filter: AccountFilter;
   page: number;
+  /** Máy chủ bản mới có trạng thái học của học sinh. */
+  showLearning: boolean;
   getBranchName: (id?: string) => string;
   onDetail: (user: User) => void;
   /** Không đặt cho tài khoản đang đăng nhập. */
@@ -56,12 +60,14 @@ const ROLE_LOOK: Record<AccountRole, { icon: LucideIcon; tone: IconTone; codeLab
 function UserRow({
   user,
   role,
+  showLearning,
   getBranchName,
   onDetail,
   canResetPassword,
   onResetPassword,
 }: { user: User; role: AccountRole } & Omit<AccountListProps, "filter" | "page">) {
   const { icon, tone, codeLabel } = ROLE_LOOK[role];
+  const learning = LEARNING_LOOK[user.learningStatus ?? "active"];
 
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-gray-200 px-4 py-3">
@@ -73,9 +79,15 @@ function UserRow({
           <p className="text-[13px] text-gray-600">
             {user.phone || "—"} • {codeLabel}: {user.studentCode || user.teacherCode || user.parentCode || user._id.slice(-6)}
           </p>
-          {role === "student" && user.hasScholarship && (
-            <p className="mt-1 flex">
-              <Tag tone="amber">Học bổng{user.scholarshipPercent ? ` ${user.scholarshipPercent}%` : ""}</Tag>
+          {role === "student" && (showLearning || user.hasScholarship) && (
+            <p className="mt-1 flex flex-wrap items-center gap-1.5">
+              {showLearning && <Tag tone={learning.tone}>{learning.label}</Tag>}
+              {user.hasScholarship && (
+                <Tag tone="amber">Học bổng{user.scholarshipPercent ? ` ${user.scholarshipPercent}%` : ""}</Tag>
+              )}
+              {showLearning && user.learningStatus === "paused" && user.expectedReturnAt && (
+                <span className="text-[13px] text-gray-600">hẹn quay lại {formatDate(user.expectedReturnAt)}</span>
+              )}
             </p>
           )}
           <p className="mt-1 text-[13px] text-gray-600">

@@ -3,6 +3,7 @@ import axios from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api, { getAuthData } from "@/lib/api";
 import { pickChild } from "@/lib/children/select-child";
+import type { LearningFields } from "@/lib/learning/status";
 
 // Only an id (not personal data) is stored, keyed by the parent account.
 const selectedChildKey = (parentId: string) => `selected-child:${parentId}`;
@@ -12,7 +13,7 @@ const selectedChildKey = (parentId: string) => `selected-child:${parentId}`;
  * (parent-child-view.ts: _id, name, email?, phone?, studentCode?, dateOfBirth?,
  * avatarUrl?, status?, branchId?, archivedAt?). No fullName on the server.
  */
-export interface ChildInfo {
+export interface ChildInfo extends LearningFields {
   _id: string;
   name: string;
   email?: string;
@@ -67,6 +68,9 @@ export const useChildrenStore = create<ChildrenState>((set, get) => ({
             avatarUrl: c.avatarUrl,
             studentCode: c.studentCode,
             archivedAt: c.archivedAt ?? undefined,
+            learningStatus: c.learningStatus,
+            learningStatusAt: c.learningStatusAt,
+            expectedReturnAt: c.expectedReturnAt,
           }))
           // Active children first
           .sort((a: ChildInfo, b: ChildInfo) => Number(!!a.archivedAt) - Number(!!b.archivedAt))

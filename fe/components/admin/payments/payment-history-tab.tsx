@@ -7,6 +7,8 @@
 import RevenueByMethod from "@/components/admin/finance/revenue-by-method";
 import { paymentMethodLabel, shortPaymentId } from "@/components/admin/payments/reconciliation-tab";
 import PagedList from "@/components/paged-list";
+import ReceiptButton from "@/components/payment/receipt-button";
+import ReceiptTag from "@/components/payment/receipt-tag";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -26,6 +28,7 @@ const HEADINGS = [
   "Phương thức",
   "Trạng thái",
   "Thời gian",
+  "Biên lai",
 ];
 
 const dayText = (day: string) => day.split("-").reverse().join("/");
@@ -41,6 +44,9 @@ export default function PaymentHistoryTab({ q, branchId }: { q: string; branchId
   const page = useUrlPage();
   const range = useUrlRange();
   const list = usePagedList<AdminPayment>("/payments/admin/all", { ...range, q, branchId, page });
+  // Máy chủ cũ không trả số biên lai: bỏ cả cột.
+  const hasReceipts = !!list.data?.items.some((payment) => payment.receiptNo !== undefined);
+  const headings = hasReceipts ? HEADINGS : HEADINGS.slice(0, -1);
   const setRange = (next: Partial<PaymentsRange>) => setUrlFilter({ ...range, ...next });
 
   return (
@@ -94,8 +100,8 @@ export default function PaymentHistoryTab({ q, branchId }: { q: string; branchId
                 <table className="w-full text-sm text-left">
                   <thead className="bg-gray-50 text-gray-700 uppercase">
                     <tr>
-                      {HEADINGS.map((heading) => (
-                        <th key={heading} className="px-4 py-3">
+                      {headings.map((heading) => (
+                        <th key={heading} className="px-3 py-3">
                           {heading}
                         </th>
                       ))}
@@ -106,7 +112,7 @@ export default function PaymentHistoryTab({ q, branchId }: { q: string; branchId
               </div>
             )}
           >
-            {(payment) => <PaymentRow key={payment._id} payment={payment} />}
+            {(payment) => <PaymentRow key={payment._id} payment={payment} hasReceipts={hasReceipts} />}
           </PagedList>
         </div>
       </Card>
@@ -114,21 +120,21 @@ export default function PaymentHistoryTab({ q, branchId }: { q: string; branchId
   );
 }
 
-function PaymentRow({ payment: p }: { payment: AdminPayment }) {
+function PaymentRow({ payment: p, hasReceipts }: { payment: AdminPayment; hasReceipts: boolean }) {
   const status = paymentStatus(p.status);
   return (
     <tr className="hover:bg-gray-50">
-      <td className="px-4 py-3 font-mono text-xs">{shortPaymentId(p._id)}</td>
-      <td className="px-4 py-3 font-mono text-xs text-blue-600 font-medium">{p.studentId?.studentCode || "-"}</td>
-      <td className="px-4 py-3">
-        <p className="font-medium text-gray-900">{p.studentId?.name || "—"}</p>
+      <td className="px-3 py-3 font-mono text-xs">{shortPaymentId(p._id)}</td>
+      <td className="px-3 py-3 font-mono text-xs text-blue-600 font-medium">{p.studentId?.studentCode || "-"}</td>
+      <td className="px-3 py-3">
+        <p className="min-w-24 font-medium text-gray-900">{p.studentId?.name || "—"}</p>
         <p className="text-xs text-gray-500">{p.studentId?.email}</p>
       </td>
-      <td className="px-4 py-3 text-gray-700">{p.branchName || "-"}</td>
-      <td className="px-4 py-3 text-gray-700">{p.subjectName || "-"}</td>
-      <td className="px-4 py-3 font-bold">{p.amount.toLocaleString("vi-VN")} đ</td>
-      <td className="px-4 py-3">{paymentMethodLabel(p.method)}</td>
-      <td className="px-4 py-3">
+      <td className="px-3 py-3 text-gray-700">{p.branchName || "-"}</td>
+      <td className="px-3 py-3 text-gray-700">{p.subjectName || "-"}</td>
+      <td className="px-3 py-3 whitespace-nowrap font-bold">{p.amount.toLocaleString("vi-VN")} đ</td>
+      <td className="px-3 py-3">{paymentMethodLabel(p.method)}</td>
+      <td className="px-3 py-3">
         <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${status.look}`}>
           {status.label}
         </span>
@@ -138,7 +144,19 @@ function PaymentRow({ payment: p }: { payment: AdminPayment }) {
           </p>
         )}
       </td>
-      <td className="px-4 py-3 text-gray-500">{new Date(p.createdAt).toLocaleString("vi-VN")}</td>
+      <td className="px-3 py-3 text-gray-500">{new Date(p.createdAt).toLocaleString("vi-VN")}</td>
+      {hasReceipts && (
+        <td className="px-3 py-3">
+          {p.receiptNo ? (
+            <div className="flex flex-col items-start gap-2">
+              <ReceiptTag payment={p} />
+              <ReceiptButton payment={p} />
+            </div>
+          ) : (
+            "-"
+          )}
+        </td>
+      )}
     </tr>
   );
 }

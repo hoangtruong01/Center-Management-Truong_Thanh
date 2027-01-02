@@ -91,6 +91,8 @@ function buildService() {
   const classModel: any = { aggregate: jest.fn() };
   const authz = new AccessPolicyService(userModel, classModel);
 
+  const receiptNumbers: any = { ensure: jest.fn(async () => null) };
+
   const service = new PaymentsService(
     paymentModel,
     transactionModel,
@@ -104,6 +106,7 @@ function buildService() {
     notifications,
     {} as any, // RevenueService: không dùng trong các test này
     {} as any, // TuitionNoticesService: không dùng trong các test này
+    receiptNumbers,
   );
 
   return {

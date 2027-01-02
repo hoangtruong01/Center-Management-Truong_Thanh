@@ -4,6 +4,7 @@ import api, { expireSession, registerAuthBridge, syncWithOtherTabs } from "@/lib
 import { endServerSession } from "@/lib/auth/end-session";
 import { AUTH_STORAGE_KEY, sharedSessionStorage } from "@/lib/auth/shared-session";
 import socketService from "@/lib/socket";
+import type { LearningStatus } from "@/lib/learning/api";
 import { logError } from "@/lib/log";
 import { loginRefusedMessage } from "@/lib/auth/login-refused";
 import { clearDrafts } from "@/components/student/assignments/submission-draft";
@@ -216,6 +217,10 @@ export interface User {
   hasScholarship?: boolean;
   scholarshipType?: "teacher_child" | "poor_family" | "orphan";
   scholarshipPercent?: number;
+  // Trạng thái học (chỉ học sinh, máy chủ bản mới)
+  learningStatus?: LearningStatus;
+  learningStatusAt?: string | null;
+  expectedReturnAt?: string | null;
 }
 
 interface AuthState {

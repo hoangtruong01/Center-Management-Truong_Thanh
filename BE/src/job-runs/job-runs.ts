@@ -18,6 +18,10 @@ export const JOBS = {
     name: 'Dọn ảnh đơn xin nghỉ chưa gửi',
     lateAfterMinutes: 3 * 60, // mỗi giờ một lần
   },
+  'receipt-numbers': {
+    name: 'Cấp nốt số biên lai còn thiếu',
+    lateAfterMinutes: 60, // 15 phút một lần
+  },
   'tuition-reminder': {
     name: 'Nhắc học phí sắp đến hạn và quá hạn',
     lateAfterMinutes: 26 * 60, // mỗi ngày một lần

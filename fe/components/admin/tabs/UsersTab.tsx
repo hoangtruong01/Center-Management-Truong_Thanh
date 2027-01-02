@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import api from "@/lib/api";
 import AccountList, { type AccountFilter, type AccountRole } from "@/components/admin/users/account-list";
+import LearningFilter, { type LearningCounts } from "@/components/admin/learning/learning-filter";
 import ScholarshipFilter from "@/components/admin/users/scholarship-filter";
 import { errorText, isJustReset } from "@/lib/approvals/requests";
+import { isLearningStatus } from "@/lib/learning/text";
 import {
   isRecordId,
   setUrlFilter,
@@ -16,7 +18,7 @@ import {
   useUrlPage,
   useUrlSearch,
 } from "@/lib/paging/url-query";
-import { usePagedList } from "@/lib/paging/use-paged-list";
+import { usePagedList, type Page } from "@/lib/paging/use-paged-list";
 import { useAuthStore, type User } from "@/lib/stores/auth-store";
 import { useUsersStore } from "@/lib/stores/users-store";
 import TempPasswordNotice from "@/components/pages/temp-password-notice";
@@ -56,10 +58,15 @@ const ADD_FORMS: Record<AccountRole, { title: string; fields: string[] }> = {
 const isRole = (value: string): value is AccountRole => ACCOUNT_TABS.some((tab) => tab.role === value);
 const isYesNo = (value: string): value is "true" | "false" => value === "true" || value === "false";
 
-/** Tổng số tài khoản của một vai trò với bộ lọc đang chọn. */
-function useAccountTotal(filter: AccountFilter): number | undefined {
+/** Tổng số tài khoản của một vai trò với bộ lọc đang chọn; học sinh có thêm số em theo trạng thái học. */
+function useAccountTotal(filter: AccountFilter) {
   const version = useUsersStore((s) => s.version);
-  return usePagedList<User>("/users", { ...filter, page: 1, limit: 1 }, version).data?.total;
+  const page: (Page<User> & { learningStatusCounts?: LearningCounts }) | null = usePagedList<User>(
+    "/users",
+    { ...filter, page: 1, limit: 1 },
+    version,
+  ).data;
+  return page;
 }
 
 export default function UsersTab({
@@ -75,15 +82,21 @@ export default function UsersTab({
   const role = useUrlFilter("role", isRole) || "student";
   const hasScholarship = useUrlFilter("hasScholarship", isYesNo);
   const scholarshipTypeId = useUrlFilter("scholarshipTypeId", isRecordId);
+  const learningStatus = useUrlFilter("learningStatus", isLearningStatus);
   const filters: Record<AccountRole, AccountFilter> = {
     student: { role: "student", q, branchId, hasScholarship, scholarshipTypeId },
     parent: { role: "parent", q, branchId },
     teacher: { role: "teacher", q, branchId },
   };
+  // Không lọc thì không gửi trường này: máy chủ cũ từ chối cả khi để trống.
+  const studentList = { ...filters.student, learningStatus: learningStatus || undefined };
+  // Không kèm trạng thái học: số ở từng nút lọc không đổi khi bấm qua lại.
+  const students = useAccountTotal(filters.student);
+  const learningCounts = students?.learningStatusCounts;
   const totals: Record<AccountRole, number | undefined> = {
-    student: useAccountTotal(filters.student),
-    parent: useAccountTotal(filters.parent),
-    teacher: useAccountTotal(filters.teacher),
+    student: students?.total,
+    parent: useAccountTotal(filters.parent)?.total,
+    teacher: useAccountTotal(filters.teacher)?.total,
   };
 
   // SEC-03 (3.1): admin cấp lại mật khẩu tạm cho 1 tài khoản (không áp cho chính mình).
@@ -167,7 +180,7 @@ export default function UsersTab({
             <button
               key={tab.role}
               aria-pressed={role === tab.role}
-              onClick={() => setUrlFilter({ role: tab.role, hasScholarship: "", scholarshipTypeId: "" })}
+              onClick={() => setUrlFilter({ role: tab.role, hasScholarship: "", scholarshipTypeId: "", learningStatus: "" })}
               className={`flex min-h-10 flex-col items-center justify-center gap-x-2 sm:flex-row rounded-lg px-2 py-2 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                 role === tab.role ? "bg-white text-blue-700 shadow-sm" : "text-gray-700 hover:bg-white"
               }`}
@@ -181,11 +194,13 @@ export default function UsersTab({
           ))}
         </div>
 
+        {role === "student" && learningCounts && <LearningFilter value={learningStatus} counts={learningCounts} />}
         {role === "student" && <ScholarshipFilter hasScholarship={hasScholarship} typeId={scholarshipTypeId} />}
 
         <AccountList
           key={role}
-          filter={filters[role]}
+          filter={role === "student" ? studentList : filters[role]}
+          showLearning={!!learningCounts}
           page={page}
           getBranchName={getBranchName}
           onDetail={setSelectedUserDetail}

@@ -4,7 +4,11 @@ import { UserRole } from '../../common/enums/role.enum';
 import { UserStatus } from '../../common/enums/user-status.enum';
 import { PageQueryDto, sortKeys } from '../../common/pagination/page-query';
 import { emptyToUndefined } from '../../common/validation';
-import { ScholarshipType } from '../schemas/user.schema';
+import {
+  LEARNING_STATUSES,
+  type LearningStatus,
+  ScholarshipType,
+} from '../schemas/user.schema';
 
 export class ListUsersDto extends PageQueryDto {
   @IsOptional()
@@ -38,6 +42,12 @@ export class ListUsersDto extends PageQueryDto {
   @Transform(emptyToUndefined)
   @IsEnum(ScholarshipType)
   scholarshipType?: ScholarshipType;
+
+  /** Trạng thái học tập; chỉ học sinh. */
+  @IsOptional()
+  @Transform(emptyToUndefined)
+  @IsIn(LEARNING_STATUSES)
+  learningStatus?: LearningStatus;
 
   /** Id loại học bổng, dùng được cả loại trung tâm tự đặt. Chỉ tính học bổng đang hoặc sắp áp dụng. */
   @IsOptional()

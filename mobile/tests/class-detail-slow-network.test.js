@@ -36,7 +36,7 @@ const setUp = (server) => {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
     }).outputText;
     const mod = { exports: {} };
-    new Function("require", "module", "exports", js)((id) => stubs[id] || load(`${id.slice(2)}.ts`), mod, mod.exports);
+    new Function("require", "module", "exports", js)((id) => stubs[id] || load(id.startsWith("./") ? `${path.posix.dirname(rel)}/${id.slice(2)}.ts` : `${id.slice(2)}.ts`), mod, mod.exports);
     return mod.exports;
   };
   const { useClassDetail } = load("lib/classes/use-class-detail.ts");

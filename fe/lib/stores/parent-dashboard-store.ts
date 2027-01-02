@@ -1,11 +1,12 @@
 import { create } from "zustand";
 import api from "@/lib/api";
 import type { AttendanceStats } from "@/lib/attendance-rate";
+import type { LearningState } from "@/lib/learning/api";
 import { logError } from "@/lib/log";
 import { EMPTY_CHILD_DATA, loadChildData } from "@/lib/parent/load-child-data";
 import { activeFirst, pickChild, rememberChild, rememberedChildId } from "@/lib/parent/select-child";
 
-export interface ChildInfo {
+export interface ChildInfo extends LearningState {
   _id: string;
   name: string;
   email: string;
@@ -31,6 +32,8 @@ export interface ChildClassInfo {
     room?: string;
   }>;
   studentCount: number;
+  /** Lớp đã kết thúc vẫn có tên con trong danh sách. */
+  status?: string;
 }
 
 export interface ChildSession {

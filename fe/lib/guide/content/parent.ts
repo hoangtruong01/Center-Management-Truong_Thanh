@@ -66,6 +66,23 @@ const topics: GuideTopic[] = [
         ],
         keywords: ["bảng điểm", "chuyên cần", "học lực"],
       },
+      {
+        id: "xem-lop-da-hoc",
+        title: "Xem lại lớp con đã học",
+        section: "progress",
+        when: "Khi con đã chuyển lớp, đang bảo lưu hoặc đã nghỉ học.",
+        steps: [
+          "Chọn con ở đầu màn.",
+          "Tìm phần **Lớp đã học**, rồi bấm vào lớp cần xem.",
+          "Xem số buổi con có mặt, điểm trung bình và điểm từng bài.",
+        ],
+        notes: [
+          "Chỉ xem được đến ngày con rời lớp.",
+          "Muốn cho con học lại thì gọi trung tâm theo số hiện trên màn này.",
+          "Học phí còn nợ của lớp cũ vẫn nằm ở mục Học phí.",
+        ],
+        keywords: ["lớp cũ", "học lại", "kết quả cũ"],
+      },
     ],
   },
   {
@@ -94,10 +111,27 @@ const topics: GuideTopic[] = [
         section: "payments",
         when: "Khi muốn kiểm tra trung tâm đã nhận tiền chưa.",
         steps: [
-          "Bấm **Lịch sử giao dịch**.",
+          "Bấm **Trang thanh toán và lịch sử**, rồi bấm **Lịch sử giao dịch**.",
           "Tìm lần đóng cần xem. **Thành công** là trung tâm đã nhận tiền.",
         ],
-        keywords: ["biên lai", "hóa đơn", "đã đóng chưa"],
+        keywords: ["lịch sử", "đã đóng chưa"],
+      },
+      {
+        id: "xem-bien-lai",
+        title: "Xem và tải biên lai",
+        section: "payments",
+        when: "Khi cần giấy xác nhận đã đóng học phí.",
+        steps: [
+          "Kéo xuống phần **Đã thanh toán**, tìm lần đóng cần xem.",
+          "Bấm **Biên lai**.",
+          "Bấm **Tải PDF** để lưu về máy, hoặc bấm **In**.",
+        ],
+        notes: [
+          "Đóng tiền mặt thì có biên lai sau khi trung tâm xác nhận đã nhận tiền.",
+          "Lần đóng trước khi có tính năng này không có biên lai, nên không có nút **Biên lai**.",
+          "Đây là biên lai của trung tâm, không thay hóa đơn thuế.",
+        ],
+        keywords: ["hóa đơn", "phiếu thu", "chứng từ", "in"],
       },
     ],
   },

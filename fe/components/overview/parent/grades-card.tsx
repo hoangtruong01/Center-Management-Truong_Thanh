@@ -9,7 +9,7 @@ import {
   Tag,
 } from "@/components/overview/overview-ui";
 import { IconTile } from "@/components/ui/icon";
-import { decimal } from "@/lib/decimal";
+import { scoreText } from "@/lib/grades/progress";
 import type { ChildGrades } from "@/lib/grades/use-child-grades";
 import { pathOf } from "@/lib/navigation";
 import type { TagTone } from "@/lib/overview/lessons";
@@ -20,10 +20,6 @@ import type { StudentGradeRecord } from "@/lib/services/student-grading.service"
 const MAX_ROWS = 3;
 
 type Score = Pick<StudentGradeRecord, "score" | "maxScore">;
-
-/** "8,5"; bài không chấm theo thang 10 thì ghi cả thang: "18/20". */
-const scoreText = ({ score, maxScore }: Score) =>
-  maxScore > 0 && maxScore !== 10 ? `${decimal(score)}/${decimal(maxScore)}` : decimal(score);
 
 function scoreTone({ score, maxScore }: Score): TagTone {
   const part = score / (maxScore || 10);

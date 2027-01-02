@@ -21,6 +21,7 @@ import {
 import PaymentModal from "@/components/PaymentModal";
 import SavedCopyNote from "@/components/SavedCopyNote";
 import { ClosedFeeNote } from "@/components/payments/ClosedFeeNote";
+import { PaidPayments } from "@/components/payments/PaidPayments";
 import { StudentFeeNumbers, StudentFees } from "@/components/payments/StudentFees";
 import { Failed } from "@/components/home/HomeCard";
 import { useEnsureChildren } from "@/lib/children/use-ensure-children";
@@ -313,8 +314,12 @@ export default function PaymentsScreen() {
   const isStudent = user?.role === "student";
   const isParent = user?.role === "parent";
 
+  // The list of payments is asked again together with the fees
+  const [loads, setLoads] = useState(0);
+
   const loadData = useCallback(async () => {
     if (!user) return;
+    setLoads((n) => n + 1);
 
     if (isStudent) {
       await fetchAllMyRequests();
@@ -520,7 +525,10 @@ export default function PaymentsScreen() {
         {/* Content */}
         <View style={styles.content} onLayout={(e) => (listTop.current = e.nativeEvent.layout.y)}>
           {isStudent ? (
-            <StudentFees fees={activeTab === "all" ? allMyRequests : fees} all={activeTab === "all"} failed={!!error} onRetry={loadData} onPay={handlePay} />
+            <View style={styles.cards}>
+              <StudentFees fees={activeTab === "all" ? allMyRequests : fees} all={activeTab === "all"} failed={!!error} onRetry={loadData} onPay={handlePay} />
+              {activeTab === "all" && <PaidPayments userId={user?._id} fees={allMyRequests ?? []} parent={false} version={loads} />}
+            </View>
           ) : isParent ? (
             // Parent view
             childrenRequests.length === 0 && error ? (
@@ -565,6 +573,7 @@ export default function PaymentsScreen() {
               </Text>
             </View>
           )}
+          {isParent && <PaidPayments userId={user?._id} fees={childrenRequests.flatMap((c) => c.requests)} parent version={loads} />}
         </View>
       </ScrollView>
 
@@ -682,6 +691,9 @@ const styles = StyleSheet.create({
   },
   activeTabBadgeText: {
     color: colors.white,
+  },
+  cards: {
+    gap: 16,
   },
   // Content
   content: {

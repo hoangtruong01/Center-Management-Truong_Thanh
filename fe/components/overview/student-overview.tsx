@@ -21,6 +21,8 @@ import api from "@/lib/api";
 import { formatAttendanceRate } from "@/lib/attendance-rate";
 import { decimal } from "@/lib/decimal";
 import type { GradeSummary } from "@/lib/grades/grade-summary";
+import type { LearningState } from "@/lib/learning/api";
+import { learningText } from "@/lib/learning/family";
 import { pathOf } from "@/lib/navigation";
 import type { AttendanceStreak } from "@/lib/overview/badges";
 import { remainingThisWeek, todayLessons, upcomingLessons } from "@/lib/overview/lessons";
@@ -49,11 +51,14 @@ export default function StudentOverview({
   studentId,
   name,
   grades,
+  state,
 }: {
   studentId: string;
   name: string;
   grades: GradeSummary | null;
+  state: LearningState;
 }) {
+  const status = learningText(state);
   const now = useNow();
   const minute = minutesOf(now);
   const { data, isLoading, error, fetchDashboardData } = useStudentDashboardStore();
@@ -105,7 +110,7 @@ export default function StudentOverview({
         failed={failed}
         onRetry={reload}
         line={nextLine(today ?? [], minute)}
-        empty={{ text: nearest.text, href: scheduleDayHref(SCHEDULE, nearest.day) }}
+        empty={{ text: status ? `${status}.` : nearest.text, href: scheduleDayHref(SCHEDULE, nearest.day) }}
         href={scheduleDayHref(SCHEDULE, now)}
         now={minute}
       />

@@ -37,7 +37,7 @@ const api = {
 };
 const common = { "@/lib/api": { default: api, __esModule: true }, "../api": { default: api, __esModule: true }, "@/lib/constants/subjects": S };
 const errors = load("lib/errors.ts");
-const classes = load("lib/stores/classes-store.ts", { ...common, "./auth-store": { translateErrorMessage: (_e, t) => t } });
+const classes = load("lib/stores/classes-store.ts", { ...common, "@/lib/classes/fee-policy": { sendWithPolicy: async (_f, body, send) => ({ result: await send(body), dropped: false }) }, "./auth-store": { translateErrorMessage: (_e, t) => t } });
 const finance = load("lib/stores/finance-store.ts", {
   ...common,
   "@/lib/errors": errors,
