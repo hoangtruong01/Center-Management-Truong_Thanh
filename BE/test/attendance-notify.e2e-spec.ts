@@ -7,6 +7,7 @@
  */
 process.env.TZ = 'UTC';
 
+import './marking-always-open';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';

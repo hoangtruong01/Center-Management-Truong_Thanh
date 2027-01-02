@@ -6,7 +6,7 @@ Admin bật, tắt ở trang Bảo trì trên web (Quản trị → Trung tâm).
 - Khởi động lại hoặc deploy lại backend thì vẫn đang bảo trì.
 - Tiền chuyển qua PayOS trong lúc bảo trì vẫn được ghi nhận, vẫn có biên lai.
 - Nhắc học phí và quét điểm danh tạm nghỉ, hết bảo trì thì chạy tiếp. Lượt nhắc học phí trong ngày chỉ chạy bù tới 19 giờ.
-- Thời gian bảo trì không tính vào khoảng chờ trước khi tự ghi vắng, nên không em nào bị ghi vắng oan.
+- Bảo trì trùng giờ điểm danh thì giờ đó kéo dài thêm đúng thời gian bị mất, việc tự ghi vắng cũng lùi theo, nên không em nào bị ghi vắng oan.
 - Trang theo dõi tác vụ có thể báo "Quét điểm danh" bị trễ nếu bảo trì quá 60 phút. Hết bảo trì khoảng 15 phút thì tự hết.
 
 Không còn dùng biến môi trường `MAINTENANCE_MESSAGE`. Máy chủ nào đang đặt thì xoá đi, để lại cũng không có tác dụng.

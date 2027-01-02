@@ -10,6 +10,10 @@ export const JOBS = {
     name: 'Quét điểm danh, ghi vắng và báo phụ huynh',
     lateAfterMinutes: 60, // 15 phút một lần
   },
+  'attendance-remind': {
+    name: 'Nhắc giáo viên điểm danh',
+    lateAfterMinutes: 30, // 5 phút một lần
+  },
   'class-auto-complete': {
     name: 'Đóng lớp đã quá ngày kết thúc',
     lateAfterMinutes: 26 * 60, // mỗi ngày một lần

@@ -99,10 +99,13 @@ import {
   MIN_ABSENCES_FOR_RATE_ALERT,
 } from './attendance-thresholds';
 import {
-  attendanceLockedAt,
+  activeMinutesBefore,
   attendanceRules,
   autoAbsentAt,
-  overdueSince,
+  markingOf,
+  reminderDue,
+  type LessonTime,
+  type Marking,
 } from './attendance-rules';
 import { MaintenanceService } from '../maintenance/maintenance.service';
 
@@ -134,8 +137,8 @@ export const ATTENDANCE_ERROR = {
   PER_STUDENT_NEEDS_CLASS: 'ATTENDANCE_PER_STUDENT_NEEDS_CLASS',
   /** Điểm danh đúng giờ của buổi đã nghỉ. 409 */
   SESSION_CANCELLED: 'SESSION_CANCELLED',
-  /** Quá hạn sửa với giáo viên. 403 */
-  LOCKED: 'ATTENDANCE_LOCKED',
+  /** Giáo viên ghi ngoài giờ điểm danh. 409, kèm state, nextOpenAt, lockedAt */
+  CLOSED: 'ATTENDANCE_CLOSED',
   /** Admin đổi trạng thái đã có mà không ghi lý do. 400 */
   REASON_REQUIRED: 'ATTENDANCE_REASON_REQUIRED',
   /** "Có phép" mà không có đơn đã duyệt. 400 */
@@ -211,7 +214,7 @@ const AUTO_ABSENT_BACKFILL_DAYS = 30;
 type GapSession = {
   _id: Types.ObjectId | string;
   classId?: Types.ObjectId | string | null;
-  startTime?: Date;
+  startTime: Date;
   endTime: Date;
   status?: string;
 };
@@ -244,6 +247,9 @@ type ArchivedPeriods = Map<string, Array<{ from: number; to: number }>>;
 const wasArchived = (periods: ArchivedPeriods, id: string, at: number) =>
   (periods.get(id) ?? []).some((p) => at >= p.from && at < p.to);
 
+/** Giờ của buổi sắp được tạo. */
+type NewLesson = { startTime: Date; endTime: Date };
+
 /** Một HS chưa có bản ghi ở một buổi đã kết thúc (chưa ghi DB). */
 type AutoAbsentGap = {
   sessionId: Types.ObjectId;
@@ -255,7 +261,7 @@ type AutoAbsentGap = {
 };
 
 /** Buổi vừa kết thúc mà cron đang quét, kèm tên lớp. */
-type ScanSession = GapSession & { startTime: Date; className: string };
+type ScanSession = GapSession & { className: string };
 
 /** Khoá chống trùng cho thông báo điểm danh. */
 export const attendanceNotificationKey = {
@@ -268,8 +274,9 @@ export const attendanceNotificationKey = {
   ) => `attendance:correction:${status}:${sessionId}:${studentId}`,
   chronic: (sessionId: string, studentId: string) =>
     `attendance:chronic:${sessionId}:${studentId}`,
-  /** lessonKey giữ nguyên khi ô lịch chưa có bản ghi buổi rồi mới có. */
-  remind: (lessonKey: string) => `attendance:remind:${lessonKey}`,
+  /** lessonKey giữ nguyên khi ô lịch chưa có bản ghi buổi rồi mới có. Dời sang giờ khác thì nhắc lại. */
+  remind: (lessonKey: string, startTime: Date, round: 1 | 2) =>
+    `attendance:remind:${lessonKey}:${startTime.toISOString()}:${round}`,
 };
 
 const STATUS_LABEL: Record<AttendanceStatus, string> = {
@@ -428,7 +435,7 @@ export class AttendanceService {
     // sẽ phá ràng buộc 1 học sinh - 1 bản ghi mỗi buổi.
     if (dto.status === undefined) {
       if (dto.note === undefined || dto.note === existing.note) return existing;
-      this.assertNotLocked(actor, session.startTime);
+      this.assertMarkingOpen(actor, await this.approvedTime(session));
       existing.note = dto.note;
       return existing.save();
     }
@@ -442,16 +449,42 @@ export class AttendanceService {
     return record;
   }
 
-  /** Giáo viên chỉ ghi được tới hết số ngày cho phép sau ngày học. Admin không bị khoá. */
-  private assertNotLocked(actor: Actor, startTime: Date): void {
-    const lockedAt = attendanceLockedAt(startTime);
-    if (this.authz.isAdmin(actor) || new Date() < lockedAt) return;
-    throw new ForbiddenException({
-      statusCode: 403,
-      code: ATTENDANCE_ERROR.LOCKED,
-      message: `Đã quá hạn sửa điểm danh buổi ngày ${formatVnDate(startTime)}. Cần sửa thì báo admin.`,
+  /** Giáo viên chỉ ghi được trong hai lượt điểm danh của buổi (ATT-06). Admin ghi lúc nào cũng được. */
+  private assertMarkingOpen(
+    actor: Actor,
+    lesson: LessonTime,
+    now: Date = new Date(),
+  ): void {
+    if (this.authz.isAdmin(actor)) return;
+    const { state, windows, nextOpenAt } = markingOf(lesson, now);
+    if (state === 'open') return;
+    const lockedAt = windows.at(-1)!.closesAt;
+    const when = this.sessionWhen(nextOpenAt ?? lockedAt);
+    throw new ConflictException({
+      statusCode: 409,
+      code: ATTENDANCE_ERROR.CLOSED,
+      message: {
+        not_open: `Chưa tới giờ điểm danh. Mở lúc ${when}.`,
+        paused: `Đã hết lượt điểm danh đầu. Mở lại lúc ${when} để sửa.`,
+        locked: `Điểm danh đã khoá lúc ${when}. Cần sửa thì báo admin.`,
+      }[state],
+      state,
+      nextOpenAt,
       lockedAt,
     });
+  }
+
+  /** Giờ học đang áp dụng. Giáo viên xin dời mà chưa duyệt thì vẫn là giờ đã duyệt. */
+  private async approvedTime(
+    session: LessonTime & { _id: Types.ObjectId; status?: string },
+  ): Promise<LessonTime> {
+    if (session.status !== (SessionStatus.Pending as string)) return session;
+    const row = await this.sessionModel
+      .findById(session._id)
+      .select('+moveRequest')
+      .lean()
+      .exec();
+    return row?.moveRequest ?? session;
   }
 
   /** Lịch sử sửa của một em ở một buổi. `by` null là hệ thống. */
@@ -524,8 +557,8 @@ export class AttendanceService {
       requestedSlot,
       actor,
       !teachesClass,
-      (startTime) =>
-        this.assertCanOpenLesson(actor, classDoc._id, startTime, accepted),
+      (lesson) =>
+        this.assertCanOpenLesson(actor, classDoc._id, lesson, accepted),
     );
     await this.assertCanMarkSession(actor, resolved.session);
 
@@ -576,10 +609,11 @@ export class AttendanceService {
   private async assertCanOpenLesson(
     actor: Actor,
     classId: Types.ObjectId,
-    startTime: Date,
+    lesson: NewLesson,
     records: MarkInput[],
   ): Promise<void> {
-    this.assertNotLocked(actor, startTime);
+    this.assertMarkingOpen(actor, lesson);
+    const { startTime } = lesson;
     const excused = records.filter(
       (r) => r.status === AttendanceStatus.Excused,
     );
@@ -617,7 +651,7 @@ export class AttendanceService {
     requestedSlot: string | null,
     actor: Actor,
     assignedOnly: boolean,
-    beforeCreate: (startTime: Date) => Promise<void>,
+    beforeCreate: (lesson: NewLesson) => Promise<void>,
   ): Promise<{
     session: SessionDocument;
     matchedBy: TimetableMatchedBy;
@@ -878,7 +912,7 @@ export class AttendanceService {
     dateKey: string,
     slot: ScheduleSlot,
     actor: Actor,
-    beforeCreate: (startTime: Date) => Promise<void>,
+    beforeCreate: (lesson: NewLesson) => Promise<void>,
   ): Promise<SessionDocument> {
     const startTime = vnDateTime(dateKey, slot.startTime);
     const endTime =
@@ -897,7 +931,7 @@ export class AttendanceService {
 
     const opened = await this.sessionModel.findOne(filter).exec();
     if (opened) return opened;
-    await beforeCreate(startTime);
+    await beforeCreate({ startTime, endTime });
 
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -952,13 +986,11 @@ export class AttendanceService {
         .exec();
 
     const edits = plans.filter((p) => p.from !== p.to);
-    const lockedForActor =
-      !this.authz.isAdmin(actor) &&
-      now >= attendanceLockedAt(session.startTime);
-    if (lockedForActor) {
-      // App gửi lại lượt đã lưu từ trước khi khoá: không có gì đổi nên không báo lỗi, không ghi.
-      if (edits.length > 0) this.assertNotLocked(actor, session.startTime);
-      return readAll();
+    if (!this.authz.isAdmin(actor)) {
+      const lesson = await this.approvedTime(session);
+      // App gửi lại lượt đã lưu từ trước khi đóng: không có gì đổi nên không báo lỗi, không ghi.
+      if (edits.length > 0) this.assertMarkingOpen(actor, lesson, now);
+      else if (markingOf(lesson, now).state !== 'open') return readAll();
     }
     if (
       this.authz.isAdmin(actor) &&
@@ -1259,7 +1291,7 @@ export class AttendanceService {
         const status = statusOf.get(s._id.toString());
         return status
           ? status === AttendanceStatus.Absent
-          : !s.unapproved && autoAbsentAt(s.endTime) <= now;
+          : !s.unapproved && autoAbsentAt(s) <= now;
       })
       .map((s) => s.startTime);
   }
@@ -1269,7 +1301,7 @@ export class AttendanceService {
    * chối sau khi buổi đã tính vắng (kết quả đơn đã nói điều đó). Khoá là leaveKey.
    */
   private async quietAbsences(
-    sessions: Array<SessionRef & { endTime?: Date }>,
+    sessions: Array<SessionRef & { startTime: Date; endTime?: Date }>,
     studentIds: string[],
   ): Promise<Set<string>> {
     const leaves = await this.leaves.forSessions(sessions, {
@@ -1280,15 +1312,16 @@ export class AttendanceService {
       ],
       studentIds,
     });
-    const endOf = new Map(sessions.map((s) => [String(s._id), s.endTime]));
+    const sessionOf = new Map(sessions.map((s) => [String(s._id), s]));
     return new Set(
       [...leaves].flatMap(([key, leave]) => {
-        const end = endOf.get(key.split('_')[0]);
+        const session = sessionOf.get(key.split('_')[0]);
         const quiet =
           leave.status !== LeaveStatus.Rejected ||
           (!!leave.reviewedAt &&
-            !!end &&
-            leave.reviewedAt >= autoAbsentAt(end));
+            !!session?.endTime &&
+            leave.reviewedAt >=
+              autoAbsentAt({ ...session, endTime: session.endTime }));
         return quiet ? [key] : [];
       }),
     );
@@ -1576,7 +1609,8 @@ export class AttendanceService {
    * dạy thay. GV dạy thay không quản lý lớp nên chỉ có tên và mã HS, không có thông tin liên hệ.
    * status null: chưa điểm danh. source 'auto': hệ thống tự ghi.
    * leave: đơn xin nghỉ chờ hoặc đã duyệt của em cho buổi này.
-   * locked: người gọi không sửa được buổi này nữa; lockedAt: lúc giáo viên bắt đầu không sửa được.
+   * marking: giờ điểm danh của giáo viên. locked: người gọi không còn lượt nào để sửa; lockedAt: lúc
+   * đóng lượt cuối.
    * autoAbsentAt: lúc em chưa được điểm danh bắt đầu tính là vắng; null khi buổi không tự ghi vắng.
    */
   async listStudentsForActor(actor: Actor, sessionId: string) {
@@ -1628,15 +1662,14 @@ export class AttendanceService {
       ),
     ]);
 
-    const lockedAt = attendanceLockedAt(session.startTime);
+    const marking = markingOf(await this.approvedTime(session));
+    const lockedAt = marking.windows.at(-1)!.closesAt;
     return {
       sessionId: session._id.toString(),
-      locked: !this.authz.isAdmin(actor) && new Date() >= lockedAt,
+      marking,
+      locked: !this.authz.isAdmin(actor) && marking.state === 'locked',
       lockedAt,
-      autoAbsentAt:
-        session.status === SessionStatus.Approved
-          ? autoAbsentAt(session.endTime)
-          : null,
+      autoAbsentAt: session.status === SessionStatus.Approved ? lockedAt : null,
       students: ids.flatMap((id) => {
         const user = users.get(id);
         const mark = marks.get(id);
@@ -1656,6 +1689,57 @@ export class AttendanceService {
           },
         ];
       }),
+    };
+  }
+
+  /**
+   * Giờ điểm danh của một buổi theo lớp, ngày và giờ bắt đầu, dùng khi ô lịch tuần chưa có bản ghi
+   * buổi. Chỉ đọc, không tạo buổi. GV dạy thay chỉ hỏi được buổi gán cho mình.
+   */
+  async markingForSlot(
+    actor: Actor,
+    classId: string,
+    date: string,
+    startTime: string,
+  ): Promise<{ sessionId: string | null; marking: Marking }> {
+    if (!isObjectIdString(classId)) this.notFound();
+    const slot = normalizeTimeKey(startTime);
+    if (
+      !slot ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      Number.isNaN(Date.parse(date))
+    ) {
+      throw new BadRequestException({
+        statusCode: 400,
+        code: ATTENDANCE_ERROR.INVALID_DATE,
+        message: 'Ngày hoặc giờ không hợp lệ (dùng dạng YYYY-MM-DD và HH:mm)',
+      });
+    }
+    const cls = await this.classModel
+      .findById(classId)
+      .select('teacherId status schedule startDate endDate')
+      .lean<LessonClass & Pick<ClassLike, 'teacherId'>>()
+      .exec();
+    if (!cls) this.notFound();
+    const teachesClass = await this.authz.canTeachClass(actor, classId);
+    const sessions = await loadLessonSessions(
+      this.sessionModel,
+      [cls._id],
+      date,
+      date,
+    );
+    const lessons = lessonsOf(cls, sessions, date, date).filter(
+      (l) =>
+        !l.off &&
+        vnTimeKey(l.startTime) === slot &&
+        (teachesClass || sameId(l.session?.teacherId, actor.id)),
+    );
+    const lesson =
+      lessons.find((l) => l.type === SessionType.Regular) ?? lessons[0];
+    if (!lesson) this.notFound();
+    return {
+      sessionId: toIdString(lesson.session?._id),
+      marking: markingOf(lesson),
     };
   }
 
@@ -1779,7 +1863,7 @@ export class AttendanceService {
 
   // ==================== TỰ ĐÁNH VẮNG ====================
 
-  // GET chỉ đọc: học sinh chưa được điểm danh ở buổi đã duyệt và đã hết khoảng chờ được
+  // GET chỉ đọc: học sinh chưa được điểm danh ở buổi đã duyệt và đã hết lượt điểm danh cuối được
   // trả về như một bản ghi "vắng tự động" tạm (virtual: true), không ghi DB.
   // Cron attendance-scan (15 phút/lần) là nơi duy nhất ghi bản ghi vắng tự động.
 
@@ -1864,8 +1948,8 @@ export class AttendanceService {
   }
 
   /**
-   * Chỉ đọc: các cặp (buổi, HS) mà buổi đã duyệt, đã hết khoảng chờ nhưng HS chưa có bản ghi.
-   * `withinGrace`: lấy cả buổi vừa xong, còn trong khoảng chờ (để nhắc GV, không tính là vắng).
+   * Chỉ đọc: các cặp (buổi, HS) mà buổi đã duyệt, đã khoá điểm danh nhưng HS chưa có bản ghi.
+   * `beforeLock`: lấy cả buổi chưa khoá (để nhắc GV, không tính là vắng).
    * Cron dùng kết quả này để ghi; GET dùng để trả bản ghi tạm.
    * Chỉ tính buổi bắt đầu từ lúc HS vào lớp. `trustedOnly`: bỏ các cặp có mốc vào lớp
    * chỉ là đoán từ createdAt (dùng khi bù vắng vào DB, không ghi vắng hàng loạt theo mốc đoán).
@@ -1875,15 +1959,13 @@ export class AttendanceService {
     sessions: GapSession[],
     now: Date,
     onlyStudentId?: string,
-    opts: { trustedOnly?: boolean; withinGrace?: boolean } = {},
+    opts: { trustedOnly?: boolean; beforeLock?: boolean } = {},
   ): Promise<AutoAbsentGap[]> {
     const eligible = sessions.filter(
       (session) =>
         !!session.classId &&
         session.status === SessionStatus.Approved &&
-        (opts.withinGrace
-          ? new Date(session.endTime)
-          : autoAbsentAt(session.endTime)) <= now,
+        (opts.beforeLock || autoAbsentAt(session) <= now),
     );
     if (eligible.length === 0) return [];
 
@@ -1942,9 +2024,7 @@ export class AttendanceService {
     for (const session of eligible) {
       const classKey = session.classId!.toString();
       const studentIds = studentIdsByClass.get(classKey);
-      const startedAt = new Date(
-        session.startTime ?? session.endTime,
-      ).getTime();
+      const startedAt = new Date(session.startTime).getTime();
       for (const studentId of studentIds ?? []) {
         const mark = marks.get(classKey)?.get(studentId);
         // Không có mốc (tài khoản không còn) hoặc buổi diễn ra trước khi HS vào lớp.
@@ -2059,7 +2139,7 @@ export class AttendanceService {
     const since = new Date(
       now.getTime() - AUTO_ABSENT_BACKFILL_DAYS * 24 * 3600 * 1000,
     );
-    const sessions = await this.sessionModel
+    const ended = await this.sessionModel
       .find({
         endTime: { $gte: since, $lt: before },
         status: SessionStatus.Approved,
@@ -2068,6 +2148,7 @@ export class AttendanceService {
       .select('_id classId startTime endTime status')
       .lean<GapSession[]>()
       .exec();
+    const sessions = ended.filter((s) => autoAbsentAt(s) <= before);
     const gaps = await this.findAutoAbsentGaps(sessions, now, undefined, {
       trustedOnly: true,
     });
@@ -2117,18 +2198,26 @@ export class AttendanceService {
   }
 
   /**
-   * Quét các buổi vừa hết khoảng chờ: đánh vắng tự động học sinh chưa được điểm danh và
-   * báo phụ huynh. Rồi nhắc GV các buổi vừa xong. Chạy lại bao nhiêu lần cũng chỉ tạo 1 bản ghi và 1 thông báo.
+   * Quét các buổi vừa khoá điểm danh: đánh vắng tự động học sinh chưa được điểm danh và báo phụ
+   * huynh. Chạy lại bao nhiêu lần cũng chỉ tạo 1 bản ghi và 1 thông báo.
    */
   async runAttendanceScan(now: Date = new Date()) {
     // Cửa sổ 60 phút (cron 15 phút) để không bỏ sót nếu 1-2 lượt bị lỡ.
-    const windowEnd = overdueSince(now);
-    const windowStart = overdueSince(now, 60);
+    const windowStart = activeMinutesBefore(now, 60);
 
     const startedAt = Date.now();
     const rows = await this.sessionModel
       .find({
-        endTime: { $gte: windowStart, $lte: windowEnd },
+        // Lọc thô theo giờ tan. Bảo trì trong giờ học cũng làm lùi giờ khoá, nên lấy dư một ngày.
+        endTime: {
+          $gte: new Date(
+            activeMinutesBefore(
+              now,
+              60 + attendanceRules().closeAfterEndMinutes,
+            ).getTime() - DAY_MS,
+          ),
+          $lte: now,
+        },
         status: SessionStatus.Approved,
         classId: { $exists: true, $ne: null },
       })
@@ -2141,11 +2230,14 @@ export class AttendanceService {
         _id: Types.ObjectId;
         name: string;
       } | null;
-      return cls ? [{ ...row, classId: cls._id, className: cls.name }] : [];
+      const lockedAt = autoAbsentAt(row);
+      return cls && lockedAt > windowStart && lockedAt <= now
+        ? [{ ...row, classId: cls._id, className: cls.name }]
+        : [];
     });
 
     // 1. Đánh vắng tự động cho HS chưa có bản ghi, chỉ ở buổi bắt đầu từ lúc HS vào lớp
-    // (cùng logic với bản ghi tạm của GET). Buổi vừa hết khoảng chờ: ghi cho mọi mốc vào lớp.
+    // (cùng logic với bản ghi tạm của GET). Buổi vừa khoá: ghi cho mọi mốc vào lớp.
     const windowGaps = await this.findAutoAbsentGaps(sessions, now);
     await this.writeAutoAbsent(windowGaps, sessions);
 
@@ -2178,18 +2270,31 @@ export class AttendanceService {
           `báo ${alerted} lượt, bù ${backfilled} lượt cũ, hết ${Date.now() - startedAt} ms`,
       );
     }
+  }
 
-    // 5. Để cuối: nhắc bị lỗi thì vắng vẫn đã ghi và báo.
-    await this.remindTeachers(now);
+  // 5 phút/lần để lần nhắc đầu tới trước khi đóng lượt 1, dù buổi bắt đầu lúc mấy giờ.
+  @Cron('30 */5 * * * *', { name: 'attendance-remind' })
+  async handleScheduledReminders() {
+    if (process.env.DISABLE_CRON === 'true') return;
+    if ((await this.maintenance.current()).enabled) return;
+    await runWithJobLock(
+      this.connection,
+      'attendance-remind',
+      4 * 60 * 1000,
+      () =>
+        recordJobRun(this.connection, 'attendance-remind', () =>
+          this.remindTeachers(),
+        ),
+    );
   }
 
   /**
-   * Nhắc GV dạy buổi đó khi buổi đã xong mà còn em chưa được điểm danh, mỗi buổi một lần. Chỉ xét
-   * buổi còn trong khoảng chờ nên không bao giờ nhắc dồn buổi cũ. Ô lịch tuần chưa có bản ghi buổi
-   * cũng được nhắc, nhưng hệ thống không tự ghi vắng ở đó nên câu nhắc không nói tới việc này.
+   * Nhắc GV dạy buổi đó khi còn em chưa được điểm danh: lúc lượt 1 sắp đóng và lúc mở lượt 2, mỗi
+   * lúc một lần. Chỉ nhắc khi đang điểm danh được nên không bao giờ nhắc dồn buổi cũ. Ô lịch tuần
+   * chưa có bản ghi buổi cũng được nhắc, nhưng hệ thống không tự ghi vắng ở đó nên câu nhắc không
+   * nói tới việc này.
    */
-  private async remindTeachers(now: Date): Promise<void> {
-    const { remindMinutes } = attendanceRules();
+  async remindTeachers(now: Date = new Date()): Promise<void> {
     const today = vnDateKey(now);
     const yesterday = addDaysToDateKey(today, -1);
     const classes = await this.classModel
@@ -2205,16 +2310,15 @@ export class AttendanceService {
     );
     const due = classes.flatMap((cls) =>
       lessonsOf(cls, sessions, yesterday, today)
-        .filter(
-          (l) =>
-            !l.off &&
-            !l.unapproved &&
-            l.endTime.getTime() + remindMinutes * 60_000 <= now.getTime() &&
-            autoAbsentAt(l.endTime) > now,
-        )
-        .map((lesson) => ({
+        .flatMap((lesson) => {
+          const due =
+            lesson.off || lesson.unapproved ? null : reminderDue(lesson, now);
+          return due ? [{ lesson, due }] : [];
+        })
+        .map(({ lesson, due }) => ({
           cls,
           lesson,
+          due,
           teacherId: toIdString(lesson.session?.teacherId ?? cls.teacherId),
           ref: {
             _id: lesson.session?._id ?? new Types.ObjectId(),
@@ -2232,7 +2336,7 @@ export class AttendanceService {
       due.map((d) => d.ref),
       now,
       undefined,
-      { withinGrace: true },
+      { beforeLock: true },
     )) {
       if (gap.status !== AttendanceStatus.Absent) continue;
       const key = gap.sessionId.toString();
@@ -2265,7 +2369,7 @@ export class AttendanceService {
       ).map(String),
     );
     await this.notificationsService.createManyOnce(
-      due.flatMap(({ cls, lesson, teacherId, ref }) => {
+      due.flatMap(({ cls, lesson, due: window, teacherId, ref }) => {
         const count = unmarked.get(ref._id.toString()) ?? 0;
         if (count <= 0 || !teacherId || !teachers.has(teacherId)) return [];
         const start = vnTimeKey(lesson.startTime);
@@ -2275,6 +2379,7 @@ export class AttendanceService {
           startTime: start,
         });
         const auto = lesson.session?.status === SessionStatus.Approved;
+        const closes = vnTimeKey(window.closesAt);
         return [
           {
             dto: {
@@ -2282,13 +2387,19 @@ export class AttendanceService {
               type: 'reminder',
               title: `Chưa điểm danh xong lớp ${cls.name}`,
               body:
-                `Buổi ${start} - ${vnTimeKey(lesson.endTime)} ngày ${formatVnDate(lesson.startTime)} đã kết thúc, còn ${count} em chưa điểm danh.` +
-                (auto
-                  ? ` Sau ${vnTimeKey(autoAbsentAt(lesson.endTime))} hệ thống tự ghi vắng những em này.`
-                  : ''),
+                `Buổi ${start} - ${vnTimeKey(lesson.endTime)} ngày ${formatVnDate(lesson.startTime)} còn ${count} em chưa điểm danh.` +
+                (window.reopensAt
+                  ? ` Điểm danh đóng lúc ${closes}, mở lại lúc ${vnTimeKey(window.reopensAt)}.`
+                  : auto
+                    ? ` Điểm danh khoá lúc ${closes}, sau đó hệ thống tự ghi vắng những em này.`
+                    : ` Điểm danh khoá lúc ${closes}.`),
               link: `/(tabs)/schedule?${link.toString()}`,
             },
-            dedupeKey: attendanceNotificationKey.remind(lesson.lessonKey),
+            dedupeKey: attendanceNotificationKey.remind(
+              lesson.lessonKey,
+              lesson.startTime,
+              window.round,
+            ),
           },
         ];
       }),
@@ -2829,7 +2940,7 @@ export class AttendanceService {
             list.push({ status: recorded, startTime: startedAt });
           } else if (
             mark &&
-            autoAbsentAt(s.endTime) <= now &&
+            autoAbsentAt(s) <= now &&
             startedAt.getTime() >= mark.at.getTime() &&
             !wasArchived(archived, studentId, startedAt.getTime())
           ) {

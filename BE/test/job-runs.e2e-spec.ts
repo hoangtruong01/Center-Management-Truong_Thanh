@@ -108,6 +108,12 @@ describe('GET /admin/job-runs (e2e)', () => {
           ...never,
         },
         {
+          job: 'attendance-remind',
+          name: 'Nhắc giáo viên điểm danh',
+          lateAfterMinutes: 30,
+          ...never,
+        },
+        {
           job: 'class-auto-complete',
           name: 'Đóng lớp đã quá ngày kết thúc',
           lateAfterMinutes: 1560,

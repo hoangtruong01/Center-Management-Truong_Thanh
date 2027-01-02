@@ -1,3 +1,4 @@
+import './marking-always-open';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -187,6 +188,7 @@ describe('GV dạy thay (e2e)', () => {
       async (who) => {
         expect(await roster(who, 'sThay')).toEqual({
           sessionId: ids.sThay,
+          marking: expect.any(Object),
           locked: false,
           lockedAt: expect.any(String),
           autoAbsentAt: expect.any(String),

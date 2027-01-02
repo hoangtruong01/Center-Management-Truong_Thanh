@@ -603,25 +603,42 @@ describe('PLT-20: bảo trì (e2e)', () => {
       )._id;
     });
 
-    it('cộng thời gian bảo trì: xong 19:00, bảo trì 19:30 đến 21:30 thì 23:00 mới ghi vắng', async () => {
+    it('cộng thời gian bảo trì: xong 19:00, bảo trì 19:10 đến 21:10 thì 21:30 mới ghi vắng', async () => {
       const sessionId = await lesson(0);
-      await maintained(30, 150);
-      await scan(150);
-      await scan(239);
+      await maintained(10, 130);
+      await scan(130);
+      await scan(149);
       expect(await absent(sessionId)).toBe(0);
-      await scan(240);
+      await scan(150);
       expect(await absent(sessionId)).toBe(1);
       expect(await told()).toBe(1);
-      await scan(255);
+      await scan(165);
       expect(await told()).toBe(1);
     });
 
     it('hết hạn ngay trước khi bảo trì: bảo trì xong vẫn ghi vắng và báo phụ huynh', async () => {
       const sessionId = await lesson(0);
-      await maintained(125, 125 + 5 * 60); // cron chưa kịp chạy từ phút 120
-      await scan(125 + 5 * 60 + 5);
+      await maintained(35, 35 + 5 * 60); // cron chưa kịp chạy từ phút 30
+      await scan(35 + 5 * 60 + 5);
       expect(await absent(sessionId)).toBe(1);
       expect(await told()).toBe(1);
+    });
+
+    it('bảo trì trong lượt 1: lượt 1 kéo dài đúng thời gian bị mất, hạn ghi vắng giữ nguyên', async () => {
+      const sessionId = await lesson(0);
+      await maintained(-60, -50); // 18:00 đến 18:10
+      const { marking } = (
+        await call('get', `/attendance/session/${sessionId}/students`, 'gv').expect(200)
+      ).body;
+      const windows = [
+        { opensAt: at(-90).toISOString(), closesAt: at(-20).toISOString() },
+        { opensAt: at(-15).toISOString(), closesAt: at(30).toISOString() },
+      ];
+      expect(marking.windows).toEqual(windows);
+      await scan(29);
+      expect(await absent(sessionId)).toBe(0);
+      await scan(30);
+      expect(await absent(sessionId)).toBe(1);
     });
 
     it('đang bảo trì: buổi vừa xong không hiện là vắng ở danh sách', async () => {
@@ -629,15 +646,15 @@ describe('PLT-20: bảo trì (e2e)', () => {
       const session = await m('Session').create({
         classId,
         teacherId: id.gv,
-        startTime: new Date(now - 300 * MIN),
-        endTime: new Date(now - 210 * MIN),
+        startTime: new Date(now - 210 * MIN),
+        endTime: new Date(now - 120 * MIN),
         status: 'approved',
         type: 'makeup',
       });
       await m('Maintenance').create({
         _id: 'current',
         message: MESSAGE,
-        runs: [{ startedAt: new Date(now - 200 * MIN), endedAt: null }],
+        runs: [{ startedAt: new Date(now - 110 * MIN), endedAt: null }],
       });
       expire();
       const list = async () =>
