@@ -60,6 +60,13 @@ export class ClassesController {
     });
   }
 
+  /** NTF-21: số người sẽ nhận thông báo nếu đổi lịch cố định của lớp. */
+  @Get(':id/notify-preview')
+  @Roles(UserRole.Admin)
+  notifyPreview(@Param('id') id: string) {
+    return this.classesService.notifyPreview(id);
+  }
+
   @Get(':id')
   @Roles(UserRole.Admin, UserRole.Teacher, UserRole.Student, UserRole.Parent)
   findOne(@CurrentActor() actor: Actor, @Param('id') id: string) {

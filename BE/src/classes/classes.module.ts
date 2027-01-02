@@ -9,6 +9,7 @@ import {
   EnrollmentHistorySchema,
 } from './schemas/enrollment-history.schema';
 import { PaymentRequestsModule } from '../payment-requests/payment-requests.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { Session, SessionSchema } from '../sessions/schemas/session.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
@@ -28,6 +29,8 @@ import { Branch, BranchSchema } from '../branches/schemas/branch.schema';
     // FIN-05: khoản thu và giao dịch đang mở khi học sinh vào, rời lớp
     PaymentRequestsModule,
     PaymentsModule,
+    // NTF-21: báo đổi lịch cố định
+    NotificationsModule,
   ],
   controllers: [ClassesController],
   providers: [ClassesService, EnrollmentFeesService],

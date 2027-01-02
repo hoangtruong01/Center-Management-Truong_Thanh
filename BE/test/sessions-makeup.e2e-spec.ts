@@ -64,6 +64,11 @@ describe('Sessions makeup requests (e2e)', () => {
       })
       .lean()
       .exec();
+  const movedNotes = (sessionId: string, userId: string) =>
+    notifications.countDocuments({
+      dedupeKey: new RegExp('^session:moved:' + sessionId + ':'),
+      userId: new Types.ObjectId(userId),
+    });
 
   /** GV A gửi yêu cầu học bù (pending). */
   const teacherRequest = async (extra: Record<string, unknown> = {}) => {
@@ -288,7 +293,7 @@ describe('Sessions makeup requests (e2e)', () => {
       expect(await makeupNotes(id)).toHaveLength(4);
     });
 
-    it('GV dời giờ (về chờ duyệt) rồi admin duyệt lại: báo lại theo giờ mới', async () => {
+    it('GV dời giờ (về chờ duyệt) rồi admin duyệt lại: báo đổi lịch, không gửi lại lịch học bù', async () => {
       const id = await teacherRequest();
       await http().patch(`/sessions/${id}`).set(as('admin')).send({ status: 'approved' }).expect(200);
       const moved = await http()
@@ -300,18 +305,18 @@ describe('Sessions makeup requests (e2e)', () => {
       // Đang chờ duyệt: chưa báo giờ mới
       expect(await makeupNotes(id)).toHaveLength(4);
       await http().patch(`/sessions/${id}`).set(as('admin')).send({ status: 'approved' }).expect(200);
-      const notes = await makeupNotes(id, ids.student1);
-      expect(notes).toHaveLength(2);
-      expect(new Set(notes.map((n) => n.dedupeKey)).size).toBe(2);
+      expect(await makeupNotes(id)).toHaveLength(4);
+      expect(await movedNotes(id, ids.student1)).toBe(1);
     });
 
-    it('admin dời giờ buổi bù đã duyệt: báo lại; chỉ sửa ghi chú thì không', async () => {
+    it('admin dời giờ buổi bù đã duyệt: báo đổi lịch; chỉ sửa ghi chú thì không', async () => {
       const id = await teacherRequest();
       await http().patch(`/sessions/${id}`).set(as('admin')).send({ status: 'approved' }).expect(200);
       await http().patch(`/sessions/${id}`).set(as('admin')).send({ note: 'Mang vở' }).expect(200);
-      expect(await makeupNotes(id, ids.student1)).toHaveLength(1);
+      expect(await movedNotes(id, ids.student1)).toBe(0);
       await http().patch(`/sessions/${id}`).set(as('admin')).send(slot()).expect(200);
-      expect(await makeupNotes(id, ids.student1)).toHaveLength(2);
+      expect(await movedNotes(id, ids.student1)).toBe(1);
+      expect(await makeupNotes(id, ids.student1)).toHaveLength(1);
     });
 
     it('admin tự tạo buổi bù (đã duyệt): báo HS/PH và cả GV của lớp', async () => {

@@ -62,6 +62,17 @@ import {
   assertTeacherAccount,
 } from '../users/teacher-account';
 import { UserRole } from '../common/enums/role.enum';
+import { NotificationsService } from '../notifications/notifications.service';
+import { findClassRecipients } from '../notifications/student-parent-recipients';
+import {
+  FIXED_SCHEDULE_CHANGED_TITLE,
+  type FixedSlot,
+  type NotifyPreview,
+  countTargets,
+  fixedScheduleBody,
+  isSameSchedule,
+  scheduleNoticeTargets,
+} from '../notifications/schedule-change';
 import { recordJobRun } from '../job-runs/job-runs';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { Session, SessionDocument } from '../sessions/schemas/session.schema';
@@ -79,6 +90,7 @@ import {
   idVariantsOf,
   isObjectIdString,
   sameId,
+  toIdString,
 } from '../common/authz';
 
 export const STUDENT_SCHEDULE_CONFLICT = 'STUDENT_SCHEDULE_CONFLICT';
@@ -152,6 +164,7 @@ export class ClassesService {
     private readonly branchModel: Model<BranchDocument>,
     private readonly authz: AccessPolicyService,
     private readonly fees: EnrollmentFeesService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private populateFor(actor: Actor) {
@@ -584,16 +597,86 @@ export class ClassesService {
         .exec();
     }
 
+    // Lấy lịch cũ ngay trong lệnh ghi: bấm lưu hai lần thì lần sau thấy lịch đã mới, không báo lại.
+    const before = await this.classModel
+      .findByIdAndUpdate(id, data)
+      .select('schedule')
+      .lean()
+      .exec();
     const updated = await this.classModel
-      .findByIdAndUpdate(id, data, { new: true })
+      .findById(id)
       .select(ADMIN_FIELDS)
       .populate('teacherId', 'name email')
       .populate('branchId', 'name')
       .populate('studentIds', 'name email role branchId')
       .exec();
-    if (!updated) throw new NotFoundException('Không tìm thấy lớp học');
+    if (!before || !updated)
+      throw new NotFoundException('Không tìm thấy lớp học');
     if (dto.studentIds !== undefined) await this.fees.settleJoins(id);
+    if (dto.schedule && !isSameSchedule(before.schedule, dto.schedule)) {
+      await this.notifyScheduleChanged(id, before.schedule, dto.schedule);
+    }
     return updated;
+  }
+
+  /**
+   * NTF-21: lịch cố định của lớp đang mở vừa đổi: báo HS, PH và GV của lớp. Lỗi chỉ ghi log, không
+   * làm hỏng thao tác lưu lớp.
+   */
+  private async notifyScheduleChanged(
+    classId: string,
+    before: FixedSlot[] | undefined,
+    after: FixedSlot[],
+  ): Promise<void> {
+    try {
+      const { name, targets } = await this.scheduleNotice(classId);
+      const savedAt = new Date();
+      const body = fixedScheduleBody(name, before, after, savedAt);
+      await this.notifications.createManyOnce(
+        targets.map(({ userId, studentId, key }) => ({
+          dto: {
+            userId,
+            ...(studentId ? { studentId } : {}),
+            title: FIXED_SCHEDULE_CHANGED_TITLE,
+            body,
+            type: 'info',
+            link: '/(tabs)/schedule',
+          },
+          dedupeKey: `class:schedule:${classId}:${savedAt.toISOString()}:${key}`,
+        })),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Không gửi được thông báo đổi lịch cố định: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /** Lớp đã đóng hoặc đã lưu trữ thì không báo ai. */
+  private async scheduleNotice(classId: string) {
+    const cls = await this.classModel
+      .findById(classId)
+      .select('name teacherId status archivedAt')
+      .lean()
+      .exec();
+    if (!cls) throw new NotFoundException('Không tìm thấy lớp học');
+    const isOpen = (!cls.status || cls.status === 'active') && !cls.archivedAt;
+    return {
+      name: cls.name,
+      targets: isOpen
+        ? scheduleNoticeTargets(
+            await findClassRecipients(this.classModel, this.userModel, classId),
+            toIdString(cls.teacherId),
+          )
+        : [],
+    };
+  }
+
+  /** Số người sẽ nhận nếu đổi lịch cố định của lớp. */
+  async notifyPreview(id: string): Promise<NotifyPreview> {
+    if (!isObjectIdString(id))
+      throw new NotFoundException('Không tìm thấy lớp học');
+    return countTargets((await this.scheduleNotice(id)).targets);
   }
 
   /** Em không còn trong danh sách mới: rời lớp như bấm gỡ từng em. */

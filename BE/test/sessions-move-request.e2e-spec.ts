@@ -268,6 +268,7 @@ describe('GV xin dời buổi (e2e)', () => {
         ...at(12, '08:00', '09:00'),
       });
       expect((await inbox('gv')).map(([title]) => title)).toEqual([
+        'Đổi lịch học',
         'Buổi học không được duyệt',
       ]);
     });

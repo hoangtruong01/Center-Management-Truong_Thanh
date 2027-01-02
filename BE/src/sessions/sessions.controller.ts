@@ -166,6 +166,13 @@ export class SessionsController {
     return this.sessionsService.getStatistics(startDate, endDate, branchId);
   }
 
+  /** NTF-21: số người sẽ nhận thông báo nếu dời buổi này. */
+  @Get(':id/notify-preview')
+  @Roles(UserRole.Admin)
+  notifyPreview(@Param('id') id: string) {
+    return this.sessionsService.notifyPreview(id);
+  }
+
   @Get(':id')
   @Roles(...ALL_ROLES)
   findOne(@CurrentActor() actor: Actor, @Param('id') id: string) {
