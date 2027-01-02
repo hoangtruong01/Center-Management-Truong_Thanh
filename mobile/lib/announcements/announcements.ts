@@ -143,9 +143,15 @@ export async function sendAnnouncement(d: Draft): Promise<{ id: string; recipien
   const body = { title: d.title.trim(), body: d.body.trim(), ...targetOf(d) };
   const content = JSON.stringify(body);
   if (attempt?.content !== content) attempt = { content, requestId: newId() };
-  const { data } = await api.post(PATH, { requestId: attempt.requestId, ...body });
-  attempt = null;
-  return data;
+  try {
+    const { data } = await api.post(PATH, { requestId: attempt.requestId, ...body });
+    attempt = null;
+    return data;
+  } catch (error) {
+    // This id belongs to another announcement: never accepted again for this text
+    if (hasErrorCode(error, "REQUEST_ID_REUSED")) attempt = null;
+    throw error;
+  }
 }
 
 export const hasNobody = (error: unknown): boolean => hasErrorCode(error, "NO_RECIPIENTS");

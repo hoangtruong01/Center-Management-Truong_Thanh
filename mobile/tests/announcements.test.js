@@ -84,6 +84,16 @@ test("sent again after a failure: same id for the same text, another one once it
   assert.deepEqual(S().draft, A.NEW_DRAFT);
 });
 
+test("the id belongs to another announcement: the next try has a new one", async () => {
+  calls.length = 0;
+  S().write(draft());
+  answer = async () => { throw { response: { status: 409, data: { code: "REQUEST_ID_REUSED" } } }; };
+  await assert.rejects(S().send());
+  await assert.rejects(S().send());
+  assert.notEqual(calls[0].body.requestId, calls[1].body.requestId);
+  S().write(A.NEW_DRAFT);
+});
+
 test("list: pages without repeats, only the last search counts, recall marks the row", async () => {
   answer = async (method, url, params) => (params.cursor ? { items: [row("b"), row("c")], nextCursor: null } : { items: [row("a"), row("b")], nextCursor: "k" });
   await S().load("");

@@ -62,7 +62,7 @@ export default function AnnouncementsScreen() {
             icon="search"
             value={text}
             onChangeText={setText}
-            placeholder="Tìm theo tiêu đề"
+            placeholder="Tìm theo tiêu đề, nội dung"
             accessibilityLabel="Tìm thông báo"
             returnKeyType="search"
             containerStyle={styles.search}
