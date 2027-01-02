@@ -27,7 +27,7 @@ import { colors } from "@/lib/theme/colors";
 const EFFECTS: { text: string; fine?: boolean }[] = [
   { text: "Giáo viên, học sinh, phụ huynh không dùng được web và app" },
   { text: "Ai đang mở sẵn sẽ chuyển sang màn bảo trì trong vòng 1 phút" },
-  { text: "Trang giới thiệu cũng hiện màn bảo trì kèm hotline" },
+  { text: "Màn đăng nhập cũng hiện màn bảo trì kèm hotline" },
   { text: "Admin vẫn đăng nhập và làm việc được", fine: true },
   { text: "Tiền phụ huynh đã chuyển trước đó vẫn được ghi nhận", fine: true },
 ];

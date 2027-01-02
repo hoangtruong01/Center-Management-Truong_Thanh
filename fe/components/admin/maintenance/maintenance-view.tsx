@@ -23,7 +23,7 @@ import { useMaintenance } from "@/lib/maintenance";
 const EFFECTS = [
   { icon: Lock, text: "Giáo viên, học sinh, phụ huynh không dùng được web và app" },
   { icon: Lock, text: "Ai đang mở sẵn sẽ chuyển sang màn bảo trì trong vòng 1 phút" },
-  { icon: Lock, text: "Trang giới thiệu cũng hiện màn bảo trì kèm hotline" },
+  { icon: Lock, text: "Màn đăng nhập cũng hiện màn bảo trì kèm hotline" },
   { icon: CircleCheck, text: "Admin vẫn đăng nhập và làm việc được" },
   { icon: CircleCheck, text: "Tiền phụ huynh đã chuyển trước đó vẫn được ghi nhận" },
 ];
