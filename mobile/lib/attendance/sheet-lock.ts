@@ -1,39 +1,15 @@
 /**
- * Lessons whose attendance can no longer be changed by the teacher (ATT-02),
+ * Lessons whose attendance the teacher cannot change now (ATT-02, ATT-06),
  * and the choices that were not saved because of it.
  */
 import api from "@/lib/api";
 import type { SheetRow } from "@/lib/attendance/sheet-rows";
-import { toDate } from "@/lib/format/date";
 import { statusWith } from "@/lib/leave/attendance";
-import { DEFAULT_EDIT_DAYS } from "./marking-time";
+import { readMarking, type Marking } from "./marking-time";
 
-/** From GET /attendance/session/:id/students; null with a server that does not say. */
-export interface SheetLock {
-  locked: boolean;
-  /** 00:00 in Vietnam of the first day it is closed. */
-  lockedAt: Date | null;
-}
-
-export const readLock = (data: any): SheetLock | null =>
-  typeof data?.locked === "boolean" ? { locked: data.locked, lockedAt: toDate(data.lockedAt) } : null;
-
-/** null: unknown (older server, no network), the app then counts the days itself. */
-export const sessionLock = (sessionId: string): Promise<SheetLock | null> =>
-  api.get(`/attendance/session/${sessionId}/students`).then(({ data }) => readLock(data), () => null);
-
-const two = (n: number) => String(n).padStart(2, "0");
-
-/** "01/01/2027": the last day the teacher can change this lesson. */
-export function lastEditDay(day: Date, lock: SheetLock | null, editDays = DEFAULT_EDIT_DAYS): string {
-  if (lock?.lockedAt) {
-    // Vietnam calendar, whatever the phone's time zone
-    const [y, m, d] = new Date(lock.lockedAt.getTime() - 1 + 7 * 3600_000).toISOString().slice(0, 10).split("-");
-    return `${d}/${m}/${y}`;
-  }
-  const last = new Date(day.getFullYear(), day.getMonth(), day.getDate() + editDays);
-  return `${two(last.getDate())}/${two(last.getMonth() + 1)}/${last.getFullYear()}`;
-}
+/** null: unknown (older server, no network), the app then counts the time itself. */
+export const sessionMarking = (sessionId: string): Promise<Marking | null> =>
+  api.get(`/attendance/session/${sessionId}/students`).then(({ data }) => readMarking(data), () => null);
 
 type Choice = { studentId: string; status: SheetRow["status"] };
 
@@ -44,6 +20,19 @@ export const withUnsaved = (saved: SheetRow[], choices: Choice[]): SheetRow[] =>
     const unsaved = chosen && statusWith(chosen, row.leave);
     return unsaved && unsaved !== row.status ? { ...row, unsaved } : row;
   });
+
+interface Kept {
+  records: Choice[];
+  note?: string;
+  failedMessage?: string;
+}
+
+/** What is on screen is already on the phone, waiting to be sent. */
+export const isKept = (pending: Kept | undefined, rows: SheetRow[], note: string): boolean =>
+  !!pending &&
+  !pending.failedMessage &&
+  (pending.note ?? "") === note &&
+  rows.every((r) => !r.status || pending.records.some((c) => c.studentId === r.studentId && c.status === r.status));
 
 /**
  * The teacher's choices on fresh rows. "Có phép" stays only for a student the

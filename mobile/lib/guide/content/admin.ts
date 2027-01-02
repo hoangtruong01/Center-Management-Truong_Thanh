@@ -286,7 +286,7 @@ export const adminTopics: GuideTopic[] = [
         id: "sua-diem-danh",
         title: "Sửa điểm danh của một em",
         web: "Điểm danh",
-        when: "Khi giáo viên chọn nhầm, hoặc buổi đã quá 7 ngày nên giáo viên không sửa được.",
+        when: "Khi giáo viên chọn nhầm, hoặc buổi đã khoá (30 phút sau giờ tan) nên giáo viên không sửa được.",
         steps: [
           "Chọn ngày và mở buổi điểm danh của lớp cần sửa.",
           "Ở em cần sửa, bấm **Sửa** và chọn trạng thái đúng.",
@@ -296,7 +296,7 @@ export const adminTopics: GuideTopic[] = [
           "\"Có phép\" chỉ có khi đơn xin nghỉ đã được duyệt.",
           "Mọi lần sửa đều lưu lại tên người sửa và lý do.",
         ],
-        keywords: "chấm nhầm, quá 7 ngày, khoá sửa",
+        keywords: "chấm nhầm, quá giờ, khoá sửa",
       },
       {
         id: "canh-bao-vang",

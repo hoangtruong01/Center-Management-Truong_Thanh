@@ -3,6 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import api, { isMustChangePassword, isNetworkError } from "@/lib/api";
 import { postWithCompat } from "@/lib/api-compat";
 import { errorCode, firstServerText } from "@/lib/errors";
+import { toDate } from "@/lib/format/date";
 
 /**
  * Offline queue for teacher attendance (POST /attendance/timetable).
@@ -42,6 +43,8 @@ export interface PendingAttendance {
   note?: string;
   createdAt: string;
   attempts: number;
+  /** ISO time the lesson can be marked again: kept until then, sent by itself. */
+  opensAt?: string;
   /** set when the server rejected it (4xx): kept for the teacher, not retried */
   failedMessage?: string;
   /**
@@ -53,7 +56,7 @@ export interface PendingAttendance {
 
 export type SubmitAttendancePayload = Omit<
   PendingAttendance,
-  "key" | "createdAt" | "attempts" | "failedMessage" | "sentNotice"
+  "key" | "createdAt" | "attempts" | "opensAt" | "failedMessage" | "sentNotice"
 >;
 
 export type SubmitAttendanceResult =
@@ -63,7 +66,11 @@ export type SubmitAttendanceResult =
       /** Sent as something else, recorded as excused: their leave request is approved. */
       excusedIds: string[];
     }
-  | { result: "queued" };
+  | {
+      result: "queued";
+      /** Not a matter of network: the lesson can be marked again at that time. */
+      opensAt?: string;
+    };
 
 /** Backend limits of POST /attendance/timetable. */
 export const ATTENDANCE_RECORDS_MAX = 500;
@@ -72,28 +79,52 @@ export const ATTENDANCE_NOTE_MAX = 2000;
 /** Still waiting to be sent (not rejected, not already sent with a warning). */
 export const isWaiting = (i: PendingAttendance) => !i.failedMessage && !i.sentNotice;
 
+/** Waiting for its lesson to be open again, not for the network. */
+export const opensLater = (i: PendingAttendance, now = Date.now()) => !!i.opensAt && Date.parse(i.opensAt) > now;
+
 export const skippedMessage = (count: number) =>
   `${count} học sinh không thuộc lớp nên không được ghi điểm danh.`;
 
 /** The teacher's time to change the lesson is over. 403 */
 export const ATTENDANCE_LOCKED = "ATTENDANCE_LOCKED";
+/** Saved outside the time to mark the lesson. 409 { state, nextOpenAt } */
+export const ATTENDANCE_CLOSED = "ATTENDANCE_CLOSED";
+
+/** ISO time to send it again when the lesson is only closed for now, else null. */
+const reopensAt = (error: any): string | null => {
+  const { state, nextOpenAt } = error?.response?.data ?? {};
+  return errorCode(error) === ATTENDANCE_CLOSED && state === "paused" ? (toDate(nextOpenAt)?.toISOString() ?? null) : null;
+};
+
+const isNotOpenYet = (error: any): boolean =>
+  errorCode(error) === ATTENDANCE_CLOSED && error?.response?.data?.state === "not_open";
+
+/** The teacher can no longer save this lesson, now or later. */
+export const isLockedRefusal = (error: any): boolean =>
+  errorCode(error) === ATTENDANCE_LOCKED || (errorCode(error) === ATTENDANCE_CLOSED && !reopensAt(error) && !isNotOpenYet(error));
+
 /** "Có phép" for a student without an approved request. 400 */
 export const EXCUSED_BY_LEAVE_ONLY = "ATTENDANCE_EXCUSED_BY_LEAVE_ONLY";
 
 /** Shown beside a save kept on the phone: opening the lesson shows its choices again. */
+const LOCKED_MESSAGE =
+  "Buổi này đã khoá sửa nên chưa lưu được. Mở lại buổi học để xem lựa chọn của bạn, rồi báo admin sửa.";
 const KEPT_MESSAGES: Record<string, string> = {
-  [ATTENDANCE_LOCKED]:
-    "Buổi này đã khoá sửa nên chưa lưu được. Mở lại buổi học để xem lựa chọn của bạn, rồi báo admin sửa.",
   [EXCUSED_BY_LEAVE_ONLY]:
     'Có em được chọn "Có phép" nhưng không có đơn đã duyệt, nên cả buổi chưa lưu được. Mở lại buổi học, chọn lại cho em đó rồi lưu.',
 };
-const keptMessage = (error: any): string => KEPT_MESSAGES[errorCode(error) ?? ""] ?? attendanceErrorMessage(error);
+const keptMessage = (error: any): string =>
+  isLockedRefusal(error) ? LOCKED_MESSAGE : KEPT_MESSAGES[errorCode(error) ?? ""] ?? attendanceErrorMessage(error);
 
 /** Message for an attendance save the server refused. */
-export const attendanceErrorMessage = (error: any): string =>
-  error?.response?.status === 404
-    ? "Bạn không có quyền điểm danh buổi này, hoặc ngày này không có buổi học nào được gán cho bạn."
-    : serverMessage(error);
+export const attendanceErrorMessage = (error: any): string => {
+  if (error?.response?.status === 404)
+    return "Bạn không có quyền điểm danh buổi này, hoặc ngày này không có buổi học nào được gán cho bạn.";
+  // Never sent by itself later: the lesson may have been moved, and has not taken place
+  if (isNotOpenYet(error))
+    return "Buổi này chưa đến giờ điểm danh, hoặc đã dời sang giờ khác. Kéo xuống để tải lại lịch, đến giờ thì mở buổi học rồi lưu lại.";
+  return serverMessage(error);
+};
 
 const storageKey = (userId: string) => `offline-attendance:${userId}`;
 
@@ -207,8 +238,11 @@ interface OfflineAttendanceState {
    * Throws for validation/permission errors so the screen can show them.
    */
   submit: (payload: SubmitAttendancePayload) => Promise<SubmitAttendanceResult>;
-  /** Send every pending item. Stops at the first network failure. */
-  flush: () => Promise<{ sent: number; remaining: number }>;
+  /**
+   * Send every pending item. Stops at the first network failure.
+   * `dueOnly`: not those whose lesson is still closed.
+   */
+  flush: (dueOnly?: boolean) => Promise<{ sent: number; remaining: number }>;
   remove: (key: string) => Promise<void>;
   findPending: (
     classId: string,
@@ -294,20 +328,22 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
           }
           return { result: "sent", ...saved };
         } catch (error) {
-          if (!isRetryable(error)) throw error;
+          const opensAt = reopensAt(error);
+          if (!opensAt && !isRetryable(error)) throw error;
           if (!get().userId) throw error; // no owner to store it under
           const item: PendingAttendance = {
             ...payload,
             key,
             createdAt: new Date().toISOString(),
             attempts: 1,
+            ...(opensAt && { opensAt }),
           };
           await persist([...get().items.filter((i) => i.key !== key), item]);
-          return { result: "queued" };
+          return { result: "queued", ...(opensAt && { opensAt }) };
         }
       },
 
-      flush: async () => {
+      flush: async (dueOnly = false) => {
         if (get().isSyncing) {
           return { sent: 0, remaining: get().items.length };
         }
@@ -319,6 +355,7 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
           for (const item of [...get().items]) {
             if (get().userId !== owner) break; // logged out mid-sync
             if (!isWaiting(item)) continue;
+            if (dueOnly && opensLater(item)) continue;
             // Every update below only touches this exact version: if the
             // teacher saved a newer version of the same session while this
             // request was in flight, that newer one stays queued untouched.
@@ -347,6 +384,13 @@ export const useOfflineAttendanceStore = create<OfflineAttendanceState>(
                   : items.filter((i) => !isSameVersion(i, item)),
               );
             } catch (error) {
+              const opensAt = reopensAt(error);
+              if (opensAt) {
+                await updateQueueOf(owner, (items) =>
+                  items.map((i) => (isSameVersion(i, item) ? { ...i, opensAt } : i)),
+                );
+                continue;
+              }
               if (isRetryable(error)) {
                 await updateQueueOf(owner, (items) =>
                   items.map((i) =>

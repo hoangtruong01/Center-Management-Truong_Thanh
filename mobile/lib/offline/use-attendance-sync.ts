@@ -10,7 +10,8 @@ const RETRY_INTERVAL_MS = 60_000;
  * Mounted once in the tab layout. Retries:
  *  - when a teacher/admin session starts (app open / login)
  *  - when the app comes back to the foreground
- *  - every minute while something is still pending
+ *  - every minute while something is still pending; a lesson closed between
+ *    its two windows waits for the second one
  */
 export function useAttendanceSync() {
   const userId = useAuthStore((s) => s.user?._id);
@@ -41,7 +42,7 @@ export function useAttendanceSync() {
   useEffect(() => {
     if (!userId || !canMarkAttendance || pendingCount === 0) return;
     const timer = setInterval(
-      () => useOfflineAttendanceStore.getState().flush(),
+      () => useOfflineAttendanceStore.getState().flush(true),
       RETRY_INTERVAL_MS,
     );
     return () => clearInterval(timer);

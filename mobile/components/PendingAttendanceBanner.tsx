@@ -10,13 +10,19 @@ import {
   ViewStyle,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { clockText } from "@/lib/attendance/marking-time";
 import { DASH, toDate } from "@/lib/format/date";
 import {
   isWaiting,
+  opensLater,
   useOfflineAttendanceStore,
   PendingAttendance,
 } from "@/lib/offline/attendance-queue";
 import { colors } from "@/lib/theme/colors";
+
+/** "19:45" when the lesson is closed for now, else null. */
+const reopens = (item: PendingAttendance) =>
+  item.opensAt && opensLater(item) ? clockText(new Date(item.opensAt), new Date()) : null;
 
 const formatDay = (iso: string) => {
   const d = toDate(iso);
@@ -54,6 +60,12 @@ export default function PendingAttendanceBanner({
       // Refused, not a matter of network: show the reason at once
       setExpanded(true);
     } else if (sent === 0) {
+      const closed = useOfflineAttendanceStore.getState().items.filter(isWaiting);
+      const time = closed.every((i) => opensLater(i)) && reopens(closed[0]);
+      if (time) {
+        Alert.alert("Chưa đến giờ mở lại", `Điểm danh mở lại lúc ${time}. Ứng dụng sẽ tự gửi, bạn nhớ mở app lúc đó.`);
+        return;
+      }
       Alert.alert(
         "Chưa gửi được",
         "Vẫn chưa kết nối được máy chủ. Ứng dụng sẽ tự thử lại khi có mạng.",
@@ -148,7 +160,7 @@ export default function PendingAttendanceBanner({
                   ? `Bị từ chối: ${item.failedMessage}`
                   : item.sentNotice
                     ? item.sentNotice
-                    : `${item.records.length} học sinh · chờ gửi`}
+                    : `${item.records.length} học sinh · ${reopens(item) ? `tự gửi lúc ${reopens(item)}, nhớ mở app` : "chờ gửi"}`}
               </Text>
             </View>
             <TouchableOpacity

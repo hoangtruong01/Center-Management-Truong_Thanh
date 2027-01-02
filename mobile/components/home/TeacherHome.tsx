@@ -4,6 +4,8 @@ import PushPromptCard from "@/components/push/PushPromptCard";
 import { IconTile, SubjectTile } from "@/components/ui/icons";
 import api from "@/lib/api";
 import { alertsFailure, fetchAlerts, SUMMARY_LIMIT } from "@/lib/attendance/alerts";
+import { clockText, lessonMarking, nextWindow, stateOf } from "@/lib/attendance/marking-time";
+import { attendanceRules } from "@/lib/attendance/use-rules";
 import { TEACHER_PAYROLL_ENABLED } from "@/lib/finance/flags";
 import { gradingRows, gradingText, planDays } from "@/lib/home/cards";
 import { onVnClock, refId, type DayLesson } from "@/lib/home/day-lessons";
@@ -119,6 +121,13 @@ export function TeacherHome() {
     if (!canMark(l)) return <Chip text="Sắp tới" />;
     if (marked.data?.[l.key]) return <Chip text="Đã điểm danh" tone="green" />;
     if (!marked.data && !marked.failed) return undefined;
+    // `now` is the Vietnam clock for the calendar; the windows need the real time
+    const real = new Date();
+    const marking = lessonMarking(now, { startTime: hhmm(l.from), endTime: hhmm(l.to) }, attendanceRules());
+    const state = stateOf(marking, real);
+    if (state === "locked") return <Chip text="Đã khoá" />;
+    const next = nextWindow(marking, real);
+    if (state === "paused" && next) return <Chip text={`Mở lại ${clockText(next.opensAt, real)}`} tone="amber" />;
     return <RowButton text="Điểm danh" label={`Điểm danh ${l.name}, ${hhmm(l.from)}`} onPress={openDay} />;
   };
 

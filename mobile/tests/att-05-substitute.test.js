@@ -38,7 +38,7 @@ const R = load("lib/attendance/sheet-rows.ts", {
   "@/lib/date": load("lib/date.ts"),
   "@/lib/errors": load("lib/errors.ts"),
   "@/lib/schedule/match-slots": M,
-  "./sheet-lock": { readLock: () => null },
+  "./marking-time": { readMarking: () => null },
 });
 
 const sheetRows = async (id) => (await R.sessionSheet(id)).rows;

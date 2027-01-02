@@ -42,6 +42,7 @@ const stubs = {
   // The real bridge: its retry (without startTime) must keep ?notify=1.
   "@/lib/api-compat": load("lib/api-compat.ts", {}),
   "@/lib/errors": load("lib/errors.ts", {}),
+  "@/lib/format/date": load("lib/format/date.ts", {}),
 };
 const Q = load("lib/offline/attendance-queue.ts", new Proxy(stubs, {
   has: (t, n) => { required.push(n); return n in t; },
@@ -189,6 +190,49 @@ const test = async (name, fn) => {
       assert.equal(store.getState().findPending("lk", left.date, left.startTime), left, "shown again when the lesson is opened");
       await store.getState().remove(left.key);
     }
+  });
+
+  const closed = (state, nextOpenAt = null) => Object.assign(err(409, "Máy chủ nói"), { response: { status: 409, data: { code: Q.ATTENDANCE_CLOSED, state, nextOpenAt } } });
+  const inAnHour = new Date(Date.now() + 3600000).toISOString();
+
+  await test("closed between the two windows: kept, sent by itself when the lesson is open again", async () => {
+    const mine = () => store.getState().items.filter((i) => i.classId === "pz");
+    nextResponse = () => { throw closed("paused", inAnHour); };
+    assert.deepEqual(await store.getState().submit(payload("pz")), { result: "queued", opensAt: inAnHour });
+    await store.getState().remove(mine()[0].key);
+    // Saved without network, the network is back between the windows
+    nextResponse = () => { throw new Error("Network Error"); };
+    await store.getState().submit(payload("pz"));
+    await store.getState().submit(payload("pz2"));
+    nextResponse = (body) => { if (body.classId === "pz") throw closed("paused", inAnHour); return { data: {} }; };
+    assert.deepEqual(await store.getState().flush(true), { sent: 1, remaining: 1 }, "the other lesson is not held back");
+    assert.deepEqual([mine()[0].opensAt, mine()[0].failedMessage, Q.isWaiting(mine()[0])], [inAnHour, undefined, true]);
+    posts.length = 0;
+    await store.getState().flush(true);
+    assert.equal(posts.length, 0, "not asked every minute");
+    await store.getState().flush();
+    assert.equal(posts.length, 1, "asked when the app comes back or on tap");
+    store.setState({ items: store.getState().items.map((i) => ({ ...i, opensAt: new Date(Date.now() - 1000).toISOString() })) });
+    nextResponse = () => ({ data: {} });
+    assert.deepEqual(await store.getState().flush(true), { sent: 1, remaining: 0 });
+    assert.equal(mine().length, 0);
+  });
+
+  await test("closed for good: told to ask the admin, choices kept; not open yet: never sent by itself", async () => {
+    for (const [state, says] of [["locked", /đã khoá sửa.*báo admin/], ["not_open", /chưa đến giờ điểm danh/]]) {
+      nextResponse = () => { throw new Error("Network Error"); };
+      await store.getState().submit(payload("cl"));
+      nextResponse = () => { throw closed(state, state === "not_open" ? inAnHour : null); };
+      assert.deepEqual(await store.getState().flush(true), { sent: 0, remaining: 0 });
+      const [left] = store.getState().items.filter((i) => i.classId === "cl");
+      assert.match(left.failedMessage, says);
+      assert.equal(left.records.length, 2);
+      await store.getState().remove(left.key);
+      await assert.rejects(store.getState().submit(payload("cl")));
+    }
+    assert.equal(Q.isLockedRefusal(closed("locked")), true);
+    assert.equal(Q.isLockedRefusal(closed("paused", inAnHour)), false);
+    assert.equal(Q.isLockedRefusal(closed("not_open", inAnHour)), false);
   });
 
   await test("session moved while the save was waiting: sent to that session's new day and time", async () => {
